@@ -66,7 +66,7 @@ fun ControlScreen(app: AppState) {
 
     if (!pad) {
         // ── cruceta ──
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).padding(horizontal = 12.dp).clip(CircleShape).background(p.card)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).padding(horizontal = 36.dp).clip(CircleShape).background(p.card)) {
             val k = { key: String -> haptic(false); app.key(key) }
             DirKey(Ic.up, Modifier.align(Alignment.TopCenter)) { k("up") }
             DirKey(Ic.down, Modifier.align(Alignment.BottomCenter)) { k("down") }
@@ -75,7 +75,7 @@ fun ControlScreen(app: AppState) {
             Box(
                 Modifier.align(Alignment.Center).fillMaxSize(.4f).tap(strong = true) { app.key("select") }.clip(Cookie).background(p.pri),
                 contentAlignment = Alignment.Center,
-            ) { Text("OK", color = p.onPri, fontFamily = Fonts.display, fontSize = 30.sp) }
+            ) { Text("OK", color = p.onPri, fontFamily = Fonts.display, fontSize = 24.sp) }
         }
         Gap(18.dp)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -104,18 +104,18 @@ fun ControlScreen(app: AppState) {
 @Composable
 private fun DirKey(icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
     val p = LocalPal.current
-    Box(modifier.padding(10.dp).size(84.dp).tap(pressed = .85f, onClick = onClick).clip(CircleShape), contentAlignment = Alignment.Center) {
-        Icon(icon, null, Modifier.size(52.dp), tint = p.on)
+    Box(modifier.padding(6.dp).size(68.dp).tap(pressed = .85f, onClick = onClick).clip(CircleShape), contentAlignment = Alignment.Center) {
+        Icon(icon, null, Modifier.size(40.dp), tint = p.on)
     }
 }
 
 @Composable
 private fun KeyButton(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
     val p = LocalPal.current
-    Card(modifier, shape = RoundedCornerShape(30.dp), pad = 16.dp, onClick = onClick) {
-        Icon(icon, label, Modifier.size(28.dp).align(Alignment.CenterHorizontally), tint = p.on)
+    Card(modifier, shape = RoundedCornerShape(24.dp), pad = 12.dp, onClick = onClick) {
+        Icon(icon, label, Modifier.size(22.dp).align(Alignment.CenterHorizontally), tint = p.on)
         Gap(6.dp)
-        Text(label, Modifier.align(Alignment.CenterHorizontally), color = p.onVar, fontFamily = Fonts.semi, fontSize = 13.sp, maxLines = 1)
+        Text(label, Modifier.align(Alignment.CenterHorizontally), color = p.onVar, fontFamily = Fonts.semi, fontSize = 12.sp, maxLines = 1)
     }
 }
 
@@ -127,7 +127,7 @@ private fun TouchPad(app: AppState) {
     var dot by remember { mutableStateOf<Offset?>(null) }
     val scope = rememberCoroutineScope()
     Box(
-        Modifier.fillMaxWidth().height(380.dp).clip(R48).background(p.card)
+        Modifier.fillMaxWidth().height(340.dp).clip(R36).background(p.card)
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val first = awaitFirstDown(requireUnconsumed = false)

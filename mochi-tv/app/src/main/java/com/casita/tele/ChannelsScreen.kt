@@ -48,16 +48,16 @@ fun ChannelsScreen(app: AppState) {
 
     // ── buscador en píldora ──
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(p.card).height(64.dp).padding(horizontal = 22.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(p.card).height(52.dp).padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Ic.search, null, Modifier.size(26.dp), tint = p.onVar)
-        Box(Modifier.width(16.dp))
+        Icon(Ic.search, null, Modifier.size(22.dp), tint = p.onVar)
+        Box(Modifier.width(12.dp))
         Box(Modifier.weight(1f)) {
-            if (q.isEmpty()) Text("Buscar canal en Twitch", color = p.onVar, fontFamily = Fonts.medium, fontSize = 18.sp)
+            if (q.isEmpty()) Text("Buscar canal en Twitch", color = p.onVar, fontFamily = Fonts.medium, fontSize = 16.sp)
             BasicTextField(
                 q, { q = it; app.search(it) }, Modifier.fillMaxWidth(),
-                textStyle = TextStyle(color = p.on, fontFamily = Fonts.medium, fontSize = 18.sp),
+                textStyle = TextStyle(color = p.on, fontFamily = Fonts.medium, fontSize = 16.sp),
                 singleLine = true, cursorBrush = SolidColor(p.pri),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
@@ -87,7 +87,7 @@ fun ChannelsScreen(app: AppState) {
             code != null -> {
                 Sub("1. Se abrió ${code.optString("url")}. 2. Escribí este código y aceptá:")
                 Gap(12.dp)
-                Text(code.optString("code"), Modifier.align(Alignment.CenterHorizontally), color = p.pri, fontFamily = Fonts.display, fontSize = 38.sp)
+                Text(code.optString("code"), Modifier.align(Alignment.CenterHorizontally), color = p.pri, fontFamily = Fonts.display, fontSize = 32.sp)
                 Gap(6.dp)
                 Sub("Esperando que autorices…")
             }
@@ -120,7 +120,7 @@ fun ChannelsScreen(app: AppState) {
                     RoundIcon(Ic.arrowDown, enabled = i < chans.lastIndex) { app.moveChannel(i, 1) }
                     RoundIcon(Ic.close, tint = p.live) { app.moveChannel(i, 0) }
                 } else if (c.optBoolean("live")) Pill("EN VIVO", p.live, Color.White)
-                else Text("${i + 1}º", color = p.onVar, fontFamily = Fonts.title, fontSize = 16.sp)
+                else Text("${i + 1}º", color = p.onVar, fontFamily = Fonts.title, fontSize = 14.sp)
             }
         }
     }
@@ -138,12 +138,12 @@ fun ChannelRow(c: JSONObject, live: Boolean, sub: String, onClick: (() -> Unit)?
     val p = LocalPal.current
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).then(if (onClick != null) Modifier.tap(pressed = .98f, onClick = onClick) else Modifier)
-            .padding(horizontal = 10.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Avatar(c.optString("avatar"), 52.dp, live = live)
+        Avatar(c.optString("avatar"), 42.dp, live = live)
         Column(Modifier.weight(1f)) {
-            Text(c.optString("name").ifEmpty { c.optString("login") }, color = p.on, fontFamily = Fonts.semi, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(c.optString("name").ifEmpty { c.optString("login") }, color = p.on, fontFamily = Fonts.semi, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Sub(sub, maxLines = 1)
         }
         trailing()
@@ -154,8 +154,8 @@ fun ChannelRow(c: JSONObject, live: Boolean, sub: String, onClick: (() -> Unit)?
 fun SmallButton(text: String, onClick: () -> Unit) {
     val p = LocalPal.current
     Text(
-        text, Modifier.tap(onClick = onClick).clip(RoundedCornerShape(50)).background(p.secCont).padding(horizontal = 14.dp, vertical = 9.dp),
-        color = p.onSecCont, fontFamily = Fonts.semi, fontSize = 14.sp,
+        text, Modifier.tap(onClick = onClick).clip(RoundedCornerShape(50)).background(p.secCont).padding(horizontal = 12.dp, vertical = 7.dp),
+        color = p.onSecCont, fontFamily = Fonts.semi, fontSize = 13.sp,
     )
 }
 
@@ -163,7 +163,7 @@ fun SmallButton(text: String, onClick: () -> Unit) {
 fun RoundIcon(icon: ImageVector, enabled: Boolean = true, tint: Color = LocalPal.current.on, onClick: () -> Unit) {
     val p = LocalPal.current
     Box(
-        Modifier.size(40.dp).then(if (enabled) Modifier.tap(onClick = onClick) else Modifier).clip(CircleShape).background(p.surfHigh),
+        Modifier.size(34.dp).then(if (enabled) Modifier.tap(onClick = onClick) else Modifier).clip(CircleShape).background(p.surfHigh),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, Modifier.size(20.dp), tint = if (enabled) tint else tint.copy(alpha = .3f)) }
+    ) { Icon(icon, null, Modifier.size(17.dp), tint = if (enabled) tint else tint.copy(alpha = .3f)) }
 }

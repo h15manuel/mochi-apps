@@ -58,22 +58,22 @@ fun HomeScreen(app: AppState, actions: Actions) {
         FilterChip(if (shizOk) "Shizuku" else "Shizuku caído", false, dot = if (shizOk) p.ok else p.live) { app.checkShizuku() }
         if (!app.fresh) FilterChip("Guardado", false, icon = Ic.refresh) { app.launch { app.refresh() } }
     }
-    Gap(18.dp)
+    Gap(14.dp)
 
     // ── tarjeta principal: qué hay en la tele ──
-    Card(Modifier.fillMaxWidth(), shape = R48, color = p.hero, pad = 0.dp, onClick = { app.tab = 1 }) {
-        Row(Modifier.padding(start = 22.dp, end = 24.dp, top = 26.dp, bottom = 26.dp), verticalAlignment = Alignment.CenterVertically) {
+    Card(Modifier.fillMaxWidth(), shape = R36, color = p.hero, pad = 0.dp, onClick = { app.tab = 1 }) {
+        Row(Modifier.padding(start = 18.dp, end = 20.dp, top = 18.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             val spin = rememberInfiniteTransition(label = "spin")
             val rot by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(18000), RepeatMode.Restart), label = "r")
-            Box(Modifier.size(104.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(104.dp).graphicsLayer { rotationZ = if (playing) rot else 0f }.clip(Cookie).background(p.onPriCont.copy(alpha = .16f)))
-                if (info.optString("avatar").isNotEmpty()) Avatar(info.optString("avatar"), 70.dp, live = playing)
-                else Icon(Ic.trend, null, Modifier.size(40.dp), tint = p.onPriCont)
+            Box(Modifier.size(76.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(76.dp).graphicsLayer { rotationZ = if (playing) rot else 0f }.clip(Cookie).background(p.onPriCont.copy(alpha = .16f)))
+                if (info.optString("avatar").isNotEmpty()) Avatar(info.optString("avatar"), 52.dp, live = playing)
+                else Icon(Ic.trend, null, Modifier.size(30.dp), tint = p.onPriCont)
             }
-            Box(Modifier.width(18.dp))
+            Box(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Label(if (playing) "En vivo ahora" else "En la tele", color = p.onPriCont.copy(alpha = .85f))
-                Num(info.optString("name").ifEmpty { channel.ifEmpty { "Nada abierto" } }, 36f, p.onPriCont)
+                Num(info.optString("name").ifEmpty { channel.ifEmpty { "Nada abierto" } }, 26f, p.onPriCont)
                 Sub(
                     when {
                         channel.isEmpty() -> "Elegí un canal abajo"
@@ -89,10 +89,10 @@ fun HomeScreen(app: AppState, actions: Actions) {
     Gap(14.dp)
 
     // ── captura de la tele ──
-    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(R36).background(p.card).tap(pressed = .98f) { app.sheet = Sheet.Shot }) {
+    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(R28).background(p.card).tap(pressed = .98f) { app.sheet = Sheet.Shot }) {
         val shot = app.shot
         if (shot != null) Image(shot, "Captura de la tele", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else CenterBox(Modifier.fillMaxSize()) { Sub("Tocá la cámara de arriba para ver la tele", modifier = Modifier.padding(24.dp)) }
+        else CenterBox(Modifier.fillMaxSize()) { Sub("Tocá acá para capturar la tele", modifier = Modifier.padding(24.dp)) }
         Row(Modifier.align(Alignment.TopStart).padding(14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (playing) Pill("EN VIVO", p.live, Color.White)
             if (app.shotAt.isNotEmpty()) Pill("CAPTURA ${app.shotAt}", Color.Black.copy(alpha = .55f), Color.White)
@@ -117,16 +117,16 @@ fun HomeScreen(app: AppState, actions: Actions) {
             when {
                 !a.optBoolean("enabled") -> "Toca para encender"
                 a.optBoolean("paused") -> (if (until > 0) "Hasta las ${clock(until * 1000)} · " else "") + "toca para reanudar"
-                else -> "Abre tus canales solo"
+                else -> "Abre tus canales"
             },
-            Modifier.weight(1f), size = 26f, trailing = Ic.auto,
+            Modifier.weight(1f), size = 21f, trailing = Ic.auto,
             valueColor = if (a.optBoolean("enabled") && !a.optBoolean("paused")) p.on else p.onVar,
         ) { app.autoTile() }
         StatTile(
             "Despertador",
             if (al.optBoolean("enabled")) al.optString("time", "—") else "Apagado",
             if (al.optBoolean("enabled")) al.optString("content", "Pluto TV") else "Toca para configurar",
-            Modifier.weight(1f), size = 26f, trailing = Ic.alarm,
+            Modifier.weight(1f), size = 21f, trailing = Ic.alarm,
             valueColor = if (al.optBoolean("enabled")) p.on else p.onVar,
         ) { app.sheet = Sheet.Alarm }
     }
@@ -139,7 +139,7 @@ fun HomeScreen(app: AppState, actions: Actions) {
         val ramU = sys?.dbl("ram_used_mb"); val ramT = sys?.dbl("ram_total_mb")
         MiniTile("RAM", if (ramU != null && ramT != null && ramT > 0) "${Math.round(ramU / ramT * 100)}%" else "—", if (ramT != null) "de " + mb(ramT) else "sin dato", p.blue, Modifier.weight(1f)) { app.tab = 3 }
         val dU = sys?.dbl("disk_used_mb"); val dT = sys?.dbl("disk_total_mb")
-        MiniTile("Disco", if (dU != null && dT != null && dT > 0) "${Math.round(dU / dT * 100)}%" else "—", if (dT != null && dU != null) "libre " + mb(dT - dU) else "sin dato", p.violet, Modifier.weight(1f)) { app.tab = 3 }
+        MiniTile("Disco", if (dU != null && dT != null && dT > 0) "${Math.round(dU / dT * 100)}%" else "—", if (dT != null && dU != null) mb(dT - dU) + " libre" else "sin dato", p.violet, Modifier.weight(1f)) { app.tab = 3 }
     }
     Gap(14.dp)
 
@@ -162,26 +162,26 @@ fun HomeScreen(app: AppState, actions: Actions) {
         for (c in chans) {
             val sel = channel.isNotEmpty() && c.optString("login").equals(channel, true)
             Column(
-                Modifier.width(92.dp).clip(RoundedCornerShape(28.dp)).background(if (sel) p.secCont else p.card)
-                    .tap { app.openChannel(c.optString("login"), c.optString("name")) }.padding(vertical = 14.dp, horizontal = 6.dp),
+                Modifier.width(78.dp).clip(RoundedCornerShape(24.dp)).background(if (sel) p.secCont else p.card)
+                    .tap { app.openChannel(c.optString("login"), c.optString("name")) }.padding(vertical = 10.dp, horizontal = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Avatar(c.optString("avatar"), 60.dp, live = c.optBoolean("live"), shape = if (sel) Cookie else androidx.compose.foundation.shape.CircleShape)
+                Avatar(c.optString("avatar"), 48.dp, live = c.optBoolean("live"), shape = if (sel) Cookie else androidx.compose.foundation.shape.CircleShape)
                 Gap(8.dp)
-                Text(c.optString("name"), color = if (sel) p.onSecCont else p.on, fontFamily = Fonts.semi, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                Text(c.optString("name"), color = if (sel) p.onSecCont else p.on, fontFamily = Fonts.semi, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             }
         }
     }
 
     // ── últimos avisos ──
     Section("Últimos avisos")
-    Card(Modifier.fillMaxWidth(), pad = 18.dp) {
+    Card(Modifier.fillMaxWidth(), pad = 16.dp) {
         if (app.history.isEmpty()) Sub("Todavía no hay avisos. Acá vas a ver directos, reinicios y el despertador.")
         app.history.take(5).forEachIndexed { i, h ->
             if (i > 0) Box(Modifier.fillMaxWidth().padding(vertical = 10.dp).size(1.dp).background(p.outlineVar.copy(alpha = .6f)))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(h.optString("title"), color = p.on, fontFamily = Fonts.semi, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(h.optString("title"), color = p.on, fontFamily = Fonts.semi, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Sub(h.optString("text"), maxLines = 2)
                 }
                 Box(Modifier.width(10.dp))
@@ -193,10 +193,10 @@ fun HomeScreen(app: AppState, actions: Actions) {
 
 @Composable
 fun MiniTile(label: String, value: String, note: String, color: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Card(modifier, shape = R36, pad = 18.dp, onClick = onClick) {
+    Card(modifier, shape = R28, pad = 14.dp, onClick = onClick) {
         Label(label)
-        Gap(8.dp)
-        Num(value, 26f, color)
+        Gap(6.dp)
+        Num(value, 21f, color)
         Gap(2.dp)
         Sub(note, maxLines = 1)
     }

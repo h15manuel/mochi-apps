@@ -59,6 +59,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -79,7 +81,9 @@ fun MochiRoot(act: MainActivity) {
         ic.isAppearanceLightStatusBars = !dark
         ic.isAppearanceLightNavigationBars = !dark
     }
-    CompositionLocalProvider(LocalPal provides pal, LocalNumScale provides look.numbers / 100f) {
+    val d = LocalDensity.current
+    val scaled = Density(d.density * look.ui / 100f, d.fontScale)
+    CompositionLocalProvider(LocalPal provides pal, LocalDensity provides scaled) {
         MaterialTheme(colorScheme = pal.scheme()) { MochiScreen(act) }
     }
 }
@@ -131,7 +135,7 @@ private fun MochiScreen(act: MainActivity) {
         }
         val uiAlpha by animateFloatAsState(if (app.showWall) 0f else 1f, tween(300), label = "ui")
         Column(Modifier.fillMaxSize().graphicsLayer { alpha = uiAlpha }) {
-            Header(app, TITLES[app.tab], if (app.tab == 0) "Tele · " + longDate() else longDate())
+            Header(app, TITLES[app.tab])
             Box(Modifier.weight(1f)) {
                 if (!app.configured) {
                     Gate("Falta configurar la app (clave del buzón).\nSe hace una vez por adb, como siempre.")
@@ -159,7 +163,7 @@ private fun MochiScreen(act: MainActivity) {
 
         SheetHost(app, actions)
 
-        SnackbarHost(app.snacks, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 96.dp)) { d ->
+        SnackbarHost(app.snacks, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 80.dp)) { d ->
             Text(
                 d.visuals.message,
                 Modifier.padding(horizontal = 16.dp).fillMaxWidth().shadow(16.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp))
@@ -174,21 +178,19 @@ private fun MochiScreen(act: MainActivity) {
 class Actions(val pickWall: () -> Unit, val pickApk: () -> Unit)
 
 @Composable
-private fun Header(app: AppState, title: String, subtitle: String) {
+private fun Header(app: AppState, title: String) {
     val p = LocalPal.current
     Row(
-        Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(start = 24.dp, end = 14.dp, top = 18.dp, bottom = 14.dp),
+        Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(start = 22.dp, end = 10.dp, top = 14.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, color = p.on, fontFamily = Fonts.display, fontSize = 40.sp, letterSpacing = (-.02).em, maxLines = 1)
-            Text(subtitle, color = p.onVar, fontFamily = Fonts.medium, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, color = p.on, fontFamily = Fonts.display, fontSize = 32.sp, letterSpacing = (-.02).em, maxLines = 1)
         }
         HeadButton(Ic.eye, p.on) { app.sheet = Sheet.Shot; if (app.shot == null) app.loadShot() }
         HeadButton(Ic.heart, p.heart) {
             if (app.hasWall) app.showWall = !app.showWall else app.snack("Poné un fondo en Ajustes y el corazón lo muestra completo")
         }
-        HeadButton(Ic.cam, p.violet, filled = true) { app.tab = 0; app.loadShot() }
     }
 }
 
@@ -207,7 +209,7 @@ private fun Gate(text: String, onClick: () -> Unit = {}) {
 private fun NavBar(app: AppState) {
     val p = LocalPal.current
     Row(
-        Modifier.fillMaxWidth().background(p.nav).windowInsetsPadding(WindowInsets.navigationBars).padding(top = 12.dp, bottom = 10.dp),
+        Modifier.fillMaxWidth().background(p.nav).windowInsetsPadding(WindowInsets.navigationBars).padding(top = 10.dp, bottom = 8.dp),
     ) {
         NavItem(Ic.home, "Inicio", app.tab == 0) { app.tab = 0 }
         NavItem(Ic.tv, "Canales", app.tab == 1) { app.tab = 1; if (app.followed == null) app.loadFollowed() }
@@ -223,13 +225,13 @@ private fun RowScope.NavItem(icon: ImageVector, label: String, selected: Boolean
     val a by animateFloatAsState(if (selected) 1f else 0f, springSoft(), label = "a")
     Column(
         Modifier.weight(1f).tap(onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Box(Modifier.size(80.dp, 44.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(64.dp, 36.dp), contentAlignment = Alignment.Center) {
             Box(Modifier.fillMaxSize().graphicsLayer { scaleX = sx; alpha = a }.clip(RoundedCornerShape(50)).background(p.secCont))
-            Icon(icon, label, Modifier.size(28.dp), tint = if (selected) p.onSecCont else p.onVar)
+            Icon(icon, label, Modifier.size(22.dp), tint = if (selected) p.onSecCont else p.onVar)
         }
-        Text(label, color = if (selected) p.on else p.onVar, fontFamily = Fonts.semi, fontSize = 16.sp)
+        Text(label, color = if (selected) p.on else p.onVar, fontFamily = Fonts.semi, fontSize = 13.sp)
     }
 }
 

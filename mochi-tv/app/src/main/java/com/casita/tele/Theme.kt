@@ -21,12 +21,12 @@ data class Look(
     val mode: String = "dark",          // system | light | dark
     val materialYou: Boolean = false,
     val color: Int = 2,                 // índice de COLORS
-    val numbers: Int = 100,             // tamaño de las cifras, 75..125 %
+    val ui: Int = 90,                   // tamaño de la interfaz, 70..120 %
     val dim: Int = 45,                  // oscurecer el fondo, 0..90 %
     val blur: Int = 0,                  // desenfoque del fondo, 0..25 dp
 ) {
     fun json(): String = JSONObject().put("mode", mode).put("materialYou", materialYou).put("color", color)
-        .put("numbers", numbers).put("dim", dim).put("blur", blur).toString()
+        .put("ui", ui).put("dim", dim).put("blur", blur).toString()
 
     companion object {
         fun load(ctx: Context): Look {
@@ -35,7 +35,7 @@ data class Look(
                 val o = JSONObject(s)
                 Look(
                     o.optString("mode", "dark"), o.optBoolean("materialYou"), o.optInt("color", 2).coerceIn(0, COLORS.size - 1),
-                    o.optInt("numbers", 100).coerceIn(75, 125), o.optInt("dim", 45).coerceIn(0, 90), o.optInt("blur", 0).coerceIn(0, 25),
+                    o.optInt("ui", 90).coerceIn(70, 120), o.optInt("dim", 45).coerceIn(0, 90), o.optInt("blur", 0).coerceIn(0, 25),
                 )
             } catch (e: Exception) { Look() }
         }

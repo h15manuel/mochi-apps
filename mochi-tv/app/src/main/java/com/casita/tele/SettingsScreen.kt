@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -81,7 +82,7 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
             val last = pts.last().second
             val peak = pts.maxOf { it.second }
             Row(verticalAlignment = Alignment.Bottom) {
-                Num("${Math.round(last)} °C", 44f, tempColor(last))
+                Num("${Math.round(last)} °C", 32f, tempColor(last))
                 Fill()
                 Sub("máx. ${Math.round(peak)} °C\núltima hora", maxLines = 2)
             }
@@ -119,25 +120,28 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
         Gap(6.dp)
         Label("Color")
         Gap(12.dp)
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             COLORS.toList().chunked(5).forEachIndexed { row, hues ->
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    hues.forEachIndexed { j, h ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for (j in 0 until 5) {
                         val i = row * 5 + j
+                        if (j >= hues.size) { Box(Modifier.weight(1f)); continue }
+                        val h = hues[j]
                         val sel = i == look.color && !look.materialYou
                         Box(
-                            Modifier.size(58.dp).tap(strong = true) { act.changeLook(look.copy(color = i, materialYou = false)) }
-                                .then(if (sel) Modifier.border(4.dp, p.on, CircleShape) else Modifier)
-                                .padding(if (sel) 6.dp else 0.dp).clip(CircleShape).background(hsl(h, 62, 58)),
+                            Modifier.weight(1f).aspectRatio(1f).tap(strong = true) { act.changeLook(look.copy(color = i, materialYou = false)) }
+                                .then(if (sel) Modifier.border(3.dp, p.on, CircleShape) else Modifier)
+                                .padding(if (sel) 5.dp else 0.dp).clip(CircleShape).background(hsl(h, 62, 58)),
                             contentAlignment = Alignment.Center,
-                        ) { if (sel) Icon(Ic.check, null, Modifier.size(28.dp), tint = Color.White) }
+                        ) { if (sel) Icon(Ic.check, null, Modifier.size(22.dp), tint = Color.White) }
                     }
                 }
             }
         }
         Gap(8.dp)
-        var num by remember(look.numbers) { mutableIntStateOf(look.numbers) }
-        MSlider("Tamaño de las cifras", num, 75..125, "%", { num = it }) { act.changeLook(look.copy(numbers = num)) }
+        var ui by remember(look.ui) { mutableIntStateOf(look.ui) }
+        MSlider("Tamaño de la interfaz", ui, 70..120, "%", { ui = it }) { act.changeLook(look.copy(ui = ui)) }
+        Sub("Achica o agranda todo: letras, íconos y tarjetas.")
     }
     Gap(16.dp)
 
@@ -145,11 +149,11 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
     Card(Modifier.fillMaxWidth()) {
         CardHeader(Ic.image, "Fondo de pantalla")
         Gap(14.dp)
-        Text("Poné una foto detrás de la app. El corazón de arriba la muestra completa.", color = p.on, fontFamily = Fonts.body, fontSize = 18.sp, lineHeight = 25.sp)
+        Text("Poné una foto detrás de la app. El corazón de arriba la muestra completa.", color = p.on, fontFamily = Fonts.body, fontSize = 15.sp, lineHeight = 21.sp)
         Gap(14.dp)
         val w = act.wall
         if (w != null) {
-            Image(w, null, Modifier.fillMaxWidth().height(160.dp).clip(R28), contentScale = ContentScale.Crop)
+            Image(w, null, Modifier.fillMaxWidth().height(130.dp).clip(R28), contentScale = ContentScale.Crop)
             Gap(14.dp)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -180,7 +184,7 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
 private fun UsageRow(label: String, used: Double, total: Double, color: Color) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Label(label, modifier = Modifier.weight(1f))
-        Text(mb(used) + " / " + mb(total), color = LocalPal.current.on, fontFamily = Fonts.semi, fontSize = 15.sp)
+        Text(mb(used) + " / " + mb(total), color = LocalPal.current.on, fontFamily = Fonts.semi, fontSize = 13.sp)
     }
     Gap(8.dp)
     Bar((used / total).toFloat(), color)
@@ -190,7 +194,7 @@ private fun UsageRow(label: String, used: Double, total: Double, color: Color) {
 @Composable
 private fun Spark(pts: List<Pair<Double, Double>>) {
     val p = LocalPal.current
-    Canvas(Modifier.fillMaxWidth().height(70.dp)) {
+    Canvas(Modifier.fillMaxWidth().height(56.dp)) {
         if (pts.size < 2) return@Canvas
         val t0 = pts.first().first
         val t1 = maxOf(pts.last().first, t0 + 1)

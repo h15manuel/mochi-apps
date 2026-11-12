@@ -192,9 +192,9 @@ val R48 = RoundedCornerShape(48.dp)
 @Composable
 fun Card(
     modifier: Modifier = Modifier,
-    shape: Shape = R36,
+    shape: Shape = R28,
     color: Color = LocalPal.current.card,
-    pad: Dp = 22.dp,
+    pad: Dp = 18.dp,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -205,27 +205,27 @@ fun Card(
 /** Etiqueta en mayúsculas espaciadas («SOBRANTE», «CAJA CHICA»…). */
 @Composable
 fun Label(text: String, color: Color = LocalPal.current.onVar, modifier: Modifier = Modifier) =
-    Text(text.uppercase(), modifier, color = color, fontFamily = Fonts.semi, fontSize = 13.sp, letterSpacing = .12.em, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(text.uppercase(), modifier, color = color, fontFamily = Fonts.semi, fontSize = 12.sp, letterSpacing = .1.em, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
 /** Cifra grande (respeta «Tamaño de las cifras»). */
 @Composable
 fun Num(text: String, size: Float, color: Color = LocalPal.current.on, modifier: Modifier = Modifier, font: FontFamily = Fonts.number) =
-    Text(text, modifier, color = color, fontFamily = font, fontSize = (size * LocalNumScale.current).sp, letterSpacing = (-.02).em, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(text, modifier, color = color, fontFamily = font, fontSize = size.sp, letterSpacing = (-.02).em, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
 @Composable
 fun Sub(text: String, color: Color = LocalPal.current.onVar, maxLines: Int = 2, modifier: Modifier = Modifier) =
-    Text(text, modifier, color = color, fontFamily = Fonts.medium, fontSize = 14.sp, lineHeight = 19.sp, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+    Text(text, modifier, color = color, fontFamily = Fonts.medium, fontSize = 13.sp, lineHeight = 18.sp, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 
 /** Mosaico de dato: etiqueta, cifra, nota (como TOTAL DINERO / AVANCES). */
 @Composable
 fun StatTile(label: String, value: String, note: String? = null, modifier: Modifier = Modifier, valueColor: Color = LocalPal.current.on, size: Float = 30f, trailing: ImageVector? = null, onClick: (() -> Unit)? = null) {
     val p = LocalPal.current
-    Card(modifier, shape = R36, pad = 20.dp, onClick = onClick) {
+    Card(modifier, shape = R28, pad = 18.dp, onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Label(label, modifier = Modifier.weight(1f))
-            if (trailing != null) Icon(trailing, null, Modifier.size(22.dp), tint = p.violet)
+            if (trailing != null) Icon(trailing, null, Modifier.size(18.dp), tint = p.violet)
         }
-        Box(Modifier.height(10.dp))
+        Box(Modifier.height(6.dp))
         Num(value, size, valueColor)
         if (note != null) { Box(Modifier.height(4.dp)); Sub(note) }
     }
@@ -236,13 +236,13 @@ fun StatTile(label: String, value: String, note: String? = null, modifier: Modif
 fun ActionPill(icon: ImageVector, label: String, bubble: Color, modifier: Modifier = Modifier, shape: Shape = Clover, onClick: () -> Unit) {
     val p = LocalPal.current
     Row(
-        modifier.tap(onClick = onClick).clip(RoundedCornerShape(50)).background(p.card).padding(start = 12.dp, end = 18.dp, top = 12.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+        modifier.tap(onClick = onClick).clip(RoundedCornerShape(50)).background(p.card).padding(start = 10.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(56.dp).clip(shape).background(bubble), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(26.dp), tint = Color.White)
+        Box(Modifier.size(44.dp).clip(shape).background(bubble), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(22.dp), tint = Color.White)
         }
-        Text(label, color = p.on, fontFamily = Fonts.title, fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, color = p.on, fontFamily = Fonts.title, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -251,9 +251,9 @@ fun ActionPill(icon: ImageVector, label: String, bubble: Color, modifier: Modifi
 fun HeadButton(icon: ImageVector, tint: Color, filled: Boolean = false, onClick: () -> Unit) {
     val p = LocalPal.current
     Box(
-        Modifier.size(56.dp).tap(onClick = onClick).clip(CircleShape).background(if (filled) p.secCont else Color.Transparent),
+        Modifier.size(44.dp).tap(onClick = onClick).clip(CircleShape).background(if (filled) p.secCont else Color.Transparent),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, Modifier.size(28.dp), tint = tint) }
+    ) { Icon(icon, null, Modifier.size(24.dp), tint = tint) }
 }
 
 /** Chip de filtro: seleccionado con ✓ y relleno tonal; si no, solo borde. */
@@ -265,17 +265,17 @@ fun FilterChip(text: String, selected: Boolean, icon: ImageVector? = null, dot: 
         Modifier.tap(onClick = onClick).clip(shape)
             .background(if (selected) p.secCont.copy(alpha = if (p.wall) .92f else 1f) else Color.Transparent)
             .then(if (selected) Modifier else Modifier.border(1.5.dp, p.outline.copy(alpha = .7f), shape))
-            .heightIn(min = 44.dp).padding(horizontal = 14.dp),
+            .heightIn(min = 36.dp).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         when {
-            selected -> Box(Modifier.size(22.dp).clip(CircleShape).background(p.onSecCont), contentAlignment = Alignment.Center) {
-                Icon(icon ?: Ic.check, null, Modifier.size(15.dp), tint = p.secCont)
+            selected -> Box(Modifier.size(18.dp).clip(CircleShape).background(p.onSecCont), contentAlignment = Alignment.Center) {
+                Icon(icon ?: Ic.check, null, Modifier.size(12.dp), tint = p.secCont)
             }
             dot != null -> Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
-            icon != null -> Icon(icon, null, Modifier.size(20.dp), tint = p.onVar)
+            icon != null -> Icon(icon, null, Modifier.size(16.dp), tint = p.onVar)
         }
-        Text(text, color = if (selected) p.onSecCont else p.onVar, fontFamily = Fonts.semi, fontSize = 16.sp, maxLines = 1)
+        Text(text, color = if (selected) p.onSecCont else p.onVar, fontFamily = Fonts.semi, fontSize = 14.sp, maxLines = 1)
     }
 }
 
@@ -296,12 +296,12 @@ fun Segmented(options: List<Pair<String, ImageVector?>>, selected: Int, modifier
             }
             Row(
                 Modifier.weight(1f).tap { onSelect(i) }.clip(shape).background(if (sel) (if (p.dark) p.onPriCont else p.pri) else p.surfHigh)
-                    .height(52.dp).padding(horizontal = 8.dp),
+                    .height(44.dp).padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
             ) {
                 val fg = if (sel) (if (p.dark) p.vivid else p.onPri) else p.on
-                if (ic != null) { Icon(ic, null, Modifier.size(20.dp), tint = fg); Box(Modifier.width(8.dp)) }
-                Text(label, color = fg, fontFamily = Fonts.semi, fontSize = 16.sp, maxLines = 1)
+                if (ic != null) { Icon(ic, null, Modifier.size(16.dp), tint = fg); Box(Modifier.width(6.dp)) }
+                Text(label, color = fg, fontFamily = Fonts.semi, fontSize = 14.sp, maxLines = 1, softWrap = false)
             }
         }
     }
@@ -311,11 +311,11 @@ fun Segmented(options: List<Pair<String, ImageVector?>>, selected: Int, modifier
 @Composable
 fun CardHeader(icon: ImageVector, title: String) {
     val p = LocalPal.current
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-        Box(Modifier.size(56.dp).clip(CircleShape).background(p.vivid), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(28.dp), tint = Color.White)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Box(Modifier.size(42.dp).clip(CircleShape).background(p.vivid), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(22.dp), tint = Color.White)
         }
-        Text(title, color = p.on, fontFamily = Fonts.medium, fontSize = 30.sp, letterSpacing = (-.01).em)
+        Text(title, color = p.on, fontFamily = Fonts.medium, fontSize = 22.sp, letterSpacing = (-.01).em)
     }
 }
 
@@ -324,14 +324,14 @@ fun CardHeader(icon: ImageVector, title: String) {
 fun SettingRow(title: String, sub: String? = null, icon: ImageVector? = null, onClick: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) {
     val p = LocalPal.current
     Row(
-        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.tap(pressed = .98f, onClick = onClick) else Modifier).heightIn(min = 64.dp).padding(vertical = 8.dp),
+        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.tap(pressed = .98f, onClick = onClick) else Modifier).heightIn(min = 54.dp).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        if (icon != null) Box(Modifier.size(44.dp).clip(Cookie).background(p.secCont), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(22.dp), tint = p.onSecCont)
+        if (icon != null) Box(Modifier.size(36.dp).clip(Cookie).background(p.secCont), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(18.dp), tint = p.onSecCont)
         }
         Column(Modifier.weight(1f)) {
-            Text(title, color = p.on, fontFamily = Fonts.semi, fontSize = 18.sp)
+            Text(title, color = p.on, fontFamily = Fonts.semi, fontSize = 15.sp)
             if (sub != null) Sub(sub)
         }
         trailing?.invoke()
@@ -349,8 +349,8 @@ fun MSlider(label: String, value: Int, range: IntRange, suffix: String, onChange
     val p = LocalPal.current
     Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, Modifier.weight(1f), color = p.on, fontFamily = Fonts.semi, fontSize = 18.sp)
-            Text("$value$suffix", color = p.onVar, fontFamily = Fonts.medium, fontSize = 18.sp)
+            Text(label, Modifier.weight(1f), color = p.on, fontFamily = Fonts.semi, fontSize = 15.sp)
+            Text("$value$suffix", color = p.onVar, fontFamily = Fonts.medium, fontSize = 15.sp)
         }
         Slider(
             value = value.toFloat(), onValueChange = { onChange(it.toInt()) }, valueRange = range.first.toFloat()..range.last.toFloat(),
@@ -367,11 +367,11 @@ fun BigButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = 
     val fg = when { danger -> p.live; tonal -> p.onSecCont; else -> p.onPri }
     Row(
         modifier.then(if (enabled) Modifier.tap(onClick = onClick) else Modifier.graphicsLayer { alpha = .45f })
-            .clip(RoundedCornerShape(50)).background(bg).heightIn(min = 56.dp).padding(horizontal = 20.dp),
+            .clip(RoundedCornerShape(50)).background(bg).heightIn(min = 46.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
-        if (icon != null) { Icon(icon, null, Modifier.size(20.dp), tint = fg); Box(Modifier.width(8.dp)) }
-        Text(text, color = fg, fontFamily = Fonts.semi, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (icon != null) { Icon(icon, null, Modifier.size(18.dp), tint = fg); Box(Modifier.width(6.dp)) }
+        Text(text, color = fg, fontFamily = Fonts.semi, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -379,17 +379,17 @@ fun BigButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = 
 fun Bar(fraction: Float, color: Color = LocalPal.current.pri, modifier: Modifier = Modifier) {
     val p = LocalPal.current
     val f by animateFloatAsState(fraction.coerceIn(0f, 1f), springSoft(), label = "bar")
-    Box(modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(50)).background(p.surfHighest)) {
-        Box(Modifier.fillMaxWidth(f).height(14.dp).clip(RoundedCornerShape(50)).background(color))
+    Box(modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(50)).background(p.surfHighest)) {
+        Box(Modifier.fillMaxWidth(f).height(10.dp).clip(RoundedCornerShape(50)).background(color))
     }
 }
 
 @Composable
 fun Section(text: String, action: String? = null, onAction: () -> Unit = {}) {
     val p = LocalPal.current
-    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 22.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 18.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Label(text, modifier = Modifier.weight(1f))
-        if (action != null) Text(action, Modifier.tap(onClick = onAction).padding(horizontal = 8.dp, vertical = 4.dp), color = p.pri, fontFamily = Fonts.semi, fontSize = 15.sp)
+        if (action != null) Text(action, Modifier.tap(onClick = onAction).padding(horizontal = 8.dp, vertical = 4.dp), color = p.pri, fontFamily = Fonts.semi, fontSize = 13.sp)
     }
 }
 

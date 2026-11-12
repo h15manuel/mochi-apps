@@ -62,7 +62,7 @@ fun SheetContent(app: AppState, s: Sheet, actions: Actions) {
 @Composable
 private fun SheetTitle(text: String) {
     val p = LocalPal.current
-    Text(text, Modifier.padding(start = 6.dp, bottom = 14.dp), color = p.on, fontFamily = Fonts.display, fontSize = 30.sp)
+    Text(text, Modifier.padding(start = 6.dp, bottom = 14.dp), color = p.on, fontFamily = Fonts.display, fontSize = 24.sp)
 }
 
 @Composable
@@ -74,11 +74,13 @@ private fun Scroll(content: @Composable ColumnScope.() -> Unit) =
 private fun AppsSheet(app: AppState, s: Sheet.Apps, actions: Actions) {
     val p = LocalPal.current
     SheetTitle(if (s.kind == "music") "Música" else "Apps de la tele")
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        BigButton("Instalar APK", Modifier.weight(1f), icon = Ic.upload, tonal = true) { actions.pickApk() }
-        BigButton("Liberar caché", Modifier.weight(1f), icon = Ic.sweep, tonal = true) { app.freeCache(s.kind) }
+    if (s.kind != "music") {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            BigButton("Instalar APK", Modifier.weight(1f), icon = Ic.upload, tonal = true) { actions.pickApk() }
+            BigButton("Liberar caché", Modifier.weight(1f), icon = Ic.sweep, tonal = true) { app.freeCache(s.kind) }
+        }
+        Gap(10.dp)
     }
-    Gap(10.dp)
     val d = s.data
     if (d == null) { Sub("Cargando apps…", modifier = Modifier.padding(16.dp)); return }
     Sub("Libre en la tele: " + mb(d.dbl("free_mb")), modifier = Modifier.padding(start = 6.dp, bottom = 6.dp))
@@ -95,11 +97,11 @@ private fun AppsSheet(app: AppState, s: Sheet.Apps, actions: Actions) {
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).tap(pressed = .98f) { app.appInfo(s.kind, a.optString("package")) }.padding(10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Box(Modifier.size(48.dp).clip(Cookie).background(p.secCont), contentAlignment = Alignment.Center) {
-                    Icon(if (s.kind == "music") Ic.music else Ic.apps, null, Modifier.size(22.dp), tint = p.onSecCont)
+                Box(Modifier.size(38.dp).clip(Cookie).background(p.secCont), contentAlignment = Alignment.Center) {
+                    Icon(if (s.kind == "music") Ic.music else Ic.apps, null, Modifier.size(18.dp), tint = p.onSecCont)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(a.optString("name"), color = p.on, fontFamily = Fonts.semi, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(a.optString("name"), color = p.on, fontFamily = Fonts.semi, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Sub(sub, maxLines = 1)
                 }
                 if (a.dbl("ram_mb") != null) Box(Modifier.size(10.dp).clip(RoundedCornerShape(50)).background(p.ok))
@@ -219,7 +221,7 @@ private fun AlarmSheet(app: AppState) {
             parts.getOrNull(0)?.toIntOrNull() ?: 7, parts.getOrNull(1)?.toIntOrNull() ?: 0, true).show()
     }) {
         Label("Hora")
-        Num(time, 54f, p.on)
+        Num(time, 40f, p.on)
         Sub("Tocá para cambiarla")
     }
     Gap(12.dp)
