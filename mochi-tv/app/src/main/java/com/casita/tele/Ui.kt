@@ -3,7 +3,18 @@ package com.casita.tele
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
@@ -210,7 +221,29 @@ fun Label(text: String, color: Color = LocalPal.current.onVar, modifier: Modifie
 /** Cifra grande (respeta «Tamaño de las cifras»). */
 @Composable
 fun Num(text: String, size: Float, color: Color = LocalPal.current.on, modifier: Modifier = Modifier, font: FontFamily = Fonts.number) =
-    Text(text, modifier, color = color, fontFamily = font, fontSize = size.sp, letterSpacing = (-.02).em, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    AnimatedContent(
+        text, modifier, label = "num",
+        transitionSpec = {
+            (slideInVertically(springSpatial()) { it / 2 } + fadeIn(tween(180))) togetherWith
+                (slideOutVertically(tween(160)) { -it / 2 } + fadeOut(tween(120))) using SizeTransform(clip = false)
+        },
+    ) { t -> Text(t, color = color, fontFamily = font, fontSize = size.sp, letterSpacing = (-.02).em, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+
+/** Aparece subiendo y aclarándose; [index] escalona las filas de una lista. */
+@Composable
+fun Modifier.enter(index: Int = 0): Modifier {
+    val a = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay(minOf(index, 12) * 32L)
+        a.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 320f))
+    }
+    return this.graphicsLayer {
+        alpha = a.value.coerceIn(0f, 1f)
+        translationY = (1f - a.value) * 36.dp.toPx()
+        val s = 0.96f + 0.04f * a.value
+        scaleX = s; scaleY = s
+    }
+}
 
 @Composable
 fun Sub(text: String, color: Color = LocalPal.current.onVar, maxLines: Int = 2, modifier: Modifier = Modifier) =

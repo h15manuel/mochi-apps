@@ -7,6 +7,26 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -143,7 +163,11 @@ private fun MochiScreen(act: MainActivity) {
                     Gate(if (app.error != null) app.error + "\nTocá para reintentar" else "Conectando con la tele…") { app.error = null; app.launch { app.refresh() } }
                 } else AnimatedContent(
                     app.tab, label = "tab",
-                    transitionSpec = { (fadeIn(tween(160)) + scaleIn(springSpatial(), initialScale = .98f)) togetherWith fadeOut(tween(90)) },
+                    transitionSpec = {
+                        val dir = if (targetState > initialState) 1 else -1
+                        (slideInHorizontally(springSpatial()) { it / 5 * dir } + fadeIn(tween(220))) togetherWith
+                            (slideOutHorizontally(tween(200)) { -it / 6 * dir } + fadeOut(tween(140)))
+                    },
                 ) { tab ->
                     Column(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
@@ -242,25 +266,90 @@ private fun SheetHost(app: AppState, actions: Actions) {
     val open = app.sheet != null
     var last by remember { mutableStateOf<Sheet?>(null) }
     if (app.sheet != null) last = app.sheet
-    val scrim by animateFloatAsState(if (open) .5f else 0f, tween(220), label = "scrim")
-    if (scrim > 0.01f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = scrim)).clickable(remember { MutableInteractionSource() }, null) { app.closeSheet() })
+    val scope = rememberCoroutineScope()
+    var drag by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(open) { if (open) drag = 0f }
+
+    /** Al soltar: si bajó bastante o con fuerza, se cierra; si no, vuelve con muelle. */
+    fun settle(velocity: Float) {
+        scope.launch {
+            if (drag > 260f || velocity > 1600f) {
+                app.closeSheet()
+                if (app.sheet != null) animate(drag, 0f, animationSpec = springSpatial()) { v, _ -> drag = v }
+            } else animate(drag, 0f, animationSpec = springSpatial()) { v, _ -> drag = v }
+        }
+    }
+    // La lista de adentro se desplaza primero; cuando llega arriba, el gesto baja la hoja entera.
+    val nested = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < 0 && drag > 0f) { val c = maxOf(available.y, -drag); drag += c; return Offset(0f, c) }
+                return Offset.Zero
+            }
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y > 0 && source == NestedScrollSource.UserInput) { drag += available.y; return Offset(0f, available.y) }
+                return Offset.Zero
+            }
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (drag > 0f) { settle(available.y); return available }
+                return Velocity.Zero
+            }
+        }
+    }
+
+    val scrim by animateFloatAsState(if (open) .5f else 0f, tween(260), label = "scrim")
+    val shown = (scrim * (1f - drag / 1400f)).coerceIn(0f, .5f)
+    if (scrim > 0.01f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = shown)).clickable(remember { MutableInteractionSource() }, null) { app.closeSheet() })
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         AnimatedVisibility(
             open,
-            enter = slideInVertically(springSpatial()) { it } + fadeIn(tween(120)),
-            exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(200)),
+            enter = slideInVertically(spring(dampingRatio = 0.82f, stiffness = 260f)) { it } + fadeIn(tween(160)),
+            exit = slideOutVertically(tween(240)) { it } + fadeOut(tween(240)),
         ) {
             Column(
-                Modifier.fillMaxWidth().heightIn(max = 720.dp).clip(RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp)).background(p.surf)
+                Modifier.fillMaxWidth().offset { IntOffset(0, drag.roundToInt()) }
+                    .heightIn(max = 720.dp).clip(RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp)).background(p.surf)
                     .clickable(remember { MutableInteractionSource() }, null) { }
+                    .nestedScroll(nested)
+                    .draggable(
+                        rememberDraggableState { d -> drag = (drag + d).coerceAtLeast(0f) }, Orientation.Vertical,
+                        onDragStopped = { v -> settle(v) },
+                    )
+                    .animateContentSize(spring(dampingRatio = 0.85f, stiffness = 300f))
                     .windowInsetsPadding(WindowInsets.navigationBars).imePadding()
                     .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 16.dp),
             ) {
                 Box(Modifier.align(Alignment.CenterHorizontally).size(40.dp, 5.dp).clip(RoundedCornerShape(50)).background(p.outlineVar))
                 Gap(10.dp)
                 val s = app.sheet ?: last
-                if (s != null) SheetContent(app, s, actions)
+                if (s != null) AnimatedContent(
+                    s, label = "sheet",
+                    contentKey = { sheetKey(it) },
+                    transitionSpec = {
+                        val fwd = sheetDepth(targetState) - sheetDepth(initialState)
+                        if (fwd != 0) {
+                            (slideInHorizontally(springSpatial()) { it / 3 * fwd } + fadeIn(tween(220))) togetherWith
+                                (slideOutHorizontally(tween(200)) { -it / 4 * fwd } + fadeOut(tween(150))) using SizeTransform(clip = false)
+                        } else {
+                            (fadeIn(tween(260, delayMillis = 60)) + scaleIn(springSpatial(), initialScale = .97f)) togetherWith
+                                fadeOut(tween(120)) using SizeTransform(clip = false)
+                        }
+                    },
+                ) { st -> Column { SheetContent(app, st, actions) } }
             }
         }
     }
 }
+
+/** Mismo contenido = misma clave (así las actualizaciones no reinician la animación). */
+private fun sheetKey(s: Sheet): String = when (s) {
+    is Sheet.Apps -> "apps:" + s.kind + ":" + (s.data != null)
+    is Sheet.AppInfo -> "info:" + s.app.optString("package")
+    is Sheet.Apk -> "apk"
+    Sheet.Alarm -> "alarm"
+    Sheet.Keyboard -> "kb"
+    Sheet.Shot -> "shot"
+}
+
+/** Profundidad para saber si se entra (→) o se vuelve (←). */
+private fun sheetDepth(s: Sheet): Int = if (s is Sheet.AppInfo) 1 else 0

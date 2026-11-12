@@ -61,7 +61,7 @@ fun HomeScreen(app: AppState, actions: Actions) {
     Gap(14.dp)
 
     // ── tarjeta principal: qué hay en la tele ──
-    Card(Modifier.fillMaxWidth(), shape = R36, color = p.hero, pad = 0.dp, onClick = { app.tab = 1 }) {
+    Card(Modifier.fillMaxWidth().enter(0), shape = R36, color = p.hero, pad = 0.dp, onClick = { app.tab = 1 }) {
         Row(Modifier.padding(start = 18.dp, end = 20.dp, top = 18.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             val spin = rememberInfiniteTransition(label = "spin")
             val rot by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(18000), RepeatMode.Restart), label = "r")
@@ -89,7 +89,7 @@ fun HomeScreen(app: AppState, actions: Actions) {
     Gap(14.dp)
 
     // ── captura de la tele ──
-    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(R28).background(p.card).tap(pressed = .98f) { app.sheet = Sheet.Shot }) {
+    Box(Modifier.fillMaxWidth().enter(1).aspectRatio(16f / 9f).clip(R28).background(p.card).tap(pressed = .98f) { app.sheet = Sheet.Shot }) {
         val shot = app.shot
         if (shot != null) Image(shot, "Captura de la tele", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         else CenterBox(Modifier.fillMaxSize()) { Sub("Tocá acá para capturar la tele", modifier = Modifier.padding(24.dp)) }
@@ -110,7 +110,7 @@ fun HomeScreen(app: AppState, actions: Actions) {
     val a = s.optJSONObject("auto") ?: JSONObject()
     val al = s.optJSONObject("alarm") ?: JSONObject()
     val until = a.optLong("until")
-    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    Row(Modifier.enter(2), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         StatTile(
             "Automático",
             when { !a.optBoolean("enabled") -> "Apagado"; a.optBoolean("paused") -> "En pausa"; else -> "Encendido" },
@@ -134,7 +134,7 @@ fun HomeScreen(app: AppState, actions: Actions) {
 
     // ── temperatura, RAM, disco (como Propinas / Créditos / Cupones) ──
     val sys = s.optJSONObject("sys")
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.enter(3), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         MiniTile("Temp.", if (temp.isNaN()) "—" else "${Math.round(temp)}°", if (temp.isNaN()) "sin dato" else "del chip", p.amber, Modifier.weight(1f)) { app.tab = 3 }
         val ramU = sys?.dbl("ram_used_mb"); val ramT = sys?.dbl("ram_total_mb")
         MiniTile("RAM", if (ramU != null && ramT != null && ramT > 0) "${Math.round(ramU / ramT * 100)}%" else "—", if (ramT != null) "de " + mb(ramT) else "sin dato", p.blue, Modifier.weight(1f)) { app.tab = 3 }
@@ -144,12 +144,12 @@ fun HomeScreen(app: AppState, actions: Actions) {
     Gap(14.dp)
 
     // ── atajos ──
-    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    Row(Modifier.enter(4), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         ActionPill(Ic.apps, "Apps", p.vivid, Modifier.weight(1f)) { app.openApps(null) }
         ActionPill(Ic.music, "Música", Color(0xFF1F4E9A), Modifier.weight(1f), shape = Flower) { app.openApps("music") }
     }
     Gap(12.dp)
-    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    Row(Modifier.enter(5), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         ActionPill(Ic.upload, "Instalar", Color(0xFF8A3FA0), Modifier.weight(1f), shape = Cookie) { actions.pickApk() }
         ActionPill(Ic.remote, "Control", Color(0xFF0F6B5C), Modifier.weight(1f), shape = Clover) { app.tab = 2 }
     }
@@ -162,7 +162,7 @@ fun HomeScreen(app: AppState, actions: Actions) {
         for (c in chans) {
             val sel = channel.isNotEmpty() && c.optString("login").equals(channel, true)
             Column(
-                Modifier.width(78.dp).clip(RoundedCornerShape(24.dp)).background(if (sel) p.secCont else p.card)
+                Modifier.width(78.dp).enter(6).clip(RoundedCornerShape(24.dp)).background(if (sel) p.secCont else p.card)
                     .tap { app.openChannel(c.optString("login"), c.optString("name")) }.padding(vertical = 10.dp, horizontal = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {

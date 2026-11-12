@@ -87,14 +87,14 @@ private fun AppsSheet(app: AppState, s: Sheet.Apps, actions: Actions) {
     val apps = d.optJSONArray("apps").objects()
     Scroll {
         if (apps.isEmpty()) Sub("No encontré apps", modifier = Modifier.padding(16.dp))
-        apps.forEach { a ->
+        apps.forEachIndexed { idx, a ->
             val sub = listOfNotNull(
                 a.optString("version").takeIf { it.isNotEmpty() }?.let { "v$it" },
                 a.dbl("size_mb")?.let { mb(it) },
                 a.dbl("ram_mb")?.let { "RAM " + mb(it) },
             ).joinToString(" · ").ifEmpty { a.optString("package") }
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).tap(pressed = .98f) { app.appInfo(s.kind, a.optString("package")) }.padding(10.dp),
+                Modifier.fillMaxWidth().enter(idx).clip(RoundedCornerShape(24.dp)).tap(pressed = .98f) { app.appInfo(s.kind, a.optString("package")) }.padding(10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Box(Modifier.size(38.dp).clip(Cookie).background(p.secCont), contentAlignment = Alignment.Center) {
@@ -128,10 +128,10 @@ private fun AppInfoSheet(app: AppState, s: Sheet.AppInfo) {
             "Actualizada" to day(a.optLong("updated_at")),
             "Paquete" to a.optString("package"),
         )
-        Card(Modifier.fillMaxWidth(), color = p.surfHigh, pad = 18.dp) {
+        Card(Modifier.fillMaxWidth().enter(0), color = p.surfHigh, pad = 18.dp) {
             rows.forEachIndexed { i, (k, v) ->
                 if (i > 0) Gap(10.dp)
-                Row {
+                Row(Modifier.enter(i + 1)) {
                     Text(k, Modifier.weight(1f), color = p.onVar, fontFamily = Fonts.medium, fontSize = 15.sp)
                     Text(v, Modifier.weight(1.3f), color = p.on, fontFamily = Fonts.semi, fontSize = 15.sp)
                 }
@@ -140,12 +140,12 @@ private fun AppInfoSheet(app: AppState, s: Sheet.AppInfo) {
         Gap(14.dp)
         var armed by remember(a.optString("package")) { mutableStateOf(false) }
         LaunchedEffect(armed) { if (armed) { delay(4000); armed = false } }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.enter(10), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (a.optBoolean("launchable")) BigButton("Abrir", Modifier.weight(1f), icon = Ic.play) { app.appDo(s.kind, a.optString("package"), "open") }
             if (a.optBoolean("running") && !a.optBoolean("protected")) BigButton("Detener", Modifier.weight(1f), icon = Ic.stop, tonal = true) { app.appDo(s.kind, a.optString("package"), "stop") }
         }
         Gap(10.dp)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.enter(11), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (a.optBoolean("can_uninstall")) BigButton(if (armed) "¿Seguro? Tocá otra vez" else "Desinstalar", Modifier.weight(1f), danger = true) {
                 if (!armed) armed = true else app.appDo(s.kind, a.optString("package"), "uninstall")
             }

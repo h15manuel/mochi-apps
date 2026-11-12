@@ -1,5 +1,6 @@
 package com.casita.tele
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,10 +70,10 @@ fun ChannelsScreen(app: AppState) {
     val results = app.searchResults
     if (q.isNotBlank() && results != null) {
         Section("Resultados")
-        Card(Modifier.fillMaxWidth(), pad = 10.dp) {
+        Card(Modifier.fillMaxWidth().animateContentSize(springSoft()), pad = 10.dp) {
             if (results.isEmpty()) Sub("Sin resultados", modifier = Modifier.padding(12.dp))
-            results.forEach { c ->
-                ChannelRow(c, c.optBoolean("live"), if (c.optBoolean("live")) liveSub(c) else "Desconectado", onClick = { app.openChannel(c.optString("login"), c.optString("name")) }) {
+            results.forEachIndexed { i, c ->
+                ChannelRow(c, c.optBoolean("live"), if (c.optBoolean("live")) liveSub(c) else "Desconectado", onClick = { app.openChannel(c.optString("login"), c.optString("name")) }, index = i) {
                     SmallButton("+ Lista") { app.addChannel(c.optString("login"), c.optString("name")) }
                 }
             }
@@ -81,7 +82,7 @@ fun ChannelsScreen(app: AppState) {
 
     // ── canales que seguís ──
     Section("Seguidos en vivo", if (app.twitchUser) "Actualizar" else null) { app.loadFollowed() }
-    Card(Modifier.fillMaxWidth(), pad = if (app.twitchUser) 10.dp else 22.dp) {
+    Card(Modifier.fillMaxWidth().animateContentSize(springSoft()), pad = if (app.twitchUser) 10.dp else 22.dp) {
         val code = app.twitchCode
         when {
             code != null -> {
@@ -99,8 +100,8 @@ fun ChannelsScreen(app: AppState) {
             app.followedError != null -> Sub("No pude traer tus canales: ${app.followedError}", modifier = Modifier.padding(12.dp))
             app.followed == null -> Sub("Cargando…", modifier = Modifier.padding(12.dp))
             app.followed!!.isEmpty() -> Sub("Ninguno de los canales que seguís está en vivo", modifier = Modifier.padding(12.dp))
-            else -> app.followed!!.forEach { c ->
-                ChannelRow(c, true, liveSub(c), onClick = { app.openChannel(c.optString("login"), c.optString("name")) }) {
+            else -> app.followed!!.forEachIndexed { i, c ->
+                ChannelRow(c, true, liveSub(c), onClick = { app.openChannel(c.optString("login"), c.optString("name")) }, index = i) {
                     SmallButton("+ Lista") { app.addChannel(c.optString("login"), c.optString("name")) }
                 }
             }
@@ -114,7 +115,7 @@ fun ChannelsScreen(app: AppState) {
         if (chans.isEmpty()) Sub("La lista está vacía. Buscá un canal arriba y tocá «+ Lista».", modifier = Modifier.padding(12.dp))
         chans.forEachIndexed { i, c ->
             val sub = if (c.optBoolean("live")) liveSub(c) else app.endedText(c.optString("login"))
-            ChannelRow(c, c.optBoolean("live"), sub, onClick = if (editing) null else ({ app.openChannel(c.optString("login"), c.optString("name")) })) {
+            ChannelRow(c, c.optBoolean("live"), sub, onClick = if (editing) null else ({ app.openChannel(c.optString("login"), c.optString("name")) }), index = i) {
                 if (editing) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     RoundIcon(Ic.arrowUp, enabled = i > 0) { app.moveChannel(i, -1) }
                     RoundIcon(Ic.arrowDown, enabled = i < chans.lastIndex) { app.moveChannel(i, 1) }
@@ -134,10 +135,10 @@ fun liveSub(c: JSONObject): String = c.optString("game").ifEmpty { "En vivo" } +
     if (c.optInt("viewers") > 0) " · " + fmtViewers(c.optInt("viewers")) else ""
 
 @Composable
-fun ChannelRow(c: JSONObject, live: Boolean, sub: String, onClick: (() -> Unit)?, trailing: @Composable () -> Unit) {
+fun ChannelRow(c: JSONObject, live: Boolean, sub: String, onClick: (() -> Unit)?, index: Int = 0, trailing: @Composable () -> Unit) {
     val p = LocalPal.current
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).then(if (onClick != null) Modifier.tap(pressed = .98f, onClick = onClick) else Modifier)
+        Modifier.fillMaxWidth().enter(index).clip(RoundedCornerShape(26.dp)).then(if (onClick != null) Modifier.tap(pressed = .98f, onClick = onClick) else Modifier)
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
