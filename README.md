@@ -3,14 +3,16 @@
 | Carpeta | Qué es |
 |---|---|
 | `mochi-tv/` | **Mochi TV 3.0** («mamá», en el celular). Toda nativa con Jetpack Compose, diseño de Cajita. Se compila sola en GitHub Actions. |
-| `mochi-hija/` | **Mochi Hija 1.5** («hija», en el Chromecast). Código de referencia; se sigue compilando en Termux con `build-mochi.sh`. |
+| `mochi-hija/` | **Mochi Hija 1.6** («hija», en el Chromecast). Se compila sola en GitHub Actions (`build.sh`, sin Gradle). |
+| `protocolo/` | **El contrato entre Mamá e Hija**: órdenes, avisos y versión del protocolo. |
 | `firma/` | Llave **temporal** `casita` (ver abajo). |
-| `docs/` | Registro del proyecto (protocolo Wi‑Fi/Telegram, órdenes, etc.). |
+| `docs/` | Registro histórico (hasta Mochi Hija 1.5). |
+| `CLAUDE.md` | Reglas del repo: aislamiento entre apps y cómo cambiar el protocolo. |
 
-## Cómo sale el APK
-Cada push a `main` que toque `mochi-tv/` compila en Actions y publica el APK en **Releases**
-(`MochiTV-3.0-bNN.apk`). Se instala encima de la versión anterior porque va firmado con la llave `casita` de siempre.
-Si la compilación falla, el registro queda en la release **fallo-compilacion**.
+## Cómo salen los APK
+Cada push a `main` compila solo la app cuya carpeta cambió y publica su APK en **Releases**
+(`MochiTV-3.0-bNN.apk`, `MochiHija-1.6-bNN.apk`). Se instala encima de la versión anterior porque va firmado con la llave `casita` de siempre.
+Si la compilación falla, el registro queda en la release **fallo-mochi-tv**.
 
 ## Firma: pasar a secretos
 Por ahora el workflow usa `firma/casita.keystore`. Para que la llave viva solo en GitHub:

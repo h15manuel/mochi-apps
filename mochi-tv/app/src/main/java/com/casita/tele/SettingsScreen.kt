@@ -175,8 +175,8 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
         Gap(10.dp)
         SettingRow("Twitch", if (app.twitchUser) "Cuenta conectada · ves tus seguidos en Canales" else "Sin cuenta · tocá para conectar", Ic.person,
             onClick = if (app.twitchUser) null else ({ app.tab = 1; app.twitchLogin() }))
-        SettingRow("Mochi TV", "Versión " + versionName(act), Ic.heart)
-        SettingRow("Mochi Hija", "Versión " + s.optString("version", "—") + " · " + (if (app.route == "wifi") "por Wi‑Fi" else "por Telegram"), Ic.tv)
+        SettingRow("Mochi TV", "Versión " + versionName(act) + " · protocolo $PROTO", Ic.heart)
+        SettingRow("Mochi Hija", "Versión " + s.optString("version", "—") + " · protocolo " + s.optInt("proto", 0) + " · " + (if (app.route == "wifi") "por Wi‑Fi" else "por Telegram"), Ic.tv)
     }
 }
 

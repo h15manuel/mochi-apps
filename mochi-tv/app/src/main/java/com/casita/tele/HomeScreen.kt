@@ -60,6 +60,17 @@ fun HomeScreen(app: AppState, actions: Actions) {
     }
     Gap(14.dp)
 
+    // ── aviso si la hija habla un protocolo más viejo ──
+    val hp = s.optInt("proto", 0)
+    if (app.fresh && hp < PROTO) {
+        Card(Modifier.fillMaxWidth().enter(0), color = p.live.copy(alpha = .22f), onClick = { app.openApps(null) }) {
+            Label("Mochi Hija desactualizada", color = p.live)
+            Gap(4.dp)
+            Sub("La tele tiene protocolo $hp y esta app usa el $PROTO. Instalale la Mochi Hija nueva (Apps → Instalar APK).", color = p.on, maxLines = 3)
+        }
+        Gap(14.dp)
+    }
+
     // ── tarjeta principal: qué hay en la tele ──
     Card(Modifier.fillMaxWidth().enter(0), shape = R36, color = p.hero, pad = 0.dp, onClick = { app.tab = 1 }) {
         Row(Modifier.padding(start = 18.dp, end = 20.dp, top = 18.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {

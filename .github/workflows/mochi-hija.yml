@@ -1,0 +1,81 @@
+name: Mochi Hija (APK)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "mochi-hija/**"
+      - ".github/workflows/mochi-hija.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mochi-hija
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: SDK de Android
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+          echo "SDK=$ANDROID_HOME/platforms/android-34/android.jar" >> "$GITHUB_ENV"
+          echo "BT=$ANDROID_HOME/build-tools/34.0.0" >> "$GITHUB_ENV"
+
+      # Firma «casita»: secretos del repo si existen; si no, la llave temporal de firma/.
+      - name: Preparar firma
+        env:
+          KS_B64: ${{ secrets.MOCHI_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.MOCHI_KS_PASS }}
+          KEY_ALIAS: ${{ secrets.MOCHI_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.MOCHI_KEY_PASS }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/casita.keystore"
+            echo "KS=$RUNNER_TEMP/casita.keystore" >> "$GITHUB_ENV"
+          else
+            echo "KS=$GITHUB_WORKSPACE/firma/casita.keystore" >> "$GITHUB_ENV"
+            echo "::warning::Firma: usando la llave temporal de firma/ (faltan los secretos MOCHI_*)"
+          fi
+          [ -n "$KS_PASS" ] && echo "KS_PASS=$KS_PASS" >> "$GITHUB_ENV"
+          [ -n "$KEY_ALIAS" ] && echo "KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          [ -n "$KEY_PASS" ] && echo "KEY_PASS=$KEY_PASS" >> "$GITHUB_ENV"
+          true
+
+      - name: Compilar
+        run: |
+          set -o pipefail
+          sh mochi-hija/build.sh 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - name: Publicar APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(grep -oP 'versionName="\K[^"]+' mochi-hija/AndroidManifest.xml)
+          N="MochiHija-$V-b${{ github.run_number }}.apk"
+          cp mochi-hija/out/Hija.apk "$RUNNER_TEMP/$N"
+          gh release create "mochi-hija-$V-b${{ github.run_number }}" "$RUNNER_TEMP/$N" \
+            --title "Mochi Hija $V (compilación ${{ github.run_number }})" \
+            --notes "Commit ${{ github.sha }}. Instalala en la tele desde Mochi TV → Apps → Instalar APK." \
+            --latest=false
+
+      - name: Guardar registro del error
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -f "$RUNNER_TEMP/build.log" ] || echo "Falló antes de compilar" > "$RUNNER_TEMP/build.log"
+          gh release delete fallo-mochi-hija --yes --cleanup-tag 2>/dev/null || true
+          gh release create fallo-mochi-hija "$RUNNER_TEMP/build.log" \
+            --title "Último fallo de Mochi Hija (run ${{ github.run_number }})" --notes "Commit ${{ github.sha }}" --prerelease

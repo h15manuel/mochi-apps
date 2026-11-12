@@ -36,6 +36,9 @@ sealed class Sheet {
 }
 
 /** Todo lo que la pantalla muestra y las órdenes que manda a la tele. */
+/** Versión del protocolo que entiende esta Mochi TV (ver protocolo/PROTOCOLO.md). */
+const val PROTO = 1
+
 class AppState(private val act: MainActivity, private val scope: CoroutineScope) {
     private val t = Transport.get(act)
     private val tw = PhoneTwitch(t)

@@ -1,0 +1,94 @@
+# Protocolo Mochi TV (Mamá) ↔ Mochi Hija
+
+**Versión del protocolo: 1**
+
+Este archivo es el contrato entre las dos apps. Mochi TV (`com.casita.tele`, celular) decide qué pedir;
+Mochi Hija (`com.casita.hija`, Chromecast) es la única que toca la tele (ADB por Shizuku).
+Si una función nueva necesita que la tele haga algo distinto, se cambia **aquí primero** y después en las dos apps.
+
+## 1. Versiones y compatibilidad
+
+- La Hija responde `"proto": N` dentro de `state`. Mochi TV tiene `PROTO` en `AppState.kt`; la Hija, `PROTO` en `Core.java`.
+- Si la Hija tiene un `proto` menor que el de Mochi TV, Mochi TV muestra «Mochi Hija desactualizada» en Inicio.
+- **Agregar** una orden, un argumento opcional, un campo de `state` o un aviso nuevo → sube `proto` en las dos apps.
+  Mochi TV debe seguir funcionando (ocultando lo nuevo) si la Hija todavía no lo entiende: la Hija contesta
+  `IllegalArgumentException` → error «acción desconocida» / «Ajuste desconocido».
+- **Cambiar o quitar** algo existente rompe a la otra app: evitarlo; si no queda otra, mantener lo viejo
+  una versión más y anotarlo en el historial.
+- Cada cambio de protocolo sube también la versión de cada APK (`versionName`/`versionCode` de la Hija en
+  `AndroidManifest.xml`; la de Mochi TV en `app/build.gradle.kts`).
+
+### Historial
+| proto | Mochi TV | Mochi Hija | Cambio |
+|---|---|---|---|
+| 0 | ≤ 2.0 | ≤ 1.5 | Sin número (todo lo de abajo) |
+| 1 | 3.0 | 1.6 | `state` incluye `proto` |
+
+## 2. Transporte
+
+Dos caminos con **la misma clave secreta compartida** (`mailbox_key`, HMAC-SHA256). Nadie sin la clave puede dar órdenes.
+
+### 2.1 Wi‑Fi de casa (rápido)
+- La hija escucha en `http://<IP del Chromecast>:8767` (hoy `192.168.1.7`). Solo acepta IPs privadas.
+- Orden: `POST /api/<orden>` con cuerpo JSON y encabezados:
+  - `X-Tele-Id`: id al azar (6-40 letras/números), no se puede repetir.
+  - `X-Tele-Ts`: hora Unix en segundos (vale ±120 s).
+  - `X-Tele-Sig`: `hmac_sha256(clave, id + "\n" + ts + "\n" + orden + "\n" + cuerpo)` en hexadecimal.
+- `GET /health` → `{"ok":true}` (sin firma).
+
+### 2.2 Fuera de casa: buzón de Telegram
+- **Canal privado «Almacenamiento»** (`-1003980742526`), con dos bots administradores:
+  - **Bot de la tele** (bot A): lo usa la hija. Además responde `/estado` y `/captura` en tu chat.
+  - **@My_galeria_bot** (bot B): lo usa la mamá para dejar órdenes y leer respuestas y avisos.
+- Orden (mamá → canal): `{"m": "<json interno>", "s": "<hmac(clave, json interno)>"}`, con el json interno `{"id","cmd","a"(argumentos),"ts"}`.
+- Respuesta (hija → canal): `{"re": id, "ok": true, "z": base64(zlib(json))}` o `{"re": id, "ok": false, "e": "motivo"}`. La captura va como **archivo** PNG con el texto `{"re": id, "ok": true}`. Las órdenes y respuestas se borran a los 2 minutos.
+- La mamá prueba primero el Wi‑Fi (4 s de espera) y, si no llega, usa Telegram.
+
+## 4. Avisos (Hija → Mamá)
+La hija **no dibuja notificaciones**: manda datos cortos firmados al canal, `{"e": "<json>", "s": hmac}`, y la mamá los convierte en notificaciones con tarjeta.
+
+| `ev` | datos | qué muestra la mamá |
+|---|---|---|
+| `live` | `ch, name, game, viewers` | 🔴 tarjeta con la miniatura del directo, la foto del canal, «Apagar automático» |
+| `ended` | `ch, next` | 📴 terminó (y cuál sigue) |
+| `open_failed` | `ch` | ⚠️ no se pudo abrir |
+| `reboot` | `cut, back` (Unix), `before, now` (°C), `reason`, `shizuku` | ⚡ tarjeta durazno con horarios y temperaturas |
+| `alarm` | `time, result` | ⏰ tarjeta de amanecer, «Apagar despertador» |
+| `shizuku` | `ok` | 🔑 se cayó o volvió la llave |
+| `installed` | `ok, name, version, previous, result` | 📦 la hija se actualizó a sí misma (o ❌ si no) |
+| `pulse` | `live[{ch,name,viewers,game}], watching, temp, ram_used_mb, ram_total_mb, auto` | actualiza la **notificación fija** (sin sonido), cada 10 min o cuando cambia quién está en vivo |
+
+Los avisos se borran del canal a las 6 h (el pulso, a los 15 min). La mamá descarta los repetidos y los de más de 24 h.
+
+### 2.3 Touchpad (solo Wi‑Fi)
+- La mamá abre un socket TCP a `<IP>:8769`. Primera línea: `hola <id> <ts> <hmac(clave, "touch\n"+id+"\n"+ts)>`, y la tele responde `ok`.
+- Después, líneas: `m dx dy` (mover), `w n` (rueda), `b botón 1|0` (apretar/soltar), `c botón` (clic), `k tecla` (`back`, `home`, `up`, `down`, `left`, `right`, `select`, `volume_up`, `volume_down`, `play_pause`, `mute`, `backspace`), `t texto` (sin tildes), `p` (mantener viva la conexión).
+- La hija crea un mouse y un teclado virtuales («Mochi Touchpad») con la herramienta `hid -` de Android, a través de Shizuku.
+
+---
+
+## 3. Órdenes (Mamá → Hija)
+
+| Orden | Argumentos | Qué hace |
+|---|---|---|
+| `state` | — | Estado completo: canal actual, si se reproduce, lista con en vivo/espectadores/fotos, automático, despertador (`time`, `url`, `content`), `settings`, `sys` (RAM y disco), `chan_times` (inicio, fin y duración de cada canal), temperatura de la última hora, Shizuku, versión, `lan` |
+| `shot` | — | Captura PNG de la pantalla |
+| `open` | `channel` | Abre el canal en Twitch y comprueba que suene (el automático espera `manual_hold_minutes`, 60 por defecto) |
+| `key` | `key` | Tecla del control (ver lista del touchpad) |
+| `toggle` | `what`: `auto` / `alarm` / `captures` | Invierte el valor (obsoleta: Mamá manda `set` con el valor que se ve) |
+| `resume_auto` | — | Saca la espera por uso manual del automático |
+| `set` | cualquiera de: `channels` (lista ≤10), `pluto_alarm_time`, `alarm_url`, `pluto_alarm_enabled`, `auto_enabled`, `screenshot_enabled`, `schedule_enabled`, `schedule_start`, `schedule_end`, `switch_mode` (`priority`/`wait`), `manual_hold_minutes`, `chat_notify` | Cambia ajustes; devuelve el estado |
+| `alarm_test` | — | Prueba el despertador ya |
+| `open_url` | `url` | Abre un enlace de YouTube, YouTube Music, Pluto TV o Twitch en la tele (lo usa «Compartir») |
+| `search` | `q` | Busca en Twitch (la mamá normalmente busca sola) |
+| `apps` | `kind` (`music` opcional) | Apps instaladas con `version`, `size_mb` y `ram_mb` (si está abierta); `free_mb` del disco |
+| `app_info` | `package` | Ficha: versión, peso (app/datos/caché), RAM ahora y máxima (`VmHWM`), último uso, minutos de uso hoy y en 7 días, fechas, `can_uninstall`, `protected` |
+| `app_do` | `package`, `what` (`open`/`stop`/`uninstall`), `confirm` | Abre, detiene o desinstala (desinstalar exige `confirm: true`). Mochi Hija y Shizuku están protegidas; las de sistema no se desinstalan |
+| `free_cache` | — | Libera la caché de **todas** las apps (`pm trim-caches`). En este Chromecast `pm clear --cache-only` se cuelga y no borra nada |
+| `install` | Wi‑Fi: `POST /api/install`, cuerpo = la APK, misma firma (`hmac(clave, id\nts\ninstall\n + APK)`). Telegram: la APK como archivo con la orden firmada en el texto, `a = {size, sha256}`, hasta 20 MB | Instala con `pm install -r` por Shizuku. Rechaza versiones más viejas, Shizuku, paquetes divididos y si no quedan 400 MB libres. Si es la propia hija responde primero y avisa `installed` al volver |
+| `open_app` | `package` | Abre una app |
+| `shizuku` | — | Estado de la llave |
+| `log` | — | Últimas 60 líneas del registro |
+| `card` | `kind` (solo Wi‑Fi) | Vista previa de tarjeta (pruebas) |
+
+---

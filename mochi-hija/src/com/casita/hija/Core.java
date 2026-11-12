@@ -14,7 +14,9 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "1.5";
+    static final String VERSION = "1.6";
+    /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
+    static final int PROTO = 1;
     final Store store;
     final Twitch twitch;
     final Device device;
@@ -359,6 +361,7 @@ final class Core {
         }
         JSONObject out = new JSONObject();
         out.put("version", "hija " + VERSION);
+        out.put("proto", PROTO);
         out.put("now", now);
         out.put("auto", new JSONObject().put("enabled", cfg.optBoolean("auto_enabled")).put("paused", cfg.optBoolean("auto_enabled") && autoPaused())
                 .put("until", autoPaused() ? st.optLong("manual_hold_until") : 0));
