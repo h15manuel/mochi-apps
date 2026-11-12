@@ -71,6 +71,20 @@ fun HomeScreen(app: AppState, actions: Actions) {
         Gap(14.dp)
     }
 
+    // ── actualizaciones disponibles ──
+    val tvUp = app.tvUpdate()
+    val hijaUp = if (app.fresh) app.hijaUpdate() else null
+    if (tvUp != null || hijaUp != null) {
+        Card(Modifier.fillMaxWidth().enter(0), color = p.secCont.copy(alpha = if (p.wall) .9f else 1f)) {
+            Label("Hay actualizaciones", color = p.onSecCont)
+            Gap(10.dp)
+            if (tvUp != null) UpdateRow(app, "Mochi TV ${tvUp.version} (b${tvUp.build})", "Este teléfono", "tv") { app.updateTv() }
+            if (tvUp != null && hijaUp != null) Gap(8.dp)
+            if (hijaUp != null) UpdateRow(app, "Mochi Hija ${hijaUp.version}", "La tele tiene la " + s.optString("version").removePrefix("hija").trim(), "hija") { app.updateHija() }
+        }
+        Gap(14.dp)
+    }
+
     // ── tarjeta principal: qué hay en la tele ──
     Card(Modifier.fillMaxWidth().enter(0), shape = R36, color = p.hero, pad = 0.dp, onClick = { app.tab = 1 }) {
         Row(Modifier.padding(start = 18.dp, end = 20.dp, top = 18.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -199,6 +213,18 @@ fun HomeScreen(app: AppState, actions: Actions) {
                 Text(clock(h.optLong("t") * 1000), color = p.onVar, fontFamily = Fonts.medium, fontSize = 13.sp)
             }
         }
+    }
+}
+
+@Composable
+fun UpdateRow(app: AppState, title: String, sub: String, which: String, onClick: () -> Unit) {
+    val p = LocalPal.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = p.onSecCont, fontFamily = Fonts.semi, fontSize = 15.sp)
+            Sub(if (app.updBusy == which) "Descargando… ${app.updProgress} %" else sub, color = p.onSecCont.copy(alpha = .8f), maxLines = 1)
+        }
+        SmallButton(if (which == "tv") "Actualizar" else "A la tele", onClick)
     }
 }
 

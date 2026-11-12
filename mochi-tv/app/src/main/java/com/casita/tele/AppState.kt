@@ -66,6 +66,14 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     var showWall by mutableStateOf(false)
     val hasWall get() = act.wall != null
     private val lastStreams = mutableStateMapOf<String, JSONObject>()
+
+    // ── actualizaciones desde GitHub ──
+    var updates by mutableStateOf<Map<String, Updater.Rel>>(emptyMap())
+    var updError by mutableStateOf<String?>(null)
+    var updChecking by mutableStateOf(false)
+    var updBusy by mutableStateOf<String?>(null)      // "tv" o "hija" mientras se descarga
+    var updProgress by mutableIntStateOf(0)
+    val hasGhToken get() = Updater.hasToken(act)
     val snacks = SnackbarHostState()
     private var snackJob: Job? = null
     val configured get() = t.configured()
@@ -342,6 +350,63 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     fun freeCache(kind: String?) {
         snack("Liberando caché…")
         scope.launch { call("free_cache")?.let { snack(clean(it.optString("message", "Listo"))); openApps(kind) } }
+    }
+
+    // ── actualizaciones ──────────────────────────────────────────────────────
+    /** Revisa GitHub (como mucho cada 6 h, salvo que se pida a mano). */
+    fun checkUpdates(force: Boolean = false) {
+        if (!Updater.hasToken(act) || updChecking) { if (force && !Updater.hasToken(act)) snack("Falta el token de GitHub (ver docs/CLAVES.md)"); return }
+        val p = act.getSharedPreferences("tele", android.content.Context.MODE_PRIVATE)
+        if (!force && System.currentTimeMillis() - p.getLong("upd_checked", 0) < 6 * 3600_000L) return
+        updChecking = true
+        scope.launch {
+            try {
+                updates = withContext(Dispatchers.IO) { Updater.latest(act) }
+                updError = null
+                p.edit().putLong("upd_checked", System.currentTimeMillis()).apply()
+                if (force) snack(if (tvUpdate() == null && hijaUpdate() == null) "Todo al día ✦" else "Hay actualizaciones")
+            } catch (e: Exception) {
+                updError = e.message
+                if (force) snack(e.message ?: "No pude revisar GitHub")
+            }
+            updChecking = false
+        }
+    }
+
+    fun tvUpdate(): Updater.Rel? = updates["tv"]?.takeIf { Updater.tvIsNewer(act, it) }
+    fun hijaUpdate(): Updater.Rel? {
+        val v = state?.optString("version") ?: return null
+        return updates["hija"]?.takeIf { Updater.hijaIsNewer(v, it) }
+    }
+
+    fun updateTv() {
+        val r = tvUpdate() ?: return
+        if (updBusy != null) return
+        updBusy = "tv"; updProgress = 0
+        scope.launch {
+            try {
+                val f = File(act.cacheDir, "MochiTV-nueva.apk")
+                withContext(Dispatchers.IO) {
+                    Updater.download(act, r, f) { pct -> scope.launch { updProgress = pct } }
+                    Updater.installSelf(act, f)
+                }
+                snack("Confirmá la instalación de Mochi TV ${r.version}")
+            } catch (e: Exception) { snack(e.message ?: "No pude actualizar") }
+            updBusy = null
+        }
+    }
+
+    fun updateHija() {
+        val r = hijaUpdate() ?: updates["hija"] ?: return
+        if (updBusy != null) return
+        updBusy = "hija"; updProgress = 0
+        scope.launch {
+            try {
+                val info = withContext(Dispatchers.IO) { Updater.download(act, r, ApkTools.file(act)) { pct -> scope.launch { updProgress = pct } } }
+                showApk(info.toString())
+            } catch (e: Exception) { snack(e.message ?: "No pude descargar Mochi Hija") }
+            updBusy = null
+        }
     }
 
     // ── instalar APK ─────────────────────────────────────────────────────────

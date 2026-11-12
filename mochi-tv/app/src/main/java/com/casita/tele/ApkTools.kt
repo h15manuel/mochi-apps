@@ -27,9 +27,22 @@ object ApkTools {
                 }
             } catch (e: Exception) { }
             c.contentResolver.openInputStream(uri)!!.use { input -> FileOutputStream(f).use { input.copyTo(it, 65536) } }
+            return inspect(c, f, shown)
+        } catch (e: Exception) {
+            f.delete()
+            o.put("error", "No pude leer el archivo: " + e.message)
+        }
+        return o
+    }
+
+    /** Lee nombre, versión, ícono y firma de una APK ya guardada en [f]. */
+    fun inspect(c: Context, f: File, shown: String): JSONObject {
+        val o = JSONObject()
+        try {
             o.put("file", shown).put("size_mb", Math.round(f.length() / 104857.6) / 10.0).put("bytes", f.length())
             val pm = c.packageManager
-            val pi = pm.getPackageArchiveInfo(f.path, 0)
+            @Suppress("DEPRECATION")
+            val pi = pm.getPackageArchiveInfo(f.path, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)
             if (pi == null || pi.applicationInfo == null) {
                 f.delete()
                 val low = shown.lowercase(Locale.US)
@@ -42,6 +55,7 @@ object ApkTools {
             o.put("package", pi.packageName).put("name", pm.getApplicationLabel(ai).toString())
                 .put("version", pi.versionName ?: "").put("version_code", pi.longVersionCode)
                 .put("telegram_max_mb", Transport.TELEGRAM_MAX shr 20)
+                .put("signer", signer(pi))
             try {
                 val d = ai.loadIcon(pm)
                 val bmp = Bitmap.createBitmap(144, 144, Bitmap.Config.ARGB_8888)
@@ -57,4 +71,14 @@ object ApkTools {
         }
         return o
     }
+
+    /** SHA‑256 del certificado que firmó la APK (en mayúsculas, sin dos puntos). */
+    fun signer(pi: android.content.pm.PackageInfo): String = try {
+        val si = pi.signingInfo
+        val sig = if (si == null) null else if (si.hasMultipleSigners()) si.apkContentsSigners.firstOrNull() else si.signingCertificateHistory.lastOrNull()
+        if (sig == null) "" else java.security.MessageDigest.getInstance("SHA-256").digest(sig.toByteArray()).joinToString("") { "%02X".format(it) }
+    } catch (e: Exception) { "" }
+
+    /** Firma «casita» de todas las Mochi apps. */
+    const val CASITA = "F654ADD9EF3B70108E5AD1B3793363012D4578AEE6B9F777B9260479D9B7504E"
 }

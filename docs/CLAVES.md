@@ -14,6 +14,7 @@ Mochi Hija ya no es depurable (`run-as` no entra) y las dos apps solo aceptan cl
 | Tu chat (para `/estado`, `/captura`) | — | `owner_chat` |
 | Twitch | `cfg_twitch_id`, `cfg_twitch_secret` | `twitch_client_id`, `twitch_client_secret` |
 | Dirección de la tele | `cfg_lan` (ej. `192.168.1.7:8767`) | — |
+| Token de GitHub (actualizaciones) | `cfg_github_token` | — |
 
 ## Cargar o cambiar claves (solo lo que pases cambia)
 Teléfono:
@@ -26,6 +27,19 @@ adb shell am broadcast -n com.casita.hija/.SetupReceiver --es telegram_token 'TO
 ```
 Responde `ok: …` con los nombres cambiados (nunca los valores). Después, en la tele, reiniciar el servicio:
 `adb shell am broadcast -n com.casita.hija/.BootReceiver -a com.casita.hija.START` (o reiniciar el Chromecast).
+
+## Token de GitHub para las actualizaciones
+Mochi TV lo usa solo para leer las Releases de este repo y bajar las APK nuevas (la suya y la de la Hija).
+1. GitHub → Settings → Developer settings → **Fine-grained tokens** → *Generate new token*.
+2. *Repository access*: **Only select repositories** → `mochi-apps`.
+3. *Permissions → Repository*: **Contents: Read-only** (Metadata queda en solo lectura sola). Nada más.
+4. Elegí una fecha de vencimiento (por ejemplo 1 año) y copiá el token.
+5. Cargalo en el teléfono:
+```
+adb shell am broadcast -n com.casita.tele/.SetupReceiver --es cfg_github_token 'github_pat_…'
+```
+Con ese permiso el token no puede escribir, borrar ni ver otros repos. Si se pierde, se revoca en la misma página.
+Antes de instalar, Mochi TV comprueba que cada APK tenga la firma «casita» y el paquete correcto.
 
 ## Rotar todo (recomendado una vez)
 1. **Bots:** en @BotFather → `/revoke` en cada bot → token nuevo.

@@ -70,7 +70,7 @@ final class Transport {
 
     /** Claves que se guardan cifradas (Vault): nunca en texto plano en el teléfono. */
     private static final java.util.Set<String> SECRET = new java.util.HashSet<>(java.util.Arrays.asList(
-            "token", "key", "twitch_secret", "tw_user_token", "tw_refresh", "tw_device_code"));
+            "token", "key", "twitch_secret", "tw_user_token", "tw_refresh", "tw_device_code", "gh_token"));
     private final Map<String, String> plain = new HashMap<>();   // descifradas, solo en memoria
 
     String pref(String k) {

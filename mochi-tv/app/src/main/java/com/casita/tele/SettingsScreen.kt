@@ -1,5 +1,6 @@
 package com.casita.tele
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -177,6 +178,32 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
             onClick = if (app.twitchUser) null else ({ app.tab = 1; app.twitchLogin() }))
         SettingRow("Mochi TV", "Versión " + versionName(act) + " · protocolo $PROTO", Ic.heart)
         SettingRow("Mochi Hija", "Versión " + s.optString("version", "—") + " · protocolo " + s.optInt("proto", 0) + " · " + (if (app.route == "wifi") "por Wi‑Fi" else "por Telegram"), Ic.tv)
+    }
+    Gap(16.dp)
+
+    // ── actualizaciones ──
+    Card(Modifier.fillMaxWidth().animateContentSize(springSoft())) {
+        CardHeader(Ic.upload, "Actualizaciones")
+        Gap(10.dp)
+        if (!app.hasGhToken) {
+            Sub("Falta el token de GitHub. Se carga una vez por ADB (ver docs/CLAVES.md) y después Mochi TV busca sola las versiones nuevas.", maxLines = 4)
+        } else {
+            val tv = app.updates["tv"]; val hija = app.updates["hija"]
+            val tvNew = app.tvUpdate(); val hijaNew = app.hijaUpdate()
+            SettingRow(
+                "Mochi TV",
+                when { app.updBusy == "tv" -> "Descargando… ${app.updProgress} %"; tvNew != null -> "Disponible ${tvNew.version} (b${tvNew.build}) · ${tvNew.sizeMb} MB"; tv != null -> "Al día (${tv.version} b${tv.build})"; else -> "Sin datos todavía" },
+                Ic.heart,
+            ) { if (tvNew != null) SmallButton("Actualizar") { app.updateTv() } }
+            SettingRow(
+                "Mochi Hija",
+                when { app.updBusy == "hija" -> "Descargando… ${app.updProgress} %"; hijaNew != null -> "Disponible ${hijaNew.version} · ${hijaNew.sizeMb} MB"; hija != null -> "Al día (${hija.version})"; else -> "Sin datos todavía" },
+                Ic.tv,
+            ) { if (hijaNew != null) SmallButton("A la tele") { app.updateHija() } }
+            if (app.updError != null) Sub(app.updError!!, color = p.live, maxLines = 3)
+            Gap(8.dp)
+            BigButton(if (app.updChecking) "Buscando…" else "Buscar actualizaciones", Modifier.fillMaxWidth(), icon = Ic.refresh, tonal = true, enabled = !app.updChecking) { app.checkUpdates(force = true) }
+        }
     }
 }
 

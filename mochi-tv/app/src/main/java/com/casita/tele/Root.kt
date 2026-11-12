@@ -135,7 +135,9 @@ private fun MochiScreen(act: MainActivity) {
 
     // Estado cada 10 s por Wi‑Fi o 30 s por Telegram, solo con la app a la vista.
     LaunchedEffect(act.resumed) {
-        if (!act.resumed || !app.configured) return@LaunchedEffect
+        if (!act.resumed) return@LaunchedEffect
+        app.checkUpdates()
+        if (!app.configured) return@LaunchedEffect
         val first = !app.fresh
         app.refresh()
         if (first && app.state != null) app.loadShot()

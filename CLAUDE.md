@@ -90,3 +90,10 @@ Ejemplo: «música en Spotify» → la Hija necesita saber abrir enlaces `open.s
 - Textos de la interfaz en español, tuteo rioplatense como hasta ahora («tocá», «elegí»).
 - Mochi TV sigue el diseño de Cajita (Material 3 Expressive, tarjetas de vidrio sobre fondo de pantalla, animaciones con muelle).
 - Si falla una compilación, el registro queda en la release `fallo-mochi-tv` o `fallo-mochi-hija`.
+
+## Actualizaciones automáticas
+- Mochi TV busca las APK nuevas en Releases (`Updater.kt`, token de GitHub de solo lectura) y verifica firma y paquete.
+- Mochi TV: cada compilación sube sola (`versionCode = 100 + número de compilación`).
+- Mochi Hija: **cada cambio en `mochi-hija/` debe subir `versionName` y `versionCode`** en `AndroidManifest.xml`
+  (y `VERSION` en `Core.java`); si no, Mochi TV no la ofrece como actualización.
+- No cambiar el formato de las etiquetas de release (`mochi-tv-<versión>-b<n>`, `mochi-hija-<versión>-b<n>`).
