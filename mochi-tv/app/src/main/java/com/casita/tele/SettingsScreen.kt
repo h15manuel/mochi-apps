@@ -110,11 +110,11 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
         Gap(10.dp)
         val modes = listOf("system", "light", "dark")
         Segmented(listOf("Sistema" to Ic.autoMode, "Claro" to Ic.sun, "Oscuro" to Ic.moon), modes.indexOf(look.mode).coerceAtLeast(0)) {
-            act.setLook(look.copy(mode = modes[it]))
+            act.changeLook(look.copy(mode = modes[it]))
         }
         Gap(14.dp)
         SettingRow("Material You", "Toma los colores de tu fondo de pantalla de Android") {
-            MSwitch(look.materialYou) { act.setLook(look.copy(materialYou = it)) }
+            MSwitch(look.materialYou) { act.changeLook(look.copy(materialYou = it)) }
         }
         Gap(6.dp)
         Label("Color")
@@ -126,7 +126,7 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
                         val i = row * 5 + j
                         val sel = i == look.color && !look.materialYou
                         Box(
-                            Modifier.size(58.dp).tap(strong = true) { act.setLook(look.copy(color = i, materialYou = false)) }
+                            Modifier.size(58.dp).tap(strong = true) { act.changeLook(look.copy(color = i, materialYou = false)) }
                                 .then(if (sel) Modifier.border(4.dp, p.on, CircleShape) else Modifier)
                                 .padding(if (sel) 6.dp else 0.dp).clip(CircleShape).background(hsl(h, 62, 58)),
                             contentAlignment = Alignment.Center,
@@ -137,7 +137,7 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
         }
         Gap(8.dp)
         var num by remember(look.numbers) { mutableIntStateOf(look.numbers) }
-        MSlider("Tamaño de las cifras", num, 75..125, "%", { num = it }) { act.setLook(look.copy(numbers = num)) }
+        MSlider("Tamaño de las cifras", num, 75..125, "%", { num = it }) { act.changeLook(look.copy(numbers = num)) }
     }
     Gap(16.dp)
 
@@ -158,9 +158,9 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
         }
         if (w != null) {
             var dim by remember(look.dim) { mutableIntStateOf(look.dim) }
-            MSlider("Oscurecer", dim, 0..90, "%", { dim = it }) { act.setLook(look.copy(dim = dim)) }
+            MSlider("Oscurecer", dim, 0..90, "%", { dim = it }) { act.changeLook(look.copy(dim = dim)) }
             var blur by remember(look.blur) { mutableIntStateOf(look.blur) }
-            MSlider("Desenfoque", blur, 0..25, "", { blur = it }) { act.setLook(look.copy(blur = blur)) }
+            MSlider("Desenfoque", blur, 0..25, "", { blur = it }) { act.changeLook(look.copy(blur = blur)) }
         }
     }
     Gap(16.dp)

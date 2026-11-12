@@ -67,7 +67,7 @@ class MainActivity : ComponentActivity() {
         resumed = false
     }
 
-    fun setLook(l: Look) { look = l; Look.save(this, l) }
+    fun changeLook(l: Look) { look = l; Look.save(this, l) }
 
     private fun handleApk(i: Intent?) {
         val info = i?.getStringExtra("apk_info") ?: return

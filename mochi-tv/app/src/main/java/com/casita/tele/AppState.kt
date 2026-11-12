@@ -124,7 +124,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         try {
             val r = withContext(Dispatchers.IO) { raw("state", JSONObject()) }
             noteRoute(r.optString("_route"))
-            setState(r)
+            applyState(r)
             error = null
             history = readHistory()
             fetchLastStreams(r)
@@ -134,7 +134,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         loading = false
     }
 
-    private fun setState(s: JSONObject) {
+    private fun applyState(s: JSONObject) {
         state = s
         fresh = true
         scope.launch(Dispatchers.IO) { try { stateFile.writeText(s.toString()) } catch (e: Exception) { } }
@@ -166,15 +166,15 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     // ── automático, despertador, interruptores ───────────────────────────────
     /** Se manda el valor que se ve (no «invertir»): si la pantalla estaba vieja, no se apaga sin querer. */
     fun setFlag(key: String, on: Boolean, msg: String? = null) {
-        scope.launch { call("set", JSONObject().put(key, on))?.let { setState(it); if (msg != null) snack(msg) } }
+        scope.launch { call("set", JSONObject().put(key, on))?.let { applyState(it); if (msg != null) snack(msg) } }
     }
 
     fun autoTile() {
         val a = state?.optJSONObject("auto") ?: return
         scope.launch {
             when {
-                a.optBoolean("enabled") && a.optBoolean("paused") -> call("resume_auto")?.let { setState(it); snack("Automático reanudado") }
-                !a.optBoolean("enabled") -> call("set", JSONObject().put("auto_enabled", true))?.let { setState(it); snack("Twitch automático encendido") }
+                a.optBoolean("enabled") && a.optBoolean("paused") -> call("resume_auto")?.let { applyState(it); snack("Automático reanudado") }
+                !a.optBoolean("enabled") -> call("set", JSONObject().put("auto_enabled", true))?.let { applyState(it); snack("Twitch automático encendido") }
                 else -> { snack("Para apagarlo usá el interruptor de Ajustes"); tab = 3 }
             }
         }
@@ -183,7 +183,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     fun saveAlarm(time: String, url: String, enabled: Boolean) {
         scope.launch {
             call("set", JSONObject().put("pluto_alarm_time", time).put("alarm_url", url).put("pluto_alarm_enabled", enabled))?.let {
-                setState(it); snack("Despertador guardado ✦"); sheet = null
+                applyState(it); snack("Despertador guardado ✦"); sheet = null
             }
         }
     }
@@ -211,7 +211,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     private fun logins() = state?.optJSONArray("channels").objects().map { it.optString("login") }.toMutableList()
 
     private fun saveChannels(list: List<String>, msg: String) {
-        scope.launch { call("set", JSONObject().put("channels", JSONArray(list)))?.let { setState(it); snack(msg) } }
+        scope.launch { call("set", JSONObject().put("channels", JSONArray(list)))?.let { applyState(it); snack(msg) } }
     }
 
     fun addChannel(login: String, name: String) {
