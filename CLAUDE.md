@@ -14,6 +14,52 @@ carpeta, su workflow con filtro `paths:` y su prefijo de release (`mochi-home-�
 - Un cambio dentro de una carpeta solo compila y publica esa app. No compartir código entre carpetas.
 - Diseño, pantallas y ajustes propios de una app no tocan a las otras.
 
+## Roles: quién hace qué (leer antes de cualquier cambio)
+Nacho da solo la idea («quiero música en Spotify», «quiero apagar la tele»). Claude decide qué parte va en cada app
+sin que él tenga que explicarlo.
+
+### Mochi Hija (Chromecast) = ejecutor liviano sin interfaz
+- **Interfaz mínima a propósito:** solo pide el permiso de Shizuku y muestra el registro. No agregarle pantallas,
+  menús, diseño, librerías ni dependencias. Java plano, sin Gradle, sin Kotlin ni AndroidX.
+- **Recursos mínimos:** el Chromecast tiene poca RAM y es de 32 bits. Nada de cachés grandes, imágenes en memoria,
+  WebView ni hilos o consultas de más. Cada orden nueva debe ser una acción corta por ADB (Shizuku) y terminar.
+- Hace **solo lo que necesita estar en la tele**: abrir apps, canales y enlaces, mandar teclas, capturar la pantalla,
+  leer la temperatura, la RAM y el disco, manejar HDMI‑CEC, instalar APK.
+- Hace dos clases de trabajo:
+  1. **Órdenes al momento** que manda Mamá (`open`, `key`, `shot`, `open_url`, `app_do`, `install`…).
+  2. **Rutinas automáticas, sin que nadie opere**: siguen corriendo aunque Mamá esté cerrada o el teléfono apagado,
+     con la **última configuración que mandó Mamá** (`set`, guardada en `files/config.json`). Hoy son:
+     - **Twitch automático** (`autoLoop`): revisa la lista cada 60 s (cada 10 min si hay EventSub), abre el primero en
+       vivo, cambia por prioridad, reintenta si Twitch no confirma, respeta la espera por uso manual y el horario.
+     - **EventSub**: conexión con Twitch que avisa al instante cuando empieza un canal de la lista.
+     - **Despertador** (`alarmLoop`): a la hora guardada despierta el Chromecast, prende la TCL por CEC y abre el enlace.
+     - **Temperatura** (`tempLoop`): cada 2 min, guarda la última hora.
+     - **Señal de vida y reinicios** (`aliveLoop`, `checkReboot`, `resumeAfterBoot`): detecta cortes, avisa
+       con temperaturas y vuelve a abrir el directo cuando Shizuku está listo.
+     - **Pulso** (`pulseLoop`): resumen cada 10 min (o al cambiar quién está en vivo) para la notificación fija.
+     - **Horarios de canales** (`chan_times`): cuándo empezó y terminó cada directo.
+     - **Shizuku**: mantiene la depuración inalámbrica encendida y avisa si la llave se cae o vuelve.
+     - **Buzón de Telegram**: atiende órdenes, borra mensajes viejos, responde `/estado` y `/captura`.
+     - **Arranque y autoactualización**: inicia al encender (`BootReceiver`) y avisa `installed` tras actualizarse.
+  Una rutina nueva va en la Hija **solo si tiene que funcionar sin Mamá** (porque depende de la hora, de la tele o de
+  Twitch mientras nadie mira). Si no, el trabajo lo hace Mamá y le manda la orden.
+- **No dibuja ni decora:** los avisos salen como datos cortos firmados (`live`, `reboot`, `alarm`, `pulse`…).
+
+### Mochi TV / Mamá (celular) = cerebro y cara
+- Todo el diseño, las pantallas, las animaciones, las notificaciones con tarjeta y el historial.
+- Todo lo pesado que pueda correr en el teléfono: búsquedas y fotos de Twitch, cuenta propia, VOD, avisos,
+  convertir datos en texto bonito, decidir qué orden mandar.
+- Configura las rutinas de la Hija con `set` y muestra su estado (`state`); no las reemplaza.
+
+### Cómo repartir una idea nueva
+1. ¿Qué es lo mínimo que **solo la tele** puede hacer? → una orden o un ajuste corto en la Hija.
+2. ¿Tiene que pasar **sin que nadie la use** (a una hora, cuando empieza un directo, al reiniciar)? → rutina en la Hija,
+   configurable desde Mamá con `set` y visible en `state`.
+3. Todo lo demás (interfaz, búsquedas, textos, decisiones a pedido) → Mamá.
+4. Ejemplos: **Spotify** → Hija: abrir enlaces `open.spotify.com` en la app de Spotify; Mamá: botones, Música y
+   despertador. **Apagar o prender la tele** → Hija: orden corta por CEC; Mamá: botón. **Apagar la tele a cierta
+   hora** → Hija: rutina con la hora guardada; Mamá: el ajuste.
+
 ## Lo que SÍ cruza apps: el protocolo
 Mochi TV y Mochi Hija trabajan juntas por mensajes firmados (Wi‑Fi o Telegram). El contrato está en
 `protocolo/PROTOCOLO.md`. Antes de agregar una función a Mochi TV, preguntarse: ¿la tele tiene que hacer algo
