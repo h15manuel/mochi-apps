@@ -40,6 +40,8 @@
                 <data android:scheme="content" android:mimeType="application/vnd.android.package-archive"/>
             </intent-filter>
         </activity>
+        <!-- Claves por ADB: solo el shell (permiso DUMP) puede mandarlo -->
+        <receiver android:name=".SetupReceiver" android:exported="true" android:permission="android.permission.DUMP"/>
         <service android:name=".EscuchaService" android:exported="false"/>
         <receiver android:name=".AccionReceiver" android:exported="false"/>
         <receiver android:name=".BootReceiver" android:exported="true">

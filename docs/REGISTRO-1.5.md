@@ -36,7 +36,7 @@ Dos caminos con **la misma clave secreta compartida** (`mailbox_key`, HMAC-SHA25
 - `GET /health` → `{"ok":true}` (sin firma).
 
 ### 2.2 Fuera de casa: buzón de Telegram
-- **Canal privado «Almacenamiento»** (`-1003980742526`), con dos bots administradores:
+- **Canal privado «Almacenamiento»** (`<id del canal>`), con dos bots administradores:
   - **Bot de la tele** (bot A): lo usa la hija. Además responde `/estado` y `/captura` en tu chat.
   - **@My_galeria_bot** (bot B): lo usa la mamá para dejar órdenes y leer respuestas y avisos.
 - Orden (mamá → canal): `{"m": "<json interno>", "s": "<hmac(clave, json interno)>"}`, con el json interno `{"id","cmd","a"(argumentos),"ts"}`.
@@ -137,7 +137,7 @@ Con Telegram la pestaña **Control** se oculta y las otras tres se reparten el a
 | `AccionReceiver` | Botones de las notificaciones |
 
 **Configurar claves en un celular nuevo** (los valores no van en este archivo):
-`adb shell am start -n com.casita.tele/.MainActivity --es cfg_token <bot B> --es cfg_key <mailbox_key> --el cfg_channel -1003980742526 --es cfg_lan 192.168.1.7:8767 --es cfg_twitch_id <id> --es cfg_twitch_secret <secret>`
+`adb shell am start -n com.casita.tele/.MainActivity --es cfg_token <bot B> --es cfg_key <mailbox_key> --el cfg_channel <id del canal> --es cfg_lan 192.168.1.7:8767 --es cfg_twitch_id <id> --es cfg_twitch_secret <secret>`
 
 Pestañas: **Inicio** (captura, canal actual, tu lista, atajos, últimos avisos) · **Canales** (buscador con «+ Lista», canales que seguís en vivo, tu lista editable con orden y hora de fin/duración) · **Control** (solo con Wi‑Fi: botones o touchpad) · **Ajustes** (temperatura, RAM, disco, automático, despertador, capturas, personalización, Shizuku).
 

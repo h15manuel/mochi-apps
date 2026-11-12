@@ -158,7 +158,7 @@ private fun MochiScreen(act: MainActivity) {
             Header(app, TITLES[app.tab])
             Box(Modifier.weight(1f)) {
                 if (!app.configured) {
-                    Gate("Falta configurar la app (clave del buzón).\nSe hace una vez por adb, como siempre.")
+                    Gate("Falta configurar la app (clave del buzón).\nSe carga una vez por ADB con SetupReceiver (ver docs/CLAVES.md).")
                 } else if (app.state == null) {
                     Gate(if (app.error != null) app.error + "\nTocá para reintentar" else "Conectando con la tele…") { app.error = null; app.launch { app.refresh() } }
                 } else AnimatedContent(

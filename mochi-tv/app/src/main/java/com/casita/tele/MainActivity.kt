@@ -36,7 +36,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        applySetup(intent)
         Img.dir = File(cacheDir, "img").apply { mkdirs() }
         val t = Transport.get(this)
         if (t.events == null) t.events = Avisos(this, t)
@@ -52,7 +51,6 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        applySetup(intent)
         handleApk(intent)
     }
 
@@ -119,15 +117,6 @@ class MainActivity : ComponentActivity() {
     }
 
     fun clearWall() { wallFile().delete(); loadWall() }
-
-    /** Configuración inicial por adb: am start -n com.casita.tele/.MainActivity --es cfg_token … */
-    private fun applySetup(i: Intent?) {
-        if (i == null || !i.hasExtra("cfg_key")) return
-        val t = Transport.get(this)
-        t.configure(i.getStringExtra("cfg_token"), i.getStringExtra("cfg_key"), i.getLongExtra("cfg_channel", 0), i.getStringExtra("cfg_lan"))
-        t.configureTwitch(i.getStringExtra("cfg_twitch_id"), i.getStringExtra("cfg_twitch_secret"))
-        i.removeExtra("cfg_twitch_secret"); i.removeExtra("cfg_token"); i.removeExtra("cfg_key")
-    }
 
     /** Notificaciones + servicio que escucha a la tele + batería sin restricciones (pedido una sola vez). */
     private fun ensureListening() {

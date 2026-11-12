@@ -68,8 +68,36 @@ final class Transport {
     interface EventListener { void onEvent(String type, JSONObject data, long ts); }
     volatile EventListener events;
 
-    String pref(String k) { return prefs.getString(k, ""); }
-    void setPref(String k, String v) { prefs.edit().putString(k, v).apply(); }
+    /** Claves que se guardan cifradas (Vault): nunca en texto plano en el teléfono. */
+    private static final java.util.Set<String> SECRET = new java.util.HashSet<>(java.util.Arrays.asList(
+            "token", "key", "twitch_secret", "tw_user_token", "tw_refresh", "tw_device_code"));
+    private final Map<String, String> plain = new HashMap<>();   // descifradas, solo en memoria
+
+    String pref(String k) {
+        if (!SECRET.contains(k)) return prefs.getString(k, "");
+        synchronized (plain) {
+            String v = plain.get(k);
+            if (v != null) return v;
+            String raw = prefs.getString(k, "");
+            try {
+                v = Vault.open(raw);
+                if (!raw.isEmpty() && !raw.startsWith("v1:")) prefs.edit().putString(k, Vault.seal(raw)).apply();   // migra lo viejo
+            } catch (Exception e) {
+                Log.w(TAG, "clave ilegible: " + k);
+                v = "";
+            }
+            plain.put(k, v);
+            return v;
+        }
+    }
+
+    void setPref(String k, String v) {
+        if (!SECRET.contains(k)) { prefs.edit().putString(k, v).apply(); return; }
+        synchronized (plain) {
+            try { prefs.edit().putString(k, v.isEmpty() ? "" : Vault.seal(v)).apply(); plain.put(k, v); }
+            catch (Exception e) { Log.w(TAG, "no pude cifrar " + k); }
+        }
+    }
 
     private Transport(Context ctx) {
         this.ctx = ctx.getApplicationContext();
@@ -77,21 +105,19 @@ final class Transport {
     }
 
     boolean configured() {
-        return prefs.getString("token", "").length() > 20 && prefs.getString("key", "").length() >= 32
+        return pref("token").length() > 20 && pref("key").length() >= 32
                 && prefs.getLong("channel", 0) != 0;
     }
 
     void configureTwitch(String id, String secret) {
-        if (id != null && secret != null) prefs.edit().putString("twitch_id", id).putString("twitch_secret", secret).apply();
+        if (id != null && secret != null) { setPref("twitch_id", id); setPref("twitch_secret", secret); }
     }
 
     void configure(String token, String key, long channel, String lan) {
-        SharedPreferences.Editor e = prefs.edit();
-        if (token != null) e.putString("token", token);
-        if (key != null) e.putString("key", key);
-        if (channel != 0) e.putLong("channel", channel);
-        if (lan != null) e.putString("lan", lan);
-        e.apply();
+        if (token != null) setPref("token", token);
+        if (key != null) setPref("key", key);
+        if (channel != 0) prefs.edit().putLong("channel", channel).apply();
+        if (lan != null) prefs.edit().putString("lan", lan).apply();
     }
 
     // ── firma ────────────────────────────────────────────────────────────────
@@ -99,7 +125,7 @@ final class Transport {
 
     private String hmac(byte[] data) throws Exception {
         Mac mac = Mac.getInstance("HmacSHA256");
-        mac.init(new SecretKeySpec(prefs.getString("key", "").getBytes("UTF-8"), "HmacSHA256"));
+        mac.init(new SecretKeySpec(pref("key").getBytes("UTF-8"), "HmacSHA256"));
         byte[] out = mac.doFinal(data);
         StringBuilder sb = new StringBuilder();
         for (byte b : out) sb.append(String.format("%02x", b & 0xff));
@@ -239,7 +265,7 @@ final class Transport {
         String id = newId();
         long ts = System.currentTimeMillis() / 1000;
         Mac mac = Mac.getInstance("HmacSHA256");
-        mac.init(new SecretKeySpec(prefs.getString("key", "").getBytes("UTF-8"), "HmacSHA256"));
+        mac.init(new SecretKeySpec(pref("key").getBytes("UTF-8"), "HmacSHA256"));
         mac.update((id + "\n" + ts + "\ninstall\n").getBytes("UTF-8"));
         try (InputStream in = new java.io.FileInputStream(apk)) {
             byte[] buf = new byte[65536];
@@ -300,7 +326,7 @@ final class Transport {
             head.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"document\"; filename=\"app.apk\"\r\n"
                     + "Content-Type: application/vnd.android.package-archive\r\n\r\n").getBytes("UTF-8"));
             byte[] tail = ("\r\n--" + boundary + "--\r\n").getBytes("UTF-8");
-            HttpURLConnection c = (HttpURLConnection) new URL("https://api.telegram.org/bot" + prefs.getString("token", "") + "/sendDocument").openConnection();
+            HttpURLConnection c = (HttpURLConnection) new URL("https://api.telegram.org/bot" + pref("token") + "/sendDocument").openConnection();
             c.setConnectTimeout(15000);
             c.setReadTimeout(120_000);
             c.setRequestMethod("POST");
@@ -342,7 +368,7 @@ final class Transport {
 
     // ── Telegram ────────────────────────────────────────────────────────────
     private JSONObject api(String method, String params, int timeoutMs) throws Exception {
-        HttpURLConnection c = (HttpURLConnection) new URL("https://api.telegram.org/bot" + prefs.getString("token", "") + "/" + method).openConnection();
+        HttpURLConnection c = (HttpURLConnection) new URL("https://api.telegram.org/bot" + pref("token") + "/" + method).openConnection();
         c.setConnectTimeout(10000);
         c.setReadTimeout(timeoutMs);
         c.setRequestMethod("POST");
@@ -480,7 +506,7 @@ final class Transport {
 
     private byte[] download(String fileId) throws Exception {
         String path = api("getFile", "file_id=" + enc(fileId), 15000).getJSONObject("result").getString("file_path");
-        HttpURLConnection c = (HttpURLConnection) new URL("https://api.telegram.org/file/bot" + prefs.getString("token", "") + "/" + path).openConnection();
+        HttpURLConnection c = (HttpURLConnection) new URL("https://api.telegram.org/file/bot" + pref("token") + "/" + path).openConnection();
         c.setConnectTimeout(10000);
         c.setReadTimeout(30000);
         byte[] data = readAll(c.getInputStream());

@@ -24,5 +24,5 @@ Por ahora el workflow usa `firma/casita.keystore`. Para que la llave viva solo e
 Se puede cambiar la contraseña del keystore (`keytool -storepasswd` / `-keypasswd`) sin cambiar la firma:
 el APK se sigue actualizando sin desinstalar. Lo que **no** hay que hacer es generar una llave nueva.
 
-Los tokens de Telegram/Twitch y la clave del buzón **no** están en el código: viven dentro de la app en el teléfono
-(se cargan una vez por adb) y se mantienen al actualizar.
+Los tokens de Telegram/Twitch y la clave del buzón **no** están en el repo: viven cifrados dentro de cada app
+y se cargan por ADB. Cómo cargarlos y rotarlos: `docs/CLAVES.md`.

@@ -73,7 +73,15 @@ Si la respuesta es sí:
 Ejemplo: «música en Spotify» → la Hija necesita saber abrir enlaces `open.spotify.com` en la app de Spotify
 (`open_url` + `alarm_url`), y Mochi TV mostrarlo en Música y en el despertador.
 
+## Prioridades
+1. **Seguridad** (que nadie con el repo o con acceso a la red pueda manejar la tele ni leer claves).
+2. **Funcionalidad** (ningún cambio de seguridad puede romper lo que ya funciona).
+3. **Diseño**.
+
 ## Firma y secretos
+- Ninguna clave en el repo, en el código, en los registros ni en los avisos. Detalle en `docs/CLAVES.md`.
+- En el aparato las claves van cifradas con `Vault` (almacén de claves de Android). Solo se cargan por ADB con
+  `SetupReceiver` (permiso `DUMP`). Mochi Hija no es depurable. No agregar otra forma de cargar claves.
 - Todas las APK se firman con la llave `casita` (SHA‑256 `F6:54:AD:D9:…:50:4E`). Nunca generar otra: obligaría a desinstalar.
 - Temporal en `firma/casita.keystore`; los workflows prefieren los secretos `MOCHI_KEYSTORE_B64`, `MOCHI_KS_PASS`, `MOCHI_KEY_ALIAS`, `MOCHI_KEY_PASS`.
 - Tokens de Telegram/Twitch y la clave del buzón NO van al repo: viven dentro de cada app en su dispositivo.

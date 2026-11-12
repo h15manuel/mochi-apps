@@ -37,7 +37,7 @@ Dos caminos con **la misma clave secreta compartida** (`mailbox_key`, HMAC-SHA25
 - `GET /health` → `{"ok":true}` (sin firma).
 
 ### 2.2 Fuera de casa: buzón de Telegram
-- **Canal privado «Almacenamiento»** (`-1003980742526`), con dos bots administradores:
+- **Canal privado «Almacenamiento»** (`<id del canal>`), con dos bots administradores:
   - **Bot de la tele** (bot A): lo usa la hija. Además responde `/estado` y `/captura` en tu chat.
   - **@My_galeria_bot** (bot B): lo usa la mamá para dejar órdenes y leer respuestas y avisos.
 - Orden (mamá → canal): `{"m": "<json interno>", "s": "<hmac(clave, json interno)>"}`, con el json interno `{"id","cmd","a"(argumentos),"ts"}`.

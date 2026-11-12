@@ -23,7 +23,7 @@ final class Store {
         dir = ctx.getFilesDir();
         cfg = read("config.json");
         st = read("state.json");
-        secrets = read("secrets.json");
+        secrets = readSecrets();
         defaults();
     }
 
@@ -74,7 +74,40 @@ final class Store {
 
     synchronized void saveCfg() { write("config.json", cfg); }
     synchronized void saveState() { write("state.json", st); }
-    synchronized void saveSecrets() { write("secrets.json", secrets); }
+    /** Las claves van cifradas (Vault) en secrets.enc; un secrets.json viejo se cifra y se borra. */
+    private JSONObject readSecrets() {
+        File enc = new File(dir, "secrets.enc"), plain = new File(dir, "secrets.json");
+        if (enc.exists()) {
+            try (FileInputStream in = new FileInputStream(enc)) {
+                byte[] data = new byte[(int) enc.length()];
+                int off = 0, n;
+                while (off < data.length && (n = in.read(data, off, data.length - off)) > 0) off += n;
+                return new JSONObject(Vault.open(new String(data, 0, off, "UTF-8")));
+            } catch (Exception e) {
+                Log.w("STORE", "claves ilegibles: " + e.getClass().getSimpleName() + " · cargalas de nuevo por ADB");
+                return new JSONObject();
+            }
+        }
+        JSONObject o = read("secrets.json");
+        if (plain.exists() && o.length() > 0) {
+            if (writeSecrets(o)) { plain.delete(); Log.i("STORE", "Claves cifradas (secrets.json → secrets.enc)"); }
+        }
+        return o;
+    }
+
+    private synchronized boolean writeSecrets(JSONObject o) {
+        File tmp = new File(dir, "secrets.enc.tmp");
+        try (FileOutputStream out = new FileOutputStream(tmp)) {
+            out.write(Vault.seal(o.toString()).getBytes("UTF-8"));
+            out.getFD().sync();
+        } catch (Exception e) {
+            Log.w("STORE", "no pude cifrar las claves: " + e);
+            return false;
+        }
+        return tmp.renameTo(new File(dir, "secrets.enc"));
+    }
+
+    synchronized void saveSecrets() { writeSecrets(secrets); }
 
     // ── atajos ──
     synchronized boolean bool(String k) { return cfg.optBoolean(k); }
