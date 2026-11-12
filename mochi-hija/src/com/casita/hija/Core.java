@@ -1,0 +1,757 @@
+package com.casita.hija;
+
+import android.content.Context;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
+final class Core {
+    static final String VERSION = "1.5";
+    final Store store;
+    final Twitch twitch;
+    final Device device;
+    final Apps apps;
+    final ExecutorService pool = Executors.newCachedThreadPool();
+    private final Object wake = new Object();
+    private volatile boolean running = true;
+    private volatile Boolean playingCache;
+    private volatile long playingAt;
+    /** Tras un reinicio, el automático espera a que Shizuku y Twitch estén listos antes de retomar. */
+    private volatile boolean bootSettled = true;
+    /** El despertador está usando HDMI-CEC: no apagarlo hasta este momento (elapsedRealtime). */
+    private volatile long cecHoldUntil;
+    private volatile boolean alarmBusy;
+    Telegram telegram;
+    EventSub eventsub;
+    final Context ctx;
+
+    Core(Context ctx) {
+        store = new Store(ctx);
+        twitch = new Twitch(store);
+        device = new Device(ctx);
+        apps = new Apps(this, ctx);
+        this.ctx = ctx.getApplicationContext();
+        Cards.init(ctx);
+        telegram = new Telegram(this);
+        eventsub = new EventSub(this);
+    }
+
+    void start() {
+        String boot = bootId(), lastBoot = store.st.optString("boot_id");
+        boolean rebooted = !lastBoot.isEmpty() && !boot.isEmpty() && !lastBoot.equals(boot);
+        synchronized (store) { store.st.remove("remote_auto_paused"); }   // la pausa sin fin de la 1.3 ya no existe
+        store.saveState();
+        if (rebooted) {
+            bootSettled = false;
+            thread1("reanudar", this::resumeAfterBoot);
+        }
+        thread("auto", this::autoLoop);
+        thread("temp", this::tempLoop);
+        thread("alarm", this::alarmLoop);
+        thread("alive", this::aliveLoop);
+        thread("pulse", this::pulseLoop);
+        pool.execute(this::checkReboot);
+        pool.execute(() -> { sleep(15_000); apps.reportSelfUpdate(); });
+        telegram.start();
+        eventsub.start();
+    }
+
+    // ── direcciones y textos ────────────────────────────────────────────────
+    String lanAddress() {
+        try {
+            for (java.net.NetworkInterface ni : java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces()))
+                for (java.net.InetAddress a : java.util.Collections.list(ni.getInetAddresses()))
+                    if (a instanceof java.net.Inet4Address && a.isSiteLocalAddress()) return a.getHostAddress() + ":" + store.cfg.optInt("lan_port", 8767);
+        } catch (Exception ignored) { }
+        return null;
+    }
+
+    String statusText() {
+        JSONArray h = store.st.optJSONArray("temp_history");
+        String temp = "sin datos";
+        try { if (h != null && h.length() > 0) temp = Math.round(h.getJSONArray(h.length() - 1).getDouble(1)) + " °C (se frena a los 88 °C)"; } catch (Exception ignored) { }
+        boolean auto = store.cfg.optBoolean("auto_enabled");
+        return "📺 Mochi Hija " + VERSION + "\n"
+                + "Viendo: " + store.st.optString("confirmed_channel", "nada confirmado") + "\n"
+                + "Twitch automático: " + (!auto ? "apagado" : autoPaused() ? "en pausa" : "encendido") + "\n"
+                + "Despertador: " + (store.cfg.optBoolean("pluto_alarm_enabled") ? store.cfg.optString("pluto_alarm_time") : "apagado") + "\n"
+                + "🌡 Chip: " + temp + "\n"
+                + "Shizuku: " + (Shell.ready() ? "listo" : "no responde");
+    }
+
+    private void notify(String text) { telegram.text(text); }
+
+    // ── señal de vida y aviso de reinicio ───────────────────────────────────
+    private void aliveLoop() {
+        long downSince = 0;
+        boolean warned = false;
+        while (running) {
+            store.setState("last_alive_at", System.currentTimeMillis() / 1000);
+            boolean ok = Shell.ready();
+            if (!ok && downSince == 0) downSince = System.currentTimeMillis();
+            if (!ok && !warned && System.currentTimeMillis() - downSince > 90_000) {
+                warned = true;
+                try { telegram.event("shizuku", new JSONObject().put("ok", false)); } catch (Exception ignored) { }
+                notify("⚠️ Shizuku no responde: la tele no se puede controlar. En la tele abrí Shizuku y tocá «Iniciar».");
+            }
+            if (ok) {
+                if (warned) {
+                    try { telegram.event("shizuku", new JSONObject().put("ok", true)); } catch (Exception ignored) { }
+                    notify("✅ Shizuku volvió: la tele se puede controlar de nuevo.");
+                }
+                downSince = 0;
+                warned = false;
+            }
+            sleep(60_000);
+        }
+    }
+
+    private static String bootId() {
+        try (java.io.FileInputStream in = new java.io.FileInputStream("/proc/sys/kernel/random/boot_id")) {
+            return new String(Net.readAll(in), "UTF-8").trim();
+        } catch (Exception e) { return ""; }
+    }
+
+    private static String clock(long sec) {
+        return sec <= 0 ? "—" : new java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(new java.util.Date(sec * 1000));
+    }
+
+    /**
+     * Si la tele se reinició con el automático encendido: espera a que Shizuku vuelva, deja pasar
+     * al menos 2 minutos desde el arranque (Twitch y la red terminan de levantar) y vuelve a abrir el directo.
+     */
+    private void resumeAfterBoot() {
+        try {
+            synchronized (store) {
+                store.st.remove("confirmed_channel");   // lo de antes del corte ya no está en pantalla
+                store.st.remove("last_auto_channel");
+                store.st.remove("auto_open_tries");
+                store.st.put("manual_hold_until", 0);
+            }
+            store.saveState();
+            Log.i("REINICIO", "Espero a Shizuku para retomar el automático");
+            long t0 = android.os.SystemClock.elapsedRealtime();
+            while (!Shell.ready() && android.os.SystemClock.elapsedRealtime() - t0 < 10 * 60_000) sleep(5000);
+            long readyAt = android.os.SystemClock.elapsedRealtime();
+            long target = Math.max(120_000, readyAt + 30_000);
+            while (android.os.SystemClock.elapsedRealtime() < target) sleep(5000);
+            Log.i("REINICIO", "Listo: " + (store.cfg.optBoolean("auto_enabled") ? "retomo el automático" : "el automático está apagado")
+                    + (Shell.ready() ? "" : " (Shizuku todavía no responde)"));
+        } catch (Exception e) {
+            Log.w("REINICIO", "retomar: " + e);
+        } finally {
+            bootSettled = true;
+            wakeUp();
+        }
+    }
+
+    private void checkReboot() {
+        String boot = bootId(), last = store.st.optString("boot_id");
+        store.setState("boot_id", boot);
+        if (last.isEmpty() || last.equals(boot)) return;
+        long aliveAt = store.st.optLong("last_alive_at");
+        long bootAt = System.currentTimeMillis() / 1000 - android.os.SystemClock.elapsedRealtime() / 1000;
+        for (int i = 0; i < 40 && !Shell.ready(); i++) sleep(3000);
+        String reason = Shell.ready() ? device.bootReason() : "no pude leerlo";
+        String before = "—";
+        JSONArray h = store.st.optJSONArray("temp_history");
+        try {
+            for (int i = h == null ? -1 : h.length() - 1; i >= 0; i--) {
+                JSONArray e = h.getJSONArray(i);
+                if (e.getLong(0) <= aliveAt + 30) { before = Math.round(e.getDouble(1)) + " °C"; break; }
+            }
+        } catch (Exception ignored) { }
+        double[] t = Shell.ready() ? device.temperatures() : null;
+        String now = t == null ? "—" : Math.round(t[0]) + " °C";
+        Log.i("REINICIO", "corte≈" + clock(aliveAt) + " arranque " + clock(bootAt) + " motivo " + reason + " temp " + before + " → " + now);
+        try {
+            telegram.event("reboot", new JSONObject().put("cut", aliveAt).put("back", bootAt).put("before", before).put("now", now)
+                    .put("reason", reason.isEmpty() ? "sin registro" : reason).put("shizuku", Shell.ready()));
+        } catch (Exception ignored) { }
+        if (!telegram.chatNotices()) return;
+        byte[] card = Cards.reboot(clock(aliveAt), clock(bootAt), before, now, reason.isEmpty() ? "sin registro" : reason);
+        telegram.card(card, "⚡ El Chromecast se reinició. Ya estoy de vuelta y Shizuku " + (Shell.ready() ? "funciona." : "todavía no responde."), null);
+    }
+
+    // ── despertador ─────────────────────────────────────────────────────────
+    private void alarmLoop() {
+        while (running) {
+            try {
+                if (store.st.optBoolean("cec_cleanup_pending") && !alarmBusy
+                        && android.os.SystemClock.elapsedRealtime() > cecHoldUntil && Shell.ready()) setCec(false);
+                Calendar c = Calendar.getInstance();
+                String hhmm = String.format(java.util.Locale.US, "%02d:%02d", c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE));
+                String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(c.getTime());
+                if (store.cfg.optBoolean("pluto_alarm_enabled") && hhmm.equals(store.cfg.optString("pluto_alarm_time"))
+                        && !today.equals(store.st.optString("alarm_last_day"))) {
+                    store.setState("alarm_last_day", today);
+                    runAlarm();
+                }
+            } catch (Exception e) { Log.w("ALARMA", e.toString()); }
+            sleep(5000);
+        }
+    }
+
+    private boolean setCec(boolean on) {
+        String v = on ? "1" : "0";
+        Shell.Result r = Shell.run("cmd hdmi_control cec_setting set hdmi_cec_enabled " + v, 8);
+        boolean ok = r.code == 0 && r.text().replace(" ", "").contains("hdmi_cec_enabled=" + v);
+        if (!on && ok) store.setState("cec_cleanup_pending", false);
+        return ok;
+    }
+
+    /** «Una pulsación para reproducir»: prende la TV y le pide que cambie a la entrada del Chromecast. */
+    private boolean oneTouchPlay() {
+        Shell.Result r = Shell.run("cmd hdmi_control onetouchplay", 22);
+        String t = r.text().toLowerCase();
+        return r.code == 0 && !t.contains("fail") && !t.contains("timed out");
+    }
+
+    /** Lo que Android sabe de la fuente activa (para el registro). */
+    private String cecInfo() {
+        String t = Shell.run("dumpsys hdmi_control | grep -iE 'activesource|active source|powerstatus|power status' | head -6", 8).text();
+        return t.replaceAll("\\s+", " ").trim();
+    }
+
+    void runAlarm() {
+        String result;
+        if (alarmBusy) { Log.i("ALARMA", "ya está sonando"); return; }
+        alarmBusy = true;
+        try {
+            boolean cecOk;
+            long t0;
+            synchronized (device.lock) {
+                store.setState("cec_cleanup_pending", true);
+                device.wake();                      // el Chromecast despierto antes de hablar por CEC
+                if (!setCec(true)) { result = "❌ Despertador: Android no activó HDMI-CEC."; notify(result); store.setState("last_result", "⏰ " + result); return; }
+                sleep(3000);                        // el servicio HDMI tarda en tomar su dirección en el bus
+                t0 = android.os.SystemClock.elapsedRealtime();
+                cecOk = oneTouchPlay();             // prende la TCL
+                String url = alarmUrl();
+                if (!url.isEmpty()) {
+                    String app = Device.appFor(url);
+                    String name = Device.YT_MUSIC.equals(app) ? "YouTube Music" : Device.PLUTO.equals(app) ? "Pluto TV" : "YouTube";
+                    String err = device.openAndPlay(url);
+                    result = err == null ? "TV encendida con " + name : name + ": " + err;
+                } else {
+                    result = device.launch(Device.PLUTO) ? "TV encendida con Pluto TV" : "No pude abrir Pluto TV";
+                }
+            }
+            // La TCL tarda en arrancar y, mientras arranca, ignora el pedido de cambiar de entrada y se queda
+            // en su inicio. Por eso se repite «fuente activa» durante ~1 minuto, ya con la TV despierta.
+            int sent = 0;
+            while (sent < 3 || android.os.SystemClock.elapsedRealtime() - t0 < 60_000) {
+                sleep(6000);
+                cecOk |= oneTouchPlay();
+                if (++sent >= 10) break;
+            }
+            Log.i("ALARMA", "CEC tras " + sent + " pedidos: " + cecInfo());
+            if (!cecOk) result += " (la TV no confirmó el encendido)";
+            // CEC sigue 2 minutos más por si la TV pregunta quién es la fuente; después se apaga solo.
+            cecHoldUntil = android.os.SystemClock.elapsedRealtime() + 120_000;
+        } finally {
+            alarmBusy = false;
+        }
+        Log.i("ALARMA", result);
+        store.setState("last_result", "⏰ " + result);
+        try { telegram.event("alarm", new JSONObject().put("time", store.cfg.optString("pluto_alarm_time")).put("result", result)); } catch (Exception ignored) { }
+        if (!telegram.chatNotices()) return;
+        telegram.card(Cards.alarm(store.cfg.optString("pluto_alarm_time"), result), "⏰ " + result,
+                Telegram.buttons(new String[]{"📸 Ver la tele", "shot", "⏰ Apagar despertador", "alarm_off"}));
+    }
+
+    // ── tarjeta de directo ──────────────────────────────────────────────────
+    void liveCard(String channel) {
+        try {
+            JSONObject inf = twitch.info(Twitch.list(channel), false).get(channel.toLowerCase());
+            telegram.event("live", new JSONObject().put("ch", channel).put("name", inf == null ? channel : inf.optString("name", channel))
+                    .put("game", inf == null ? "" : inf.optString("game")).put("viewers", inf == null ? 0 : inf.optInt("viewers")));
+        } catch (Exception ignored) { }
+        if (!telegram.chatNotices()) return;
+        try {
+            JSONObject info = twitch.info(Twitch.list(channel), false).get(channel.toLowerCase());
+            byte[] shot = null, av = null;
+            try { shot = device.screenshot(); } catch (Exception ignored) { }
+            String avUrl = info == null ? "" : info.optString("avatar");
+            if (avUrl.startsWith("https://static-cdn.jtvnw.net/")) try { av = Net.raw("GET", avUrl, null, null, null, 15000); } catch (Exception ignored) { }
+            byte[] card = Cards.live(shot, av, info == null ? channel : info.optString("name", channel),
+                    info == null ? "" : info.optString("game"), info == null ? 0 : info.optInt("viewers"));
+            telegram.card(card, "🔴 " + (info == null ? channel : info.optString("name", channel)) + " está en vivo. Ya está en la tele.",
+                    Telegram.buttons(new String[]{"📸 Otra captura", "shot", "🤖 Apagar automático", "auto_off"}));
+        } catch (Exception e) {
+            Log.w("AVISO", "tarjeta de directo: " + e);
+            notify("🔴 " + channel + " está en vivo. Ya está en la tele.");
+        }
+    }
+
+    byte[] cardPreview(String kind) throws Exception {
+        if (kind.equals("reboot")) return Cards.reboot("03:12", "03:14", "71 °C", "48 °C", "reboot");
+        if (kind.equals("alarm")) return Cards.alarm("07:00", "TV encendida con tu video de YouTube");
+        String ch = store.st.optString("confirmed_channel", "Suzu");
+        JSONObject info = twitch.info(Twitch.list(ch), false).get(ch.toLowerCase());
+        byte[] av = null;
+        if (info != null && info.optString("avatar").startsWith("https://static-cdn.jtvnw.net/")) av = Net.raw("GET", info.optString("avatar"), null, null, null, 15000);
+        return Cards.live(device.screenshot(), av, info == null ? ch : info.optString("name", ch), info == null ? "" : info.optString("game"), info == null ? 0 : info.optInt("viewers"));
+    }
+
+    void stop() { running = false; wakeUp(); pool.shutdownNow(); }
+
+    private void thread(String name, Runnable r) {
+        Thread t = new Thread(() -> {
+            while (running) {
+                try { r.run(); } catch (Throwable e) { Log.w(name.toUpperCase(), "se cayó: " + e); }
+                sleep(5000);
+            }
+        }, name);
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void thread1(String name, Runnable r) {
+        Thread t = new Thread(r, name);
+        t.setDaemon(true);
+        t.start();
+    }
+
+    static void sleep(long ms) { try { Thread.sleep(ms); } catch (InterruptedException ignored) { } }
+
+    void wakeUp() { synchronized (wake) { wake.notifyAll(); } }
+
+    private void waitFor(long ms) { synchronized (wake) { try { wake.wait(Math.max(1, ms)); } catch (InterruptedException ignored) { } } }
+
+    // ── estado para el celular ──────────────────────────────────────────────
+    Boolean playing() {
+        if (System.currentTimeMillis() - playingAt < 15_000) return playingCache;
+        playingCache = device.twitchPlaying();
+        playingAt = System.currentTimeMillis();
+        return playingCache;
+    }
+
+    JSONObject state() throws Exception {
+        JSONObject st = store.st, cfg = store.cfg;
+        String current = st.optString("confirmed_channel", st.optString("last_channel", ""));
+        List<String> names = new ArrayList<>();
+        for (String c : store.channels()) names.add(c);
+        if (!current.isEmpty()) names.add(current);
+        Map<String, JSONObject> info;
+        try { info = twitch.info(names, false); } catch (Exception e) { info = new java.util.HashMap<>(); Log.w("TWITCH", "info: " + e.getMessage()); }
+        String fg = device.foreground();
+        JSONObject now = new JSONObject();
+        now.put("channel", current.isEmpty() ? JSONObject.NULL : current);
+        now.put("confirmed", st.has("confirmed_channel"));
+        now.put("playing", Device.TWITCH.equals(fg) && Boolean.TRUE.equals(playing()));
+        now.put("foreground", fg == null ? JSONObject.NULL : fg);
+        JSONObject ci = info.get(current.toLowerCase());
+        now.put("info", ci == null ? new JSONObject() : ci);
+        JSONArray chans = new JSONArray();
+        for (String c : store.channels()) {
+            JSONObject e = info.get(c.toLowerCase());
+            JSONObject o = e == null ? new JSONObject().put("name", c).put("avatar", "").put("live", false) : new JSONObject(e.toString());
+            chans.put(o.put("login", c));
+        }
+        JSONObject out = new JSONObject();
+        out.put("version", "hija " + VERSION);
+        out.put("now", now);
+        out.put("auto", new JSONObject().put("enabled", cfg.optBoolean("auto_enabled")).put("paused", cfg.optBoolean("auto_enabled") && autoPaused())
+                .put("until", autoPaused() ? st.optLong("manual_hold_until") : 0));
+        String aUrl = alarmUrl();
+        String aApp = aUrl.isEmpty() ? Device.PLUTO : Device.appFor(aUrl);
+        out.put("alarm", new JSONObject().put("enabled", cfg.optBoolean("pluto_alarm_enabled")).put("time", cfg.optString("pluto_alarm_time", "07:00"))
+                .put("url", aUrl).put("content", Device.YT_MUSIC.equals(aApp) ? "YouTube Music" : Device.YOUTUBE.equals(aApp) ? "YouTube" : "Pluto TV"));
+        out.put("settings", new JSONObject().put("switch_mode", cfg.optString("switch_mode", "priority"))
+                .put("schedule_enabled", cfg.optBoolean("schedule_enabled")).put("schedule_start", cfg.optString("schedule_start", "08:00"))
+                .put("schedule_end", cfg.optString("schedule_end", "23:00")).put("manual_hold_minutes", cfg.optInt("manual_hold_minutes", 60))
+                .put("chat_notify", cfg.optBoolean("chat_notify", true)));
+        out.put("sys", device.system());
+        out.put("chan_times", st.optJSONObject("chan_times") == null ? new JSONObject() : st.optJSONObject("chan_times"));
+        out.put("captures", cfg.optBoolean("screenshot_enabled", true));
+        out.put("channels", chans);
+        JSONArray hist = new JSONArray();
+        JSONArray all = st.optJSONArray("temp_history");
+        long hourAgo = System.currentTimeMillis() / 1000 - 3600;
+        for (int i = 0; all != null && i < all.length(); i++) if (all.getJSONArray(i).getLong(0) >= hourAgo) hist.put(all.get(i));
+        out.put("temp", new JSONObject().put("history", hist).put("limit", 88));
+        out.put("shizuku", new JSONObject().put("ok", Shell.ready()).put("ms", Shell.lastLatencyMs));
+        out.put("result", st.optString("last_result"));
+        return out;
+    }
+
+    // ── órdenes (las mismas que entiende el bot de Python) ─────────────────
+    JSONObject action(String name, JSONObject a) throws Exception {
+        switch (name) {
+            case "state": return state();
+            case "open": {
+                String ch = a.optString("channel");
+                if (!Twitch.CHANNEL.matcher(ch).matches()) throw new IllegalArgumentException("Nombre de canal inválido");
+                synchronized (store) {
+                    store.st.put("manual_hold_until", System.currentTimeMillis() / 1000 + 60L * store.cfg.optInt("manual_hold_minutes", 60));
+                    store.st.remove("last_auto_channel");
+                }
+                pool.execute(() -> openAndVerify(ch, "manual"));
+                return new JSONObject().put("message", "⏳ Abriendo " + ch + " en la tele…");
+            }
+            case "key": {
+                String k = a.optString("key");
+                if (!device.key(k)) throw new RuntimeException("Android no aceptó la tecla");
+                return new JSONObject().put("message", k);
+            }
+            case "toggle": {
+                String what = a.optString("what");
+                String key = what.equals("auto") ? "auto_enabled" : what.equals("alarm") ? "pluto_alarm_enabled" : what.equals("captures") ? "screenshot_enabled" : null;
+                if (key == null) throw new IllegalArgumentException("ajuste desconocido");
+                store.setCfg(key, !store.cfg.optBoolean(key, key.equals("screenshot_enabled")));
+                if (key.equals("auto_enabled")) { clearHold(); wakeUp(); }
+                return state();
+            }
+            case "resume_auto":
+                clearHold();
+                wakeUp();
+                return state();
+            case "search": {
+                String q = a.optString("q").trim();
+                return new JSONObject().put("results", q.isEmpty() ? new JSONArray() : twitch.search(q.length() > 40 ? q.substring(0, 40) : q));
+            }
+            case "apps": return new JSONObject().put("apps", apps.list("music".equals(a.optString("kind"))))
+                    .put("free_mb", new android.os.StatFs("/data").getAvailableBytes() >> 20);
+            case "app_info": return new JSONObject().put("app", apps.info(Apps.checkPkg(a.optString("package"))));
+            case "free_cache": return apps.freeCache();
+            case "app_do": return apps.act(Apps.checkPkg(a.optString("package")), a.optString("what"), a.optBoolean("confirm"));
+            case "open_app": {
+                String p = a.optString("package");
+                if (!p.matches("[A-Za-z0-9_.]{3,100}")) throw new IllegalArgumentException("Paquete inválido");
+                pauseForManualUse();
+                if (!device.launch(p)) throw new RuntimeException("No pude abrir esa app");
+                return new JSONObject().put("message", "▶️ Abriendo la app en la tele.");
+            }
+            case "shizuku":
+                return new JSONObject().put("message", Shell.ready() ? "Shizuku responde (" + Shell.lastLatencyMs + " ms por orden)."
+                        : "Shizuku no responde. En la tele abrí Shizuku y tocá «Iniciar».");
+            case "log": return new JSONObject().put("log", Log.tail(60));
+            case "set": return setConfig(a);
+            case "alarm_test":
+                pool.execute(this::runAlarm);
+                return new JSONObject().put("message", "⏰ Probando el despertador en la tele…");
+            case "open_url": {
+                String url = a.optString("url").trim();
+                String app = Device.appFor(url);
+                if (app == null) throw new IllegalArgumentException("Ese enlace no es de YouTube, YouTube Music, Twitch ni Pluto TV");
+                pauseForManualUse();
+                if (app.equals(Device.TWITCH)) {
+                    java.util.regex.Matcher m = java.util.regex.Pattern.compile("twitch\\.tv/([A-Za-z0-9_]{1,25})").matcher(url);
+                    if (!m.find()) throw new IllegalArgumentException("No encontré el canal en ese enlace de Twitch");
+                    return action("open", new JSONObject().put("channel", m.group(1)));
+                }
+                pool.execute(() -> {
+                    String err;
+                    synchronized (device.lock) { err = device.openAndPlay(url); }
+                    result(err == null ? "▶️ Enlace abierto en la tele" : "⚠️ " + err);
+                });
+                return new JSONObject().put("message", "▶️ Abriendo el enlace en la tele…");
+            }
+            default: throw new IllegalArgumentException("acción desconocida");
+        }
+    }
+
+    String alarmUrl() {
+        String u = store.cfg.optString("alarm_url", "");
+        return u.isEmpty() ? store.cfg.optString("alarm_youtube_url", "") : u;
+    }
+
+    /** Cambios de configuración que manda el celular (solo claves conocidas y validadas). */
+    private JSONObject setConfig(JSONObject a) throws Exception {
+        java.util.Iterator<String> keys = a.keys();
+        boolean channelsChanged = false;
+        while (keys.hasNext()) {
+            String k = keys.next();
+            Object v = a.get(k);
+            switch (k) {
+                case "channels": {
+                    JSONArray in = a.getJSONArray(k), out = new JSONArray();
+                    java.util.Set<String> seen = new java.util.HashSet<>();
+                    for (int i = 0; i < in.length(); i++) {
+                        String c = in.getString(i).trim().replace("@", "");
+                        if (Twitch.CHANNEL.matcher(c).matches() && seen.add(c.toLowerCase())) out.put(c);
+                    }
+                    if (out.length() > 10) throw new IllegalArgumentException("Máximo 10 canales en la lista");
+                    store.setCfg("channels", out);
+                    channelsChanged = true;
+                    break;
+                }
+                case "pluto_alarm_time":
+                case "schedule_start":
+                case "schedule_end":
+                    if (!String.valueOf(v).matches("([01]\\d|2[0-3]):[0-5]\\d")) throw new IllegalArgumentException("Hora inválida (usa HH:MM)");
+                    store.setCfg(k, String.valueOf(v));
+                    break;
+                case "alarm_url": {
+                    String u = String.valueOf(v).trim();
+                    if (!u.isEmpty() && (Device.appFor(u) == null || Device.TWITCH.equals(Device.appFor(u))))
+                        throw new IllegalArgumentException("El despertador acepta enlaces de YouTube, YouTube Music o Pluto TV");
+                    store.setCfg("alarm_url", u);
+                    store.setCfg("alarm_youtube_url", "");
+                    break;
+                }
+                case "pluto_alarm_enabled": case "auto_enabled": case "screenshot_enabled": case "schedule_enabled": case "chat_notify":
+                    store.setCfg(k, a.getBoolean(k));
+                    if (k.equals("auto_enabled") && a.getBoolean(k)) clearHold();   // encender = que funcione ya
+                    break;
+                case "switch_mode":
+                    if (!v.equals("priority") && !v.equals("wait")) throw new IllegalArgumentException("Modo inválido");
+                    store.setCfg(k, v);
+                    break;
+                case "manual_hold_minutes":
+                    store.setCfg(k, Math.max(5, Math.min(240, a.getInt(k))));
+                    break;
+                default:
+                    throw new IllegalArgumentException("Ajuste desconocido: " + k);
+            }
+        }
+        if (channelsChanged) { eventsub.restart(); lastPulse = 0; }
+        wakeUp();
+        Log.i("AJUSTES", "Cambiado desde el celular: " + a.names());
+        return state();
+    }
+
+    // ── horarios de cada canal y «pulso» para la notificación fija del celular ──
+    private long lastPulse;
+    private String lastLiveSet = "";
+
+    synchronized void markChannel(String login, boolean live, long startedAt) {
+        try {
+            JSONObject all = store.st.optJSONObject("chan_times");
+            if (all == null) { all = new JSONObject(); store.st.put("chan_times", all); }
+            JSONObject c = all.optJSONObject(login);
+            if (c == null) { c = new JSONObject(); all.put(login, c); }
+            long now = System.currentTimeMillis() / 1000;
+            if (live) {
+                if (!c.optBoolean("live")) { c.put("start", startedAt > 0 ? startedAt : now); c.put("live", true); }
+                else if (startedAt > 0) c.put("start", startedAt);
+            } else if (c.optBoolean("live")) {
+                c.put("end", now).put("live", false);
+                if (c.has("start")) c.put("duration", now - c.optLong("start"));
+            }
+            store.saveState();
+        } catch (Exception ignored) { }
+    }
+
+    private void pulseLoop() {
+        while (running) {
+            try {
+                List<String> names = new ArrayList<>();
+                for (String c : store.channels()) names.add(c);
+                Map<String, JSONObject> info = twitch.info(names, false);
+                JSONArray live = new JSONArray();
+                StringBuilder set = new StringBuilder();
+                for (String c : store.channels()) {
+                    JSONObject e = info.get(c.toLowerCase());
+                    boolean on = e != null && e.optBoolean("live");
+                    long started = 0;
+                    if (on) try { started = java.time.Instant.parse(e.optString("started_at")).getEpochSecond(); } catch (Exception ignored) { }
+                    markChannel(c.toLowerCase(), on, started);
+                    if (on) {
+                        live.put(new JSONObject().put("ch", c).put("name", e.optString("name", c)).put("viewers", e.optInt("viewers")).put("game", e.optString("game")));
+                        set.append(c.toLowerCase()).append(',');
+                    }
+                }
+                long now = System.currentTimeMillis();
+                if (!set.toString().equals(lastLiveSet) || now - lastPulse > 10 * 60_000) {
+                    lastLiveSet = set.toString();
+                    lastPulse = now;
+                    double[] t = Shell.ready() ? device.temperatures() : null;
+                    JSONObject sys = device.system();
+                    telegram.event("pulse", new JSONObject().put("live", live).put("watching", store.st.optString("confirmed_channel", ""))
+                            .put("temp", t == null ? 0 : Math.round(t[0])).put("ram_used_mb", sys.optLong("ram_used_mb")).put("ram_total_mb", sys.optLong("ram_total_mb"))
+                            .put("auto", store.cfg.optBoolean("auto_enabled")), 15 * 60_000L);
+                }
+            } catch (Exception e) {
+                Log.w("PULSO", e.getMessage());
+            }
+            sleep(lastPulse == 0 ? 20_000 : 5 * 60_000);
+        }
+    }
+
+    /**
+     * Abriste algo a mano (otra app o un enlace): el automático espera `manual_hold_minutes` y después
+     * vuelve solo. Ya no hay pausas sin fin: el interruptor «Twitch automático» es el que manda.
+     */
+    void pauseForManualUse() {
+        if (!store.cfg.optBoolean("auto_enabled")) return;
+        synchronized (store) {
+            try { store.st.put("manual_hold_until", System.currentTimeMillis() / 1000 + 60L * store.cfg.optInt("manual_hold_minutes", 60)); } catch (Exception ignored) { }
+            store.st.remove("last_auto_channel");
+        }
+        store.saveState();
+    }
+
+    void clearHold() {
+        synchronized (store) { try { store.st.put("manual_hold_until", 0); } catch (Exception ignored) { } store.st.remove("remote_auto_paused"); }
+        store.saveState();
+    }
+
+    boolean autoPaused() {
+        return store.st.optLong("manual_hold_until") > System.currentTimeMillis() / 1000;
+    }
+
+    // ── abrir y comprobar ───────────────────────────────────────────────────
+    void openAndVerify(String channel, String source) {
+        synchronized (device.lock) {
+            Log.i("APERTURA", channel + " (" + source + ")");
+            boolean ok = device.openChannel(channel);
+            synchronized (store) {
+                try {
+                    store.st.put("last_channel", channel);
+                    store.st.remove("confirmed_channel");
+                    store.st.put("last_open_at", System.currentTimeMillis() / 1000);
+                    store.st.put("last_source", source);
+                    if (source.equals("auto")) store.st.put("last_auto_channel", channel);
+                } catch (Exception ignored) { }
+            }
+            store.saveState();
+            if (!ok) { result("❌ Android no aceptó abrir " + channel); return; }
+        }
+        for (int attempt = 1; attempt <= 2; attempt++) {
+            for (int i = 0; i < 6; i++) {
+                sleep(3000);
+                if (!channel.equals(store.st.optString("last_channel"))) return;   // otra orden tomó la tele
+                playingAt = 0;
+                if (Device.TWITCH.equals(device.foreground()) && Boolean.TRUE.equals(playing())) {
+                    store.setState("confirmed_channel", channel);
+                    store.setState("confirmed_at", System.currentTimeMillis() / 1000);
+                    store.setState("auto_open_tries", 0);
+                    result("✅ " + channel + ": Twitch está reproduciendo el directo.");
+                    if (source.equals("auto")) liveCard(channel);
+                    return;
+                }
+            }
+            if (attempt == 1) { Log.i("APERTURA", "sin video; pido " + channel + " otra vez"); device.openChannel(channel); }
+        }
+        result("⚠️ Pedí " + channel + " dos veces pero Twitch no está reproduciendo.");
+        try { telegram.event("open_failed", new JSONObject().put("ch", channel)); } catch (Exception ignored) { }
+        notify("⚠️ Pedí el directo de " + channel + " dos veces, pero en la tele no se está reproduciendo.");
+    }
+
+    private void result(String text) { Log.i("RESULTADO", text); store.setState("last_result", text); }
+
+    // ── Twitch automático ───────────────────────────────────────────────────
+    private boolean withinSchedule() {
+        if (!store.cfg.optBoolean("schedule_enabled")) return true;
+        Calendar c = Calendar.getInstance();
+        int now = c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE);
+        int a = minutes(store.cfg.optString("schedule_start", "08:00")), b = minutes(store.cfg.optString("schedule_end", "23:00"));
+        return a <= b ? (now >= a && now < b) : (now >= a || now < b);
+    }
+
+    static int minutes(String hhmm) {
+        try { String[] p = hhmm.split(":"); return Integer.parseInt(p[0]) * 60 + Integer.parseInt(p[1]); } catch (Exception e) { return 0; }
+    }
+
+    private void autoLoop() {
+        while (running) {
+            long delay = eventsub.connected ? 600_000 : 60_000;   // con avisos al instante, consulta de respaldo cada 10 min
+            try {
+                if (store.cfg.optBoolean("auto_enabled") && bootSettled && !autoPaused() && withinSchedule() && Shell.ready()) autoTick();
+                if (!store.st.optString("last_auto_channel").isEmpty() && !store.st.has("confirmed_channel")) delay = Math.min(delay, 90_000);
+                long hold = store.st.optLong("manual_hold_until") * 1000 - System.currentTimeMillis();
+                if (hold > 0) delay = Math.min(delay, hold + 1000);
+            } catch (Exception e) {
+                Log.w("AUTO", "consulta: " + e.getMessage());
+                delay = 30_000;
+            }
+            waitFor(delay);
+        }
+    }
+
+    private void autoTick() throws Exception {
+        String[] chans = store.channels();
+        String confirmed = store.st.optString("confirmed_channel", "");
+        List<String> names = new ArrayList<>();
+        for (String c : chans) names.add(c);
+        if (!confirmed.isEmpty()) names.add(confirmed);
+        Map<String, JSONObject> info = twitch.info(names, true);
+        for (Map.Entry<String, long[]> e : eventsub.recent.entrySet()) {   // el aviso manda sobre la API, que tarda
+            if (System.currentTimeMillis() - e.getValue()[1] > 60_000 || !info.containsKey(e.getKey())) continue;
+            info.get(e.getKey()).put("live", e.getValue()[0] == 1);
+        }
+        String first = null;
+        for (String c : chans) { JSONObject e = info.get(c.toLowerCase()); if (e != null && e.optBoolean("live")) { first = c; break; } }
+        boolean confirmedLive = !confirmed.isEmpty() && info.containsKey(confirmed.toLowerCase()) && info.get(confirmed.toLowerCase()).optBoolean("live");
+        if (confirmedLive) {
+            if ("priority".equals(store.cfg.optString("switch_mode")) && first != null && !first.equalsIgnoreCase(confirmed)
+                    && rank(chans, first) < rank(chans, confirmed)) {
+                Log.i("AUTO", "Mayor prioridad en vivo: " + first + "; dejo " + confirmed);
+                openAndVerify(first, "auto");
+            }
+            return;
+        }
+        String previous = store.st.optString("last_auto_channel", "");
+        if (!confirmed.isEmpty() || !previous.isEmpty()) {
+            String ended = confirmed.isEmpty() ? previous : confirmed;
+            boolean endedLive = info.containsKey(ended.toLowerCase()) && info.get(ended.toLowerCase()).optBoolean("live");
+            if (!endedLive) {
+                synchronized (store) { store.st.remove("confirmed_channel"); store.st.remove("last_auto_channel"); }
+                store.saveState();
+                Log.i("AUTO", "Terminó " + ended);
+                if (Device.TWITCH.equals(device.foreground())) device.home();
+                try { telegram.event("ended", new JSONObject().put("ch", ended).put("next", first)); } catch (Exception ignored) { }
+                notify("📴 " + ended + " terminó su transmisión." + (first == null ? " Espero al próximo canal." : ""));
+            } else if (ended.equalsIgnoreCase(previous)) {
+                // pedido y sigue en vivo, pero Twitch no lo confirmó: reintentar cada ~2,5 min (hasta 3 veces)
+                long since = System.currentTimeMillis() / 1000 - store.st.optLong("last_open_at");
+                int tries = store.st.optInt("auto_open_tries");
+                if (since < 150 || tries >= 3) return;
+                store.setState("auto_open_tries", tries + 1);
+                Log.i("AUTO", "Reintento " + previous + " (" + (tries + 1) + ")");
+                openAndVerify(previous, "auto");
+                return;
+            }
+        }
+        if (first != null) { store.setState("auto_open_tries", 1); openAndVerify(first, "auto"); }
+        else Log.i("AUTO", "Ningún canal prioritario en vivo");
+    }
+
+    private static int rank(String[] chans, String c) {
+        for (int i = 0; i < chans.length; i++) if (chans[i].equalsIgnoreCase(c)) return i;
+        return chans.length;
+    }
+
+    // ── temperatura (en silencio, cada 2 minutos) ───────────────────────────
+    /** Shizuku se reinicia a sí mismo por depuración inalámbrica: hay que mantenerla encendida. */
+    private void keepWirelessDebugging() {
+        String[] v = Shell.run("settings get global adb_enabled; settings get global adb_wifi_enabled", 6).text().split("\\s+");
+        if (v.length < 2) return;
+        if (!v[0].equals("1")) Shell.run("settings put global adb_enabled 1", 6);
+        if (!v[1].equals("1")) { Shell.run("settings put global adb_wifi_enabled 1", 6); Log.i("SHIZUKU", "Depuración inalámbrica reactivada"); }
+    }
+
+    private void tempLoop() {
+        while (running) {
+            if (Shell.ready()) keepWirelessDebugging();
+            if (Shell.ready()) {
+                double[] t = device.temperatures();
+                if (t != null) {
+                    synchronized (store) {
+                        try {
+                            JSONArray h = store.st.optJSONArray("temp_history");
+                            JSONArray keep = new JSONArray();
+                            long now = System.currentTimeMillis() / 1000;
+                            for (int i = 0; h != null && i < h.length(); i++) if (now - h.getJSONArray(i).getLong(0) < 3 * 3600) keep.put(h.get(i));
+                            keep.put(new JSONArray().put(now).put(Math.round(t[0] * 10) / 10.0).put(Math.round(t[1] * 10) / 10.0));
+                            while (keep.length() > 120) keep.remove(0);
+                            store.st.put("temp_history", keep);
+                        } catch (Exception ignored) { }
+                    }
+                    store.saveState();
+                }
+            }
+            sleep(120_000);
+        }
+    }
+}

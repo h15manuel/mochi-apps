@@ -1,0 +1,439 @@
+package com.casita.tele
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.Calendar
+import java.util.Locale
+import java.util.concurrent.Executors
+
+/** Hojas que suben desde abajo. */
+sealed class Sheet {
+    data class Apps(val kind: String?, val data: JSONObject?) : Sheet()
+    data class AppInfo(val kind: String?, val app: JSONObject) : Sheet()
+    data class Apk(val info: JSONObject) : Sheet()
+    object Alarm : Sheet()
+    object Keyboard : Sheet()
+    object Shot : Sheet()
+}
+
+/** Todo lo que la pantalla muestra y las órdenes que manda a la tele. */
+class AppState(private val act: MainActivity, private val scope: CoroutineScope) {
+    private val t = Transport.get(act)
+    private val tw = PhoneTwitch(t)
+    private val touchClient = TouchClient(t)
+    private val touchPool = Executors.newSingleThreadExecutor()
+
+    var state by mutableStateOf<JSONObject?>(null)
+    var fresh by mutableStateOf(false)            // el estado vino de la tele en esta sesión (no de la caché)
+    var loading by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+    var route by mutableStateOf("")
+    var tab by mutableIntStateOf(0)
+    var shot by mutableStateOf<ImageBitmap?>(null)
+    var shotAt by mutableStateOf("")
+    var shotLoading by mutableStateOf(false)
+    var history by mutableStateOf<List<JSONObject>>(emptyList())
+    var followed by mutableStateOf<List<JSONObject>?>(null)
+    var followedError by mutableStateOf<String?>(null)
+    var twitchUser by mutableStateOf(tw.userConnected())
+    var twitchCode by mutableStateOf<JSONObject?>(null)
+    var searchResults by mutableStateOf<List<JSONObject>?>(null)
+    var sheet by mutableStateOf<Sheet?>(null)
+    var apkProgress by mutableIntStateOf(-1)
+    var apkResult by mutableStateOf<String?>(null)
+    var showWall by mutableStateOf(false)
+    val hasWall get() = act.wall != null
+    private val lastStreams = mutableStateMapOf<String, JSONObject>()
+    val snacks = SnackbarHostState()
+    private var snackJob: Job? = null
+    val configured get() = t.configured()
+
+    fun snack(msg: String) {
+        snackJob?.cancel()
+        snacks.currentSnackbarData?.dismiss()
+        snackJob = scope.launch { snacks.showSnackbar(msg) }
+    }
+
+    fun clean(m: String) = m.replace(Regex("^[^\\p{L}\\p{N}]+"), "")
+
+    // ── precarga: lo último que se vio aparece al instante ───────────────────
+    private val stateFile = File(act.filesDir, "cache_state.json")
+    private val shotFile = File(act.filesDir, "cache_shot.jpg")
+
+    fun loadCache() {
+        try { if (stateFile.exists()) state = JSONObject(stateFile.readText()) } catch (e: Exception) { }
+        try {
+            if (shotFile.exists()) {
+                shot = BitmapFactory.decodeFile(shotFile.path)?.asImageBitmap()
+                shotAt = clock(shotFile.lastModified())
+            }
+        } catch (e: Exception) { }
+        route = t.pref("last_route")
+        history = readHistory()
+    }
+
+    private fun readHistory() = try { JSONArray(Avisos.history(act)).objects() } catch (e: Exception) { emptyList() }
+
+    // ── pedidos ──────────────────────────────────────────────────────────────
+    /** Twitch lo consulta el teléfono; lo demás, la tele (Wi‑Fi o Telegram). */
+    private fun raw(cmd: String, args: JSONObject): JSONObject = when {
+        cmd == "search" && tw.configured() -> JSONObject().put("results", tw.search(args.optString("q"))).put("_route", "phone")
+        cmd == "followed" -> JSONObject().put("live", tw.followedLive())
+        cmd == "last_stream" -> tw.lastBroadcast(args.optString("login"))
+        cmd == "tw_login_start" -> tw.loginStart()
+        cmd == "tw_login_poll" -> JSONObject().put("ok", tw.loginPoll())
+        else -> { val r = t.call(cmd, args); (r.json ?: JSONObject()).put("_route", r.route) }
+    }
+
+    private fun noteRoute(r: String) {
+        if ((r == "wifi" || r == "telegram") && r != route) { route = r; t.setPref("last_route", r) }
+    }
+
+    suspend fun call(cmd: String, args: JSONObject = JSONObject(), quiet: Boolean = false): JSONObject? = try {
+        val r = withContext(Dispatchers.IO) { raw(cmd, args) }
+        noteRoute(r.optString("_route"))
+        r
+    } catch (e: Exception) {
+        if (!quiet) snack(e.message ?: "No se pudo")
+        null
+    }
+
+    fun launch(block: suspend CoroutineScope.() -> Unit) = scope.launch(block = block)
+
+    suspend fun refresh() {
+        loading = true
+        try {
+            val r = withContext(Dispatchers.IO) { raw("state", JSONObject()) }
+            noteRoute(r.optString("_route"))
+            setState(r)
+            error = null
+            history = readHistory()
+            fetchLastStreams(r)
+        } catch (e: Exception) {
+            error = e.message ?: "No pude hablar con la tele"
+        }
+        loading = false
+    }
+
+    private fun setState(s: JSONObject) {
+        state = s
+        fresh = true
+        scope.launch(Dispatchers.IO) { try { stateFile.writeText(s.toString()) } catch (e: Exception) { } }
+    }
+
+    fun loadShot() {
+        if (shotLoading) return
+        shotLoading = true
+        scope.launch {
+            try {
+                val res = withContext(Dispatchers.IO) {
+                    val r = t.call("shot", JSONObject())
+                    val o = BitmapFactory.Options().apply { inSampleSize = 2 }
+                    val bmp = BitmapFactory.decodeByteArray(r.bytes, 0, r.bytes.size, o)
+                    if (bmp != null) try {
+                        val out = ByteArrayOutputStream()
+                        bmp.compress(Bitmap.CompressFormat.JPEG, 82, out)
+                        shotFile.writeBytes(out.toByteArray())
+                    } catch (e: Exception) { }
+                    bmp?.asImageBitmap() to r.route
+                }
+                if (res.first == null) snack("La captura llegó ilegible") else { shot = res.first; shotAt = clock() }
+                noteRoute(res.second)
+            } catch (e: Exception) { snack(e.message ?: "No pude capturar") }
+            shotLoading = false
+        }
+    }
+
+    // ── automático, despertador, interruptores ───────────────────────────────
+    /** Se manda el valor que se ve (no «invertir»): si la pantalla estaba vieja, no se apaga sin querer. */
+    fun setFlag(key: String, on: Boolean, msg: String? = null) {
+        scope.launch { call("set", JSONObject().put(key, on))?.let { setState(it); if (msg != null) snack(msg) } }
+    }
+
+    fun autoTile() {
+        val a = state?.optJSONObject("auto") ?: return
+        scope.launch {
+            when {
+                a.optBoolean("enabled") && a.optBoolean("paused") -> call("resume_auto")?.let { setState(it); snack("Automático reanudado") }
+                !a.optBoolean("enabled") -> call("set", JSONObject().put("auto_enabled", true))?.let { setState(it); snack("Twitch automático encendido") }
+                else -> { snack("Para apagarlo usá el interruptor de Ajustes"); tab = 3 }
+            }
+        }
+    }
+
+    fun saveAlarm(time: String, url: String, enabled: Boolean) {
+        scope.launch {
+            call("set", JSONObject().put("pluto_alarm_time", time).put("alarm_url", url).put("pluto_alarm_enabled", enabled))?.let {
+                setState(it); snack("Despertador guardado ✦"); sheet = null
+            }
+        }
+    }
+
+    fun alarmTest() = scope.launch { call("alarm_test")?.let { snack("Probando en la tele… mirá la pantalla") } }
+
+    fun checkShizuku() {
+        snack("Revisando Shizuku…")
+        scope.launch { call("shizuku")?.let { snack(clean(it.optString("message", "Listo"))); refresh() } }
+    }
+
+    // ── canales ──────────────────────────────────────────────────────────────
+    fun openChannel(login: String, name: String) {
+        tab = 0
+        snack("Abriendo ${name.ifEmpty { login }} en la tele…")
+        scope.launch {
+            val r = call("open", JSONObject().put("channel", login)) ?: return@launch
+            snack(clean(r.optString("message", "Listo")))
+            delay(7000)
+            refresh()
+            loadShot()
+        }
+    }
+
+    private fun logins() = state?.optJSONArray("channels").objects().map { it.optString("login") }.toMutableList()
+
+    private fun saveChannels(list: List<String>, msg: String) {
+        scope.launch { call("set", JSONObject().put("channels", JSONArray(list)))?.let { setState(it); snack(msg) } }
+    }
+
+    fun addChannel(login: String, name: String) {
+        val l = logins()
+        if (l.any { it.equals(login, true) }) { snack("$name ya está en la lista"); return }
+        if (l.size >= 10) { snack("La lista admite hasta 10 canales"); return }
+        l.add(login)
+        saveChannels(l, "Agregué $name a la lista ✦")
+    }
+
+    /** dir: -1 sube, 1 baja, 0 quita. */
+    fun moveChannel(i: Int, dir: Int) {
+        val l = logins()
+        if (i !in l.indices) return
+        if (dir == 0) { val n = l.removeAt(i); saveChannels(l, "Quité $n de la lista"); return }
+        val j = i + dir
+        if (j !in l.indices) return
+        val x = l[i]; l[i] = l[j]; l[j] = x
+        saveChannels(l, "Orden guardado")
+    }
+
+    private var searchJob: Job? = null
+    fun search(q: String) {
+        searchJob?.cancel()
+        if (q.isBlank()) { searchResults = null; return }
+        searchJob = scope.launch {
+            delay(400)
+            call("search", JSONObject().put("q", q.trim()))?.let { searchResults = it.optJSONArray("results").objects() }
+        }
+    }
+
+    fun loadFollowed() {
+        if (!twitchUser) return
+        followedError = null
+        scope.launch {
+            try {
+                followed = withContext(Dispatchers.IO) { tw.followedLive() }.objects()
+            } catch (e: Exception) { followedError = e.message ?: "No pude traer tus canales" }
+        }
+    }
+
+    fun twitchLogin() {
+        scope.launch {
+            val r = call("tw_login_start") ?: return@launch
+            twitchCode = r
+            act.openExternal(r.optString("url") + "?device-code=" + java.net.URLEncoder.encode(r.optString("code"), "UTF-8"))
+            repeat(60) {
+                delay(5000)
+                if (twitchCode == null) return@launch
+                if (call("tw_login_poll", quiet = true)?.optBoolean("ok") == true) {
+                    twitchCode = null; twitchUser = true; snack("Twitch conectado ✦"); loadFollowed(); return@launch
+                }
+            }
+            twitchCode = null
+            snack("Se venció el código de Twitch. Probá de nuevo.")
+        }
+    }
+
+    private fun fetchLastStreams(s: JSONObject) {
+        val times = s.optJSONObject("chan_times") ?: JSONObject()
+        for (c in s.optJSONArray("channels").objects()) {
+            val k = c.optString("login").lowercase()
+            if (c.optBoolean("live") || times.has(k) || lastStreams.containsKey(k)) continue
+            lastStreams[k] = JSONObject()
+            scope.launch { call("last_stream", JSONObject().put("login", c.optString("login")), quiet = true)?.let { lastStreams[k] = it } }
+        }
+    }
+
+    fun endedText(login: String): String {
+        val k = login.lowercase()
+        val ti = state?.optJSONObject("chan_times")?.optJSONObject(k) ?: lastStreams[k]
+        if (ti == null || !ti.has("end")) return "Desconectado"
+        val end = ti.optLong("end") * 1000
+        val d = Calendar.getInstance().apply { timeInMillis = end }
+        val now = Calendar.getInstance()
+        val today = now.get(Calendar.YEAR) == d.get(Calendar.YEAR) && now.get(Calendar.DAY_OF_YEAR) == d.get(Calendar.DAY_OF_YEAR)
+        val day = if (today) "" else arrayOf("dom", "lun", "mar", "mié", "jue", "vie", "sáb")[d.get(Calendar.DAY_OF_WEEK) - 1] + " "
+        val dur = ti.optLong("duration")
+        return "Terminó $day${clock(end)}" + if (dur > 0) " · duró " + minutes(Math.round(dur / 60.0).toInt()) else ""
+    }
+
+    // ── control remoto ───────────────────────────────────────────────────────
+    fun key(k: String) = scope.launch { call("key", JSONObject().put("key", k)) }
+
+    fun touch(line: String) {
+        touchPool.execute {
+            try { touchClient.send(line) } catch (e: Exception) { scope.launch { snack("Touchpad: " + (e.message ?: "sin conexión")) } }
+        }
+    }
+
+    fun touchClose() = touchPool.execute { touchClient.close() }
+
+    // ── apps de la tele ──────────────────────────────────────────────────────
+    fun openApps(kind: String?) {
+        sheet = Sheet.Apps(kind, null)
+        scope.launch {
+            val r = call("apps", if (kind != null) JSONObject().put("kind", kind) else JSONObject())
+            if (r == null) { if (sheet is Sheet.Apps) sheet = null } else if ((sheet as? Sheet.Apps)?.kind == kind) sheet = Sheet.Apps(kind, r)
+        }
+    }
+
+    fun appInfo(kind: String?, pkg: String) {
+        scope.launch {
+            val r = call("app_info", JSONObject().put("package", pkg)) ?: return@launch
+            val a = r.optJSONObject("app") ?: return@launch
+            if (!a.optBoolean("installed")) { snack("Esa app ya no está en la tele"); openApps(kind); return@launch }
+            sheet = Sheet.AppInfo(kind, a)
+        }
+    }
+
+    fun appDo(kind: String?, pkg: String, what: String) {
+        scope.launch {
+            val args = JSONObject().put("package", pkg).put("what", what)
+            if (what == "uninstall") args.put("confirm", true)
+            val r = call("app_do", args) ?: return@launch
+            snack(clean(r.optString("message", "Listo")))
+            when (what) {
+                "open" -> sheet = null
+                "uninstall" -> openApps(kind)
+                else -> r.optJSONObject("app")?.let { sheet = Sheet.AppInfo(kind, it) }
+            }
+        }
+    }
+
+    fun freeCache(kind: String?) {
+        snack("Liberando caché…")
+        scope.launch { call("free_cache")?.let { snack(clean(it.optString("message", "Listo"))); openApps(kind) } }
+    }
+
+    // ── instalar APK ─────────────────────────────────────────────────────────
+    fun showApk(json: String) {
+        val o = try { JSONObject(json) } catch (e: Exception) { JSONObject().put("error", "No pude leer la APK") }
+        if (o.has("error")) { snack(o.optString("error")); return }
+        apkProgress = -1; apkResult = null
+        sheet = Sheet.Apk(o)
+        scope.launch {
+            val r = call("app_info", JSONObject().put("package", o.optString("package")), quiet = true)?.optJSONObject("app")
+            val cur = sheet
+            if (cur is Sheet.Apk && cur.info === o) sheet = Sheet.Apk(JSONObject(o.toString()).put("tv", r ?: JSONObject().put("unknown", true)))
+        }
+    }
+
+    fun receiveApk(uri: android.net.Uri) {
+        scope.launch {
+            val info = withContext(Dispatchers.IO) { ApkTools.receive(act, uri) }
+            showApk(info.toString())
+        }
+    }
+
+    fun installApk() {
+        val f = ApkTools.file(act)
+        if (!f.exists()) { snack("Volvé a elegir la APK"); return }
+        if (apkProgress >= 0) return
+        apkProgress = 0
+        scope.launch {
+            try {
+                val r = withContext(Dispatchers.IO) { t.install(f) { pct -> scope.launch { apkProgress = minOf(pct, 99) } } }
+                apkResult = clean(r.json.optString("message", "Listo"))
+                snack(apkResult!!)
+                apkProgress = 100
+            } catch (e: Exception) {
+                apkResult = "No se instaló: " + (e.message ?: "error")
+                apkProgress = -2
+            } finally { f.delete() }
+        }
+    }
+
+    fun cancelApk() { if (apkProgress < 0 || apkProgress == 100) ApkTools.file(act).delete() }
+
+    fun closeSheet() {
+        if (sheet is Sheet.Apk && apkProgress in 0..99) { snack("Esperá a que termine la instalación"); return }
+        if (sheet is Sheet.Apk) cancelApk()
+        sheet = null
+    }
+}
+
+// ── utilidades ───────────────────────────────────────────────────────────────
+fun fmtViewers(n: Int): String = if (n >= 1000) String.format(Locale.US, "%.1f", n / 1000.0).replace(".", ",") + " mil" else n.toString()
+
+fun clock(ms: Long = System.currentTimeMillis()): String {
+    val c = Calendar.getInstance().apply { timeInMillis = ms }
+    return String.format(Locale.US, "%02d:%02d", c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE))
+}
+
+fun minutes(m: Int): String = if (m < 60) "$m min" else "${m / 60} h" + if (m % 60 > 0) " ${m % 60} min" else ""
+
+fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
+
+fun mb(v: Double?): String = when {
+    v == null || v.isNaN() -> "—"
+    v >= 1024 -> String.format(Locale.US, "%.1f", v / 1024).replace(".", ",") + " GB"
+    v < 10 -> String.format(Locale.US, "%.1f", v).replace(".", ",").removeSuffix(",0") + " MB"
+    else -> Math.round(v).toString() + " MB"
+}
+
+fun JSONObject.dbl(k: String): Double? = if (has(k) && !isNull(k)) optDouble(k) else null
+
+fun ago(sec: Long): String {
+    if (sec <= 0) return "—"
+    val d = System.currentTimeMillis() / 1000 - sec
+    return when {
+        d < 90 -> "recién"
+        d < 3600 -> "hace ${d / 60} min"
+        d < 86400 -> "hace ${d / 3600} h"
+        else -> "hace ${d / 86400}" + if (d < 172800) " día" else " días"
+    }
+}
+
+fun day(sec: Long): String {
+    if (sec <= 0) return "—"
+    val c = Calendar.getInstance().apply { timeInMillis = sec * 1000 }
+    return String.format(Locale.US, "%02d/%02d/%d", c.get(Calendar.DAY_OF_MONTH), c.get(Calendar.MONTH) + 1, c.get(Calendar.YEAR))
+}
+
+/** «jueves 12 de noviembre 2026», como el subtítulo de Cajita. */
+fun longDate(): String {
+    val c = Calendar.getInstance()
+    val d = arrayOf("domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado")[c.get(Calendar.DAY_OF_WEEK) - 1]
+    val m = arrayOf("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre")[c.get(Calendar.MONTH)]
+    return "$d ${c.get(Calendar.DAY_OF_MONTH)} de $m ${c.get(Calendar.YEAR)}"
+}
+
+fun decodeB64(s: String?): ImageBitmap? = try {
+    if (s.isNullOrEmpty()) null else { val b = Base64.decode(s, Base64.DEFAULT); BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap() }
+} catch (e: Exception) { null }

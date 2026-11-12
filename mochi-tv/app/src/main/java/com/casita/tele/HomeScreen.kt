@@ -1,0 +1,209 @@
+package com.casita.tele
+
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.json.JSONObject
+
+@Composable
+fun HomeScreen(app: AppState, actions: Actions) {
+    val p = LocalPal.current
+    val s = app.state ?: return
+    val now = s.optJSONObject("now") ?: JSONObject()
+    val info = now.optJSONObject("info") ?: JSONObject()
+    val playing = now.optBoolean("playing")
+    val channel = now.optString("channel")
+
+    // ── chips: camino, temperatura, Shizuku ──
+    val hist = s.optJSONObject("temp")?.optJSONArray("history")
+    val temp = if (hist != null && hist.length() > 0) hist.optJSONArray(hist.length() - 1)?.optDouble(1) ?: Double.NaN else Double.NaN
+    val shizOk = s.optJSONObject("shizuku")?.optBoolean("ok") != false
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        FilterChip(
+            when { app.loading && !app.fresh -> "Conectando…"; app.route == "wifi" -> "Wi‑Fi"; app.route == "telegram" -> "Telegram"; else -> "Tele" },
+            selected = true, icon = if (app.route == "telegram") Ic.send else Ic.wifi,
+        ) { app.launch { app.refresh() } }
+        if (!temp.isNaN()) FilterChip("${Math.round(temp)} °C", false, dot = tempColor(temp)) { app.tab = 3 }
+        FilterChip(if (shizOk) "Shizuku" else "Shizuku caído", false, dot = if (shizOk) p.ok else p.live) { app.checkShizuku() }
+        if (!app.fresh) FilterChip("Guardado", false, icon = Ic.refresh) { app.launch { app.refresh() } }
+    }
+    Gap(18.dp)
+
+    // ── tarjeta principal: qué hay en la tele ──
+    Card(Modifier.fillMaxWidth(), shape = R48, color = p.hero, pad = 0.dp, onClick = { app.tab = 1 }) {
+        Row(Modifier.padding(start = 22.dp, end = 24.dp, top = 26.dp, bottom = 26.dp), verticalAlignment = Alignment.CenterVertically) {
+            val spin = rememberInfiniteTransition(label = "spin")
+            val rot by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(18000), RepeatMode.Restart), label = "r")
+            Box(Modifier.size(104.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(104.dp).graphicsLayer { rotationZ = if (playing) rot else 0f }.clip(Cookie).background(p.onPriCont.copy(alpha = .16f)))
+                if (info.optString("avatar").isNotEmpty()) Avatar(info.optString("avatar"), 70.dp, live = playing)
+                else Icon(Ic.trend, null, Modifier.size(40.dp), tint = p.onPriCont)
+            }
+            Box(Modifier.width(18.dp))
+            Column(Modifier.weight(1f)) {
+                Label(if (playing) "En vivo ahora" else "En la tele", color = p.onPriCont.copy(alpha = .85f))
+                Num(info.optString("name").ifEmpty { channel.ifEmpty { "Nada abierto" } }, 36f, p.onPriCont)
+                Sub(
+                    when {
+                        channel.isEmpty() -> "Elegí un canal abajo"
+                        playing -> info.optString("game", "En vivo") + (if (info.optInt("viewers") > 0) " · " + fmtViewers(info.optInt("viewers")) + " espectadores" else "")
+                        now.optString("foreground").let { it.isNotEmpty() && !it.contains("twitch") } -> "La tele está en otra app"
+                        else -> "Sin video reproduciéndose"
+                    },
+                    color = p.onPriCont.copy(alpha = .8f),
+                )
+            }
+        }
+    }
+    Gap(14.dp)
+
+    // ── captura de la tele ──
+    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(R36).background(p.card).tap(pressed = .98f) { app.sheet = Sheet.Shot }) {
+        val shot = app.shot
+        if (shot != null) Image(shot, "Captura de la tele", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        else CenterBox(Modifier.fillMaxSize()) { Sub("Tocá la cámara de arriba para ver la tele", modifier = Modifier.padding(24.dp)) }
+        Row(Modifier.align(Alignment.TopStart).padding(14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (playing) Pill("EN VIVO", p.live, Color.White)
+            if (app.shotAt.isNotEmpty()) Pill("CAPTURA ${app.shotAt}", Color.Black.copy(alpha = .55f), Color.White)
+        }
+        if (app.shotLoading) {
+            val t = rememberInfiniteTransition(label = "load")
+            val a by t.animateFloat(.25f, .6f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "a")
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = a)))
+            CenterBox(Modifier.fillMaxSize()) { Pill("CAPTURANDO…", p.pri, p.onPri) }
+        }
+    }
+    Gap(14.dp)
+
+    // ── automático y despertador ──
+    val a = s.optJSONObject("auto") ?: JSONObject()
+    val al = s.optJSONObject("alarm") ?: JSONObject()
+    val until = a.optLong("until")
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        StatTile(
+            "Automático",
+            when { !a.optBoolean("enabled") -> "Apagado"; a.optBoolean("paused") -> "En pausa"; else -> "Encendido" },
+            when {
+                !a.optBoolean("enabled") -> "Toca para encender"
+                a.optBoolean("paused") -> (if (until > 0) "Hasta las ${clock(until * 1000)} · " else "") + "toca para reanudar"
+                else -> "Abre tus canales solo"
+            },
+            Modifier.weight(1f), size = 26f, trailing = Ic.auto,
+            valueColor = if (a.optBoolean("enabled") && !a.optBoolean("paused")) p.on else p.onVar,
+        ) { app.autoTile() }
+        StatTile(
+            "Despertador",
+            if (al.optBoolean("enabled")) al.optString("time", "—") else "Apagado",
+            if (al.optBoolean("enabled")) al.optString("content", "Pluto TV") else "Toca para configurar",
+            Modifier.weight(1f), size = 26f, trailing = Ic.alarm,
+            valueColor = if (al.optBoolean("enabled")) p.on else p.onVar,
+        ) { app.sheet = Sheet.Alarm }
+    }
+    Gap(14.dp)
+
+    // ── temperatura, RAM, disco (como Propinas / Créditos / Cupones) ──
+    val sys = s.optJSONObject("sys")
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        MiniTile("Temp.", if (temp.isNaN()) "—" else "${Math.round(temp)}°", if (temp.isNaN()) "sin dato" else "del chip", p.amber, Modifier.weight(1f)) { app.tab = 3 }
+        val ramU = sys?.dbl("ram_used_mb"); val ramT = sys?.dbl("ram_total_mb")
+        MiniTile("RAM", if (ramU != null && ramT != null && ramT > 0) "${Math.round(ramU / ramT * 100)}%" else "—", if (ramT != null) "de " + mb(ramT) else "sin dato", p.blue, Modifier.weight(1f)) { app.tab = 3 }
+        val dU = sys?.dbl("disk_used_mb"); val dT = sys?.dbl("disk_total_mb")
+        MiniTile("Disco", if (dU != null && dT != null && dT > 0) "${Math.round(dU / dT * 100)}%" else "—", if (dT != null && dU != null) "libre " + mb(dT - dU) else "sin dato", p.violet, Modifier.weight(1f)) { app.tab = 3 }
+    }
+    Gap(14.dp)
+
+    // ── atajos ──
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        ActionPill(Ic.apps, "Apps", p.vivid, Modifier.weight(1f)) { app.openApps(null) }
+        ActionPill(Ic.music, "Música", Color(0xFF1F4E9A), Modifier.weight(1f), shape = Flower) { app.openApps("music") }
+    }
+    Gap(12.dp)
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        ActionPill(Ic.upload, "Instalar", Color(0xFF8A3FA0), Modifier.weight(1f), shape = Cookie) { actions.pickApk() }
+        ActionPill(Ic.remote, "Control", Color(0xFF0F6B5C), Modifier.weight(1f), shape = Clover) { app.tab = 2 }
+    }
+
+    // ── mis canales ──
+    val chans = s.optJSONArray("channels").objects().sortedByDescending { it.optBoolean("live") }
+    Section("Mis canales", "Ver todos") { app.tab = 1 }
+    if (chans.isEmpty()) Card(Modifier.fillMaxWidth()) { Sub("La lista está vacía. En Canales buscá uno y tocá «+ Lista».") }
+    else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        for (c in chans) {
+            val sel = channel.isNotEmpty() && c.optString("login").equals(channel, true)
+            Column(
+                Modifier.width(92.dp).clip(RoundedCornerShape(28.dp)).background(if (sel) p.secCont else p.card)
+                    .tap { app.openChannel(c.optString("login"), c.optString("name")) }.padding(vertical = 14.dp, horizontal = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Avatar(c.optString("avatar"), 60.dp, live = c.optBoolean("live"), shape = if (sel) Cookie else androidx.compose.foundation.shape.CircleShape)
+                Gap(8.dp)
+                Text(c.optString("name"), color = if (sel) p.onSecCont else p.on, fontFamily = Fonts.semi, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            }
+        }
+    }
+
+    // ── últimos avisos ──
+    Section("Últimos avisos")
+    Card(Modifier.fillMaxWidth(), pad = 18.dp) {
+        if (app.history.isEmpty()) Sub("Todavía no hay avisos. Acá vas a ver directos, reinicios y el despertador.")
+        app.history.take(5).forEachIndexed { i, h ->
+            if (i > 0) Box(Modifier.fillMaxWidth().padding(vertical = 10.dp).size(1.dp).background(p.outlineVar.copy(alpha = .6f)))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(h.optString("title"), color = p.on, fontFamily = Fonts.semi, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Sub(h.optString("text"), maxLines = 2)
+                }
+                Box(Modifier.width(10.dp))
+                Text(clock(h.optLong("t") * 1000), color = p.onVar, fontFamily = Fonts.medium, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+@Composable
+fun MiniTile(label: String, value: String, note: String, color: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Card(modifier, shape = R36, pad = 18.dp, onClick = onClick) {
+        Label(label)
+        Gap(8.dp)
+        Num(value, 26f, color)
+        Gap(2.dp)
+        Sub(note, maxLines = 1)
+    }
+}
+
+@Composable
+fun tempColor(t: Double): Color {
+    val p = LocalPal.current
+    return when { t >= 80 -> p.live; t >= 65 -> p.amber; else -> p.ok }
+}

@@ -1,0 +1,513 @@
+package com.casita.tele;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.util.Base64;
+import android.util.Log;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.security.SecureRandom;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.zip.Inflater;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+
+/**
+ * Habla con la tele por dos caminos con el mismo protocolo firmado (HMAC-SHA256):
+ * Wi-Fi de casa (HTTP directo, rápido) o el canal privado de Telegram (buzón).
+ */
+final class Transport {
+    static final String TAG = "tele";
+    private final Context ctx;
+    private final SharedPreferences prefs;
+    private final SecureRandom random = new SecureRandom();
+    private final Map<String, Pending> pending = new HashMap<>();
+    private volatile boolean polling;
+    private Thread poller;
+    private volatile long lanDownUntil;
+    volatile String lastRoute = "";
+
+    static final class Pending {
+        final CountDownLatch done = new CountDownLatch(1);
+        JSONObject reply;
+        byte[] file;
+    }
+
+    static final class Result {
+        final String route;
+        final JSONObject json;
+        final byte[] bytes;
+        Result(String route, JSONObject json, byte[] bytes) { this.route = route; this.json = json; this.bytes = bytes; }
+    }
+
+    private static Transport instance;
+
+    /** Una sola instancia: la comparten la app abierta y el servicio que escucha avisos. */
+    static synchronized Transport get(Context ctx) {
+        if (instance == null) instance = new Transport(ctx);
+        return instance;
+    }
+
+    interface EventListener { void onEvent(String type, JSONObject data, long ts); }
+    volatile EventListener events;
+
+    String pref(String k) { return prefs.getString(k, ""); }
+    void setPref(String k, String v) { prefs.edit().putString(k, v).apply(); }
+
+    private Transport(Context ctx) {
+        this.ctx = ctx.getApplicationContext();
+        this.prefs = ctx.getSharedPreferences("tele", Context.MODE_PRIVATE);
+    }
+
+    boolean configured() {
+        return prefs.getString("token", "").length() > 20 && prefs.getString("key", "").length() >= 32
+                && prefs.getLong("channel", 0) != 0;
+    }
+
+    void configureTwitch(String id, String secret) {
+        if (id != null && secret != null) prefs.edit().putString("twitch_id", id).putString("twitch_secret", secret).apply();
+    }
+
+    void configure(String token, String key, long channel, String lan) {
+        SharedPreferences.Editor e = prefs.edit();
+        if (token != null) e.putString("token", token);
+        if (key != null) e.putString("key", key);
+        if (channel != 0) e.putLong("channel", channel);
+        if (lan != null) e.putString("lan", lan);
+        e.apply();
+    }
+
+    // ── firma ────────────────────────────────────────────────────────────────
+    String sign(byte[] data) throws Exception { return hmac(data); }
+
+    private String hmac(byte[] data) throws Exception {
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(prefs.getString("key", "").getBytes("UTF-8"), "HmacSHA256"));
+        byte[] out = mac.doFinal(data);
+        StringBuilder sb = new StringBuilder();
+        for (byte b : out) sb.append(String.format("%02x", b & 0xff));
+        return sb.toString();
+    }
+
+    private String newId() {
+        byte[] b = new byte[8];
+        random.nextBytes(b);
+        StringBuilder sb = new StringBuilder();
+        for (byte x : b) sb.append(String.format("%02x", x & 0xff));
+        return sb.toString();
+    }
+
+    // ── pedido principal ────────────────────────────────────────────────────
+    Result call(String cmd, JSONObject args) throws Exception {
+        if (!configured()) throw new Exception("Falta configurar la app");
+        if (onWifi() && System.currentTimeMillis() > lanDownUntil) {
+            try {
+                Result r = lan(cmd, args);
+                lastRoute = "wifi";
+                return r;
+            } catch (java.io.IOException e) {
+                Log.w(TAG, "wifi no responde: " + e + " causa=" + e.getCause(), e);
+                lanDownUntil = System.currentTimeMillis() + 60_000;
+            }
+        }
+        Result r = telegram(cmd, args);
+        lastRoute = "telegram";
+        return r;
+    }
+
+    private boolean onWifi() {
+        ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+        Network n = cm.getActiveNetwork();
+        NetworkCapabilities c = n == null ? null : cm.getNetworkCapabilities(n);
+        return c != null && (c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET));
+    }
+
+    private Result lan(String cmd, JSONObject args) throws Exception {
+        String addr = prefs.getString("lan", "192.168.1.7:8767");
+        byte[] body = args.toString().getBytes("UTF-8");
+        String id = newId();
+        long ts = System.currentTimeMillis() / 1000;
+        ByteArrayOutputStream signed = new ByteArrayOutputStream();
+        signed.write((id + "\n" + ts + "\n" + cmd + "\n").getBytes("UTF-8"));
+        signed.write(body);
+        ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+        Network net = cm.getActiveNetwork();
+        URL url = new URL("http://" + addr + "/api/" + cmd);
+        HttpURLConnection c = (HttpURLConnection) (net != null ? net.openConnection(url) : url.openConnection());
+        c.setConnectTimeout(4000);
+        c.setReadTimeout(cmd.equals("shot") ? 30000 : 20000);
+        c.setRequestMethod("POST");
+        c.setDoOutput(true);
+        c.setRequestProperty("Content-Type", "application/json");
+        c.setRequestProperty("X-Tele-Id", id);
+        c.setRequestProperty("X-Tele-Ts", String.valueOf(ts));
+        c.setRequestProperty("X-Tele-Sig", hmac(signed.toByteArray()));
+        try (OutputStream o = c.getOutputStream()) { o.write(body); }
+        int code = c.getResponseCode();
+        InputStream in = code < 400 ? c.getInputStream() : c.getErrorStream();
+        byte[] data = readAll(in);
+        c.disconnect();
+        if (code >= 400) {
+            String msg = "Error " + code;
+            try { msg = new JSONObject(new String(data, "UTF-8")).optString("error", msg); } catch (Exception ignored) { }
+            throw new Exception(msg);
+        }
+        if (cmd.equals("shot")) return new Result("wifi", null, data);
+        JSONObject j = new JSONObject(new String(data, "UTF-8"));
+        rememberLan(j);
+        return new Result("wifi", j, null);
+    }
+
+    private void rememberLan(JSONObject j) {
+        String lan = j.optString("lan", "");
+        if (lan.matches("\\d+\\.\\d+\\.\\d+\\.\\d+:\\d+") && !lan.equals(prefs.getString("lan", ""))) {
+            prefs.edit().putString("lan", lan).apply();
+        }
+    }
+
+    // ── instalar una APK en la tele ─────────────────────────────────────────
+    interface Progress { void on(int percent); }
+
+    /** Telegram solo deja que un bot baje archivos de hasta 20 MB. */
+    static final long TELEGRAM_MAX = 20L << 20;
+
+    /**
+     * Manda la APK: por Wi-Fi va directa (firmada igual que las órdenes, la firma cubre el archivo entero);
+     * por Telegram va como archivo adjunto a una orden firmada que incluye su SHA-256 y su tamaño.
+     */
+    Result install(java.io.File apk, Progress progress) throws Exception {
+        if (!configured()) throw new Exception("Falta configurar la app");
+        if (onWifi() && lanReachable()) {
+            Result r = lanInstall(apk, progress);
+            lastRoute = "wifi";
+            return r;
+        }
+        if (apk.length() > TELEGRAM_MAX)
+            throw new Exception("Fuera de casa la tele solo puede bajar APK de hasta 20 MB (esta pesa " + (apk.length() >> 20) + " MB). Conectate al Wi‑Fi de casa.");
+        Result r = telegramInstall(apk, progress);
+        lastRoute = "telegram";
+        return r;
+    }
+
+    /** ¿La tele contesta por Wi-Fi? (antes de subir nada, para no mandar la APK dos veces) */
+    private boolean lanReachable() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+            Network net = cm.getActiveNetwork();
+            URL url = new URL("http://" + prefs.getString("lan", "192.168.1.7:8767") + "/health");
+            HttpURLConnection c = (HttpURLConnection) (net != null ? net.openConnection(url) : url.openConnection());
+            c.setConnectTimeout(3000);
+            c.setReadTimeout(4000);
+            boolean ok = c.getResponseCode() == 200;
+            c.disconnect();
+            return ok;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static void copy(InputStream in, OutputStream out, long total, Progress p) throws Exception {
+        byte[] buf = new byte[65536];
+        long sent = 0;
+        int n, last = -1;
+        while ((n = in.read(buf)) > 0) {
+            out.write(buf, 0, n);
+            sent += n;
+            int pct = (int) (sent * 100 / Math.max(1, total));
+            if (pct != last && p != null) { last = pct; p.on(pct); }
+        }
+    }
+
+    private Result lanInstall(java.io.File apk, Progress progress) throws Exception {
+        String id = newId();
+        long ts = System.currentTimeMillis() / 1000;
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(prefs.getString("key", "").getBytes("UTF-8"), "HmacSHA256"));
+        mac.update((id + "\n" + ts + "\ninstall\n").getBytes("UTF-8"));
+        try (InputStream in = new java.io.FileInputStream(apk)) {
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) mac.update(buf, 0, n);
+        }
+        StringBuilder sig = new StringBuilder();
+        for (byte b : mac.doFinal()) sig.append(String.format("%02x", b & 0xff));
+        ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+        Network net = cm.getActiveNetwork();
+        URL url = new URL("http://" + prefs.getString("lan", "192.168.1.7:8767") + "/api/install");
+        HttpURLConnection c = (HttpURLConnection) (net != null ? net.openConnection(url) : url.openConnection());
+        c.setConnectTimeout(4000);
+        c.setReadTimeout(330_000);
+        c.setRequestMethod("POST");
+        c.setDoOutput(true);
+        c.setFixedLengthStreamingMode(apk.length());
+        c.setRequestProperty("Content-Type", "application/vnd.android.package-archive");
+        c.setRequestProperty("X-Tele-Id", id);
+        c.setRequestProperty("X-Tele-Ts", String.valueOf(ts));
+        c.setRequestProperty("X-Tele-Sig", sig.toString());
+        try (OutputStream o = c.getOutputStream(); InputStream in = new java.io.FileInputStream(apk)) { copy(in, o, apk.length(), progress); }
+        int code = c.getResponseCode();
+        byte[] data = readAll(code < 400 ? c.getInputStream() : c.getErrorStream());
+        c.disconnect();
+        if (code >= 400) {
+            String msg = "Error " + code;
+            try { msg = new JSONObject(new String(data, "UTF-8")).optString("error", msg); } catch (Exception ignored) { }
+            throw new Exception(msg);
+        }
+        return new Result("wifi", new JSONObject(new String(data, "UTF-8")), null);
+    }
+
+    private Result telegramInstall(java.io.File apk, Progress progress) throws Exception {
+        startPolling();
+        java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+        try (InputStream in = new java.io.FileInputStream(apk)) {
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+        }
+        StringBuilder sha = new StringBuilder();
+        for (byte b : md.digest()) sha.append(String.format("%02x", b & 0xff));
+        String id = newId();
+        JSONObject inner = new JSONObject().put("id", id).put("cmd", "install")
+                .put("a", new JSONObject().put("size", apk.length()).put("sha256", sha.toString()))
+                .put("ts", System.currentTimeMillis() / 1000.0);
+        String innerText = inner.toString();
+        String caption = new JSONObject().put("m", innerText).put("s", hmac(innerText.getBytes("UTF-8"))).toString();
+        Pending p = new Pending();
+        synchronized (pending) { pending.put(id, p); }
+        try {
+            String boundary = "mochi" + newId() + newId();
+            ByteArrayOutputStream head = new ByteArrayOutputStream();
+            String[][] fields = {{"chat_id", String.valueOf(prefs.getLong("channel", 0))}, {"caption", caption}, {"disable_notification", "true"}};
+            for (String[] f : fields)
+                head.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + f[0] + "\"\r\n\r\n" + f[1] + "\r\n").getBytes("UTF-8"));
+            head.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"document\"; filename=\"app.apk\"\r\n"
+                    + "Content-Type: application/vnd.android.package-archive\r\n\r\n").getBytes("UTF-8"));
+            byte[] tail = ("\r\n--" + boundary + "--\r\n").getBytes("UTF-8");
+            HttpURLConnection c = (HttpURLConnection) new URL("https://api.telegram.org/bot" + prefs.getString("token", "") + "/sendDocument").openConnection();
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(120_000);
+            c.setRequestMethod("POST");
+            c.setDoOutput(true);
+            c.setFixedLengthStreamingMode(head.size() + apk.length() + tail.length);
+            c.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
+            try (OutputStream o = c.getOutputStream(); InputStream in = new java.io.FileInputStream(apk)) {
+                o.write(head.toByteArray());
+                copy(in, o, apk.length(), progress);
+                o.write(tail);
+            }
+            int code = c.getResponseCode();
+            byte[] data = readAll(code < 400 ? c.getInputStream() : c.getErrorStream());
+            c.disconnect();
+            JSONObject j = new JSONObject(new String(data, "UTF-8"));
+            if (!j.optBoolean("ok")) throw new Exception("Telegram: " + j.optString("description", "error " + code));
+            if (!p.done.await(360, TimeUnit.SECONDS)) throw new Exception("La tele no respondió por Telegram");
+        } finally {
+            synchronized (pending) { pending.remove(id); }
+        }
+        if (!p.reply.optBoolean("ok")) throw new Exception(p.reply.optString("e", "La tele dio un error"));
+        return new Result("telegram", unzip(p.reply.getString("z")), null);
+    }
+
+    private static JSONObject unzip(String b64) throws Exception {
+        byte[] z = Base64.decode(b64, Base64.DEFAULT);
+        Inflater inf = new Inflater();
+        inf.setInput(z);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        while (!inf.finished()) {
+            int n = inf.inflate(buf);
+            if (n == 0 && (inf.needsInput() || inf.needsDictionary())) break;
+            out.write(buf, 0, n);
+        }
+        inf.end();
+        return new JSONObject(out.toString("UTF-8"));
+    }
+
+    // ── Telegram ────────────────────────────────────────────────────────────
+    private JSONObject api(String method, String params, int timeoutMs) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL("https://api.telegram.org/bot" + prefs.getString("token", "") + "/" + method).openConnection();
+        c.setConnectTimeout(10000);
+        c.setReadTimeout(timeoutMs);
+        c.setRequestMethod("POST");
+        c.setDoOutput(true);
+        c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+        try (OutputStream o = c.getOutputStream()) { o.write(params.getBytes("UTF-8")); }
+        int code = c.getResponseCode();
+        byte[] data = readAll(code < 400 ? c.getInputStream() : c.getErrorStream());
+        c.disconnect();
+        JSONObject j = new JSONObject(new String(data, "UTF-8"));
+        if (!j.optBoolean("ok")) throw new Exception("Telegram: " + j.optString("description", "error " + code));
+        return j;
+    }
+
+    private static String enc(String s) throws Exception { return URLEncoder.encode(s, "UTF-8"); }
+
+    private Result telegram(String cmd, JSONObject args) throws Exception {
+        startPolling();
+        String id = newId();
+        JSONObject inner = new JSONObject();
+        inner.put("id", id);
+        inner.put("cmd", cmd);
+        inner.put("a", args);
+        inner.put("ts", System.currentTimeMillis() / 1000.0);
+        String innerText = inner.toString();
+        JSONObject env = new JSONObject();
+        env.put("m", innerText);
+        env.put("s", hmac(innerText.getBytes("UTF-8")));
+        Pending p = new Pending();
+        synchronized (pending) { pending.put(id, p); }
+        try {
+            api("sendMessage", "chat_id=" + prefs.getLong("channel", 0) + "&disable_notification=true&text=" + enc(env.toString()), 15000);
+            if (!p.done.await(cmd.equals("shot") ? 45 : 25, TimeUnit.SECONDS)) {
+                throw new Exception("La tele no respondió por Telegram");
+            }
+        } finally {
+            synchronized (pending) { pending.remove(id); }
+        }
+        if (!p.reply.optBoolean("ok")) throw new Exception(p.reply.optString("e", "La tele dio un error"));
+        if (cmd.equals("shot")) return new Result("telegram", null, p.file);
+        byte[] z = Base64.decode(p.reply.getString("z"), Base64.DEFAULT);
+        Inflater inf = new Inflater();
+        inf.setInput(z);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        while (!inf.finished()) {
+            int n = inf.inflate(buf);
+            if (n == 0 && (inf.needsInput() || inf.needsDictionary())) break;
+            out.write(buf, 0, n);
+        }
+        inf.end();
+        JSONObject j = new JSONObject(out.toString("UTF-8"));
+        rememberLan(j);
+        return new Result("telegram", j, null);
+    }
+
+    synchronized void startPolling() {
+        if (polling) return;
+        polling = true;
+        poller = new Thread(this::pollLoop, "tg-poll");
+        poller.setDaemon(true);
+        poller.start();
+    }
+
+    synchronized void stopPolling() {
+        polling = false;
+        if (poller != null) poller.interrupt();
+        poller = null;
+    }
+
+    private void pollLoop() {
+        long offset = prefs.getLong("offset", -1);
+        while (polling) {
+            try {
+                if (offset < 0) {   // primera vez: saltar lo viejo
+                    JSONArray r = api("getUpdates", "offset=-1&timeout=0", 15000).getJSONArray("result");
+                    offset = r.length() > 0 ? r.getJSONObject(r.length() - 1).getLong("update_id") + 1 : 0;
+                }
+                JSONArray r = api("getUpdates", "timeout=20&offset=" + offset + "&allowed_updates=" + enc("[\"channel_post\"]"), 30000).getJSONArray("result");
+                for (int i = 0; i < r.length(); i++) {
+                    JSONObject u = r.getJSONObject(i);
+                    offset = u.getLong("update_id") + 1;
+                    JSONObject post = u.optJSONObject("channel_post");
+                    if (post != null) handlePost(post);
+                }
+                prefs.edit().putLong("offset", offset).apply();
+            } catch (Exception e) {
+                if (!polling) break;
+                Log.w(TAG, "poll: " + e);
+                try { Thread.sleep(3000); } catch (InterruptedException ie) { break; }
+            }
+        }
+    }
+
+    private void handlePost(JSONObject post) {
+        String text = post.optString("text", post.optString("caption", ""));
+        if (text.startsWith("{\"e\"")) { handleEvent(text); return; }
+        if (!text.startsWith("{\"re\"")) return;
+        try {
+            JSONObject reply = new JSONObject(text);
+            Pending p;
+            synchronized (pending) { p = pending.get(reply.optString("re")); }
+            if (p == null) return;
+            JSONObject doc = post.optJSONObject("document");
+            if (doc != null) p.file = download(doc.getString("file_id"));
+            p.reply = reply;
+            p.done.countDown();
+        } catch (Exception e) {
+            Log.w(TAG, "respuesta: " + e);
+        }
+    }
+
+    /** Aviso de la tele: {"e": "<json>", "s": hmac}. Se verifica la firma y no se repite. */
+    private void handleEvent(String text) {
+        try {
+            JSONObject env = new JSONObject(text);
+            String inner = env.getString("e");
+            if (!hmac(inner.getBytes("UTF-8")).equals(env.optString("s"))) { Log.w(TAG, "aviso con firma inválida"); return; }
+            JSONObject ev = new JSONObject(inner);
+            String id = ev.optString("id");
+            long ts = ev.optLong("ts");
+            if (System.currentTimeMillis() / 1000 - ts > 24 * 3600) return;
+            String seen = prefs.getString("seen_events", "");
+            if (seen.contains("|" + id + "|")) return;
+            seen = ("|" + id + "|" + seen);
+            prefs.edit().putString("seen_events", seen.length() > 2000 ? seen.substring(0, 2000) : seen).apply();
+            EventListener l = events;
+            if (l != null) l.onEvent(ev.optString("ev"), ev.optJSONObject("d") == null ? new JSONObject() : ev.getJSONObject("d"), ts);
+        } catch (Exception e) {
+            Log.w(TAG, "aviso: " + e);
+        }
+    }
+
+    boolean polling() { return polling; }
+
+    private byte[] download(String fileId) throws Exception {
+        String path = api("getFile", "file_id=" + enc(fileId), 15000).getJSONObject("result").getString("file_path");
+        HttpURLConnection c = (HttpURLConnection) new URL("https://api.telegram.org/file/bot" + prefs.getString("token", "") + "/" + path).openConnection();
+        c.setConnectTimeout(10000);
+        c.setReadTimeout(30000);
+        byte[] data = readAll(c.getInputStream());
+        c.disconnect();
+        return data;
+    }
+
+    static byte[] readAll(InputStream in) throws Exception {
+        if (in == null) return new byte[0];
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[16384];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        in.close();
+        return out.toByteArray();
+    }
+
+    /** PNG de 1920×1080 → JPEG liviano para mostrar en la app. */
+    static String toJpegDataUrl(byte[] png) {
+        Bitmap bmp = BitmapFactory.decodeByteArray(png, 0, png.length);
+        if (bmp == null) return null;
+        int w = Math.min(1280, bmp.getWidth());
+        Bitmap scaled = Bitmap.createScaledBitmap(bmp, w, Math.round(bmp.getHeight() * (w / (float) bmp.getWidth())), true);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        scaled.compress(Bitmap.CompressFormat.JPEG, 85, out);
+        if (scaled != bmp) scaled.recycle();
+        bmp.recycle();
+        return "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+    }
+}

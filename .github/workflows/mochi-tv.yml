@@ -1,0 +1,90 @@
+name: Mochi TV (APK)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "mochi-tv/**"
+      - ".github/workflows/mochi-tv.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mochi-tv
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: mochi-tv
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.9.1"
+
+      # Firma: si existen los secretos del repo se usan esos; si no, la llave temporal de firma/.
+      - name: Preparar firma
+        env:
+          KS_B64: ${{ secrets.MOCHI_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.MOCHI_KS_PASS }}
+          KEY_ALIAS: ${{ secrets.MOCHI_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.MOCHI_KEY_PASS }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/casita.keystore"
+            echo "MOCHI_KS=$RUNNER_TEMP/casita.keystore" >> "$GITHUB_ENV"
+            echo "Firma: secretos del repo"
+          else
+            echo "MOCHI_KS=$GITHUB_WORKSPACE/firma/casita.keystore" >> "$GITHUB_ENV"
+            echo "::warning::Firma: usando la llave temporal de firma/ (faltan los secretos MOCHI_*)"
+          fi
+          [ -n "$KS_PASS" ] && echo "MOCHI_KS_PASS=$KS_PASS" >> "$GITHUB_ENV"
+          [ -n "$KEY_ALIAS" ] && echo "MOCHI_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          [ -n "$KEY_PASS" ] && echo "MOCHI_KEY_PASS=$KEY_PASS" >> "$GITHUB_ENV"
+          echo "MOCHI_BUILD=${{ github.run_number }}" >> "$GITHUB_ENV"
+
+      - name: Compilar
+        run: |
+          set -o pipefail
+          gradle --no-daemon assembleRelease 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - name: Publicar APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          N="MochiTV-$V-b${{ github.run_number }}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/$N"
+          gh release create "mochi-tv-$V-b${{ github.run_number }}" "$RUNNER_TEMP/$N" \
+            --title "Mochi TV $V (compilación ${{ github.run_number }})" \
+            --notes "Commit ${{ github.sha }}. Firmado con la llave casita: se instala encima de la versión anterior." \
+            --latest
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MochiTV-apk
+          path: mochi-tv/app/build/outputs/apk/release/app-release.apk
+
+      # Si falla, el registro queda en una release «fallo-compilacion» para leerlo sin entrar a Actions.
+      - name: Guardar registro del error
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -f "$RUNNER_TEMP/build.log" ] || echo "Falló antes de compilar" > "$RUNNER_TEMP/build.log"
+          grep -nE "^e: |error:|FAILURE|What went wrong" -A3 "$RUNNER_TEMP/build.log" | head -300 > "$RUNNER_TEMP/errores.txt" || true
+          gh release delete fallo-compilacion --yes --cleanup-tag 2>/dev/null || true
+          gh release create fallo-compilacion "$RUNNER_TEMP/build.log" "$RUNNER_TEMP/errores.txt" \
+            --title "Último fallo de compilación (run ${{ github.run_number }})" --notes "Commit ${{ github.sha }}" --prerelease

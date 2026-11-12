@@ -1,0 +1,313 @@
+package com.casita.tele
+
+import android.app.TimePickerDialog
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import org.json.JSONObject
+import java.text.Normalizer
+
+@Composable
+fun SheetContent(app: AppState, s: Sheet, actions: Actions) {
+    when (s) {
+        is Sheet.Apps -> AppsSheet(app, s, actions)
+        is Sheet.AppInfo -> AppInfoSheet(app, s)
+        is Sheet.Apk -> ApkSheet(app, s.info)
+        Sheet.Alarm -> AlarmSheet(app)
+        Sheet.Keyboard -> KeyboardSheet(app)
+        Sheet.Shot -> ShotSheet(app)
+    }
+}
+
+@Composable
+private fun SheetTitle(text: String) {
+    val p = LocalPal.current
+    Text(text, Modifier.padding(start = 6.dp, bottom = 14.dp), color = p.on, fontFamily = Fonts.display, fontSize = 30.sp)
+}
+
+@Composable
+private fun Scroll(content: @Composable ColumnScope.() -> Unit) =
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), content = content)
+
+// ── lista de apps ────────────────────────────────────────────────────────────
+@Composable
+private fun AppsSheet(app: AppState, s: Sheet.Apps, actions: Actions) {
+    val p = LocalPal.current
+    SheetTitle(if (s.kind == "music") "Música" else "Apps de la tele")
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        BigButton("Instalar APK", Modifier.weight(1f), icon = Ic.upload, tonal = true) { actions.pickApk() }
+        BigButton("Liberar caché", Modifier.weight(1f), icon = Ic.sweep, tonal = true) { app.freeCache(s.kind) }
+    }
+    Gap(10.dp)
+    val d = s.data
+    if (d == null) { Sub("Cargando apps…", modifier = Modifier.padding(16.dp)); return }
+    Sub("Libre en la tele: " + mb(d.dbl("free_mb")), modifier = Modifier.padding(start = 6.dp, bottom = 6.dp))
+    val apps = d.optJSONArray("apps").objects()
+    Scroll {
+        if (apps.isEmpty()) Sub("No encontré apps", modifier = Modifier.padding(16.dp))
+        apps.forEach { a ->
+            val sub = listOfNotNull(
+                a.optString("version").takeIf { it.isNotEmpty() }?.let { "v$it" },
+                a.dbl("size_mb")?.let { mb(it) },
+                a.dbl("ram_mb")?.let { "RAM " + mb(it) },
+            ).joinToString(" · ").ifEmpty { a.optString("package") }
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).tap(pressed = .98f) { app.appInfo(s.kind, a.optString("package")) }.padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Box(Modifier.size(48.dp).clip(Cookie).background(p.secCont), contentAlignment = Alignment.Center) {
+                    Icon(if (s.kind == "music") Ic.music else Ic.apps, null, Modifier.size(22.dp), tint = p.onSecCont)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(a.optString("name"), color = p.on, fontFamily = Fonts.semi, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Sub(sub, maxLines = 1)
+                }
+                if (a.dbl("ram_mb") != null) Box(Modifier.size(10.dp).clip(RoundedCornerShape(50)).background(p.ok))
+            }
+        }
+    }
+}
+
+// ── ficha de una app ─────────────────────────────────────────────────────────
+@Composable
+private fun AppInfoSheet(app: AppState, s: Sheet.AppInfo) {
+    val p = LocalPal.current
+    val a = s.app
+    SheetTitle(a.optString("name"))
+    Scroll {
+        val rows = listOf(
+            "Versión" to a.optString("version"),
+            "Peso total" to mb(a.dbl("size_mb")),
+            "App · datos · caché" to mb(a.dbl("app_mb")) + " · " + mb(a.dbl("data_mb")) + " · " + mb(a.dbl("cache_mb")),
+            "RAM" to if (a.optBoolean("running")) mb(a.dbl("ram_mb")) + " ahora · máx. " + mb(a.dbl("peak_mb")) else "No está abierta",
+            "Último uso" to ago(a.optLong("last_used")),
+            "Uso hoy · 7 días" to minutes(a.optInt("today_min")) + " · " + minutes(a.optInt("week_min")),
+            "Instalada" to day(a.optLong("installed_at")),
+            "Actualizada" to day(a.optLong("updated_at")),
+            "Paquete" to a.optString("package"),
+        )
+        Card(Modifier.fillMaxWidth(), color = p.surfHigh, pad = 18.dp) {
+            rows.forEachIndexed { i, (k, v) ->
+                if (i > 0) Gap(10.dp)
+                Row {
+                    Text(k, Modifier.weight(1f), color = p.onVar, fontFamily = Fonts.medium, fontSize = 15.sp)
+                    Text(v, Modifier.weight(1.3f), color = p.on, fontFamily = Fonts.semi, fontSize = 15.sp)
+                }
+            }
+        }
+        Gap(14.dp)
+        var armed by remember(a.optString("package")) { mutableStateOf(false) }
+        LaunchedEffect(armed) { if (armed) { delay(4000); armed = false } }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (a.optBoolean("launchable")) BigButton("Abrir", Modifier.weight(1f), icon = Ic.play) { app.appDo(s.kind, a.optString("package"), "open") }
+            if (a.optBoolean("running") && !a.optBoolean("protected")) BigButton("Detener", Modifier.weight(1f), icon = Ic.stop, tonal = true) { app.appDo(s.kind, a.optString("package"), "stop") }
+        }
+        Gap(10.dp)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (a.optBoolean("can_uninstall")) BigButton(if (armed) "¿Seguro? Tocá otra vez" else "Desinstalar", Modifier.weight(1f), danger = true) {
+                if (!armed) armed = true else app.appDo(s.kind, a.optString("package"), "uninstall")
+            }
+            BigButton("‹ Apps", Modifier.weight(1f), tonal = true) { app.openApps(s.kind) }
+        }
+        if (a.optBoolean("protected")) Sub("Mochi Hija y Shizuku están protegidas: no se detienen ni se desinstalan desde acá.", modifier = Modifier.padding(8.dp), maxLines = 3)
+    }
+}
+
+// ── instalar APK en la tele ──────────────────────────────────────────────────
+@Composable
+private fun ApkSheet(app: AppState, a: JSONObject) {
+    val p = LocalPal.current
+    SheetTitle("Instalar en la tele")
+    Card(Modifier.fillMaxWidth(), color = p.surfHigh, pad = 16.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            val icon = remember(a.optString("icon")) { decodeB64(a.optString("icon")) }
+            if (icon != null) Image(icon, null, Modifier.size(56.dp).clip(Cookie), contentScale = ContentScale.Crop)
+            else Box(Modifier.size(56.dp).clip(Cookie).background(p.secCont))
+            Column(Modifier.weight(1f)) {
+                Text(a.optString("name") + " " + a.optString("version"), color = p.on, fontFamily = Fonts.semi, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Sub(a.optString("package") + " · " + mb(a.dbl("size_mb")), maxLines = 1)
+            }
+        }
+    }
+    Gap(12.dp)
+    val tv = a.optJSONObject("tv")
+    val note = when {
+        tv == null -> "Revisando qué tiene la tele…"
+        tv.optBoolean("unknown") -> "No pude ver qué tiene la tele."
+        !tv.optBoolean("installed") -> "No está en la tele: se instala nueva."
+        tv.optLong("version_code") > a.optLong("version_code") -> "⚠ La tele tiene la ${tv.optString("version")}, más nueva: Android no deja volver atrás."
+        tv.optLong("version_code") == a.optLong("version_code") -> "La tele ya tiene esta versión: se reinstala."
+        else -> "La tele tiene la ${tv.optString("version")} → se actualiza a la ${a.optString("version")}."
+    } + if (a.optString("package") == "com.casita.hija") " Mochi Hija se reinicia sola y te aviso cuando vuelva." else ""
+    Sub(note, maxLines = 4, modifier = Modifier.padding(horizontal = 6.dp))
+    if (a.optDouble("size_mb") > a.optDouble("telegram_max_mb", 20.0)) Sub("Pesa más de ${a.optInt("telegram_max_mb", 20)} MB: solo se puede mandar con el Wi‑Fi de casa.", modifier = Modifier.padding(6.dp), maxLines = 3)
+    Gap(14.dp)
+    val prog = app.apkProgress
+    when {
+        prog in 0..99 -> {
+            Bar(prog / 100f)
+            Gap(8.dp)
+            Sub(if (prog < 99) "Enviando a la tele… $prog %" else "Instalando en la tele…")
+        }
+        prog == 100 || prog == -2 -> {
+            Sub(app.apkResult ?: "", maxLines = 3, color = if (prog == -2) p.live else p.on)
+            Gap(12.dp)
+            BigButton(if (prog == 100) "Listo" else "Cerrar", Modifier.fillMaxWidth(), tonal = prog == -2) { app.closeSheet() }
+        }
+        else -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            BigButton("Instalar en la tele", Modifier.weight(1.4f), icon = Ic.upload) { app.installApk() }
+            BigButton("Cancelar", Modifier.weight(1f), tonal = true) { app.closeSheet() }
+        }
+    }
+}
+
+// ── despertador ──────────────────────────────────────────────────────────────
+@Composable
+private fun AlarmSheet(app: AppState) {
+    val p = LocalPal.current
+    val c = ctx()
+    val al = app.state?.optJSONObject("alarm") ?: JSONObject()
+    var time by remember { mutableStateOf(al.optString("time", "07:00")) }
+    var url by remember { mutableStateOf(al.optString("url")) }
+    var on by remember { mutableStateOf(al.optBoolean("enabled")) }
+    SheetTitle("Despertador")
+    SettingRow("Prender la tele", "Todos los días a esta hora", Ic.alarm) { MSwitch(on) { on = it } }
+    Gap(6.dp)
+    Card(Modifier.fillMaxWidth(), color = p.surfHigh, pad = 18.dp, onClick = {
+        val parts = time.split(":")
+        TimePickerDialog(c, { _, h, m -> time = String.format(java.util.Locale.US, "%02d:%02d", h, m) },
+            parts.getOrNull(0)?.toIntOrNull() ?: 7, parts.getOrNull(1)?.toIntOrNull() ?: 0, true).show()
+    }) {
+        Label("Hora")
+        Num(time, 54f, p.on)
+        Sub("Tocá para cambiarla")
+    }
+    Gap(12.dp)
+    Label("Qué abrir", modifier = Modifier.padding(start = 6.dp))
+    Gap(8.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(p.surfHigh).heightIn(min = 58.dp).padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.weight(1f)) {
+            if (url.isEmpty()) Text("Enlace de YouTube, YouTube Music o Pluto TV", color = p.onVar, fontFamily = Fonts.medium, fontSize = 16.sp)
+            BasicTextField(
+                url, { url = it }, Modifier.fillMaxWidth(), singleLine = true,
+                textStyle = TextStyle(color = p.on, fontFamily = Fonts.medium, fontSize = 16.sp), cursorBrush = SolidColor(p.pri),
+            )
+        }
+    }
+    Sub("Se va a abrir: " + kindOf(url.trim()), modifier = Modifier.padding(start = 6.dp, top = 6.dp))
+    Gap(16.dp)
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        BigButton("Guardar", Modifier.weight(1f), icon = Ic.check) { app.saveAlarm(time, url.trim(), on) }
+        BigButton("Probar ahora", Modifier.weight(1f), tonal = true) { app.alarmTest() }
+    }
+}
+
+private fun kindOf(u: String): String {
+    val l = u.lowercase()
+    return when {
+        l.isEmpty() -> "Pluto TV (inicio)"
+        "music.youtube.com" in l -> "YouTube Music"
+        "youtube.com" in l || "youtu.be" in l -> "YouTube"
+        "pluto.tv" in l -> "Pluto TV"
+        else -> "Enlace no reconocido"
+    }
+}
+
+// ── escribir en la tele ──────────────────────────────────────────────────────
+@Composable
+private fun KeyboardSheet(app: AppState) {
+    val p = LocalPal.current
+    var text by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { delay(200); try { focus.requestFocus() } catch (e: Exception) { } }
+    val send = {
+        if (text.isNotEmpty()) {
+            val plain = Normalizer.normalize(text, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+            app.touch("t $plain")
+            app.snack("Escrito en la tele")
+        }
+        app.sheet = null
+    }
+    SheetTitle("Escribir en la tele")
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(p.surfHigh).height(60.dp).padding(start = 22.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.weight(1f)) {
+            if (text.isEmpty()) Text("Texto (sin tildes)", color = p.onVar, fontFamily = Fonts.medium, fontSize = 17.sp)
+            BasicTextField(
+                text, { text = it }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true,
+                textStyle = TextStyle(color = p.on, fontFamily = Fonts.medium, fontSize = 17.sp), cursorBrush = SolidColor(p.pri),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { send() }),
+            )
+        }
+        Box(Modifier.size(46.dp).tap { send() }.clip(RoundedCornerShape(50)).background(p.pri), contentAlignment = Alignment.Center) {
+            Icon(Ic.send, "Enviar", Modifier.size(22.dp), tint = p.onPri)
+        }
+    }
+    Gap(8.dp)
+}
+
+// ── la tele en grande ────────────────────────────────────────────────────────
+@Composable
+private fun ShotSheet(app: AppState) {
+    val p = LocalPal.current
+    SheetTitle("La tele ahora")
+    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(R28).background(Color.Black)) {
+        val shot = app.shot
+        if (shot != null) Image(shot, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        else CenterBox(Modifier.fillMaxSize()) { Sub("Sin captura todavía", color = Color.White) }
+        if (app.shotLoading) CenterBox(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .4f))) { Pill("CAPTURANDO…", p.pri, p.onPri) }
+    }
+    Gap(10.dp)
+    Sub(if (app.shotAt.isNotEmpty()) "Captura de las ${app.shotAt}" else "", modifier = Modifier.padding(start = 6.dp))
+    Gap(12.dp)
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        BigButton("Nueva captura", Modifier.weight(1f), icon = Ic.cam, enabled = !app.shotLoading) { app.loadShot() }
+        BigButton("Cerrar", Modifier.width(130.dp), tonal = true) { app.sheet = null }
+    }
+}

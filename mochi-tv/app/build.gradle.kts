@@ -1,0 +1,54 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+// Firma "casita" (la misma de siempre: así el APK se actualiza sin desinstalar).
+// En GitHub Actions llega por variables de entorno; en Termux se puede usar MOCHI_KS.
+val ksFile = System.getenv("MOCHI_KS") ?: rootProject.file("../firma/casita.keystore").path
+
+android {
+    namespace = "com.casita.tele"
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
+    defaultConfig {
+        applicationId = "com.casita.tele"
+        minSdk = 26
+        targetSdk = 33
+        versionCode = (System.getenv("MOCHI_BUILD")?.toIntOrNull() ?: 0) + 100
+        versionName = "3.0"
+    }
+    signingConfigs {
+        create("casita") {
+            storeFile = file(ksFile)
+            storePassword = System.getenv("MOCHI_KS_PASS") ?: "android"
+            keyAlias = System.getenv("MOCHI_KEY_ALIAS") ?: "casita"
+            keyPassword = System.getenv("MOCHI_KEY_PASS") ?: "android"
+        }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("casita")
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    buildFeatures { compose = true }
+    lint { checkReleaseBuilds = false; abortOnError = false }
+}
+
+dependencies {
+    val bom = platform("androidx.compose:compose-bom:2026.09.00")
+    implementation(bom)
+    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.animation:animation")
+}

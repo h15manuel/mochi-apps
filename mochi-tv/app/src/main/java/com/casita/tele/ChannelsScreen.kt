@@ -1,0 +1,169 @@
+package com.casita.tele
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.json.JSONObject
+
+@Composable
+fun ChannelsScreen(app: AppState) {
+    val p = LocalPal.current
+    val s = app.state ?: return
+    var q by rememberSaveable { mutableStateOf("") }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    LaunchedEffect(Unit) { if (app.followed == null) app.loadFollowed() }
+
+    // ── buscador en píldora ──
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(p.card).height(64.dp).padding(horizontal = 22.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Ic.search, null, Modifier.size(26.dp), tint = p.onVar)
+        Box(Modifier.width(16.dp))
+        Box(Modifier.weight(1f)) {
+            if (q.isEmpty()) Text("Buscar canal en Twitch", color = p.onVar, fontFamily = Fonts.medium, fontSize = 18.sp)
+            BasicTextField(
+                q, { q = it; app.search(it) }, Modifier.fillMaxWidth(),
+                textStyle = TextStyle(color = p.on, fontFamily = Fonts.medium, fontSize = 18.sp),
+                singleLine = true, cursorBrush = SolidColor(p.pri),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+            )
+        }
+        if (q.isNotEmpty()) Icon(Ic.close, "Borrar", Modifier.size(24.dp).tap { q = ""; app.search("") }, tint = p.onVar)
+    }
+
+    val results = app.searchResults
+    if (q.isNotBlank() && results != null) {
+        Section("Resultados")
+        Card(Modifier.fillMaxWidth(), pad = 10.dp) {
+            if (results.isEmpty()) Sub("Sin resultados", modifier = Modifier.padding(12.dp))
+            results.forEach { c ->
+                ChannelRow(c, c.optBoolean("live"), if (c.optBoolean("live")) liveSub(c) else "Desconectado", onClick = { app.openChannel(c.optString("login"), c.optString("name")) }) {
+                    SmallButton("+ Lista") { app.addChannel(c.optString("login"), c.optString("name")) }
+                }
+            }
+        }
+    }
+
+    // ── canales que seguís ──
+    Section("Seguidos en vivo", if (app.twitchUser) "Actualizar" else null) { app.loadFollowed() }
+    Card(Modifier.fillMaxWidth(), pad = if (app.twitchUser) 10.dp else 22.dp) {
+        val code = app.twitchCode
+        when {
+            code != null -> {
+                Sub("1. Se abrió ${code.optString("url")}. 2. Escribí este código y aceptá:")
+                Gap(12.dp)
+                Text(code.optString("code"), Modifier.align(Alignment.CenterHorizontally), color = p.pri, fontFamily = Fonts.display, fontSize = 38.sp)
+                Gap(6.dp)
+                Sub("Esperando que autorices…")
+            }
+            !app.twitchUser -> {
+                Sub("Conectá tu cuenta de Twitch para ver acá los canales que seguís cuando están en vivo.")
+                Gap(14.dp)
+                BigButton("Conectar mi Twitch", icon = Ic.person) { app.twitchLogin() }
+            }
+            app.followedError != null -> Sub("No pude traer tus canales: ${app.followedError}", modifier = Modifier.padding(12.dp))
+            app.followed == null -> Sub("Cargando…", modifier = Modifier.padding(12.dp))
+            app.followed!!.isEmpty() -> Sub("Ninguno de los canales que seguís está en vivo", modifier = Modifier.padding(12.dp))
+            else -> app.followed!!.forEach { c ->
+                ChannelRow(c, true, liveSub(c), onClick = { app.openChannel(c.optString("login"), c.optString("name")) }) {
+                    SmallButton("+ Lista") { app.addChannel(c.optString("login"), c.optString("name")) }
+                }
+            }
+        }
+    }
+
+    // ── lista del automático ──
+    val chans = s.optJSONArray("channels").objects()
+    Section("Mi lista del automático", if (editing) "Listo" else "Editar") { editing = !editing }
+    Card(Modifier.fillMaxWidth(), pad = 10.dp) {
+        if (chans.isEmpty()) Sub("La lista está vacía. Buscá un canal arriba y tocá «+ Lista».", modifier = Modifier.padding(12.dp))
+        chans.forEachIndexed { i, c ->
+            val sub = if (c.optBoolean("live")) liveSub(c) else app.endedText(c.optString("login"))
+            ChannelRow(c, c.optBoolean("live"), sub, onClick = if (editing) null else ({ app.openChannel(c.optString("login"), c.optString("name")) })) {
+                if (editing) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    RoundIcon(Ic.arrowUp, enabled = i > 0) { app.moveChannel(i, -1) }
+                    RoundIcon(Ic.arrowDown, enabled = i < chans.lastIndex) { app.moveChannel(i, 1) }
+                    RoundIcon(Ic.close, tint = p.live) { app.moveChannel(i, 0) }
+                } else if (c.optBoolean("live")) Pill("EN VIVO", p.live, Color.White)
+                else Text("${i + 1}º", color = p.onVar, fontFamily = Fonts.title, fontSize = 16.sp)
+            }
+        }
+    }
+    Sub(
+        "El automático abre el primero de esta lista que esté en vivo. Para agregar, buscá arriba y tocá «+ Lista».",
+        modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp), maxLines = 3,
+    )
+}
+
+fun liveSub(c: JSONObject): String = c.optString("game").ifEmpty { "En vivo" } +
+    if (c.optInt("viewers") > 0) " · " + fmtViewers(c.optInt("viewers")) else ""
+
+@Composable
+fun ChannelRow(c: JSONObject, live: Boolean, sub: String, onClick: (() -> Unit)?, trailing: @Composable () -> Unit) {
+    val p = LocalPal.current
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).then(if (onClick != null) Modifier.tap(pressed = .98f, onClick = onClick) else Modifier)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Avatar(c.optString("avatar"), 52.dp, live = live)
+        Column(Modifier.weight(1f)) {
+            Text(c.optString("name").ifEmpty { c.optString("login") }, color = p.on, fontFamily = Fonts.semi, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Sub(sub, maxLines = 1)
+        }
+        trailing()
+    }
+}
+
+@Composable
+fun SmallButton(text: String, onClick: () -> Unit) {
+    val p = LocalPal.current
+    Text(
+        text, Modifier.tap(onClick = onClick).clip(RoundedCornerShape(50)).background(p.secCont).padding(horizontal = 14.dp, vertical = 9.dp),
+        color = p.onSecCont, fontFamily = Fonts.semi, fontSize = 14.sp,
+    )
+}
+
+@Composable
+fun RoundIcon(icon: ImageVector, enabled: Boolean = true, tint: Color = LocalPal.current.on, onClick: () -> Unit) {
+    val p = LocalPal.current
+    Box(
+        Modifier.size(40.dp).then(if (enabled) Modifier.tap(onClick = onClick) else Modifier).clip(CircleShape).background(p.surfHigh),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, Modifier.size(20.dp), tint = if (enabled) tint else tint.copy(alpha = .3f)) }
+}

@@ -1,0 +1,209 @@
+package com.casita.tele
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.json.JSONObject
+
+@Composable
+fun SettingsScreen(act: MainActivity, actions: Actions) {
+    val p = LocalPal.current
+    val app = act.app
+    val s = app.state ?: return
+    val look = act.look
+    val a = s.optJSONObject("auto") ?: JSONObject()
+    val al = s.optJSONObject("alarm") ?: JSONObject()
+    val shiz = s.optJSONObject("shizuku") ?: JSONObject()
+
+    // ── la tele ──
+    Card(Modifier.fillMaxWidth()) {
+        CardHeader(Ic.tv, "La tele")
+        Gap(10.dp)
+        val until = a.optLong("until")
+        SettingRow(
+            "Twitch automático",
+            if (a.optBoolean("enabled") && a.optBoolean("paused")) "Esperando" + (if (until > 0) " hasta las ${clock(until * 1000)}" else "") + " porque abriste algo a mano"
+            else "Abre tus canales cuando empiezan",
+            Ic.auto,
+        ) { MSwitch(a.optBoolean("enabled")) { app.setFlag("auto_enabled", it, if (it) "Twitch automático encendido" else "Twitch automático apagado") } }
+        SettingRow("Captura al abrir un canal", "Guarda una foto de la tele al abrir", Ic.cam) {
+            MSwitch(s.optBoolean("captures")) { app.setFlag("screenshot_enabled", it) }
+        }
+        SettingRow(
+            "Despertador",
+            if (al.optBoolean("enabled")) al.optString("time") + " · " + al.optString("content") else "Apagado · tocá para configurarlo",
+            Ic.alarm, onClick = { app.sheet = Sheet.Alarm },
+        ) { MSwitch(al.optBoolean("enabled")) { app.setFlag("pluto_alarm_enabled", it) } }
+        SettingRow(
+            "Shizuku",
+            if (shiz.optBoolean("ok")) "Conectado · ${shiz.opt("ms") ?: "?"} ms por orden" else "No responde · tocá para reparar",
+            Ic.key, onClick = { app.checkShizuku() },
+        ) { Box(Modifier.size(12.dp).clip(CircleShape).background(if (shiz.optBoolean("ok")) p.ok else p.live)) }
+        SettingRow("Apps de la tele", "Abrir, ver peso y RAM, instalar APK", Ic.apps, onClick = { app.openApps(null) })
+    }
+    Gap(16.dp)
+
+    // ── sistema ──
+    Card(Modifier.fillMaxWidth()) {
+        CardHeader(Ic.chip, "Sistema")
+        Gap(16.dp)
+        val hist = s.optJSONObject("temp")?.optJSONArray("history")
+        val pts = (0 until (hist?.length() ?: 0)).mapNotNull { i -> hist!!.optJSONArray(i)?.let { it.optDouble(0) to it.optDouble(1) } }
+        if (pts.isNotEmpty()) {
+            val last = pts.last().second
+            val peak = pts.maxOf { it.second }
+            Row(verticalAlignment = Alignment.Bottom) {
+                Num("${Math.round(last)} °C", 44f, tempColor(last))
+                Fill()
+                Sub("máx. ${Math.round(peak)} °C\núltima hora", maxLines = 2)
+            }
+            Gap(8.dp)
+            Spark(pts)
+            Gap(6.dp)
+            Bar(((last - 40) / 48).toFloat(), tempColor(last))
+            Gap(4.dp)
+            Row { Sub("40 °C"); Fill(); Sub("se frena a los 88 °C") }
+        } else Sub("Todavía no hay temperatura")
+        val sys = s.optJSONObject("sys")
+        if (sys != null && sys.optDouble("ram_total_mb") > 0) {
+            Gap(18.dp)
+            UsageRow("Memoria RAM", sys.optDouble("ram_used_mb"), sys.optDouble("ram_total_mb"), p.blue)
+            Gap(14.dp)
+            UsageRow("Almacenamiento", sys.optDouble("disk_used_mb"), sys.optDouble("disk_total_mb"), p.violet)
+        }
+    }
+    Gap(16.dp)
+
+    // ── apariencia (igual que Cajita) ──
+    Card(Modifier.fillMaxWidth()) {
+        CardHeader(Ic.palette, "Apariencia")
+        Gap(18.dp)
+        Label("Tema")
+        Gap(10.dp)
+        val modes = listOf("system", "light", "dark")
+        Segmented(listOf("Sistema" to Ic.autoMode, "Claro" to Ic.sun, "Oscuro" to Ic.moon), modes.indexOf(look.mode).coerceAtLeast(0)) {
+            act.setLook(look.copy(mode = modes[it]))
+        }
+        Gap(14.dp)
+        SettingRow("Material You", "Toma los colores de tu fondo de pantalla de Android") {
+            MSwitch(look.materialYou) { act.setLook(look.copy(materialYou = it)) }
+        }
+        Gap(6.dp)
+        Label("Color")
+        Gap(12.dp)
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            COLORS.toList().chunked(5).forEachIndexed { row, hues ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    hues.forEachIndexed { j, h ->
+                        val i = row * 5 + j
+                        val sel = i == look.color && !look.materialYou
+                        Box(
+                            Modifier.size(58.dp).tap(strong = true) { act.setLook(look.copy(color = i, materialYou = false)) }
+                                .then(if (sel) Modifier.border(4.dp, p.on, CircleShape) else Modifier)
+                                .padding(if (sel) 6.dp else 0.dp).clip(CircleShape).background(hsl(h, 62, 58)),
+                            contentAlignment = Alignment.Center,
+                        ) { if (sel) Icon(Ic.check, null, Modifier.size(28.dp), tint = Color.White) }
+                    }
+                }
+            }
+        }
+        Gap(8.dp)
+        var num by remember(look.numbers) { mutableIntStateOf(look.numbers) }
+        MSlider("Tamaño de las cifras", num, 75..125, "%", { num = it }) { act.setLook(look.copy(numbers = num)) }
+    }
+    Gap(16.dp)
+
+    // ── fondo de pantalla ──
+    Card(Modifier.fillMaxWidth()) {
+        CardHeader(Ic.image, "Fondo de pantalla")
+        Gap(14.dp)
+        Text("Poné una foto detrás de la app. El corazón de arriba la muestra completa.", color = p.on, fontFamily = Fonts.body, fontSize = 18.sp, lineHeight = 25.sp)
+        Gap(14.dp)
+        val w = act.wall
+        if (w != null) {
+            Image(w, null, Modifier.fillMaxWidth().height(160.dp).clip(R28), contentScale = ContentScale.Crop)
+            Gap(14.dp)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            BigButton("Cambiar", Modifier.weight(1f), tonal = true) { actions.pickWall() }
+            BigButton("Quitar", Modifier.weight(1f).border(1.5.dp, p.outline, androidx.compose.foundation.shape.RoundedCornerShape(50)), tonal = true, enabled = w != null) { act.clearWall() }
+        }
+        if (w != null) {
+            var dim by remember(look.dim) { mutableIntStateOf(look.dim) }
+            MSlider("Oscurecer", dim, 0..90, "%", { dim = it }) { act.setLook(look.copy(dim = dim)) }
+            var blur by remember(look.blur) { mutableIntStateOf(look.blur) }
+            MSlider("Desenfoque", blur, 0..25, "", { blur = it }) { act.setLook(look.copy(blur = blur)) }
+        }
+    }
+    Gap(16.dp)
+
+    // ── cuenta y versión ──
+    Card(Modifier.fillMaxWidth()) {
+        CardHeader(Ic.info, "Acerca de")
+        Gap(10.dp)
+        SettingRow("Twitch", if (app.twitchUser) "Cuenta conectada · ves tus seguidos en Canales" else "Sin cuenta · tocá para conectar", Ic.person,
+            onClick = if (app.twitchUser) null else ({ app.tab = 1; app.twitchLogin() }))
+        SettingRow("Mochi TV", "Versión " + versionName(act), Ic.heart)
+        SettingRow("Mochi Hija", "Versión " + s.optString("version", "—") + " · " + (if (app.route == "wifi") "por Wi‑Fi" else "por Telegram"), Ic.tv)
+    }
+}
+
+@Composable
+private fun UsageRow(label: String, used: Double, total: Double, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Label(label, modifier = Modifier.weight(1f))
+        Text(mb(used) + " / " + mb(total), color = LocalPal.current.on, fontFamily = Fonts.semi, fontSize = 15.sp)
+    }
+    Gap(8.dp)
+    Bar((used / total).toFloat(), color)
+}
+
+/** Línea de temperatura de la última hora. */
+@Composable
+private fun Spark(pts: List<Pair<Double, Double>>) {
+    val p = LocalPal.current
+    Canvas(Modifier.fillMaxWidth().height(70.dp)) {
+        if (pts.size < 2) return@Canvas
+        val t0 = pts.first().first
+        val t1 = maxOf(pts.last().first, t0 + 1)
+        fun x(t: Double) = ((t - t0) / (t1 - t0) * size.width).toFloat()
+        fun y(v: Double) = (size.height - ((v - 40) / 48).coerceIn(0.0, 1.0) * size.height).toFloat()
+        val line = Path()
+        pts.forEachIndexed { i, (t, v) -> if (i == 0) line.moveTo(x(t), y(v)) else line.lineTo(x(t), y(v)) }
+        val area = Path().apply { addPath(line); lineTo(size.width, size.height); lineTo(0f, size.height); close() }
+        drawPath(area, p.pri.copy(alpha = .18f))
+        drawPath(line, p.pri, style = Stroke(width = 3.dp.toPx()))
+        val (lt, lv) = pts.last()
+        drawCircle(p.pri, 5.dp.toPx(), Offset(x(lt), y(lv)))
+    }
+}
+
+fun versionName(c: android.content.Context): String = try { c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: "?" } catch (e: Exception) { "?" }

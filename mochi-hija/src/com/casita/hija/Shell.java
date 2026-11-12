@@ -1,0 +1,102 @@
+package com.casita.hija;
+
+import android.content.pm.PackageManager;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.lang.reflect.Method;
+
+import rikka.shizuku.Shizuku;
+
+/**
+ * Órdenes de Android con permisos de ADB, prestados por Shizuku (la «llave»).
+ * Cada orden es un proceso «sh -c» propio: sin sesión compartida, nada se mezcla.
+ */
+final class Shell {
+    static final class Result {
+        final int code;
+        final byte[] out;
+        Result(int code, byte[] out) { this.code = code; this.out = out; }
+        String text() { try { return new String(out, "UTF-8").trim(); } catch (Exception e) { return ""; } }
+        boolean ok() { return code == 0; }
+    }
+
+    private static Method newProcess;
+    static volatile long lastLatencyMs = -1;
+
+    static boolean ready() {
+        try {
+            return Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static synchronized Method method() throws Exception {
+        if (newProcess == null) {
+            newProcess = Shizuku.class.getDeclaredMethod("newProcess", String[].class, String[].class, String.class);
+            newProcess.setAccessible(true);
+        }
+        return newProcess;
+    }
+
+    static Result run(String command, int timeoutSec) { return run(command, timeoutSec, null); }
+
+    /** Igual que run, pero manda el archivo por la entrada estándar (p. ej. «pm install -S tamaño»). */
+    static Result run(String command, int timeoutSec, java.io.File input) {
+        if (!ready()) return new Result(255, "Shizuku no responde".getBytes());
+        long started = System.currentTimeMillis();
+        Process p = null;
+        try {
+            p = (Process) method().invoke(null, new String[]{"sh", "-c", command}, null, null);
+            final Process proc = p;
+            if (input == null) p.getOutputStream().close();
+            else new Thread(() -> {
+                try (java.io.OutputStream o = proc.getOutputStream(); java.io.FileInputStream f = new java.io.FileInputStream(input)) {
+                    byte[] buf = new byte[65536];
+                    int n;
+                    while ((n = f.read(buf)) > 0) o.write(buf, 0, n);
+                } catch (Exception e) { Log.w("SHELL", "entrada: " + e); }
+            }, "sh-in").start();
+            final ByteArrayOutputStream out = new ByteArrayOutputStream();
+            Thread reader = new Thread(() -> copy(proc.getInputStream(), out), "sh-out");
+            Thread errReader = new Thread(() -> copy(proc.getErrorStream(), new ByteArrayOutputStream()), "sh-err");
+            reader.start();
+            errReader.start();
+            // El proceso remoto de Shizuku no admite waitFor(tiempo): se espera en otro hilo.
+            final int[] code = {-1};
+            Thread waiter = new Thread(() -> { try { code[0] = proc.waitFor(); } catch (Exception ignored) { } }, "sh-wait");
+            waiter.start();
+            waiter.join(timeoutSec * 1000L);
+            if (waiter.isAlive()) {
+                p.destroy();
+                return new Result(124, "Tiempo de espera agotado".getBytes());
+            }
+            reader.join(5000);
+            lastLatencyMs = System.currentTimeMillis() - started;
+            return new Result(code[0], out.toByteArray());
+        } catch (Throwable t) {
+            if (p != null) p.destroy();
+            Log.w("SHELL", command.split(" ")[0] + ": " + t);
+            return new Result(255, ("Shizuku: " + t.getClass().getSimpleName()).getBytes());
+        }
+    }
+
+    static Result run(String command) { return run(command, 15); }
+
+    private static void copy(InputStream in, ByteArrayOutputStream out) {
+        byte[] buf = new byte[65536];
+        int n;
+        try {
+            while ((n = in.read(buf)) > 0) {
+                synchronized (out) { out.write(buf, 0, n); }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            try { in.close(); } catch (Exception ignored) { }
+        }
+    }
+
+    /** Cita un argumento para sh. */
+    static String q(String s) { return "'" + s.replace("'", "'\\''") + "'"; }
+}
