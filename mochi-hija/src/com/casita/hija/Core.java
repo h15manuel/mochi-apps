@@ -14,9 +14,9 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "2.0";
+    static final String VERSION = "2.1";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
-    static final int PROTO = 2;
+    static final int PROTO = 3;
     final Store store;
     final Twitch twitch;
     final Device device;
@@ -217,17 +217,29 @@ final class Core {
      */
     private void setTvVolume(int level) {
         String before = Shell.run("cmd hdmi_control cec_setting get volume_control_enabled", 8).text();
-        Shell.run("cmd hdmi_control cec_setting set volume_control_enabled 1", 8);
-        StringBuilder sh = new StringBuilder();
-        for (int i = 0; i < 10; i++) sh.append("input keyevent 25 25 25 25 25 25 25 25 25 25; sleep 0.25; ");
-        for (int left = level; left > 0; left -= 10) {
+        // Probado a mano: activar, esperar 2 s (Android tarda en tomar el ajuste) y recién ahí mandar las teclas.
+        // Las teclas van de a 5 con pausa, para que la TV no se pierda ninguna por el cable.
+        StringBuilder sh = new StringBuilder("cmd hdmi_control cec_setting set volume_control_enabled 1; sleep 2; ");
+        for (int i = 0; i < 20; i++) sh.append("input keyevent 25 25 25 25 25; sleep 0.4; ");     // hasta 0
+        sh.append("sleep 1; ");
+        for (int left = level; left > 0; left -= 5) {
             sh.append("input keyevent");
-            for (int k = 0; k < Math.min(10, left); k++) sh.append(" 24");
-            sh.append("; sleep 0.25; ");
+            for (int k = 0; k < Math.min(5, left); k++) sh.append(" 24");
+            sh.append("; sleep 0.4; ");
         }
-        Shell.Result r = Shell.run(sh.toString(), 120);
-        Log.i("ALARMA", "Volumen de la TV → " + level + (r.code == 0 ? "" : " (falló: " + r.text() + ")"));
+        Shell.Result r = Shell.run(sh.toString(), 150);
+        Log.i("VOLUMEN", "TV → " + level + (r.code == 0 ? "" : " (falló: " + r.text() + ")"));
         if (before.replace(" ", "").contains("=0")) Shell.run("cmd hdmi_control cec_setting set volume_control_enabled 0", 8);
+    }
+
+    /** Orden «tv_volume»: deja la TV en un nivel ahora (para probar sin correr el despertador). */
+    private void tvVolumeNow(int level) {
+        boolean wasOff = !Shell.run("cmd hdmi_control cec_setting get hdmi_cec_enabled", 8).text().replace(" ", "").contains("=1");
+        if (wasOff && !setCec(true)) { Log.w("VOLUMEN", "Android no activó HDMI-CEC"); return; }
+        store.setState("cec_cleanup_pending", true);
+        sleep(2000);
+        setTvVolume(level);
+        if (wasOff && !alarmBusy) setCec(false);
     }
 
     private boolean setCec(boolean on) {
@@ -470,6 +482,12 @@ final class Core {
                         : "Shizuku no responde. En la tele abrí Shizuku y tocá «Iniciar».");
             case "log": return new JSONObject().put("log", Log.tail(60));
             case "set": return setConfig(a);
+            case "tv_volume": {
+                int level = a.getInt("level");
+                if (level < 0 || level > 100) throw new IllegalArgumentException("Volumen inválido (0 a 100)");
+                pool.execute(() -> tvVolumeNow(level));
+                return new JSONObject().put("message", "🔊 Dejando la TV en " + level + " (unos 15 s)…");
+            }
             case "alarm_test":
                 pool.execute(this::runAlarm);
                 return new JSONObject().put("message", "⏰ Probando el despertador en la tele…");

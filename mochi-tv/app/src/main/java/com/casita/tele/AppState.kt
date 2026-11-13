@@ -57,7 +57,7 @@ fun org.json.JSONObject.alarmDays(): Set<Int> {
 
 /** Todo lo que la pantalla muestra y las órdenes que manda a la tele. */
 /** Versión del protocolo que entiende esta Mochi TV (ver protocolo/PROTOCOLO.md). */
-const val PROTO = 2
+const val PROTO = 3
 
 class AppState(private val act: MainActivity, private val scope: CoroutineScope) {
     private val t = Transport.get(act)
@@ -243,6 +243,13 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
             snack("Abriendo en la tele… (Pluto tarda unos 15 s)")
             call("open_url", JSONObject().put("url", u))
         }
+    }
+
+    /** ¿La Hija entiende «tv_volume»? (protocolo 3) */
+    val canTestVolume get() = (state?.optInt("proto", 0) ?: 0) >= 3
+
+    fun testVolume(level: Int) = scope.launch {
+        call("tv_volume", JSONObject().put("level", level))?.let { snack(clean(it.optString("message", "Listo"))) }
     }
 
     fun loadPluto() {

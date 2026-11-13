@@ -264,6 +264,10 @@ private fun AlarmSheet(app: AppState) {
         if (volume >= 0) {
             var v by remember { mutableIntStateOf(volume) }
             MSlider("Volumen", v, 0..60, "", { v = it }) { volume = v }
+            if (app.canTestVolume) Text(
+                "Probar este volumen ahora en la TV", Modifier.fillMaxWidth().tap { app.testVolume(v) }.padding(8.dp),
+                color = p.pri, fontFamily = Fonts.semi, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
         }
         Gap(12.dp)
     }
