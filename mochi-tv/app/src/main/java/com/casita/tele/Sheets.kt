@@ -22,6 +22,11 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,6 +61,7 @@ fun SheetContent(app: AppState, s: Sheet, actions: Actions) {
         Sheet.Alarm -> AlarmSheet(app)
         Sheet.Keyboard -> KeyboardSheet(app)
         Sheet.Shot -> ShotSheet(app)
+        Sheet.PlutoPick -> PlutoSheet(app)
     }
 }
 
@@ -209,9 +215,11 @@ private fun AlarmSheet(app: AppState) {
     val p = LocalPal.current
     val c = ctx()
     val al = app.state?.optJSONObject("alarm") ?: JSONObject()
-    var time by remember { mutableStateOf(al.optString("time", "07:00")) }
-    var url by remember { mutableStateOf(al.optString("url")) }
-    var on by remember { mutableStateOf(al.optBoolean("enabled")) }
+    val d = app.alarmDraft
+    var time by remember { mutableStateOf(d?.time ?: al.optString("time", "07:00")) }
+    var url by remember { mutableStateOf(d?.url ?: al.optString("url")) }
+    var on by remember { mutableStateOf(d?.on ?: al.optBoolean("enabled")) }
+    val plutoName by produceState<String?>(null, url) { value = if (Pluto.isPluto(url)) withContext(Dispatchers.IO) { Pluto.nameFor(c, url) } else null }
     SheetTitle("Despertador")
     SettingRow("Prender la tele", "Todos los días a esta hora", Ic.alarm) { MSwitch(on) { on = it } }
     Gap(6.dp)
@@ -239,12 +247,21 @@ private fun AlarmSheet(app: AppState) {
             )
         }
     }
-    Sub("Se va a abrir: " + kindOf(url.trim()), modifier = Modifier.padding(start = 6.dp, top = 6.dp))
-    Gap(16.dp)
+    Sub("Se va a abrir: " + kindOf(url.trim()) + (plutoName?.let { " · $it" } ?: ""), modifier = Modifier.padding(start = 6.dp, top = 6.dp))
+    Gap(10.dp)
+    BigButton("Elegir canal de Pluto TV", Modifier.fillMaxWidth(), icon = Ic.tv, tonal = true) {
+        app.alarmDraft = AlarmDraft(time, url, on); app.loadPluto(); app.sheet = Sheet.PlutoPick
+    }
+    Gap(10.dp)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         BigButton("Guardar", Modifier.weight(1f), icon = Ic.check) { app.saveAlarm(time, url.trim(), on) }
-        BigButton("Probar ahora", Modifier.weight(1f), tonal = true) { app.alarmTest() }
+        BigButton("Probar canal", Modifier.weight(1f), icon = Ic.play, tonal = true) { app.testAlarmLink(url.trim()) }
     }
+    Gap(4.dp)
+    Text(
+        "Probar el despertador completo (prende la TCL)", Modifier.fillMaxWidth().tap { app.alarmTest() }.padding(10.dp),
+        color = p.pri, fontFamily = Fonts.semi, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+    )
 }
 
 private fun kindOf(u: String): String {
@@ -256,6 +273,59 @@ private fun kindOf(u: String): String {
         "pluto.tv" in l -> "Pluto TV"
         else -> "Enlace no reconocido"
     }
+}
+
+// ── elegir canal de Pluto TV ─────────────────────────────────────────────────
+@Composable
+private fun PlutoSheet(app: AppState) {
+    val p = LocalPal.current
+    var q by remember { mutableStateOf("") }
+    SheetTitle("Canales de Pluto TV")
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(p.surfHigh).height(50.dp).padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Ic.search, null, Modifier.size(20.dp), tint = p.onVar)
+        Box(Modifier.width(10.dp))
+        Box(Modifier.weight(1f)) {
+            if (q.isEmpty()) Text("Buscar canal", color = p.onVar, fontFamily = Fonts.medium, fontSize = 15.sp)
+            BasicTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true,
+                textStyle = TextStyle(color = p.on, fontFamily = Fonts.medium, fontSize = 15.sp), cursorBrush = SolidColor(p.pri))
+        }
+    }
+    Gap(10.dp)
+    val list = app.plutoList
+    when {
+        app.plutoError != null -> Sub(app.plutoError!!, color = p.live, modifier = Modifier.padding(8.dp), maxLines = 3)
+        list == null -> Sub("Cargando canales…", modifier = Modifier.padding(8.dp))
+        else -> {
+            val key = Pluto.slugify(q)
+            val shown = if (key.isEmpty()) list else list.filter { Pluto.slugify(it.name).contains(key) || Pluto.slugify(it.category).contains(key) }
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 460.dp)) {
+                items(shown, key = { it.id }) { ch ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).tap(pressed = .98f) {
+                            val d = app.alarmDraft
+                            app.alarmDraft = AlarmDraft(d?.time ?: "07:00", Pluto.urlFor(ch.id), d?.on ?: true)
+                            app.sheet = Sheet.Alarm
+                        }.padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(Modifier.size(52.dp, 36.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF15131A)), contentAlignment = Alignment.Center) {
+                            if (ch.logo.isNotEmpty()) NetImage(ch.logo, Modifier.size(46.dp, 30.dp), maxSide = 120)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(ch.name, color = p.on, fontFamily = Fonts.semi, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Sub((if (ch.number > 0) "${ch.number} · " else "") + ch.category, maxLines = 1)
+                        }
+                    }
+                }
+            }
+            if (shown.isEmpty()) Sub("Sin resultados", modifier = Modifier.padding(8.dp))
+        }
+    }
+    Gap(8.dp)
+    BigButton("‹ Despertador", Modifier.fillMaxWidth(), tonal = true) { app.sheet = Sheet.Alarm }
 }
 
 // ── escribir en la tele ──────────────────────────────────────────────────────

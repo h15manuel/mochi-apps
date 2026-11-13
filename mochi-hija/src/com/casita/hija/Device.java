@@ -159,6 +159,7 @@ final class Device {
     String openAndPlay(String url) {
         String pkg = appFor(url);
         if (pkg == null) return "Ese enlace no es de YouTube, YouTube Music, Pluto TV ni Twitch";
+        if (pkg.equals(PLUTO)) return openPluto(url);
         if (!openUrl(url, pkg)) return "Android no aceptó abrir el enlace";
         for (int attempt = 0; attempt < 3; attempt++) {
             for (int i = 0; i < 6; i++) {
@@ -172,6 +173,28 @@ final class Device {
             openUrl(url, pkg);
         }
         return pkg.equals(PLUTO) ? null : "Lo abrí, pero no empezó a reproducirse";
+    }
+
+    /**
+     * Pluto TV ignora el enlace si la app arranca en frío (abre su inicio o el último canal).
+     * Por eso: 1) se abre la app y se espera a que termine de cargar, 2) se manda el enlace del canal
+     * con la app ya abierta, 3) se repite una vez por si la primera la tomó mientras cargaba.
+     * Sin canal en el enlace (pluto.tv a secas) solo se abre la app.
+     */
+    String openPluto(String url) {
+        boolean channel = url.matches("(?i).*/live-tv/[^/?#]+.*");
+        if (!PLUTO.equals(foreground())) {
+            if (!launch(PLUTO)) return "No pude abrir Pluto TV";
+            for (int i = 0; i < 15 && !PLUTO.equals(foreground()); i++) Core.sleep(1000);
+            Core.sleep(channel ? 7000 : 0);       // pantalla de carga de Pluto
+        }
+        if (!channel) return null;
+        Log.i("PLUTO", "Abro el canal con la app ya cargada");
+        if (!openUrl(url, PLUTO)) return "Android no aceptó abrir el canal";
+        Core.sleep(5000);
+        openUrl(url, PLUTO);
+        for (int i = 0; i < 8; i++) { Core.sleep(2000); if (playing(PLUTO)) return null; }
+        return "Pluto TV abrió, pero el canal no empezó a sonar";
     }
 
     /** RAM y almacenamiento del Chromecast. */

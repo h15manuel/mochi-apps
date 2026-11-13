@@ -33,7 +33,11 @@ sealed class Sheet {
     object Alarm : Sheet()
     object Keyboard : Sheet()
     object Shot : Sheet()
+    object PlutoPick : Sheet()
 }
+
+/** Lo que se está editando en el despertador (sobrevive a ir y volver de la lista de canales). */
+data class AlarmDraft(val time: String, val url: String, val on: Boolean)
 
 /** Todo lo que la pantalla muestra y las órdenes que manda a la tele. */
 /** Versión del protocolo que entiende esta Mochi TV (ver protocolo/PROTOCOLO.md). */
@@ -191,11 +195,40 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         }
     }
 
+    var alarmDraft by mutableStateOf<AlarmDraft?>(null)
+    var plutoList by mutableStateOf<List<Pluto.Ch>?>(null)
+    var plutoError by mutableStateOf<String?>(null)
+
+    /** Los enlaces de Pluto se pasan al formato que entiende la tele (con el id del canal). */
+    private suspend fun plutoReady(url: String): String? = if (!Pluto.isPluto(url)) url else try {
+        withContext(Dispatchers.IO) { Pluto.normalize(act, url).first }
+    } catch (e: Exception) { snack(e.message ?: "No pude leer ese enlace de Pluto TV"); null }
+
     fun saveAlarm(time: String, url: String, enabled: Boolean) {
         scope.launch {
-            call("set", JSONObject().put("pluto_alarm_time", time).put("alarm_url", url).put("pluto_alarm_enabled", enabled))?.let {
-                applyState(it); snack("Despertador guardado ✦"); sheet = null
+            val u = plutoReady(url) ?: return@launch
+            call("set", JSONObject().put("pluto_alarm_time", time).put("alarm_url", u).put("pluto_alarm_enabled", enabled))?.let {
+                applyState(it); snack("Despertador guardado ✦"); alarmDraft = null; sheet = null
             }
+        }
+    }
+
+    /** Abre en la tele lo que está elegido, sin esperar al despertador. */
+    fun testAlarmLink(url: String) {
+        if (url.isBlank()) { snack("Sin enlace: el despertador abre el inicio de Pluto TV"); return }
+        scope.launch {
+            val u = plutoReady(url) ?: return@launch
+            snack("Abriendo en la tele… (Pluto tarda unos 15 s)")
+            call("open_url", JSONObject().put("url", u))
+        }
+    }
+
+    fun loadPluto() {
+        if (plutoList != null) return
+        plutoError = null
+        scope.launch {
+            try { plutoList = withContext(Dispatchers.IO) { Pluto.channels(act) } }
+            catch (e: Exception) { plutoError = e.message ?: "No pude traer los canales de Pluto TV" }
         }
     }
 

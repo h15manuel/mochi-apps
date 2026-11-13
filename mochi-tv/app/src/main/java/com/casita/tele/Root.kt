@@ -351,7 +351,8 @@ private fun sheetKey(s: Sheet): String = when (s) {
     Sheet.Alarm -> "alarm"
     Sheet.Keyboard -> "kb"
     Sheet.Shot -> "shot"
+    Sheet.PlutoPick -> "pluto"
 }
 
 /** Profundidad para saber si se entra (→) o se vuelve (←). */
-private fun sheetDepth(s: Sheet): Int = if (s is Sheet.AppInfo) 1 else 0
+private fun sheetDepth(s: Sheet): Int = if (s is Sheet.AppInfo || s is Sheet.PlutoPick) 1 else 0
