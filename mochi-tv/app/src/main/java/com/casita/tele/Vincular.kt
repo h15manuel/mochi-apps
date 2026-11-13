@@ -1,0 +1,270 @@
+package com.casita.tele
+
+import android.content.Context
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import android.net.wifi.WifiManager
+import android.util.Base64
+import org.bouncycastle.crypto.agreement.jpake.JPAKEParticipant
+import org.bouncycastle.crypto.agreement.jpake.JPAKEPrimeOrderGroups
+import org.bouncycastle.crypto.agreement.jpake.JPAKERound1Payload
+import org.bouncycastle.crypto.agreement.jpake.JPAKERound2Payload
+import org.bouncycastle.crypto.agreement.jpake.JPAKERound3Payload
+import org.bouncycastle.crypto.digests.SHA256Digest
+import org.json.JSONArray
+import org.json.JSONObject
+import java.math.BigInteger
+import java.net.HttpURLConnection
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.URL
+import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
+
+/**
+ * Vincular con la tele usando el código de 6 dígitos que muestra su pantalla (ver Pairing.java en la Hija).
+ * El código es la contraseña de un J-PAKE: con la clave que sale se cifran las claves (AES-256-GCM).
+ * Todo por el Wi‑Fi de casa, solo a IPs privadas. Nunca por Telegram ni por internet.
+ */
+object Vincular {
+    const val SERVICE = "_mochihija._tcp."
+    private val rnd = SecureRandom()
+
+    /** Tele encontrada en el Wi‑Fi (anunciada solo mientras muestra un código). */
+    data class Tele(val address: String, val mode: String)
+
+    // ── buscar en el Wi‑Fi (NSD / mDNS) ──────────────────────────────────────
+    class Finder(private val ctx: Context, private val onFound: (Tele) -> Unit) {
+        private val nsd = ctx.getSystemService(Context.NSD_SERVICE) as NsdManager
+        private var lock: WifiManager.MulticastLock? = null
+        private var listener: NsdManager.DiscoveryListener? = null
+
+        fun start() {
+            if (listener != null) return
+            try {
+                lock = (ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).createMulticastLock("mochi-vincular").apply { setReferenceCounted(false); acquire() }
+            } catch (e: Exception) { }
+            val l = object : NsdManager.DiscoveryListener {
+                override fun onDiscoveryStarted(t: String) {}
+                override fun onDiscoveryStopped(t: String) {}
+                override fun onStartDiscoveryFailed(t: String, e: Int) {}
+                override fun onStopDiscoveryFailed(t: String, e: Int) {}
+                override fun onServiceLost(s: NsdServiceInfo) {}
+                override fun onServiceFound(s: NsdServiceInfo) {
+                    @Suppress("DEPRECATION")
+                    try {
+                        nsd.resolveService(s, object : NsdManager.ResolveListener {
+                            override fun onResolveFailed(s: NsdServiceInfo, e: Int) {}
+                            override fun onServiceResolved(r: NsdServiceInfo) {
+                                val host = r.host ?: return
+                                if (host !is Inet4Address || !privateIp(host)) return
+                                val mode = r.attributes["modo"]?.toString(Charsets.UTF_8) ?: "recibir"
+                                onFound(Tele(host.hostAddress + ":" + r.port, mode))
+                            }
+                        })
+                    } catch (e: Exception) { }
+                }
+            }
+            listener = l
+            try { nsd.discoverServices(SERVICE, NsdManager.PROTOCOL_DNS_SD, l) } catch (e: Exception) { listener = null }
+        }
+
+        fun stop() {
+            listener?.let { try { nsd.stopServiceDiscovery(it) } catch (e: Exception) { } }
+            listener = null
+            try { lock?.release() } catch (e: Exception) { }
+            lock = null
+        }
+    }
+
+    /** Solo 10/8, 172.16/12, 192.168/16 o de enlace local. */
+    fun privateIp(a: InetAddress) = (a.isSiteLocalAddress || a.isLinkLocalAddress) && !a.isLoopbackAddress
+
+    /** «192.168.1.9» o «192.168.1.9:8767» → dirección validada (solo IPs privadas). */
+    fun parseAddress(s: String): String {
+        val m = Regex("^(\\d{1,3}(?:\\.\\d{1,3}){3})(?::(\\d{2,5}))?$").matchEntire(s.trim()) ?: throw Exception("Escribí la IP que muestra la tele (por ejemplo 192.168.1.9)")
+        val ip = InetAddress.getByName(m.groupValues[1])
+        if (!privateIp(ip)) throw Exception("Solo se puede vincular con una tele de la red de casa")
+        return m.groupValues[1] + ":" + (m.groupValues[2].ifEmpty { "8767" })
+    }
+
+    // ── HTTP con la tele ─────────────────────────────────────────────────────
+    private fun post(addr: String, step: String, body: JSONObject): JSONObject {
+        parseAddress(addr)   // nunca mandar nada fuera de la red de casa
+        val c = URL("http://$addr/pair/$step").openConnection() as HttpURLConnection
+        c.connectTimeout = 5000; c.readTimeout = 30_000
+        c.requestMethod = "POST"; c.doOutput = true
+        c.setRequestProperty("Content-Type", "application/json")
+        c.outputStream.use { it.write(body.toString().toByteArray()) }
+        val code = c.responseCode
+        val text = (if (code < 400) c.inputStream else c.errorStream)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
+        c.disconnect()
+        val j = try { JSONObject(text) } catch (e: Exception) { JSONObject() }
+        if (code >= 400) throw Exception(j.optString("error", "La tele respondió $code"))
+        return j
+    }
+
+    fun hello(addr: String): JSONObject = post(addr, "hola", JSONObject())
+
+    /**
+     * J-PAKE completo + mensaje final cifrado. [payload] es lo que se manda a la tele;
+     * devuelve lo que contesta la tele, ya descifrado.
+     */
+    fun exchange(addr: String, code: String, payload: JSONObject, progress: (String) -> Unit): JSONObject {
+        if (!code.matches(Regex("\\d{6}"))) throw Exception("El código tiene 6 números")
+        val sid = ByteArray(16).also { rnd.nextBytes(it) }.joinToString("") { "%02x".format(it) }
+        val me = JPAKEParticipant("mochi-tv", code.toCharArray(), JPAKEPrimeOrderGroups.NIST_2048, SHA256Digest(), rnd)
+        progress("Conectando con la tele…")
+        val r1 = post(addr, "r1", JSONObject().put("sid", sid).put("r1", r1To(me.createRound1PayloadToSend())))
+        me.validateRound1PayloadReceived(r1From(r1.getJSONObject("r1")))
+        progress("Comprobando el código…")
+        val r2 = post(addr, "r2", JSONObject().put("sid", sid).put("r2", r2To(me.createRound2PayloadToSend())))
+        me.validateRound2PayloadReceived(r2From(r2.getJSONObject("r2")))
+        val keying = me.calculateKeyingMaterial()
+        val mine = me.createRound3PayloadToSend(keying)
+        val r3 = post(addr, "r3", JSONObject().put("sid", sid).put("r3", JSONObject().put("id", mine.participantId).put("mac", mine.macTag.toString(16))))
+        val t3 = r3.getJSONObject("r3")
+        try { me.validateRound3PayloadReceived(JPAKERound3Payload(t3.getString("id"), BigInteger(t3.getString("mac"), 16)), keying) }
+        catch (e: Exception) { throw Exception("La tele no confirmó el código: empezá de nuevo") }
+        progress("Pasando las claves…")
+        val key = sessionKey(sid, keying)
+        val sealed = seal(key, sid, "tv>hija", payload.toString().toByteArray())
+        val reply = post(addr, "fin", sealed.put("sid", sid))
+        return JSONObject(String(open(key, sid, "hija>tv", reply.getString("iv"), reply.getString("ct"))))
+    }
+
+    private fun sessionKey(sid: String, keying: BigInteger): ByteArray {
+        val d = MessageDigest.getInstance("SHA-256")
+        d.update("mochi-vincular-v1|$sid|".toByteArray())
+        d.update(keying.toByteArray())
+        return d.digest()
+    }
+
+    private fun seal(key: ByteArray, sid: String, dir: String, plain: ByteArray): JSONObject {
+        val iv = ByteArray(12).also { rnd.nextBytes(it) }
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv))
+        c.updateAAD("$sid|$dir".toByteArray())
+        return JSONObject().put("iv", b64(iv)).put("ct", b64(c.doFinal(plain)))
+    }
+
+    private fun open(key: ByteArray, sid: String, dir: String, iv: String, ct: String): ByteArray {
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, unb64(iv)))
+        c.updateAAD("$sid|$dir".toByteArray())
+        return c.doFinal(unb64(ct))
+    }
+
+    private fun b64(b: ByteArray) = Base64.encodeToString(b, Base64.NO_WRAP)
+    private fun unb64(s: String) = Base64.decode(s, Base64.NO_WRAP)
+
+    private fun hx(b: BigInteger) = b.toString(16)
+    private fun zkp(p: Array<BigInteger>) = JSONArray().apply { p.forEach { put(hx(it)) } }
+    private fun zkp(a: JSONArray): Array<BigInteger> {
+        if (a.length() != 2) throw Exception("Respuesta inválida de la tele")
+        return arrayOf(BigInteger(a.getString(0), 16), BigInteger(a.getString(1), 16))
+    }
+    private fun r1To(p: JPAKERound1Payload) = JSONObject().put("id", p.participantId).put("gx1", hx(p.gx1)).put("gx2", hx(p.gx2))
+        .put("zkp1", zkp(p.knowledgeProofForX1)).put("zkp2", zkp(p.knowledgeProofForX2))
+    private fun r1From(o: JSONObject) = JPAKERound1Payload(o.getString("id"), BigInteger(o.getString("gx1"), 16), BigInteger(o.getString("gx2"), 16),
+        zkp(o.getJSONArray("zkp1")), zkp(o.getJSONArray("zkp2")))
+    private fun r2To(p: JPAKERound2Payload) = JSONObject().put("id", p.participantId).put("a", hx(p.a)).put("zkp", zkp(p.knowledgeProofForX2s))
+    private fun r2From(o: JSONObject) = JPAKERound2Payload(o.getString("id"), BigInteger(o.getString("a"), 16), zkp(o.getJSONArray("zkp")))
+
+    // ── claves de la tele guardadas en el teléfono ───────────────────────────
+    private val TELE_TEXT = arrayOf("telegram_token", "mailbox_key", "twitch_client_id", "twitch_client_secret", "eventsub_refresh_token")
+    private val TELE_NUM = arrayOf("mailbox_channel", "owner_chat")
+
+    fun teleBundle(t: Transport): JSONObject = try { JSONObject(t.pref("tele_bundle").ifEmpty { "{}" }) } catch (e: Exception) { JSONObject() }
+
+    /** Lo que se le manda a una tele nueva: la copia guardada, completada con lo que tiene el teléfono. */
+    fun bundleForNewTv(t: Transport): JSONObject {
+        val b = teleBundle(t)
+        val out = JSONObject()
+        TELE_TEXT.forEach { if (b.optString(it).isNotEmpty()) out.put(it, b.getString(it)) }
+        TELE_NUM.forEach { if (b.optLong(it, 0) != 0L) out.put(it, b.getLong(it)) }
+        if (t.pref("key").length >= 32) out.put("mailbox_key", t.pref("key"))     // la clave vigente es la del teléfono
+        if (!out.has("mailbox_channel") && t.channel() != 0L) out.put("mailbox_channel", t.channel())
+        if (!out.has("twitch_client_id") && t.pref("twitch_id").isNotEmpty()) out.put("twitch_client_id", t.pref("twitch_id")).put("twitch_client_secret", t.pref("twitch_secret"))
+        return out
+    }
+
+    /** Una tele nueva recibió las claves: guardar su dirección. */
+    fun afterGive(t: Transport, address: String?) { address?.let { runCatching { t.setLan(parseAddress(it)) } } }
+
+    /** Un celular nuevo recibió las claves de la tele: dejar la app lista en casa y guardar la copia para futuras teles. */
+    fun afterReceive(t: Transport, k: JSONObject, address: String?) {
+        if (k.optString("mailbox_key").length < 32) throw Exception("La tele no tiene clave del buzón")
+        t.setPref("key", k.getString("mailbox_key"))
+        t.setChannel(k.optLong("mailbox_channel", 0))
+        if (t.pref("twitch_id").isEmpty() && k.optString("twitch_client_id").isNotEmpty()) t.configureTwitch(k.getString("twitch_client_id"), k.optString("twitch_client_secret"))
+        t.setPref("tele_bundle", k.toString())
+        afterGive(t, address)
+    }
+
+    // ── copia cifrada con contraseña (PBKDF2-SHA256 + AES-256-GCM) ───────────
+    private const val ITER = 310_000
+    private val MY_KEYS = arrayOf("token", "key", "twitch_id", "twitch_secret", "tw_user_token", "tw_refresh", "gh_token", "tele_bundle")
+
+    private fun pbkdf2(pass: CharArray, salt: ByteArray, iter: Int): ByteArray =
+        SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(PBEKeySpec(pass, salt, iter, 256)).encoded
+
+    fun exportBackup(t: Transport, pass: CharArray): ByteArray {
+        if (pass.size < 10) throw Exception("La contraseña debe tener al menos 10 caracteres")
+        val data = JSONObject()
+        MY_KEYS.forEach { val v = t.pref(it); if (v.isNotEmpty()) data.put(it, v) }
+        if (t.channel() != 0L) data.put("channel", t.channel())
+        if (t.lanAddress().isNotEmpty()) data.put("lan", t.lanAddress())
+        val salt = ByteArray(16).also { rnd.nextBytes(it) }
+        val iv = ByteArray(12).also { rnd.nextBytes(it) }
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.ENCRYPT_MODE, SecretKeySpec(pbkdf2(pass, salt, ITER), "AES"), GCMParameterSpec(128, iv))
+        c.updateAAD("mochi-copia-v1".toByteArray())
+        val file = JSONObject().put("app", "mochi-tv").put("v", 1).put("kdf", "PBKDF2-SHA256").put("iter", ITER)
+            .put("salt", b64(salt)).put("iv", b64(iv)).put("ct", b64(c.doFinal(data.toString().toByteArray())))
+        return file.toString(1).toByteArray()
+    }
+
+    fun importBackup(t: Transport, bytes: ByteArray, pass: CharArray): Int {
+        val f = try { JSONObject(String(bytes)) } catch (e: Exception) { throw Exception("Ese archivo no es una copia de Mochi TV") }
+        if (f.optString("app") != "mochi-tv" || f.optInt("v") != 1) throw Exception("Ese archivo no es una copia de Mochi TV")
+        val iter = f.optInt("iter", ITER).coerceIn(100_000, 5_000_000)
+        val data = try {
+            val c = Cipher.getInstance("AES/GCM/NoPadding")
+            c.init(Cipher.DECRYPT_MODE, SecretKeySpec(pbkdf2(pass, unb64(f.getString("salt")), iter), "AES"), GCMParameterSpec(128, unb64(f.getString("iv"))))
+            c.updateAAD("mochi-copia-v1".toByteArray())
+            JSONObject(String(c.doFinal(unb64(f.getString("ct")))))
+        } catch (e: Exception) { throw Exception("Contraseña incorrecta o copia dañada") }
+        var n = 0
+        MY_KEYS.forEach { if (data.optString(it).isNotEmpty()) { t.setPref(it, data.getString(it)); n++ } }
+        t.setChannel(data.optLong("channel", 0))
+        data.optString("lan").takeIf { it.isNotEmpty() }?.let { runCatching { t.setLan(parseAddress(it)) } }
+        return n
+    }
+
+    // ── nueva clave del buzón ────────────────────────────────────────────────
+    /** Genera una clave nueva, se la pasa a la tele cifrada con la actual (solo Wi‑Fi) y la guarda. */
+    fun rotateKey(t: Transport) {
+        val old = t.pref("key")
+        if (old.length < 32) throw Exception("No hay clave para cambiar")
+        val nk = ByteArray(32).also { rnd.nextBytes(it) }.joinToString("") { "%02x".format(it) }
+        val k = MessageDigest.getInstance("SHA-256").digest("mochi-rotar-v1|$old".toByteArray())
+        // La Hija descifra con el id del pedido como dato asociado; lanOnly firma con un id nuevo, así que lo
+        // fijamos acá y usamos rotateCall para mandar exactamente ese id.
+        val id = ByteArray(8).also { rnd.nextBytes(it) }.joinToString("") { "%02x".format(it) }
+        val iv = ByteArray(12).also { rnd.nextBytes(it) }
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.ENCRYPT_MODE, SecretKeySpec(k, "AES"), GCMParameterSpec(128, iv))
+        c.updateAAD("rotar|$id".toByteArray())
+        val body = JSONObject().put("iv", b64(iv)).put("ct", b64(c.doFinal(JSONObject().put("new_key", nk).toString().toByteArray())))
+        t.lanOnlyWithId("rotate_key", body, id)
+        t.setPref("key", nk)
+        val b = teleBundle(t)
+        if (b.length() > 0) t.setPref("tele_bundle", b.put("mailbox_key", nk).toString())
+    }
+}

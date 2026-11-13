@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -178,6 +179,33 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
             onClick = if (app.twitchUser) null else ({ app.tab = 1; app.twitchLogin() }))
         SettingRow("Mochi TV", "Versión " + versionName(act) + " · protocolo $PROTO", Ic.heart)
         SettingRow("Mochi Hija", "Versión " + s.optString("version", "—") + " · protocolo " + s.optInt("proto", 0) + " · " + (if (app.route == "wifi") "por Wi‑Fi" else "por Telegram"), Ic.tv)
+    }
+    Gap(16.dp)
+
+    // ── vincular y claves ──
+    Card(Modifier.fillMaxWidth()) {
+        CardHeader(Ic.link, "Vincular y claves")
+        Gap(10.dp)
+        val tr = app.transport
+        val bundle = Vincular.teleBundle(tr)
+        Sub(
+            "Tele: " + tr.lanAddress().ifEmpty { "sin dirección" } +
+                " · Fuera de casa: " + (if (tr.telegramReady()) "sí" else "no (falta el bot de Mochi TV)") +
+                " · Claves de la tele guardadas: " + (if (bundle.optString("telegram_token").isNotEmpty()) "sí" else "no"),
+            maxLines = 4,
+        )
+        Gap(6.dp)
+        SettingRow("Vincular tele nueva", "Le pasa todas las claves a una tele que muestra un código", Ic.tv, onClick = { app.openPair(give = true) })
+        SettingRow("Copiar claves de mi tele", "En la tele: «Vincular un celular». Sirve para un celular nuevo y para guardar las claves de la tele", Ic.link, onClick = { app.openPair(give = false) })
+        SettingRow("Exportar copia cifrada", "Todas las claves de este celular en un archivo con contraseña", Ic.upload, onClick = { app.sheet = Sheet.Backup(export = true) })
+        SettingRow("Importar copia cifrada", "Para dejar listo un celular nuevo", Ic.key, onClick = { app.sheet = Sheet.Backup(export = false) })
+        var armed by remember { mutableStateOf(false) }
+        androidx.compose.runtime.LaunchedEffect(armed) { if (armed) { kotlinx.coroutines.delay(4000); armed = false } }
+        SettingRow(
+            if (armed) "¿Seguro? Tocá otra vez" else "Cambiar clave del buzón",
+            "Genera una clave nueva y se la pasa a la tele por el Wi‑Fi de casa", Ic.refresh,
+            onClick = { if (!armed) armed = true else { armed = false; app.rotateKey() } },
+        )
     }
     Gap(16.dp)
 

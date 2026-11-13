@@ -58,11 +58,13 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         resumed = true
         app.twitchUser = PhoneTwitch(Transport.get(this)).userConnected()
+        app.startFinder()   // teles nuevas mostrando un código en el Wi‑Fi
     }
 
     override fun onPause() {
         super.onPause()
         resumed = false
+        app.stopFinder()
     }
 
     fun changeLook(l: Look) { look = l; Look.save(this, l) }

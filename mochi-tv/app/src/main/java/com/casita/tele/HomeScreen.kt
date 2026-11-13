@@ -71,6 +71,19 @@ fun HomeScreen(app: AppState, actions: Actions) {
         Gap(14.dp)
     }
 
+    // ── tele nueva esperando claves en el Wi‑Fi ──
+    app.newTv?.let { tv ->
+        Card(Modifier.fillMaxWidth().enter(0), color = p.secCont.copy(alpha = if (p.wall) .92f else 1f), onClick = { app.openPair(give = true, address = tv.address) }) {
+            Label("Tele nueva encontrada", color = p.onSecCont)
+            Gap(6.dp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Sub("Mochi Hija en " + tv.address.substringBefore(':') + " está esperando sus claves.", color = p.onSecCont, maxLines = 2, modifier = Modifier.weight(1f))
+                SmallButton("Vincular") { app.openPair(give = true, address = tv.address) }
+            }
+        }
+        Gap(14.dp)
+    }
+
     // ── actualizaciones disponibles ──
     val tvUp = app.tvUpdate()
     val hijaUp = if (app.fresh) app.hijaUpdate() else null
