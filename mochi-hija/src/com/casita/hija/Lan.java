@@ -96,6 +96,7 @@ final class Lan {
             String[] parts = requestLine.split(" ");
             if (parts.length < 2) return;
             if (parts[0].equals("GET") && parts[1].equals("/health")) { send(out, 200, "application/json", "{\"ok\":true}".getBytes()); return; }
+            if (parts[0].equals("POST") && parts[1].startsWith("/pair/")) { pair(parts[1].substring(6), peer, in, out, h); return; }
             if (!(peer.isSiteLocalAddress() || peer.isLoopbackAddress() || peer.isLinkLocalAddress())) { err(out, 403, "solo red de casa"); return; }
             if (!parts[0].equals("POST") || !parts[1].startsWith("/api/")) { err(out, 404, "no existe"); return; }
             String name = parts[1].substring(5);
@@ -118,6 +119,7 @@ final class Lan {
             try {
                 if (name.equals("shot")) { send(out, 200, "image/png", core.device.screenshot()); return; }
                 if (name.equals("card")) { send(out, 200, "image/jpeg", core.cardPreview(args.optString("kind"))); return; }
+                if (name.equals("rotate_key")) { send(out, 200, "application/json", rotateKey(key, id, args).toString().getBytes("UTF-8")); return; }
                 JSONObject r = core.action(name, args);
                 if (name.equals("state") || name.equals("toggle") || name.equals("set") || name.equals("resume_auto")) r.put("lan", core.lanAddress());
                 send(out, 200, "application/json", r.toString().getBytes("UTF-8"));
@@ -181,6 +183,47 @@ final class Lan {
         } catch (Exception e) {
             err(out, 500, e.getMessage() == null ? "No se pudo instalar" : e.getMessage());
         }
+    }
+
+    /** Vinculación con código (ver Pairing). Sin firma: solo existe mientras la tele muestra un código. */
+    private void pair(String step, InetAddress peer, InputStream in, OutputStream out, Map<String, String> h) throws Exception {
+        if (!Pairing.privatePeer(peer)) { err(out, 403, "solo red de casa"); return; }
+        if (!step.matches("[a-z0-9]{2,6}")) { err(out, 404, "no existe"); return; }
+        int len;
+        try { len = Integer.parseInt(h.containsKey("content-length") ? h.get("content-length") : "0"); } catch (Exception e) { len = -1; }
+        if (len < 0 || len > 16384) { err(out, 413, "demasiado grande"); return; }
+        byte[] body = new byte[len];
+        int off = 0, n;
+        while (off < len && (n = in.read(body, off, len - off)) > 0) off += n;
+        try {
+            JSONObject args = len == 0 ? new JSONObject() : new JSONObject(new String(body, "UTF-8"));
+            send(out, 200, "application/json", core.pairing.handle(step, args, peer).toString().getBytes("UTF-8"));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            err(out, 400, e.getMessage());
+        } catch (Exception e) {
+            Log.w("VINCULAR", step + ": " + e.getClass().getSimpleName());   // sin detalles: nunca el código ni claves
+            err(out, 400, "No se pudo vincular");
+        }
+    }
+
+    /**
+     * Cambiar la clave del buzón. Llega firmada con la clave actual y la nueva viene cifrada con AES-GCM
+     * usando SHA-256("mochi-rotar-v1|" + clave actual): quien escuche el Wi-Fi no la ve. Solo por Wi-Fi.
+     */
+    private JSONObject rotateKey(String oldKey, String id, JSONObject a) throws Exception {
+        byte[] k = java.security.MessageDigest.getInstance("SHA-256").digest(("mochi-rotar-v1|" + oldKey).getBytes("UTF-8"));
+        javax.crypto.Cipher c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+        c.init(javax.crypto.Cipher.DECRYPT_MODE, new SecretKeySpec(k, "AES"),
+                new javax.crypto.spec.GCMParameterSpec(128, android.util.Base64.decode(a.getString("iv"), android.util.Base64.NO_WRAP)));
+        c.updateAAD(("rotar|" + id).getBytes("UTF-8"));
+        String nk = new JSONObject(new String(c.doFinal(android.util.Base64.decode(a.getString("ct"), android.util.Base64.NO_WRAP)), "UTF-8")).getString("new_key");
+        if (nk.length() < 32 || nk.equals(oldKey)) throw new IllegalArgumentException("Clave nueva inválida");
+        synchronized (core.store) {
+            core.store.secrets.put("mailbox_key", nk);
+            core.store.saveSecrets();
+        }
+        Log.i("CLAVES", "Clave del buzón cambiada desde Mochi TV");
+        return new JSONObject().put("ok", true).put("message", "Clave del buzón cambiada");
     }
 
     private String lanAddress(Socket s) { return s.getLocalAddress().getHostAddress() + ":" + port; }

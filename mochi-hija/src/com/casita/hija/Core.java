@@ -14,9 +14,9 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "2.2";
+    static final String VERSION = "2.3";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
-    static final int PROTO = 3;
+    static final int PROTO = 4;
     final Store store;
     final Twitch twitch;
     final Device device;
@@ -33,6 +33,7 @@ final class Core {
     private volatile boolean alarmBusy;
     Telegram telegram;
     EventSub eventsub;
+    final Pairing pairing;
     final Context ctx;
 
     Core(Context ctx) {
@@ -44,6 +45,7 @@ final class Core {
         Cards.init(ctx);
         telegram = new Telegram(this);
         eventsub = new EventSub(this);
+        pairing = new Pairing(this);
     }
 
     void start() {
@@ -64,6 +66,7 @@ final class Core {
         pool.execute(() -> { sleep(15_000); apps.reportSelfUpdate(); });
         telegram.start();
         eventsub.start();
+        pairing.ensureIfNoKeys();   // tele nueva: espera a Mochi TV con un código en pantalla
     }
 
     // ── direcciones y textos ────────────────────────────────────────────────
@@ -484,6 +487,7 @@ final class Core {
                         : "Shizuku no responde. En la tele abrí Shizuku y tocá «Iniciar».");
             case "log": return new JSONObject().put("log", Log.tail(60));
             case "set": return setConfig(a);
+            case "rotate_key": throw new IllegalStateException("La clave solo se cambia por el Wi-Fi de casa");
             case "tv_volume": {
                 int level = a.getInt("level");
                 if (level < 0 || level > 100) throw new IllegalArgumentException("Volumen inválido (0 a 100)");
@@ -544,6 +548,10 @@ final class Core {
                 case "schedule_end":
                     if (!String.valueOf(v).matches("([01]\\d|2[0-3]):[0-5]\\d")) throw new IllegalArgumentException("Hora inválida (usa HH:MM)");
                     store.setCfg(k, String.valueOf(v));
+                    break;
+                case "telegram_enabled":
+                case "eventsub_enabled":
+                    store.setCfg(k, a.getBoolean(k));
                     break;
                 case "alarm_volume": {
                     int vol = a.getInt(k);

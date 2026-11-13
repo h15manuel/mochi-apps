@@ -1,5 +1,17 @@
 # Claves de Mochi TV y Mochi Hija
 
+## Lo normal: vincular con un código (sin adb)
+- **Tele nueva:** abrí Mochi Hija; como no tiene claves muestra «Vincular con Mochi TV», un código y su IP.
+  En Mochi TV aparece «Tele nueva encontrada» → Vincular → escribís el código. Listo.
+- **Celular nuevo:** en la tele, Mochi Hija → «Vincular un celular». En Mochi TV: «Vincular con mi tele» → código.
+  Para las claves que solo tiene el celular (bot de Mochi TV, token de GitHub): Ajustes → «Exportar copia cifrada»
+  en el celular viejo, e «Importar copia cifrada» en el nuevo (contraseña tuya, PBKDF2 + AES‑GCM).
+- **Primera vez:** para que Mochi TV pueda configurar teles nuevas con TODAS las claves, hacé una vez
+  «Copiar claves de mi tele» con la tele que ya funciona (guarda una copia cifrada del bot de la tele, etc.).
+- **Cambiar la clave del buzón:** Ajustes → «Cambiar clave del buzón» (por Wi‑Fi de casa).
+
+Lo de abajo (adb) queda como respaldo.
+
 **Ninguna clave va en el repositorio.** Viven solo dentro de cada app, cifradas con el almacén de claves de
 Android (`Vault`): la llave que las cifra no se puede sacar del aparato, ni por ADB ni con un respaldo.
 Mochi Hija ya no es depurable (`run-as` no entra) y las dos apps solo aceptan claves nuevas desde el shell de ADB

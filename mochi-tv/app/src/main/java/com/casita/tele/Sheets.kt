@@ -63,6 +63,8 @@ fun SheetContent(app: AppState, s: Sheet, actions: Actions) {
         Sheet.Keyboard -> KeyboardSheet(app)
         Sheet.Shot -> ShotSheet(app)
         Sheet.PlutoPick -> PlutoSheet(app)
+        is Sheet.Pair -> PairSheet(app, s)
+        is Sheet.Backup -> BackupSheet(app, s, actions)
     }
 }
 
@@ -313,6 +315,104 @@ private fun kindOf(u: String): String {
         "pluto.tv" in l -> "Pluto TV"
         else -> "Enlace no reconocido"
     }
+}
+
+// ── vincular con código ──────────────────────────────────────────────────────
+@Composable
+private fun PairSheet(app: AppState, s: Sheet.Pair) = Scroll {
+    val p = LocalPal.current
+    var addr by remember { mutableStateOf(s.address ?: "") }
+    var code by remember { mutableStateOf("") }
+    SheetTitle(if (s.give) "Vincular tele nueva" else "Vincular con mi tele")
+    Sub(
+        if (s.give) "En la tele nueva, Mochi Hija muestra «Vincular con Mochi TV» y un código de 6 números."
+        else "En tu tele, abrí Mochi Hija y tocá «Vincular un celular»: muestra un código de 6 números.",
+        maxLines = 4, modifier = Modifier.padding(horizontal = 6.dp),
+    )
+    Gap(12.dp)
+    // teles encontradas en el Wi‑Fi que esperan este tipo de vinculación
+    val want = if (s.give) "recibir" else "entregar"
+    val found = app.teles.values.filter { it.mode == want }
+    if (found.isNotEmpty()) {
+        Label("Encontrada en el Wi‑Fi", modifier = Modifier.padding(start = 6.dp))
+        Gap(6.dp)
+        found.forEach { t ->
+            val sel = addr == t.address
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(if (sel) p.secCont else p.surfHigh).tap { addr = t.address }.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(Ic.tv, null, Modifier.size(22.dp), tint = if (sel) p.onSecCont else p.on)
+                Text("Mochi Hija · " + t.address.substringBefore(':'), Modifier.weight(1f), color = if (sel) p.onSecCont else p.on, fontFamily = Fonts.semi, fontSize = 15.sp)
+                if (sel) Icon(Ic.check, null, Modifier.size(20.dp), tint = p.onSecCont)
+            }
+            Gap(6.dp)
+        }
+        Gap(6.dp)
+    }
+    Label("IP de la tele (la muestra en pantalla)", modifier = Modifier.padding(start = 6.dp))
+    Gap(6.dp)
+    Field(addr, "192.168.1.9", androidx.compose.ui.text.input.KeyboardType.Uri) { addr = it.trim() }
+    Gap(12.dp)
+    Label("Código de la tele", modifier = Modifier.padding(start = 6.dp))
+    Gap(6.dp)
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(p.surfHigh).height(72.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) {
+            if (code.isEmpty()) Text("000 000", color = p.onVar.copy(alpha = .5f), fontFamily = Fonts.number, fontSize = 34.sp)
+            BasicTextField(
+                code, { v -> code = v.filter { it.isDigit() }.take(6) }, Modifier.fillMaxWidth(), singleLine = true,
+                textStyle = TextStyle(color = p.on, fontFamily = Fonts.number, fontSize = 34.sp, letterSpacing = 6.sp),
+                cursorBrush = SolidColor(p.pri),
+                keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+            )
+        }
+    }
+    Gap(14.dp)
+    app.pairMsg?.let { Sub(it, color = if (app.pairDone) p.ok else p.on, maxLines = 5, modifier = Modifier.padding(horizontal = 6.dp)); Gap(10.dp) }
+    if (app.pairDone) BigButton("Listo", Modifier.fillMaxWidth().height(56.dp), icon = Ic.check) { app.sheet = null }
+    else BigButton(if (app.pairBusy) "Vinculando…" else "Vincular", Modifier.fillMaxWidth().height(56.dp), icon = Ic.link,
+        enabled = !app.pairBusy && code.length == 6 && addr.isNotBlank()) { app.pair(s.give, addr, code) }
+    Gap(8.dp)
+    Sub("Las claves viajan cifradas solo por el Wi‑Fi de casa. El código vence a los 5 minutos y cambia después de 3 intentos fallidos.", maxLines = 4, modifier = Modifier.padding(horizontal = 6.dp))
+}
+
+@Composable
+private fun Field(value: String, hint: String, type: androidx.compose.ui.text.input.KeyboardType, password: Boolean = false, onChange: (String) -> Unit) {
+    val p = LocalPal.current
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(p.surfHigh).heightIn(min = 56.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) {
+            if (value.isEmpty()) Text(hint, color = p.onVar, fontFamily = Fonts.medium, fontSize = 16.sp)
+            BasicTextField(
+                value, onChange, Modifier.fillMaxWidth(), singleLine = true,
+                textStyle = TextStyle(color = p.on, fontFamily = Fonts.medium, fontSize = 16.sp), cursorBrush = SolidColor(p.pri),
+                keyboardOptions = KeyboardOptions(keyboardType = type),
+                visualTransformation = if (password) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+            )
+        }
+    }
+}
+
+// ── copia cifrada con contraseña ─────────────────────────────────────────────
+@Composable
+private fun BackupSheet(app: AppState, s: Sheet.Backup, actions: Actions) = Scroll {
+    var pass by remember { mutableStateOf("") }
+    var again by remember { mutableStateOf("") }
+    SheetTitle(if (s.export) "Exportar copia cifrada" else "Importar copia cifrada")
+    Sub(
+        if (s.export) "Guarda en un archivo todas las claves de este celular (bot de Mochi TV, Twitch, GitHub y las claves de la tele), cifradas con una contraseña tuya. Sirve para dejar listo un celular nuevo."
+        else "Elegí el archivo de la copia y escribí su contraseña. Se cargan todas las claves en este celular.",
+        maxLines = 6, modifier = Modifier.padding(horizontal = 6.dp),
+    )
+    Gap(12.dp)
+    Field(pass, "Contraseña (mínimo 10 caracteres)", androidx.compose.ui.text.input.KeyboardType.Password, password = true) { pass = it }
+    if (s.export) { Gap(8.dp); Field(again, "Repetí la contraseña", androidx.compose.ui.text.input.KeyboardType.Password, password = true) { again = it } }
+    Gap(14.dp)
+    val ok = pass.length >= 10 && (!s.export || pass == again)
+    BigButton(if (s.export) "Elegir dónde guardar" else "Elegir el archivo", Modifier.fillMaxWidth().height(56.dp), icon = if (s.export) Ic.upload else Ic.key, enabled = ok) {
+        app.backupPass = pass.toCharArray()
+        if (s.export) actions.saveBackup() else actions.openBackup()
+    }
+    if (s.export) { Gap(8.dp); Sub("Sin la contraseña la copia no se puede abrir: no hay forma de recuperarla.", maxLines = 3, modifier = Modifier.padding(horizontal = 6.dp)) }
 }
 
 // ── elegir canal de Pluto TV ─────────────────────────────────────────────────
