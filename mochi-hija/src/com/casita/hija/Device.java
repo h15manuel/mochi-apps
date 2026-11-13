@@ -182,6 +182,9 @@ final class Device {
      * Sin canal en el enlace (pluto.tv a secas) solo se abre la app.
      */
     String openPluto(String url) {
+        // Formato probado: https://pluto.tv/live-tv/<id de 24> (sin /en/ ni /latam/; por nombre no funciona)
+        java.util.regex.Matcher id = java.util.regex.Pattern.compile("(?i)live-tv/([0-9a-f]{24})").matcher(url);
+        if (id.find()) url = "https://pluto.tv/live-tv/" + id.group(1).toLowerCase();
         boolean channel = url.matches("(?i).*/live-tv/[^/?#]+.*");
         if (!PLUTO.equals(foreground())) {
             if (!launch(PLUTO)) return "No pude abrir Pluto TV";

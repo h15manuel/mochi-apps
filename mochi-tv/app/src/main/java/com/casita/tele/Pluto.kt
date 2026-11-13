@@ -16,7 +16,8 @@ object Pluto {
     private val ID = Regex("[0-9a-f]{24}")
     private var cache: List<Ch>? = null
 
-    fun urlFor(id: String) = "https://pluto.tv/en/live-tv/$id"
+    /** Formato probado en el Chromecast: sin idioma en la ruta (con /en/ Pluto se queda en su inicio). */
+    fun urlFor(id: String) = "https://pluto.tv/live-tv/$id"
 
     fun isPluto(url: String) = url.contains("pluto.tv", ignoreCase = true)
 
@@ -25,7 +26,7 @@ object Pluto {
         val f = File(c.cacheDir, "pluto.json")
         val fresh = f.exists() && System.currentTimeMillis() - f.lastModified() < 24 * 3600_000L
         val text = if (fresh) f.readText() else {
-            val h = URL("https://api.pluto.tv/v2/channels").openConnection() as HttpURLConnection
+            val h = URL("https://api.pluto.tv/v2/channels.json").openConnection() as HttpURLConnection
             h.connectTimeout = 10_000; h.readTimeout = 30_000
             if (h.responseCode != 200) throw Exception("Pluto TV respondió ${h.responseCode}")
             h.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }.also { try { f.writeText(it) } catch (e: Exception) { } }
