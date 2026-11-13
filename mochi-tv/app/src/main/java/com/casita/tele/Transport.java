@@ -33,7 +33,7 @@ import javax.crypto.spec.SecretKeySpec;
  * Habla con la tele por dos caminos con el mismo protocolo firmado (HMAC-SHA256):
  * Wi-Fi de casa (HTTP directo, rápido) o el canal privado de Telegram (buzón).
  */
-final class Transport {
+public final class Transport {
     static final String TAG = "tele";
     private final Context ctx;
     private final SharedPreferences prefs;
@@ -70,7 +70,7 @@ final class Transport {
 
     /** Claves que se guardan cifradas (Vault): nunca en texto plano en el teléfono. */
     private static final java.util.Set<String> SECRET = new java.util.HashSet<>(java.util.Arrays.asList(
-            "token", "key", "twitch_secret", "tw_user_token", "tw_refresh", "tw_device_code", "gh_token"));
+            "token", "key", "twitch_secret", "tw_user_token", "tw_refresh", "tw_device_code", "gh_token", "tele_bundle"));
     private final Map<String, String> plain = new HashMap<>();   // descifradas, solo en memoria
 
     String pref(String k) {
@@ -104,9 +104,23 @@ final class Transport {
         this.prefs = ctx.getSharedPreferences("tele", Context.MODE_PRIVATE);
     }
 
+    /** Con la clave del buzón y la dirección de la tele ya funciona en casa; el bot suma el camino por Telegram. */
     boolean configured() {
-        return pref("token").length() > 20 && pref("key").length() >= 32
-                && prefs.getLong("channel", 0) != 0;
+        return pref("key").length() >= 32 && (telegramReady() || !prefs.getString("lan", "").isEmpty());
+    }
+
+    /** ¿Hay bot de Mochi TV y canal? Sin eso, solo Wi‑Fi de casa. */
+    boolean telegramReady() { return pref("token").length() > 20 && prefs.getLong("channel", 0) != 0; }
+
+    String lanAddress() { return prefs.getString("lan", ""); }
+    void setLan(String addr) { prefs.edit().putString("lan", addr).apply(); lanDownUntil = 0; }
+    long channel() { return prefs.getLong("channel", 0); }
+    void setChannel(long ch) { if (ch != 0) prefs.edit().putLong("channel", ch).apply(); }
+
+    /** Orden solo por Wi‑Fi (nunca por Telegram), por ejemplo para cambiar la clave. */
+    JSONObject lanOnly(String cmd, JSONObject args) throws Exception {
+        if (!onWifi()) throw new Exception("Conectate al Wi‑Fi de casa");
+        return lan(cmd, args).json;
     }
 
     void configureTwitch(String id, String secret) {
@@ -153,6 +167,7 @@ final class Transport {
                 lanDownUntil = System.currentTimeMillis() + 60_000;
             }
         }
+        if (!telegramReady()) throw new Exception(onWifi() ? "La tele no responde por Wi‑Fi" : "Fuera de casa hace falta el bot de Mochi TV (importá tu copia cifrada)");
         Result r = telegram(cmd, args);
         lastRoute = "telegram";
         return r;
@@ -165,10 +180,17 @@ final class Transport {
         return c != null && (c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET));
     }
 
-    private Result lan(String cmd, JSONObject args) throws Exception {
+    private Result lan(String cmd, JSONObject args) throws Exception { return lan(cmd, args, newId()); }
+
+    /** Como lanOnly, pero con el id del pedido fijado (la orden rotate_key lo usa como dato asociado del cifrado). */
+    JSONObject lanOnlyWithId(String cmd, JSONObject args, String id) throws Exception {
+        if (!onWifi()) throw new Exception("Conectate al Wi‑Fi de casa");
+        return lan(cmd, args, id).json;
+    }
+
+    private Result lan(String cmd, JSONObject args, String id) throws Exception {
         String addr = prefs.getString("lan", "192.168.1.7:8767");
         byte[] body = args.toString().getBytes("UTF-8");
-        String id = newId();
         long ts = System.currentTimeMillis() / 1000;
         ByteArrayOutputStream signed = new ByteArrayOutputStream();
         signed.write((id + "\n" + ts + "\n" + cmd + "\n").getBytes("UTF-8"));
@@ -225,6 +247,7 @@ final class Transport {
             lastRoute = "wifi";
             return r;
         }
+        if (!telegramReady()) throw new Exception("La tele no responde por Wi‑Fi");
         if (apk.length() > TELEGRAM_MAX)
             throw new Exception("Fuera de casa la tele solo puede bajar APK de hasta 20 MB (esta pesa " + (apk.length() >> 20) + " MB). Conectate al Wi‑Fi de casa.");
         Result r = telegramInstall(apk, progress);
@@ -442,6 +465,7 @@ final class Transport {
     private void pollLoop() {
         long offset = prefs.getLong("offset", -1);
         while (polling) {
+            if (!telegramReady()) { try { Thread.sleep(30_000); } catch (InterruptedException ie) { break; } continue; }   // sin bot: solo Wi‑Fi
             try {
                 if (offset < 0) {   // primera vez: saltar lo viejo
                     JSONArray r = api("getUpdates", "offset=-1&timeout=0", 15000).getJSONArray("result");

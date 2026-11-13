@@ -34,6 +34,9 @@ sealed class Sheet {
     object Keyboard : Sheet()
     object Shot : Sheet()
     object PlutoPick : Sheet()
+    /** give = darle claves a una tele nueva · take = recibirlas de la tele (celular nuevo) */
+    data class Pair(val give: Boolean, val address: String? = null) : Sheet()
+    data class Backup(val export: Boolean) : Sheet()
 }
 
 /** Lo que se está editando en el despertador (sobrevive a ir y volver de la lista de canales). */
@@ -57,7 +60,7 @@ fun org.json.JSONObject.alarmDays(): Set<Int> {
 
 /** Todo lo que la pantalla muestra y las órdenes que manda a la tele. */
 /** Versión del protocolo que entiende esta Mochi TV (ver protocolo/PROTOCOLO.md). */
-const val PROTO = 3
+const val PROTO = 4
 
 class AppState(private val act: MainActivity, private val scope: CoroutineScope) {
     private val t = Transport.get(act)
@@ -504,6 +507,105 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
                 apkResult = "No se instaló: " + (e.message ?: "error")
                 apkProgress = -2
             } finally { f.delete() }
+        }
+    }
+
+    // ── vincular con código ──────────────────────────────────────────────────
+    var teles by mutableStateOf<Map<String, Vincular.Tele>>(emptyMap())
+    var pairBusy by mutableStateOf(false)
+    var pairMsg by mutableStateOf<String?>(null)
+    var pairDone by mutableStateOf(false)
+    private var finder: Vincular.Finder? = null
+    val transport get() = t
+
+    /** Busca teles que muestran un código (solo mientras la app está a la vista). */
+    fun startFinder() {
+        if (finder != null) return
+        finder = Vincular.Finder(act) { tele -> scope.launch { teles = teles + (tele.address to tele) } }.also { it.start() }
+    }
+
+    fun stopFinder() { finder?.stop(); finder = null }
+
+    /** Tele nueva esperando claves (anunciada en el Wi‑Fi). */
+    val newTv get() = teles.values.firstOrNull { it.mode == "recibir" && it.address != t.lanAddress() }
+
+    fun openPair(give: Boolean, address: String? = null) {
+        pairMsg = null; pairDone = false; pairBusy = false
+        sheet = Sheet.Pair(give, address)
+    }
+
+    fun pair(give: Boolean, address: String, code: String) {
+        if (pairBusy) return
+        pairBusy = true; pairDone = false; pairMsg = "Conectando con la tele…"
+        scope.launch {
+            try {
+                val msg = withContext(Dispatchers.IO) {
+                    val addr = Vincular.parseAddress(address)
+                    val hi = Vincular.hello(addr)
+                    if (give && hi.optString("mode") != "recibir") throw Exception("Esa tele ya tiene claves. Para pasárselas a este celular usá «Copiar claves de mi tele».")
+                    if (!give && hi.optString("mode") != "entregar") throw Exception("En la tele tocá «Vincular un celular» para que muestre el código.")
+                    if (give) {
+                        val bundle = Vincular.bundleForNewTv(t)
+                        if (bundle.optString("mailbox_key").length < 32) throw Exception("Este celular no tiene claves para darle a la tele")
+                        val r = Vincular.exchange(addr, code, JSONObject().put("claves", bundle)) { m -> scope.launch { pairMsg = m } }
+                        Vincular.afterGive(t, r.optString("address").ifEmpty { addr })
+                        if (bundle.optString("telegram_token").isEmpty()) "Tele vinculada ✦ Funciona por Wi‑Fi. Para que funcione fuera de casa, primero copiá las claves de tu tele actual (le falta el bot de la tele)."
+                        else "Tele vinculada ✦ Ya tiene todas sus claves y quedó funcionando."
+                    } else {
+                        val r = Vincular.exchange(addr, code, JSONObject().put("pedir", true)) { m -> scope.launch { pairMsg = m } }
+                        Vincular.afterReceive(t, r.getJSONObject("claves"), r.optString("address").ifEmpty { addr })
+                        if (t.telegramReady()) "Listo ✦ Este celular tiene las claves de la tele."
+                        else "Listo ✦ Ya funciona en casa. Para usarlo fuera de casa importá tu copia cifrada (trae el bot de Mochi TV)."
+                    }
+                }
+                pairMsg = msg; pairDone = true
+                teles = emptyMap()
+                try { act.startForegroundService(android.content.Intent(act, EscuchaService::class.java)) } catch (e: Exception) { }
+                refresh()
+            } catch (e: Exception) {
+                pairMsg = e.message ?: "No se pudo vincular"
+            }
+            pairBusy = false
+        }
+    }
+
+    // ── copia cifrada ────────────────────────────────────────────────────────
+    var backupPass: CharArray? = null
+
+    fun writeBackup(uri: android.net.Uri) {
+        val pass = backupPass ?: return
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { act.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(Vincular.exportBackup(t, pass)) } }
+                snack("Copia cifrada guardada ✦ Guardala bien y no olvides la contraseña"); sheet = null
+            } catch (e: Exception) { snack(e.message ?: "No pude guardar la copia") }
+            pass.fill(' '); backupPass = null
+        }
+    }
+
+    fun readBackup(uri: android.net.Uri) {
+        val pass = backupPass ?: return
+        scope.launch {
+            try {
+                val n = withContext(Dispatchers.IO) { Vincular.importBackup(t, act.contentResolver.openInputStream(uri)!!.use { it.readBytes() }, pass) }
+                snack("Copia importada ✦ ($n claves)"); sheet = null
+                try { act.startForegroundService(android.content.Intent(act, EscuchaService::class.java)) } catch (e: Exception) { }
+                refresh()
+            } catch (e: Exception) { snack(e.message ?: "No pude leer la copia") }
+            pass.fill(' '); backupPass = null
+        }
+    }
+
+    // ── nueva clave del buzón ────────────────────────────────────────────────
+    fun rotateKey() {
+        snack("Cambiando la clave del buzón…")
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { Vincular.rotateKey(t) }
+                snack("Clave del buzón cambiada en la tele y en este celular ✦")
+            } catch (e: Exception) {
+                snack((e.message ?: "No se pudo") + ". Si la tele dejó de responder, vinculala de nuevo con su código.")
+            }
         }
     }
 

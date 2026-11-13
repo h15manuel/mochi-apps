@@ -17,7 +17,7 @@ android {
         minSdk = 26
         targetSdk = 33
         versionCode = (System.getenv("MOCHI_BUILD")?.toIntOrNull() ?: 0) + 100
-        versionName = "3.9"
+        versionName = "4.0"
     }
     signingConfigs {
         create("casita") {
@@ -48,6 +48,8 @@ dependencies {
     implementation(bom)
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.core:core-ktx:1.15.0")
+    // Solo para el J-PAKE de la vinculación con código; R8 deja únicamente esas clases.
+    implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")

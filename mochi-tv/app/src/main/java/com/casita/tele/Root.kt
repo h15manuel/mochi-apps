@@ -118,10 +118,14 @@ private fun MochiScreen(act: MainActivity) {
 
     val pickWall = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) act.saveWall(uri) }
     val pickApk = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) app.receiveApk(uri) }
+    val saveBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> if (uri != null) app.writeBackup(uri) else app.backupPass = null }
+    val openBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) app.readBackup(uri) else app.backupPass = null }
     val actions = remember {
         Actions(
             pickWall = { pickWall.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
             pickApk = { pickApk.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) },
+            saveBackup = { saveBackup.launch("mochi-tv-copia.json") },
+            openBackup = { openBackup.launch(arrayOf("application/json", "application/octet-stream", "*/*")) },
         )
     }
 
@@ -160,7 +164,7 @@ private fun MochiScreen(act: MainActivity) {
             Header(app, TITLES[app.tab])
             Box(Modifier.weight(1f)) {
                 if (!app.configured) {
-                    Gate("Falta configurar la app (clave del buzón).\nSe carga una vez por ADB con SetupReceiver (ver docs/CLAVES.md).")
+                    Onboarding(app)
                 } else if (app.state == null) {
                     Gate(if (app.error != null) app.error + "\nTocá para reintentar" else "Conectando con la tele…") { app.error = null; app.launch { app.refresh() } }
                 } else AnimatedContent(
@@ -201,7 +205,7 @@ private fun MochiScreen(act: MainActivity) {
 }
 
 /** Lo que necesita abrir selectores del sistema. */
-class Actions(val pickWall: () -> Unit, val pickApk: () -> Unit)
+class Actions(val pickWall: () -> Unit, val pickApk: () -> Unit, val saveBackup: () -> Unit = {}, val openBackup: () -> Unit = {})
 
 @Composable
 private fun Header(app: AppState, title: String) {
@@ -216,6 +220,25 @@ private fun Header(app: AppState, title: String) {
         HeadButton(Ic.eye, p.on) { app.sheet = Sheet.Shot; if (app.shot == null) app.loadShot() }
         HeadButton(Ic.heart, p.heart) {
             if (app.hasWall) app.showWall = !app.showWall else app.snack("Poné un fondo en Ajustes y el corazón lo muestra completo")
+        }
+    }
+}
+
+/** Celular sin claves: vincular con la tele o importar la copia cifrada. Nada de adb. */
+@Composable
+private fun Onboarding(app: AppState) {
+    val p = LocalPal.current
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Card(Modifier.fillMaxWidth()) {
+            CardHeader(Ic.link, "Vincular")
+            Gap(12.dp)
+            Text("Este celular todavía no tiene las claves de tu tele.", color = p.on, fontFamily = Fonts.semi, fontSize = 17.sp)
+            Gap(6.dp)
+            Sub("En la tele abrí Mochi Hija y tocá «Vincular un celular»: aparece un código de 6 números. Después tocá acá abajo y escribilo.", maxLines = 5)
+            Gap(14.dp)
+            BigButton("Vincular con mi tele", Modifier.fillMaxWidth(), icon = Ic.tv) { app.openPair(give = false) }
+            Gap(10.dp)
+            BigButton("Importar copia cifrada", Modifier.fillMaxWidth(), icon = Ic.key, tonal = true) { app.sheet = Sheet.Backup(export = false) }
         }
     }
 }
@@ -352,6 +375,8 @@ private fun sheetKey(s: Sheet): String = when (s) {
     Sheet.Keyboard -> "kb"
     Sheet.Shot -> "shot"
     Sheet.PlutoPick -> "pluto"
+    is Sheet.Pair -> "pair:" + s.give
+    is Sheet.Backup -> "backup:" + s.export
 }
 
 /** Profundidad para saber si se entra (→) o se vuelve (←). */
