@@ -419,11 +419,9 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         scope.launch {
             try {
                 val f = File(act.cacheDir, "MochiTV-nueva.apk")
-                withContext(Dispatchers.IO) {
-                    Updater.download(act, r, f) { pct -> scope.launch { updProgress = pct } }
-                    Updater.installSelf(act, f)
-                }
-                snack("Confirmá la instalación de Mochi TV ${r.version}")
+                withContext(Dispatchers.IO) { Updater.download(act, r, f) { pct -> scope.launch { updProgress = pct } } }
+                if (Updater.installSelf(act, f)) snack("Tocá «Actualizar» en la ventana de Android")
+                else snack("Activá «Permitir de esta fuente», volvé y tocá Actualizar otra vez")
             } catch (e: Exception) { snack(e.message ?: "No pude actualizar") }
             updBusy = null
         }

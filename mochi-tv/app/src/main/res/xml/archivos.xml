@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solo la caché: ahí queda la APK descargada para que el instalador de Android la lea -->
+<paths><cache-path name="apk" path="."/></paths>

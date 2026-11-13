@@ -1,12 +1,8 @@
 package com.casita.tele
 
-import android.app.PendingIntent
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageInstaller
 import android.os.Build
-import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -115,33 +111,19 @@ object Updater {
         return info
     }
 
-    /** Instala Mochi TV encima de sí misma. Android pide un toque para confirmar. */
-    fun installSelf(c: Context, apk: File) {
-        val pi = c.packageManager.packageInstaller
-        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
-        params.setAppPackageName(c.packageName)
-        if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
-        val id = pi.createSession(params)
-        pi.openSession(id).use { s ->
-            s.openWrite("MochiTV.apk", 0, apk.length()).use { out -> apk.inputStream().use { it.copyTo(out, 65536) }; s.fsync(out) }
-            val intent = Intent(c, UpdateResult::class.java)
-            val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-            s.commit(PendingIntent.getBroadcast(c, 7, intent, flags).intentSender)
+    /**
+     * Instala Mochi TV encima de sí misma con el instalador normal de Android (muestra «¿Actualizar?»).
+     * La primera vez Android pide permitir «instalar apps de esta fuente».
+     * Devuelve false si primero hay que dar ese permiso.
+     */
+    fun installSelf(act: android.app.Activity, apk: File): Boolean {
+        if (Build.VERSION.SDK_INT >= 26 && !act.packageManager.canRequestPackageInstalls()) {
+            act.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:" + act.packageName)))
+            return false
         }
-    }
-}
-
-/** Respuesta del instalador de Android: si pide confirmación, se la mostramos. */
-class UpdateResult : BroadcastReceiver() {
-    override fun onReceive(ctx: Context, i: Intent) {
-        when (i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
-            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                @Suppress("DEPRECATION")
-                val confirm = i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
-                try { ctx.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { }
-            }
-            PackageInstaller.STATUS_SUCCESS -> Toast.makeText(ctx, "Mochi TV actualizada ✦", Toast.LENGTH_SHORT).show()
-            else -> Toast.makeText(ctx, "No se actualizó: " + (i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "cancelado"), Toast.LENGTH_LONG).show()
-        }
+        val uri = androidx.core.content.FileProvider.getUriForFile(act, "com.casita.tele.archivos", apk)
+        act.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        return true
     }
 }
