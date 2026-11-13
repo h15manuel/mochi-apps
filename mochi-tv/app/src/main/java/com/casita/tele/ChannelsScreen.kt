@@ -72,11 +72,11 @@ fun ChannelsScreen(app: AppState) {
         Section("Resultados")
         Card(Modifier.fillMaxWidth().animateContentSize(springSoft()), pad = 10.dp) {
             if (results.isEmpty()) Sub("Sin resultados", modifier = Modifier.padding(12.dp))
-            results.forEachIndexed { i, c ->
+            results.forEachIndexed { i, c -> androidx.compose.runtime.key(c.optString("login").lowercase()) {
                 ChannelRow(c, c.optBoolean("live"), if (c.optBoolean("live")) liveSub(c) else "Desconectado", onClick = { app.openChannel(c.optString("login"), c.optString("name")) }, index = i) {
                     SmallButton("+ Lista") { app.addChannel(c.optString("login"), c.optString("name")) }
                 }
-            }
+            } }
         }
     }
 
@@ -100,11 +100,11 @@ fun ChannelsScreen(app: AppState) {
             app.followedError != null -> Sub("No pude traer tus canales: ${app.followedError}", modifier = Modifier.padding(12.dp))
             app.followed == null -> Sub("Cargando…", modifier = Modifier.padding(12.dp))
             app.followed!!.isEmpty() -> Sub("Ninguno de los canales que seguís está en vivo", modifier = Modifier.padding(12.dp))
-            else -> app.followed!!.forEachIndexed { i, c ->
+            else -> app.followed!!.forEachIndexed { i, c -> androidx.compose.runtime.key(c.optString("login").lowercase()) {
                 ChannelRow(c, true, liveSub(c), onClick = { app.openChannel(c.optString("login"), c.optString("name")) }, index = i) {
                     SmallButton("+ Lista") { app.addChannel(c.optString("login"), c.optString("name")) }
                 }
-            }
+            } }
         }
     }
 
@@ -113,7 +113,7 @@ fun ChannelsScreen(app: AppState) {
     Section("Mi lista del automático", if (editing) "Listo" else "Editar") { editing = !editing }
     Card(Modifier.fillMaxWidth(), pad = 10.dp) {
         if (chans.isEmpty()) Sub("La lista está vacía. Buscá un canal arriba y tocá «+ Lista».", modifier = Modifier.padding(12.dp))
-        chans.forEachIndexed { i, c ->
+        chans.forEachIndexed { i, c -> androidx.compose.runtime.key(c.optString("login").lowercase()) {
             val sub = if (c.optBoolean("live")) liveSub(c) else app.endedText(c.optString("login"))
             ChannelRow(c, c.optBoolean("live"), sub, onClick = if (editing) null else ({ app.openChannel(c.optString("login"), c.optString("name")) }), index = i) {
                 if (editing) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -123,7 +123,7 @@ fun ChannelsScreen(app: AppState) {
                 } else if (c.optBoolean("live")) Pill("EN VIVO", p.live, Color.White)
                 else Text("${i + 1}º", color = p.onVar, fontFamily = Fonts.title, fontSize = 14.sp)
             }
-        }
+        } }
     }
     Sub(
         "El automático abre el primero de esta lista que esté en vivo. Para agregar, buscá arriba y tocá «+ Lista».",

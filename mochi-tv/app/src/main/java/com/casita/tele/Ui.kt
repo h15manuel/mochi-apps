@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -450,7 +451,7 @@ object Img {
         mem.get(url)?.let { return it }
         return withContext(Dispatchers.IO) {
             try {
-                val f = dir?.let { File(it, "i" + Integer.toHexString(url.hashCode()) + "_" + url.length) }
+                val f = dir?.let { File(it, "f" + sha256(url)) }   // nombre único por dirección: dos fotos nunca se mezclan
                 val bytes = if (f != null && f.exists()) f.readBytes() else {
                     val c = URL(url).openConnection() as HttpURLConnection
                     c.connectTimeout = 8000; c.readTimeout = 10000
@@ -467,12 +468,19 @@ object Img {
             } catch (e: Exception) { null }
         }
     }
+
+    private fun sha256(s: String) = java.security.MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
 }
 
+/**
+ * Foto de internet. El estado va amarrado a la dirección: si la misma tarjeta pasa a mostrar a otro streamer,
+ * se descarta la foto anterior y se carga la nueva (antes quedaba la vieja puesta).
+ */
 @Composable
 fun NetImage(url: String?, modifier: Modifier = Modifier, maxSide: Int = 200) {
-    val img by produceState(url?.let { Img.cached(it) }, url) { if (!url.isNullOrEmpty() && value == null) value = Img.load(url, maxSide) }
-    val b = img
+    val state = remember(url) { mutableStateOf(url?.let { Img.cached(it) }) }
+    LaunchedEffect(url) { if (!url.isNullOrEmpty() && state.value == null) state.value = Img.load(url, maxSide) }
+    val b = state.value
     if (b != null) Image(b, null, modifier, contentScale = ContentScale.Crop) else Box(modifier.background(LocalPal.current.surfHighest))
 }
 

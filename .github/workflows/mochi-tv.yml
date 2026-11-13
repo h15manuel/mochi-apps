@@ -6,6 +6,10 @@ on:
     paths:
       - "mochi-tv/**"
       - ".github/workflows/mochi-tv.yml"
+  pull_request:
+    paths:
+      - "mochi-tv/**"
+      - ".github/workflows/mochi-tv.yml"
   workflow_dispatch:
 
 permissions:
@@ -42,7 +46,16 @@ jobs:
           KEY_ALIAS: ${{ secrets.MOCHI_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.MOCHI_KEY_PASS }}
         run: |
-          if [ -n "$KS_B64" ]; then
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            # PR: llave de depuración creada aquí y descartada. No se usa la llave casita ni se publica nada.
+            keytool -genkeypair -keystore "$RUNNER_TEMP/debug.keystore" -alias debug -keyalg RSA -keysize 2048 -validity 30 \
+              -storepass android -keypass android -dname "CN=Mochi debug PR" >/dev/null 2>&1
+            echo "MOCHI_KS=$RUNNER_TEMP/debug.keystore" >> "$GITHUB_ENV"
+            echo "MOCHI_KEY_ALIAS=debug" >> "$GITHUB_ENV"
+            echo "::notice::PR: firmado con llave de DEPURACIÓN (no se instala encima de la versión casita)"
+            echo "MOCHI_BUILD=${{ github.run_number }}" >> "$GITHUB_ENV"
+            exit 0
+          elif [ -n "$KS_B64" ]; then
             echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/casita.keystore"
             echo "MOCHI_KS=$RUNNER_TEMP/casita.keystore" >> "$GITHUB_ENV"
             echo "Firma: secretos del repo"
@@ -61,6 +74,7 @@ jobs:
           gradle --no-daemon assembleRelease 2>&1 | tee "$RUNNER_TEMP/build.log"
 
       - name: Publicar APK
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -74,7 +88,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: MochiTV-apk
+          name: MochiTV-${{ github.event_name == 'pull_request' && 'debug-PR' || 'apk' }}-${{ github.run_number }}
           path: mochi-tv/app/build/outputs/apk/release/app-release.apk
 
       # Si falla, el registro queda en una release «fallo-mochi-tv» para leerlo sin entrar a Actions.

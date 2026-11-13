@@ -6,6 +6,10 @@ on:
     paths:
       - "mochi-hija/**"
       - ".github/workflows/mochi-hija.yml"
+  pull_request:
+    paths:
+      - "mochi-hija/**"
+      - ".github/workflows/mochi-hija.yml"
   workflow_dispatch:
 
 permissions:
@@ -41,7 +45,15 @@ jobs:
           KEY_ALIAS: ${{ secrets.MOCHI_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.MOCHI_KEY_PASS }}
         run: |
-          if [ -n "$KS_B64" ]; then
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            # PR: llave de depuración creada aquí y descartada. No se usa la llave casita ni se publica nada.
+            keytool -genkeypair -keystore "$RUNNER_TEMP/debug.keystore" -alias debug -keyalg RSA -keysize 2048 -validity 30 \
+              -storepass android -keypass android -dname "CN=Mochi debug PR" >/dev/null 2>&1
+            echo "KS=$RUNNER_TEMP/debug.keystore" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=debug" >> "$GITHUB_ENV"
+            echo "::notice::PR: firmado con llave de DEPURACIÓN (no se instala encima de la versión casita)"
+            exit 0
+          elif [ -n "$KS_B64" ]; then
             echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/casita.keystore"
             echo "KS=$RUNNER_TEMP/casita.keystore" >> "$GITHUB_ENV"
           else
@@ -59,6 +71,7 @@ jobs:
           sh mochi-hija/build.sh 2>&1 | tee "$RUNNER_TEMP/build.log"
 
       - name: Publicar APK
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -69,6 +82,11 @@ jobs:
             --title "Mochi Hija $V (compilación ${{ github.run_number }})" \
             --notes "Commit ${{ github.sha }}. Instalala en la tele desde Mochi TV → Apps → Instalar APK." \
             --latest=false
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MochiHija-${{ github.event_name == 'pull_request' && 'debug-PR' || 'apk' }}-${{ github.run_number }}
+          path: mochi-hija/out/Hija.apk
 
       - name: Guardar registro del error
         if: failure()
