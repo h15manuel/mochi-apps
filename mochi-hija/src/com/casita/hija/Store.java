@@ -37,6 +37,8 @@ final class Store {
             put(cfg, "schedule_end", "23:00");
             put(cfg, "pluto_alarm_enabled", false);
             put(cfg, "pluto_alarm_time", "07:00");
+            put(cfg, "alarm_volume", -1);                       // -1 = no tocar el volumen de la TV
+            if (!cfg.has("alarm_days")) cfg.put("alarm_days", new JSONArray("[1,2,3,4,5,6,7]"));   // Calendar: 1 = domingo
             put(cfg, "alarm_youtube_url", "");
             put(cfg, "screenshot_enabled", true);
             put(cfg, "lan_port", 8767);

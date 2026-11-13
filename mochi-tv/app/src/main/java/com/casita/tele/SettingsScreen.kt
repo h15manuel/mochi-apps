@@ -61,7 +61,7 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
         }
         SettingRow(
             "Despertador",
-            if (al.optBoolean("enabled")) al.optString("time") + " · " + al.optString("content") else "Apagado · tocá para configurarlo",
+            if (al.optBoolean("enabled")) al.optString("time") + " · " + daysText(al.alarmDays()) + " · " + al.optString("content") else "Apagado · tocá para configurarlo",
             Ic.alarm, onClick = { app.sheet = Sheet.Alarm },
         ) { MSwitch(al.optBoolean("enabled")) { app.setFlag("pluto_alarm_enabled", it) } }
         SettingRow(

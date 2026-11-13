@@ -14,9 +14,9 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "1.8";
+    static final String VERSION = "1.9";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
-    static final int PROTO = 1;
+    static final int PROTO = 2;
     final Store store;
     final Twitch twitch;
     final Device device;
@@ -193,13 +193,41 @@ final class Core {
                 String hhmm = String.format(java.util.Locale.US, "%02d:%02d", c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE));
                 String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(c.getTime());
                 if (store.cfg.optBoolean("pluto_alarm_enabled") && hhmm.equals(store.cfg.optString("pluto_alarm_time"))
-                        && !today.equals(store.st.optString("alarm_last_day"))) {
+                        && alarmDay(c.get(Calendar.DAY_OF_WEEK)) && !today.equals(store.st.optString("alarm_last_day"))) {
                     store.setState("alarm_last_day", today);
                     runAlarm();
                 }
             } catch (Exception e) { Log.w("ALARMA", e.toString()); }
             sleep(5000);
         }
+    }
+
+    /** ¿El despertador suena este día? (Calendar: 1 = domingo … 7 = sábado) */
+    private boolean alarmDay(int dow) {
+        org.json.JSONArray days = store.cfg.optJSONArray("alarm_days");
+        if (days == null) return true;
+        for (int i = 0; i < days.length(); i++) if (days.optInt(i) == dow) return true;
+        return false;
+    }
+
+    /**
+     * Deja la TV en [level] por HDMI‑CEC: con el control de volumen por CEC activo, las teclas de volumen
+     * del Chromecast le llegan a la TV. No hay forma estándar de fijar un número, así que se baja a 0 y se sube.
+     * Todo en un solo proceso (`input keyevent` acepta varias teclas) para que sea rápido.
+     */
+    private void setTvVolume(int level) {
+        String before = Shell.run("cmd hdmi_control cec_setting get volume_control_enabled", 8).text();
+        Shell.run("cmd hdmi_control cec_setting set volume_control_enabled 1", 8);
+        StringBuilder sh = new StringBuilder();
+        for (int i = 0; i < 10; i++) sh.append("input keyevent 25 25 25 25 25 25 25 25 25 25; sleep 0.25; ");
+        for (int left = level; left > 0; left -= 10) {
+            sh.append("input keyevent");
+            for (int k = 0; k < Math.min(10, left); k++) sh.append(" 24");
+            sh.append("; sleep 0.25; ");
+        }
+        Shell.Result r = Shell.run(sh.toString(), 120);
+        Log.i("ALARMA", "Volumen de la TV → " + level + (r.code == 0 ? "" : " (falló: " + r.text() + ")"));
+        if (before.replace(" ", "").contains("=0")) Shell.run("cmd hdmi_control cec_setting set volume_control_enabled 0", 8);
     }
 
     private boolean setCec(boolean on) {
@@ -256,6 +284,8 @@ final class Core {
                 if (++sent >= 10) break;
             }
             Log.i("ALARMA", "CEC tras " + sent + " pedidos: " + cecInfo());
+            int vol = store.cfg.optInt("alarm_volume", -1);
+            if (vol >= 0) setTvVolume(vol);          // orden: prender → entrada del Chromecast → volumen
             if (!cecOk) result += " (la TV no confirmó el encendido)";
             // CEC sigue 2 minutos más por si la TV pregunta quién es la fuente; después se apaga solo.
             cecHoldUntil = android.os.SystemClock.elapsedRealtime() + 120_000;
@@ -368,6 +398,7 @@ final class Core {
         String aUrl = alarmUrl();
         String aApp = aUrl.isEmpty() ? Device.PLUTO : Device.appFor(aUrl);
         out.put("alarm", new JSONObject().put("enabled", cfg.optBoolean("pluto_alarm_enabled")).put("time", cfg.optString("pluto_alarm_time", "07:00"))
+                .put("volume", cfg.optInt("alarm_volume", -1)).put("days", cfg.optJSONArray("alarm_days"))
                 .put("url", aUrl).put("content", Device.YT_MUSIC.equals(aApp) ? "YouTube Music" : Device.YOUTUBE.equals(aApp) ? "YouTube" : "Pluto TV"));
         out.put("settings", new JSONObject().put("switch_mode", cfg.optString("switch_mode", "priority"))
                 .put("schedule_enabled", cfg.optBoolean("schedule_enabled")).put("schedule_start", cfg.optString("schedule_start", "08:00"))
@@ -494,6 +525,21 @@ final class Core {
                     if (!String.valueOf(v).matches("([01]\\d|2[0-3]):[0-5]\\d")) throw new IllegalArgumentException("Hora inválida (usa HH:MM)");
                     store.setCfg(k, String.valueOf(v));
                     break;
+                case "alarm_volume": {
+                    int vol = a.getInt(k);
+                    if (vol < -1 || vol > 100) throw new IllegalArgumentException("Volumen inválido (0 a 100, o -1 para no tocarlo)");
+                    store.setCfg(k, vol);
+                    break;
+                }
+                case "alarm_days": {
+                    org.json.JSONArray daysIn = a.getJSONArray(k), daysOut = new org.json.JSONArray();
+                    java.util.Set<Integer> daySet = new java.util.TreeSet<>();
+                    for (int i = 0; i < daysIn.length(); i++) { int dd = daysIn.getInt(i); if (dd < 1 || dd > 7) throw new IllegalArgumentException("Día inválido"); daySet.add(dd); }
+                    if (daySet.isEmpty()) throw new IllegalArgumentException("Elegí al menos un día (o apagá el despertador)");
+                    for (int dd : daySet) daysOut.put(dd);
+                    store.setCfg(k, daysOut);
+                    break;
+                }
                 case "alarm_url": {
                     String u = String.valueOf(v).trim();
                     if (!u.isEmpty() && (Device.appFor(u) == null || Device.TWITCH.equals(Device.appFor(u))))

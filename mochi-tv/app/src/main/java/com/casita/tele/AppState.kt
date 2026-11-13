@@ -37,11 +37,27 @@ sealed class Sheet {
 }
 
 /** Lo que se está editando en el despertador (sobrevive a ir y volver de la lista de canales). */
-data class AlarmDraft(val time: String, val url: String, val on: Boolean)
+data class AlarmDraft(val time: String, val url: String, val on: Boolean, val days: Set<Int> = ALL_DAYS, val volume: Int = -1)
+
+/** Días como los cuenta la tele (Calendar): 1 = domingo … 7 = sábado. */
+val ALL_DAYS = setOf(1, 2, 3, 4, 5, 6, 7)
+
+/** «Todos los días», «Lunes a viernes», «Fines de semana» o «lun, mié, vie». */
+fun daysText(days: Set<Int>): String = when (days) {
+    ALL_DAYS -> "todos los días"
+    setOf(2, 3, 4, 5, 6) -> "lunes a viernes"
+    setOf(1, 7) -> "fines de semana"
+    else -> listOf(2, 3, 4, 5, 6, 7, 1).filter { it in days }.joinToString(", ") { arrayOf("", "dom", "lun", "mar", "mié", "jue", "vie", "sáb")[it] }
+}
+
+fun org.json.JSONObject.alarmDays(): Set<Int> {
+    val a = optJSONArray("days") ?: return ALL_DAYS
+    return (0 until a.length()).map { a.optInt(it) }.filter { it in 1..7 }.toSet().ifEmpty { ALL_DAYS }
+}
 
 /** Todo lo que la pantalla muestra y las órdenes que manda a la tele. */
 /** Versión del protocolo que entiende esta Mochi TV (ver protocolo/PROTOCOLO.md). */
-const val PROTO = 1
+const val PROTO = 2
 
 class AppState(private val act: MainActivity, private val scope: CoroutineScope) {
     private val t = Transport.get(act)
@@ -204,10 +220,16 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         withContext(Dispatchers.IO) { Pluto.normalize(act, url).first }
     } catch (e: Exception) { snack(e.message ?: "No pude leer ese enlace de Pluto TV"); null }
 
-    fun saveAlarm(time: String, url: String, enabled: Boolean) {
+    /** ¿La Hija entiende días y volumen del despertador? (protocolo 2) */
+    val alarmExtras get() = state?.optJSONObject("alarm")?.has("days") == true
+
+    fun saveAlarm(time: String, url: String, enabled: Boolean, days: Set<Int>, volume: Int) {
+        if (alarmExtras && days.isEmpty()) { snack("Elegí al menos un día"); return }
         scope.launch {
             val u = plutoReady(url) ?: return@launch
-            call("set", JSONObject().put("pluto_alarm_time", time).put("alarm_url", u).put("pluto_alarm_enabled", enabled))?.let {
+            val args = JSONObject().put("pluto_alarm_time", time).put("alarm_url", u).put("pluto_alarm_enabled", enabled)
+            if (alarmExtras) args.put("alarm_days", JSONArray(days.sorted())).put("alarm_volume", volume)
+            call("set", args)?.let {
                 applyState(it); snack("Despertador guardado ✦"); alarmDraft = null; sheet = null
             }
         }

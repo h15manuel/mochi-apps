@@ -150,7 +150,7 @@ fun HomeScreen(app: AppState, actions: Actions) {
         StatTile(
             "Despertador",
             if (al.optBoolean("enabled")) al.optString("time", "—") else "Apagado",
-            if (al.optBoolean("enabled")) al.optString("content", "Pluto TV") else "Toca para configurar",
+            if (al.optBoolean("enabled")) al.optString("content", "Pluto TV") + (if (al.has("days") && al.alarmDays() != ALL_DAYS) " · " + daysText(al.alarmDays()) else "") else "Toca para configurar",
             Modifier.weight(1f), size = 21f, trailing = Ic.alarm,
             valueColor = if (al.optBoolean("enabled")) p.on else p.onVar,
         ) { app.sheet = Sheet.Alarm }

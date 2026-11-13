@@ -1,6 +1,6 @@
 # Protocolo Mochi TV (Mamá) ↔ Mochi Hija
 
-**Versión del protocolo: 1**
+**Versión del protocolo: 2**
 
 Este archivo es el contrato entre las dos apps. Mochi TV (`com.casita.tele`, celular) decide qué pedir;
 Mochi Hija (`com.casita.hija`, Chromecast) es la única que toca la tele (ADB por Shizuku).
@@ -23,6 +23,7 @@ Si una función nueva necesita que la tele haga algo distinto, se cambia **aquí
 |---|---|---|---|
 | 0 | ≤ 2.0 | ≤ 1.5 | Sin número (todo lo de abajo) |
 | 1 | 3.0 | 1.6 | `state` incluye `proto` |
+| 2 | 3.5 | 1.9 | Despertador: `set` acepta `alarm_days` (lista 1‑7, 1 = domingo) y `alarm_volume` (‑1 = no tocar, 0‑100); `state.alarm` incluye `days` y `volume` |
 
 ## 2. Transporte
 
@@ -77,7 +78,7 @@ Los avisos se borran del canal a las 6 h (el pulso, a los 15 min). La mamá desc
 | `key` | `key` | Tecla del control (ver lista del touchpad) |
 | `toggle` | `what`: `auto` / `alarm` / `captures` | Invierte el valor (obsoleta: Mamá manda `set` con el valor que se ve) |
 | `resume_auto` | — | Saca la espera por uso manual del automático |
-| `set` | cualquiera de: `channels` (lista ≤10), `pluto_alarm_time`, `alarm_url`, `pluto_alarm_enabled`, `auto_enabled`, `screenshot_enabled`, `schedule_enabled`, `schedule_start`, `schedule_end`, `switch_mode` (`priority`/`wait`), `manual_hold_minutes`, `chat_notify` | Cambia ajustes; devuelve el estado |
+| `set` | cualquiera de: `channels` (lista ≤10), `pluto_alarm_time`, `alarm_url`, `pluto_alarm_enabled`, `alarm_days`, `alarm_volume`, `auto_enabled`, `screenshot_enabled`, `schedule_enabled`, `schedule_start`, `schedule_end`, `switch_mode` (`priority`/`wait`), `manual_hold_minutes`, `chat_notify` | Cambia ajustes; devuelve el estado |
 | `alarm_test` | — | Prueba el despertador ya |
 | `open_url` | `url` | Abre un enlace de YouTube, YouTube Music, Pluto TV o Twitch en la tele (lo usan «Compartir» y «Probar canal»). **Pluto TV:** el enlace debe llevar el id del canal (`https://pluto.tv/en/live-tv/<id de 24 caracteres>`); Mamá convierte los enlaces con nombre. La Hija abre primero la app, espera que cargue y recién ahí manda el canal (en frío Pluto lo ignora) |
 | `search` | `q` | Busca en Twitch (la mamá normalmente busca sola) |

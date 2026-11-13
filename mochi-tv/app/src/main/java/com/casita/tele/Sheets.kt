@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -219,6 +220,9 @@ private fun AlarmSheet(app: AppState) {
     var time by remember { mutableStateOf(d?.time ?: al.optString("time", "07:00")) }
     var url by remember { mutableStateOf(d?.url ?: al.optString("url")) }
     var on by remember { mutableStateOf(d?.on ?: al.optBoolean("enabled")) }
+    var days by remember { mutableStateOf(d?.days ?: al.alarmDays()) }
+    var volume by remember { mutableIntStateOf(d?.volume ?: al.optInt("volume", -1)) }
+    val draft = { AlarmDraft(time, url, on, days, volume) }
     val plutoName by produceState<String?>(null, url) { value = if (Pluto.isPluto(url)) withContext(Dispatchers.IO) { Pluto.nameFor(c, url) } else null }
     SheetTitle("Despertador")
     SettingRow("Prender la tele", "Todos los días a esta hora", Ic.alarm) { MSwitch(on) { on = it } }
@@ -233,6 +237,36 @@ private fun AlarmSheet(app: AppState) {
         Sub("Tocá para cambiarla")
     }
     Gap(12.dp)
+    if (app.alarmExtras) {
+        // ── días ──
+        Label("Días · " + daysText(days), modifier = Modifier.padding(start = 6.dp))
+        Gap(8.dp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(2 to "L", 3 to "M", 4 to "M", 5 to "J", 6 to "V", 7 to "S", 1 to "D").forEach { (dow, letter) ->
+                val sel = dow in days
+                Box(
+                    Modifier.weight(1f).aspectRatio(1f).tap { days = if (sel) days - dow else days + dow }
+                        .clip(if (sel) Cookie else RoundedCornerShape(50)).background(if (sel) p.pri else p.surfHigh),
+                    contentAlignment = Alignment.Center,
+                ) { Text(letter, color = if (sel) p.onPri else p.onVar, fontFamily = Fonts.title, fontSize = 15.sp) }
+            }
+        }
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SmallButton("Todos") { days = ALL_DAYS }
+            SmallButton("Lun a vie") { days = setOf(2, 3, 4, 5, 6) }
+            SmallButton("Fin de semana") { days = setOf(1, 7) }
+        }
+        Gap(10.dp)
+        // ── volumen de la TV ──
+        SettingRow("Ajustar volumen de la TV", if (volume < 0) "No lo toca: queda como estaba" else "La TCL queda en $volume (por HDMI‑CEC)", Ic.volUp) {
+            MSwitch(volume >= 0) { volume = if (it) 20 else -1 }
+        }
+        if (volume >= 0) {
+            var v by remember { mutableIntStateOf(volume) }
+            MSlider("Volumen", v, 0..60, "", { v = it }) { volume = v }
+        }
+        Gap(12.dp)
+    }
     Label("Qué abrir", modifier = Modifier.padding(start = 6.dp))
     Gap(8.dp)
     Row(
@@ -250,11 +284,11 @@ private fun AlarmSheet(app: AppState) {
     Sub("Se va a abrir: " + kindOf(url.trim()) + (plutoName?.let { " · $it" } ?: ""), modifier = Modifier.padding(start = 6.dp, top = 6.dp))
     Gap(10.dp)
     BigButton("Elegir canal de Pluto TV", Modifier.fillMaxWidth(), icon = Ic.tv, tonal = true) {
-        app.alarmDraft = AlarmDraft(time, url, on); app.loadPluto(); app.sheet = Sheet.PlutoPick
+        app.alarmDraft = draft(); app.loadPluto(); app.sheet = Sheet.PlutoPick
     }
     Gap(10.dp)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        BigButton("Guardar", Modifier.weight(1f), icon = Ic.check) { app.saveAlarm(time, url.trim(), on) }
+        BigButton("Guardar", Modifier.weight(1f), icon = Ic.check) { app.saveAlarm(time, url.trim(), on, days, volume) }
         BigButton("Probar canal", Modifier.weight(1f), icon = Ic.play, tonal = true) { app.testAlarmLink(url.trim()) }
     }
     Gap(4.dp)
@@ -306,7 +340,7 @@ private fun PlutoSheet(app: AppState) {
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).tap(pressed = .98f) {
                             val d = app.alarmDraft
-                            app.alarmDraft = AlarmDraft(d?.time ?: "07:00", Pluto.urlFor(ch.id), d?.on ?: true)
+                            app.alarmDraft = (d ?: AlarmDraft("07:00", "", true)).copy(url = Pluto.urlFor(ch.id))
                             app.sheet = Sheet.Alarm
                         }.padding(8.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),

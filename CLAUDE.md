@@ -32,7 +32,8 @@ sin que él tenga que explicarlo.
      - **Twitch automático** (`autoLoop`): revisa la lista cada 60 s (cada 10 min si hay EventSub), abre el primero en
        vivo, cambia por prioridad, reintenta si Twitch no confirma, respeta la espera por uso manual y el horario.
      - **EventSub**: conexión con Twitch que avisa al instante cuando empieza un canal de la lista.
-     - **Despertador** (`alarmLoop`): a la hora guardada despierta el Chromecast, prende la TCL por CEC y abre el enlace.
+     - **Despertador** (`alarmLoop`): en los días elegidos, a la hora guardada despierta el Chromecast, prende la TCL
+       por CEC, cambia a su entrada, abre el enlace y (si está elegido) deja el volumen de la TV en un nivel por CEC.
      - **Temperatura** (`tempLoop`): cada 2 min, guarda la última hora.
      - **Señal de vida y reinicios** (`aliveLoop`, `checkReboot`, `resumeAfterBoot`): detecta cortes, avisa
        con temperaturas y vuelve a abrir el directo cuando Shizuku está listo.
