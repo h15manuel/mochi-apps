@@ -10,7 +10,8 @@ set -e
 cd "$(dirname "$0")"
 : "${SDK:?falta SDK=ruta a android.jar}"; : "${BT:?falta BT=carpeta de build-tools}"; : "${KS:?falta KS=keystore}"
 BC_VER=1.78.1
-BC_SHA256="${BC_SHA256:-}"
+# SHA-256 del JAR oficial de Maven Central (fijado en la primera compilación de GitHub Actions)
+BC_SHA256="${BC_SHA256:-add5915e6acfc6ab5836e1fd8a5e21c6488536a8c1f21f386eeb3bf280b702d7}"
 BC="libs/bcprov-jdk18on-$BC_VER.jar"
 if [ ! -f "$BC" ]; then
   curl -fsSL -o "$BC" "https://repo1.maven.org/maven2/org/bouncycastle/bcprov-jdk18on/$BC_VER/bcprov-jdk18on-$BC_VER.jar"

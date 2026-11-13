@@ -19,8 +19,9 @@ Nacho da solo la idea («quiero música en Spotify», «quiero apagar la tele»)
 sin que él tenga que explicarlo.
 
 ### Mochi Hija (Chromecast) = ejecutor liviano sin interfaz
-- **Interfaz mínima a propósito:** solo pide el permiso de Shizuku y muestra el registro. No agregarle pantallas,
-  menús, diseño, librerías ni dependencias. Java plano, sin Gradle, sin Kotlin ni AndroidX.
+- **Interfaz mínima a propósito:** pide el permiso de Shizuku, muestra el registro y, para vincular, el código de 6 dígitos. No agregarle pantallas,
+  menús, diseño, librerías ni dependencias. Java plano, sin Gradle, sin Kotlin ni AndroidX. Única excepción:
+  BouncyCastle para el J‑PAKE de la vinculación (SHA‑256 fijado en `build.sh`; R8 deja solo esas clases).
 - **Recursos mínimos:** el Chromecast tiene poca RAM y es de 32 bits. Nada de cachés grandes, imágenes en memoria,
   WebView ni hilos o consultas de más. Cada orden nueva debe ser una acción corta por ADB (Shizuku) y terminar.
 - Hace **solo lo que necesita estar en la tele**: abrir apps, canales y enlaces, mandar teclas, capturar la pantalla,
@@ -81,8 +82,10 @@ Ejemplo: «música en Spotify» → la Hija necesita saber abrir enlaces `open.s
 
 ## Firma y secretos
 - Ninguna clave en el repo, en el código, en los registros ni en los avisos. Detalle en `docs/CLAVES.md`.
-- En el aparato las claves van cifradas con `Vault` (almacén de claves de Android). Solo se cargan por ADB con
-  `SetupReceiver` (permiso `DUMP`). Mochi Hija no es depurable. No agregar otra forma de cargar claves.
+- En el aparato las claves van cifradas con `Vault` (almacén de claves de Android). Solo se cargan con la
+  vinculación con código (J‑PAKE + AES‑GCM, solo Wi‑Fi, ver protocolo sección 5), con la copia cifrada con contraseña
+  de Mochi TV, o por ADB con `SetupReceiver` (permiso `DUMP`) como respaldo. Mochi Hija no es depurable.
+  No agregar otra forma de cargar claves. Nunca registrar códigos ni claves.
 - Todas las APK se firman con la llave `casita` (SHA‑256 `F6:54:AD:D9:…:50:4E`). Nunca generar otra: obligaría a desinstalar.
 - Temporal en `firma/casita.keystore`; los workflows prefieren los secretos `MOCHI_KEYSTORE_B64`, `MOCHI_KS_PASS`, `MOCHI_KEY_ALIAS`, `MOCHI_KEY_PASS`.
 - Tokens de Telegram/Twitch y la clave del buzón NO van al repo: viven dentro de cada app en su dispositivo.

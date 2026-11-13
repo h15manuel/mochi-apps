@@ -1,6 +1,6 @@
 # Protocolo Mochi TV (Mamá) ↔ Mochi Hija
 
-**Versión del protocolo: 3**
+**Versión del protocolo: 4**
 
 Este archivo es el contrato entre las dos apps. Mochi TV (`com.casita.tele`, celular) decide qué pedir;
 Mochi Hija (`com.casita.hija`, Chromecast) es la única que toca la tele (ADB por Shizuku).
@@ -24,6 +24,7 @@ Si una función nueva necesita que la tele haga algo distinto, se cambia **aquí
 | 0 | ≤ 2.0 | ≤ 1.5 | Sin número (todo lo de abajo) |
 | 1 | 3.0 | 1.6 | `state` incluye `proto` |
 | 2 | 3.5 | 1.9 | Despertador: `set` acepta `alarm_days` (lista 1‑7, 1 = domingo) y `alarm_volume` (‑1 = no tocar, 0‑100); `state.alarm` incluye `days` y `volume` |
+| 4 | 4.0 | 2.3 | Vinculación con código (`/pair/*`, ver sección 5); orden `rotate_key` (solo Wi‑Fi); `set` acepta `telegram_enabled` y `eventsub_enabled`; Telegram encendido por defecto si hay token |
 | 3 | 3.7 | 2.1 | Nueva orden `tv_volume` `{level}`: activa CEC, baja la TV a 0 y la sube a `level`, y apaga CEC si estaba apagado |
 
 ## 2. Transporte
@@ -95,3 +96,41 @@ Los avisos se borran del canal a las 6 h (el pulso, a los 15 min). La mamá desc
 | `card` | `kind` (solo Wi‑Fi) | Vista previa de tarjeta (pruebas) |
 
 ---
+
+## 5. Vinculación con código (protocolo 4)
+
+Para que un aparato nuevo quede funcionando sin cargar claves a mano. **Solo por el Wi‑Fi de casa**, nunca por Telegram.
+
+**Cuándo escucha la tele:** solo si no tiene claves (modo `recibir`, permanente hasta recibirlas) o si se pidió en su
+pantalla con «Vincular un celular» (modo `entregar`, 5 minutos). Nunca por una orden remota.
+Mientras está en uno de esos modos se anuncia por mDNS como `_mochihija._tcp` (atributos `modo`, `v`) y muestra en
+pantalla un código de 6 dígitos al azar y su IP.
+
+**Reglas del código:** vence a los 5 minutos, sirve una sola vez, y tras 3 intentos fallidos se genera otro (en
+`entregar` se cierra). Solo se aceptan IPs privadas (10/8, 172.16/12, 192.168/16, enlace local).
+
+**Pasos** (`POST http://<tele>:8767/pair/<paso>`, JSON, sin firma HMAC):
+| Paso | Envía Mochi TV | Responde la tele |
+|---|---|---|
+| `hola` | `{}` | `{mode: recibir|entregar, v, name}` |
+| `r1` | `{sid, r1}` | `{r1}` |
+| `r2` | `{sid, r2}` | `{r2}` |
+| `r3` | `{sid, r3}` | `{r3}` (si el código está mal: error y cuenta un intento) |
+| `fin` | `{sid, iv, ct}` | `{iv, ct}` |
+
+- `r1`…`r3` son las rondas de **J‑PAKE** (BouncyCastle, grupo NIST 2048, SHA‑256; participantes `mochi-tv` y `mochi-hija`)
+  con el código como contraseña. Los números van en hexadecimal; las pruebas de conocimiento como `[gv, r]`.
+  La ronda 3 confirma que los dos usaron el mismo código: sin el código no se puede probar combinaciones sin conexión.
+- Clave de sesión: `SHA‑256("mochi-vincular-v1|" + sid + "|" + material J‑PAKE)`. Cifrado AES‑256‑GCM, IV de 12 bytes,
+  dato asociado `sid|tv>hija` (de Mochi TV a la tele) o `sid|hija>tv` (respuesta).
+- `fin` en modo `recibir`: Mochi TV manda `{claves: {...}}` y la tele contesta `{ok, address, version}`.
+  En modo `entregar`: Mochi TV manda `{pedir: true}` y la tele contesta `{ok, address, claves: {...}}`.
+- Claves que viajan: `telegram_token`, `mailbox_key`, `mailbox_channel`, `owner_chat`, `twitch_client_id`,
+  `twitch_client_secret`, `eventsub_refresh_token`. La tele las guarda en su Keystore (Vault) y queda funcionando sin
+  reiniciar; Mochi TV guarda la dirección de la tele y una copia de las claves de la tele para configurar teles nuevas.
+
+### `rotate_key` (solo Wi‑Fi)
+Firmada con la clave actual como cualquier orden. Cuerpo `{iv, ct}`: AES‑256‑GCM con clave
+`SHA‑256("mochi-rotar-v1|" + clave actual)` y dato asociado `rotar|<X-Tele-Id>`; adentro `{new_key}` (64 hex).
+Por Telegram la tele la rechaza.
+

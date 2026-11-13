@@ -111,6 +111,7 @@ final class Pairing {
 
     /** Para la pantalla: null si no hay vinculación activa. */
     synchronized JSONObject screen() {
+        if ("recibir".equals(mode) && hasKeys(core.store)) stop("Claves cargadas ✓");   // llegaron por adb
         if (mode != null && System.currentTimeMillis() > codeUntil) {
             if (mode.equals("recibir")) newCode(); else stop("El código venció");
         }
@@ -156,6 +157,7 @@ final class Pairing {
 
     synchronized JSONObject handle(String step, JSONObject in, InetAddress from) throws Exception {
         long now = System.currentTimeMillis();
+        if ("recibir".equals(mode) && hasKeys(core.store)) stop("Claves cargadas ✓");
         if (mode == null) throw new IllegalStateException("La tele no está en modo vincular");
         if (now > codeUntil) { if (mode.equals("recibir")) newCode(); else stop("El código venció"); throw new IllegalStateException("El código venció: mirá el nuevo en la tele"); }
         String ip = from.getHostAddress();

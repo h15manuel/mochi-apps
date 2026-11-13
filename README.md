@@ -31,4 +31,6 @@ y se cargan por ADB. Cómo cargarlos y rotarlos: `docs/CLAVES.md`.
 | Versión | App | Cambio |
 |---|---|---|
 | 3.9 | Mochi TV | Las fotos de los streamers ya no se cruzan: cada foto se recarga al cambiar de canal, cada fila queda amarrada a su canal y la caché en disco usa un nombre único (SHA‑256 de la dirección). |
+| 4.0 | Mochi TV | Vincular con código de 6 dígitos (tele nueva / celular nuevo), copia cifrada con contraseña, «Cambiar clave del buzón», funciona solo por Wi‑Fi si aún no tiene su bot. |
+| 2.3 | Mochi Hija | Pantalla «Vincular con Mochi TV» con código y anuncio mDNS; recibe o entrega claves por J‑PAKE + AES‑GCM; Telegram encendido por defecto si hay token; orden `rotate_key`. Compila con R8 (BouncyCastle recortado). |
 | — | Compilación | Los pull requests compilan con una llave de **depuración** desechable y no publican Releases; `main` sigue firmando con «casita» y publicando. |
