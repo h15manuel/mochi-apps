@@ -14,7 +14,7 @@ import java.util.zip.Deflater;
  *  • recibe las órdenes del buzón (canal privado) que deja la app del celular,
  *  • te manda los avisos al chat (tarjetas con imagen),
  *  • entiende unas pocas órdenes escritas (/estado, /captura).
- * Solo se activa con telegram_enabled=true (antes lo usa el bot de Python).
+ * Se activa solo cuando hay token (telegram_enabled vale true si no se apagó con «set»).
  */
 final class Telegram {
     private final Core core;
@@ -25,7 +25,7 @@ final class Telegram {
     private String token() { return core.store.secret("telegram_token"); }
     long owner() { return core.store.secrets.optLong("owner_chat", 0); }
     long channel() { return core.store.secrets.optLong("mailbox_channel", 0); }
-    boolean enabled() { return core.store.cfg.optBoolean("telegram_enabled") && token().length() > 20; }
+    boolean enabled() { return core.store.cfg.optBoolean("telegram_enabled", true) && token().length() > 20; }
 
     // ── API ──────────────────────────────────────────────────────────────────
     JSONObject call(String method, String... kv) throws Exception {
