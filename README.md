@@ -26,3 +26,9 @@ el APK se sigue actualizando sin desinstalar. Lo que **no** hay que hacer es gen
 
 Los tokens de Telegram/Twitch y la clave del buzón **no** están en el repo: viven cifrados dentro de cada app
 y se cargan por ADB. Cómo cargarlos y rotarlos: `docs/CLAVES.md`.
+
+## Historial de cambios
+| Versión | App | Cambio |
+|---|---|---|
+| 3.9 | Mochi TV | Las fotos de los streamers ya no se cruzan: cada foto se recarga al cambiar de canal, cada fila queda amarrada a su canal y la caché en disco usa un nombre único (SHA‑256 de la dirección). |
+| — | Compilación | Los pull requests compilan con una llave de **depuración** desechable y no publican Releases; `main` sigue firmando con «casita» y publicando. |

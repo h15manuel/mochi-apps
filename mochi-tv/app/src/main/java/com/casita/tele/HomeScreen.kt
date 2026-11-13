@@ -184,7 +184,7 @@ fun HomeScreen(app: AppState, actions: Actions) {
     Section("Mis canales", "Ver todos") { app.tab = 1 }
     if (chans.isEmpty()) Card(Modifier.fillMaxWidth()) { Sub("La lista está vacía. En Canales buscá uno y tocá «+ Lista».") }
     else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        for (c in chans) {
+        for (c in chans) androidx.compose.runtime.key(c.optString("login").lowercase()) {
             val sel = channel.isNotEmpty() && c.optString("login").equals(channel, true)
             Column(
                 Modifier.width(78.dp).enter(6).clip(RoundedCornerShape(24.dp)).background(if (sel) p.secCont else p.card)
