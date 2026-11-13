@@ -14,7 +14,7 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "2.1";
+    static final String VERSION = "2.2";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
     static final int PROTO = 3;
     final Store store;
@@ -220,12 +220,14 @@ final class Core {
         // Probado a mano: activar, esperar 2 s (Android tarda en tomar el ajuste) y recién ahí mandar las teclas.
         // Las teclas van de a 5 con pausa, para que la TV no se pierda ninguna por el cable.
         StringBuilder sh = new StringBuilder("cmd hdmi_control cec_setting set volume_control_enabled 1; sleep 2; ");
-        for (int i = 0; i < 20; i++) sh.append("input keyevent 25 25 25 25 25; sleep 0.4; ");     // hasta 0
-        sh.append("sleep 1; ");
+        // Bajar a 0: de a 10 teclas con pausas cortas (en 0 la TV ignora las de más, no hace falta ir lento).
+        for (int i = 0; i < 10; i++) sh.append("input keyevent 25 25 25 25 25 25 25 25 25 25; sleep 0.15; ");
+        sh.append("sleep 0.6; ");
+        // Subir: de a 5 con pausa, para que no se pierda ninguna y quede justo en el número.
         for (int left = level; left > 0; left -= 5) {
             sh.append("input keyevent");
             for (int k = 0; k < Math.min(5, left); k++) sh.append(" 24");
-            sh.append("; sleep 0.4; ");
+            sh.append("; sleep 0.2; ");
         }
         Shell.Result r = Shell.run(sh.toString(), 150);
         Log.i("VOLUMEN", "TV → " + level + (r.code == 0 ? "" : " (falló: " + r.text() + ")"));

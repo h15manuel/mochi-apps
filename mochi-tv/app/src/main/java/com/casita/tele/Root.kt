@@ -310,7 +310,7 @@ private fun SheetHost(app: AppState, actions: Actions) {
         ) {
             Column(
                 Modifier.fillMaxWidth().offset { IntOffset(0, drag.roundToInt()) }
-                    .heightIn(max = 720.dp).clip(RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp)).background(p.surf)
+                    .heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.9f).dp).clip(RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp)).background(p.surf)
                     .clickable(remember { MutableInteractionSource() }, null) { }
                     .nestedScroll(nested)
                     .draggable(

@@ -212,7 +212,10 @@ private fun ApkSheet(app: AppState, a: JSONObject) {
 
 // ── despertador ──────────────────────────────────────────────────────────────
 @Composable
-private fun AlarmSheet(app: AppState) {
+private fun AlarmSheet(app: AppState) = Scroll { AlarmBody(app) }
+
+@Composable
+private fun AlarmBody(app: AppState) {
     val p = LocalPal.current
     val c = ctx()
     val al = app.state?.optJSONObject("alarm") ?: JSONObject()
@@ -225,7 +228,7 @@ private fun AlarmSheet(app: AppState) {
     val draft = { AlarmDraft(time, url, on, days, volume) }
     val plutoName by produceState<String?>(null, url) { value = if (Pluto.isPluto(url)) withContext(Dispatchers.IO) { Pluto.nameFor(c, url) } else null }
     SheetTitle("Despertador")
-    SettingRow("Prender la tele", "Todos los días a esta hora", Ic.alarm) { MSwitch(on) { on = it } }
+    SettingRow("Prender la tele", (if (app.alarmExtras) daysText(days).replaceFirstChar { it.uppercase() } else "Todos los días") + " a esta hora", Ic.alarm) { MSwitch(on) { on = it } }
     Gap(6.dp)
     Card(Modifier.fillMaxWidth(), color = p.surfHigh, pad = 18.dp, onClick = {
         val parts = time.split(":")
@@ -263,7 +266,7 @@ private fun AlarmSheet(app: AppState) {
         }
         if (volume >= 0) {
             var v by remember { mutableIntStateOf(volume) }
-            MSlider("Volumen", v, 0..60, "", { v = it }) { volume = v }
+            MSlider("Volumen", v, 0..100, "", { v = it }) { volume = v }
             if (app.canTestVolume) Text(
                 "Probar este volumen ahora en la TV", Modifier.fillMaxWidth().tap { app.testVolume(v) }.padding(8.dp),
                 color = p.pri, fontFamily = Fonts.semi, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -290,11 +293,10 @@ private fun AlarmSheet(app: AppState) {
     BigButton("Elegir canal de Pluto TV", Modifier.fillMaxWidth(), icon = Ic.tv, tonal = true) {
         app.alarmDraft = draft(); app.loadPluto(); app.sheet = Sheet.PlutoPick
     }
+    Gap(16.dp)
+    BigButton("Guardar", Modifier.fillMaxWidth().height(58.dp), icon = Ic.check) { app.saveAlarm(time, url.trim(), on, days, volume) }
     Gap(10.dp)
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        BigButton("Guardar", Modifier.weight(1f), icon = Ic.check) { app.saveAlarm(time, url.trim(), on, days, volume) }
-        BigButton("Probar canal", Modifier.weight(1f), icon = Ic.play, tonal = true) { app.testAlarmLink(url.trim()) }
-    }
+    BigButton("Probar canal", Modifier.fillMaxWidth().height(54.dp), icon = Ic.play, tonal = true) { app.testAlarmLink(url.trim()) }
     Gap(4.dp)
     Text(
         "Probar el despertador completo (prende la TCL)", Modifier.fillMaxWidth().tap { app.alarmTest() }.padding(10.dp),
