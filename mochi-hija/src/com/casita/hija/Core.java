@@ -14,9 +14,9 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "2.5";
+    static final String VERSION = "2.6";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
-    static final int PROTO = 6;
+    static final int PROTO = 7;
     final Store store;
     final Twitch twitch;
     final Device device;
@@ -37,6 +37,8 @@ final class Core {
     final Context ctx;
 
     Core(Context ctx) {
+        Log.init(ctx.getFilesDir());
+        Log.i("ARRANQUE", "Mochi Hija " + VERSION + " · " + android.os.Build.MODEL + " · Android " + android.os.Build.VERSION.RELEASE);
         store = new Store(ctx);
         twitch = new Twitch(store);
         device = new Device(ctx);
@@ -485,7 +487,7 @@ final class Core {
             case "shizuku":
                 return new JSONObject().put("message", Shell.ready() ? "Shizuku responde (" + Shell.lastLatencyMs + " ms por orden)."
                         : "Shizuku no responde. En la tele abrí Shizuku y tocá «Iniciar».");
-            case "log": return new JSONObject().put("log", Log.tail(60));
+            case "log": return new JSONObject().put("log", Log.tail(60));   // con «hours» va como archivo (Lan/Telegram)
             case "set": return setConfig(a);
             case "rotate_key": throw new IllegalStateException("La clave solo se cambia por el Wi-Fi de casa");
             case "tv_volume": {
@@ -828,7 +830,7 @@ final class Core {
                     store.saveState();
                 }
             }
-            sleep(120_000);
+            sleep(60_000);   // temperatura cada minuto
         }
     }
 }

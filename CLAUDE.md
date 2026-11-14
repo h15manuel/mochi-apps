@@ -35,7 +35,8 @@ sin que él tenga que explicarlo.
      - **EventSub**: conexión con Twitch que avisa al instante cuando empieza un canal de la lista.
      - **Despertador** (`alarmLoop`): en los días elegidos, a la hora guardada despierta el Chromecast, prende la TCL
        por CEC, cambia a su entrada, abre el enlace y (si está elegido) deja el volumen de la TV en un nivel por CEC.
-     - **Temperatura** (`tempLoop`): cada 2 min, guarda la última hora.
+     - **Temperatura** (`tempLoop`): cada minuto, guarda las últimas 2 horas.
+     - **Registro** (`Log`): archivos por día en `files/registro/`, últimas 48 h, sin claves; Mamá lo pide con `log {hours}`.
      - **Señal de vida y reinicios** (`aliveLoop`, `checkReboot`, `resumeAfterBoot`): detecta cortes, avisa
        con temperaturas y vuelve a abrir el directo cuando Shizuku está listo.
      - **Pulso** (`pulseLoop`): resumen cada 10 min (o al cambiar quién está en vivo) para la notificación fija.

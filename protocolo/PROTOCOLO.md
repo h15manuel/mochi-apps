@@ -1,6 +1,6 @@
 # Protocolo Mochi TV (Mamá) ↔ Mochi Hija
 
-**Versión del protocolo: 6**
+**Versión del protocolo: 7**
 
 Este archivo es el contrato entre las dos apps. Mochi TV (`com.casita.tele`, celular) decide qué pedir;
 Mochi Hija (`com.casita.hija`, Chromecast) es la única que toca la tele (ADB por Shizuku).
@@ -27,6 +27,7 @@ Si una función nueva necesita que la tele haga algo distinto, se cambia **aquí
 | 4 | 4.0 | 2.3 | Vinculación con código (`/pair/*`, ver sección 5); orden `rotate_key` (solo Wi‑Fi); `set` acepta `telegram_enabled` y `eventsub_enabled`; Telegram encendido por defecto si hay token |
 | 5 | 4.1 | 2.4 | `shot` devuelve un **JPEG** de hasta 1280 px de ancho (antes PNG de 1920 px): la Hija lo arma desde la captura cruda, sin comprimir a PNG. Compatible en los dos sentidos: Mamá decodifica JPEG o PNG |
 | 6 | 4.3 | 2.5 | Vinculación: el anuncio mDNS suma el atributo `nombre` (nombre del aparato en Android TV) y `/pair/hola` responde `device`. Mochi TV además busca la tele recorriendo la red (POST `/pair/hola` a cada IP de su /24), así no hace falta escribir la IP |
+| 7 | 4.4 | 2.6 | Registro de 48 h en archivos por día en las dos apps; `log` acepta `hours` y responde un archivo. La Hija mide la temperatura cada minuto (antes cada 2) |
 | 3 | 3.7 | 2.1 | Nueva orden `tv_volume` `{level}`: activa CEC, baja la TV a 0 y la sube a `level`, y apaga CEC si estaba apagado |
 
 ## 2. Transporte
@@ -94,7 +95,7 @@ Los avisos se borran del canal a las 6 h (el pulso, a los 15 min). La mamá desc
 | `install` | Wi‑Fi: `POST /api/install`, cuerpo = la APK, misma firma (`hmac(clave, id\nts\ninstall\n + APK)`). Telegram: la APK como archivo con la orden firmada en el texto, `a = {size, sha256}`, hasta 20 MB | Instala con `pm install -r` por Shizuku. Rechaza versiones más viejas, Shizuku, paquetes divididos y si no quedan 400 MB libres. Si es la propia hija responde primero y avisa `installed` al volver |
 | `open_app` | `package` | Abre una app |
 | `shizuku` | — | Estado de la llave |
-| `log` | — | Últimas 60 líneas del registro |
+| `log` | — · o `hours` (1‑48) | Sin argumentos: últimas 60 líneas (JSON `log`). Con `hours`: el registro completo de esas horas como **archivo** gzip (Wi‑Fi: cuerpo `application/gzip`; Telegram: `hija-registro.txt.gz`, igual que la captura) |
 | `card` | `kind` (solo Wi‑Fi) | Vista previa de tarjeta (pruebas) |
 
 ---

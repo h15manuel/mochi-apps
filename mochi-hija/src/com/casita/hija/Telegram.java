@@ -195,6 +195,11 @@ final class Telegram {
                 String body = new JSONObject().put("re", id).put("ok", true).put("z", zip(data.toString())).toString();
                 toDelete[1] = call("sendMessage", "chat_id", String.valueOf(ch), "text", body, "disable_notification", "true")
                         .getJSONObject("result").optLong("message_id");
+            } else if (cmd.equals("log") && m.optJSONObject("a") != null && m.getJSONObject("a").has("hours")) {
+                byte[] gz = Log.lastHours(m.getJSONObject("a").optInt("hours", 24));
+                JSONObject r = upload("sendDocument", "document", ch, gz, "hija-registro.txt.gz", "application/gzip",
+                        new JSONObject().put("re", id).put("ok", true).toString(), null);
+                toDelete[1] = r.getJSONObject("result").optLong("message_id");
             } else if (cmd.equals("shot")) {
                 byte[] jpeg = core.device.screenshotJpeg(Lan.SHOT_W);
                 JSONObject r = upload("sendDocument", "document", ch, jpeg, "tele.jpg", "image/jpeg",

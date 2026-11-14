@@ -119,6 +119,8 @@ final class Lan {
             if (key.length() < 32 || !same(hmac(key, signed.toByteArray()), h.get("x-tele-sig")) || !fresh(id, ts)) { err(out, 401, "firma inválida"); return; }
             JSONObject args = len == 0 ? new JSONObject() : new JSONObject(new String(body, "UTF-8"));
             try {
+                if (!name.equals("state")) Log.i("WIFI", "orden " + name);
+                if (name.equals("log") && args.has("hours")) { send(out, 200, "application/gzip", Log.lastHours(args.optInt("hours", 24))); return; }
                 if (name.equals("shot")) { send(out, 200, "image/jpeg", core.device.screenshotJpeg(SHOT_W)); return; }
                 if (name.equals("card")) { send(out, 200, "image/jpeg", core.cardPreview(args.optString("kind"))); return; }
                 if (name.equals("rotate_key")) { send(out, 200, "application/json", rotateKey(key, id, args).toString().getBytes("UTF-8")); return; }
