@@ -47,9 +47,7 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
     val shiz = s.optJSONObject("shizuku") ?: JSONObject()
 
     // ── la tele ──
-    Card(Modifier.fillMaxWidth()) {
-        CardHeader(Ic.tv, "La tele")
-        Gap(10.dp)
+    Section(Ic.tv, "La tele", (if (a.optBoolean("enabled")) "Automático encendido" else "Automático apagado") + " · " + (if (al.optBoolean("enabled")) "despertador " + al.optString("time") else "sin despertador")) {
         val until = a.optLong("until")
         SettingRow(
             "Twitch automático",
@@ -75,9 +73,9 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
     Gap(16.dp)
 
     // ── sistema ──
-    Card(Modifier.fillMaxWidth()) {
-        CardHeader(Ic.chip, "Sistema")
-        Gap(16.dp)
+    val hist0 = s.optJSONObject("temp")?.optJSONArray("history")
+    val lastTemp = hist0?.optJSONArray(hist0.length() - 1)?.optDouble(1)
+    Section(Ic.chip, "Sistema", if (lastTemp != null && !lastTemp.isNaN()) "${Math.round(lastTemp)} °C ahora" else "Temperatura, RAM y almacenamiento") {
         val hist = s.optJSONObject("temp")?.optJSONArray("history")
         val pts = (0 until (hist?.length() ?: 0)).mapNotNull { i -> hist!!.optJSONArray(i)?.let { it.optDouble(0) to it.optDouble(1) } }
         if (pts.isNotEmpty()) {
@@ -106,9 +104,7 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
     Gap(16.dp)
 
     // ── apariencia (igual que Cajita) ──
-    Card(Modifier.fillMaxWidth()) {
-        CardHeader(Ic.palette, "Apariencia")
-        Gap(18.dp)
+    Section(Ic.palette, "Apariencia", "Tema, color y tamaño") {
         Label("Tema")
         Gap(10.dp)
         val modes = listOf("system", "light", "dark")
@@ -148,9 +144,7 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
     Gap(16.dp)
 
     // ── fondo de pantalla ──
-    Card(Modifier.fillMaxWidth()) {
-        CardHeader(Ic.image, "Fondo de pantalla")
-        Gap(14.dp)
+    Section(Ic.image, "Fondo de pantalla", if (act.wall != null) "Con foto" else "Sin foto") {
         Text("Poné una foto detrás de la app. El corazón de arriba la muestra completa.", color = p.on, fontFamily = Fonts.body, fontSize = 15.sp, lineHeight = 21.sp)
         Gap(14.dp)
         val w = act.wall
@@ -172,9 +166,7 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
     Gap(16.dp)
 
     // ── cuenta y versión ──
-    Card(Modifier.fillMaxWidth()) {
-        CardHeader(Ic.info, "Acerca de")
-        Gap(10.dp)
+    Section(Ic.info, "Acerca de", "Mochi TV " + versionName(act) + " · Hija " + s.optString("version", "—").removePrefix("hija ")) {
         SettingRow("Twitch", if (app.twitchUser) "Cuenta conectada · ves tus seguidos en Canales" else "Sin cuenta · tocá para conectar", Ic.person,
             onClick = if (app.twitchUser) null else ({ app.tab = 1; app.twitchLogin() }))
         SettingRow("Mochi TV", "Versión " + versionName(act) + " · protocolo $PROTO", Ic.heart)
@@ -183,10 +175,8 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
     Gap(16.dp)
 
     // ── vincular y claves ──
-    Card(Modifier.fillMaxWidth()) {
-        CardHeader(Ic.link, "Vincular y claves")
-        Gap(10.dp)
-        val tr = app.transport
+    val tr = app.transport
+    Section(Ic.link, "Vincular", "Teles nuevas y celulares nuevos") {
         val bundle = Vincular.teleBundle(tr)
         Sub(
             "Tele: " + tr.lanAddress().ifEmpty { "sin dirección" } +
@@ -195,8 +185,12 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
             maxLines = 4,
         )
         Gap(6.dp)
-        SettingRow("Vincular tele nueva", "Le pasa todas las claves a una tele que muestra un código", Ic.tv, onClick = { app.openPair(give = true) })
-        SettingRow("Copiar claves de mi tele", "En la tele: «Vincular un celular». Sirve para un celular nuevo y para guardar las claves de la tele", Ic.link, onClick = { app.openPair(give = false) })
+        SettingRow("Vincular tele nueva", "La tele nueva muestra un código: Mochi TV la encuentra sola en el Wi‑Fi", Ic.tv, onClick = { app.openPair(give = true) })
+        SettingRow("Traer las claves desde mi tele", "Para un celular nuevo: en la tele tocá «Vincular un celular» y escribí acá su código", Ic.link, onClick = { app.openPair(give = false) })
+    }
+    Gap(16.dp)
+
+    Section(Ic.key, "Claves", "Copia cifrada y clave del buzón") {
         SettingRow("Exportar copia cifrada", "Todas las claves de este celular en un archivo con contraseña", Ic.upload, onClick = { app.sheet = Sheet.Backup(export = true) })
         SettingRow("Importar copia cifrada", "Para dejar listo un celular nuevo", Ic.key, onClick = { app.sheet = Sheet.Backup(export = false) })
         var armed by remember { mutableStateOf(false) }
@@ -210,9 +204,8 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
     Gap(16.dp)
 
     // ── actualizaciones ──
-    Card(Modifier.fillMaxWidth().animateContentSize(springSoft())) {
-        CardHeader(Ic.upload, "Actualizaciones")
-        Gap(10.dp)
+    val anyUpdate = app.tvUpdate() != null || app.hijaUpdate() != null
+    Section(Ic.upload, "Actualizaciones", if (anyUpdate) "Hay una versión nueva" else "Al día", open = anyUpdate) {
         if (!app.hasGhToken) {
             Sub("Falta el token de GitHub. Se carga una vez por ADB (ver docs/CLAVES.md) y después Mochi TV busca sola las versiones nuevas.", maxLines = 4)
         } else {

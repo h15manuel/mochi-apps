@@ -377,6 +377,7 @@ private fun sheetKey(s: Sheet): String = when (s) {
     Sheet.PlutoPick -> "pluto"
     is Sheet.Pair -> "pair:" + s.give
     is Sheet.Backup -> "backup:" + s.export
+    Sheet.AddAdb -> "adb"
 }
 
 /** Profundidad para saber si se entra (→) o se vuelve (←). */

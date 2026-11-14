@@ -2,12 +2,13 @@
 
 ## Lo normal: vincular con un código (sin adb)
 - **Tele nueva:** abrí Mochi Hija; como no tiene claves muestra «Vincular con Mochi TV», un código y su IP.
-  En Mochi TV aparece «Tele nueva encontrada» → Vincular → escribís el código. Listo.
-- **Celular nuevo:** en la tele, Mochi Hija → «Vincular un celular». En Mochi TV: «Vincular con mi tele» → código.
+  En Mochi TV: Ajustes → Vincular → «Vincular tele nueva» (o el aviso «Tele nueva encontrada»). Mochi TV la busca
+  sola en el Wi‑Fi y muestra su nombre: solo escribís el código. Listo.
+- **Celular nuevo:** en la tele, Mochi Hija → «Vincular un celular». En Mochi TV: «Traer las claves desde mi tele» → código.
   Para las claves que solo tiene el celular (bot de Mochi TV, token de GitHub): Ajustes → «Exportar copia cifrada»
   en el celular viejo, e «Importar copia cifrada» en el nuevo (contraseña tuya, PBKDF2 + AES‑GCM).
 - **Primera vez:** para que Mochi TV pueda configurar teles nuevas con TODAS las claves, hacé una vez
-  «Copiar claves de mi tele» con la tele que ya funciona (guarda una copia cifrada del bot de la tele, etc.).
+  «Traer las claves desde mi tele» con la tele que ya funciona (guarda una copia cifrada del bot de la tele, etc.).
 - **Cambiar la clave del buzón:** Ajustes → «Cambiar clave del buzón» (por Wi‑Fi de casa).
 
 Lo de abajo (adb) queda como respaldo.
@@ -27,6 +28,7 @@ Mochi Hija ya no es depurable (`run-as` no entra) y las dos apps solo aceptan cl
 | Twitch | `cfg_twitch_id`, `cfg_twitch_secret` | `twitch_client_id`, `twitch_client_secret` |
 | Dirección de la tele | `cfg_lan` (ej. `192.168.1.7:8767`) | — |
 | Token de GitHub (actualizaciones) | `cfg_github_token` | — |
+| Llave ADB para otros aparatos (Control → Agregar) | `adb_key` (RSA 2048, cifrada con `Vault`; va en la copia cifrada) | — |
 
 ## Cargar o cambiar claves (solo lo que pases cambia)
 Teléfono:

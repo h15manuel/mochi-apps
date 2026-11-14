@@ -77,7 +77,7 @@ fun HomeScreen(app: AppState, actions: Actions) {
             Label("Tele nueva encontrada", color = p.onSecCont)
             Gap(6.dp)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Sub("Mochi Hija en " + tv.address.substringBefore(':') + " está esperando sus claves.", color = p.onSecCont, maxLines = 2, modifier = Modifier.weight(1f))
+                Sub((tv.name.ifEmpty { "Mochi Hija en " + tv.address.substringBefore(':') }) + " está esperando sus claves.", color = p.onSecCont, maxLines = 2, modifier = Modifier.weight(1f))
                 SmallButton("Vincular") { app.openPair(give = true, address = tv.address) }
             }
         }
