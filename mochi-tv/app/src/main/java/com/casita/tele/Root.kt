@@ -142,9 +142,9 @@ private fun MochiScreen(act: MainActivity) {
         if (!act.resumed) return@LaunchedEffect
         app.checkUpdates()
         if (!app.configured) return@LaunchedEffect
-        val first = !app.fresh
+        // La captura se pide junto con el estado (antes esperaba a que llegara el estado: por Telegram, segundos de más).
+        if (!app.fresh) app.loadShot(quiet = true)
         app.refresh()
-        if (first && app.state != null) app.loadShot()
         while (true) { delay(if (app.route == "telegram") 30_000 else 10_000); app.refresh() }
     }
 

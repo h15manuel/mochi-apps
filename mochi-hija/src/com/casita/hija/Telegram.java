@@ -196,8 +196,8 @@ final class Telegram {
                 toDelete[1] = call("sendMessage", "chat_id", String.valueOf(ch), "text", body, "disable_notification", "true")
                         .getJSONObject("result").optLong("message_id");
             } else if (cmd.equals("shot")) {
-                byte[] png = core.device.screenshot();
-                JSONObject r = upload("sendDocument", "document", ch, png, "tele.png", "image/png",
+                byte[] jpeg = core.device.screenshotJpeg(Lan.SHOT_W);
+                JSONObject r = upload("sendDocument", "document", ch, jpeg, "tele.jpg", "image/jpeg",
                         new JSONObject().put("re", id).put("ok", true).toString(), null);
                 toDelete[1] = r.getJSONObject("result").optLong("message_id");
             } else {
@@ -292,7 +292,7 @@ final class Telegram {
     void sendShot() {
         core.pool.execute(() -> {
             try {
-                byte[] jpeg = Cards.toJpeg(core.device.screenshot(), 1280);
+                byte[] jpeg = core.device.screenshotJpeg(Lan.SHOT_W);
                 upload("sendPhoto", "photo", owner(), jpeg, "tele.jpg", "image/jpeg", "📸 La tele ahora",
                         buttons(new String[]{"📸 Otra captura", "shot"}));
             } catch (Exception e) {

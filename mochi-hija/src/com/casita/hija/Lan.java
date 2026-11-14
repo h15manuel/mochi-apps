@@ -22,6 +22,8 @@ import javax.crypto.spec.SecretKeySpec;
  * Encabezados X-Tele-Id, X-Tele-Ts, X-Tele-Sig = hmac(clave, id\nts\norden\n + cuerpo).
  */
 final class Lan {
+    /** Ancho de la captura que se manda a Mochi TV (la app la muestra a ~1000 px). */
+    static final int SHOT_W = 1280;
     private final Core core;
     private final int port;
     private ServerSocket server;
@@ -117,7 +119,7 @@ final class Lan {
             if (key.length() < 32 || !same(hmac(key, signed.toByteArray()), h.get("x-tele-sig")) || !fresh(id, ts)) { err(out, 401, "firma inválida"); return; }
             JSONObject args = len == 0 ? new JSONObject() : new JSONObject(new String(body, "UTF-8"));
             try {
-                if (name.equals("shot")) { send(out, 200, "image/png", core.device.screenshot()); return; }
+                if (name.equals("shot")) { send(out, 200, "image/jpeg", core.device.screenshotJpeg(SHOT_W)); return; }
                 if (name.equals("card")) { send(out, 200, "image/jpeg", core.cardPreview(args.optString("kind"))); return; }
                 if (name.equals("rotate_key")) { send(out, 200, "application/json", rotateKey(key, id, args).toString().getBytes("UTF-8")); return; }
                 JSONObject r = core.action(name, args);
