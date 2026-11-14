@@ -83,7 +83,7 @@ public final class Transport {
                 v = Vault.open(raw);
                 if (!raw.isEmpty() && !raw.startsWith("v1:")) prefs.edit().putString(k, Vault.seal(raw)).apply();   // migra lo viejo
             } catch (Exception e) {
-                Log.w(TAG, "clave ilegible: " + k);
+                Bitacora.w(TAG, "clave ilegible: " + k);
                 v = "";
             }
             plain.put(k, v);
@@ -95,14 +95,18 @@ public final class Transport {
         if (!SECRET.contains(k)) { prefs.edit().putString(k, v).apply(); return; }
         synchronized (plain) {
             try { prefs.edit().putString(k, v.isEmpty() ? "" : Vault.seal(v)).apply(); plain.put(k, v); }
-            catch (Exception e) { Log.w(TAG, "no pude cifrar " + k); }
+            catch (Exception e) { Bitacora.w(TAG, "no pude cifrar " + k); }
         }
     }
 
     private Transport(Context ctx) {
         this.ctx = ctx.getApplicationContext();
         this.prefs = ctx.getSharedPreferences("tele", Context.MODE_PRIVATE);
+        Bitacora.init(ctx);
     }
+
+    /** Órdenes cuya respuesta es un archivo (captura, registro) y no un JSON. */
+    private static boolean binary(String cmd, JSONObject args) { return cmd.equals("shot") || (cmd.equals("log") && args.has("hours")); }
 
     /** Con la clave del buzón y la dirección de la tele ya funciona en casa; el bot suma el camino por Telegram. */
     boolean configured() {
@@ -156,6 +160,18 @@ public final class Transport {
 
     // ── pedido principal ────────────────────────────────────────────────────
     Result call(String cmd, JSONObject args) throws Exception {
+        long t0 = System.currentTimeMillis();
+        try {
+            Result r = route(cmd, args);
+            if (!cmd.equals("state")) Bitacora.i("ORDEN", cmd + " por " + r.route + " en " + (System.currentTimeMillis() - t0) + " ms");
+            return r;
+        } catch (Exception e) {
+            Bitacora.w("ORDEN", cmd + " falló" + (cmd.equals("state") ? "" : " tras " + (System.currentTimeMillis() - t0) + " ms") + ": " + e.getMessage());
+            throw e;
+        }
+    }
+
+    private Result route(String cmd, JSONObject args) throws Exception {
         if (!configured()) throw new Exception("Falta configurar la app");
         if (onWifi() && System.currentTimeMillis() > lanDownUntil) {
             try {
@@ -163,7 +179,7 @@ public final class Transport {
                 lastRoute = "wifi";
                 return r;
             } catch (java.io.IOException e) {
-                Log.w(TAG, "wifi no responde: " + e + " causa=" + e.getCause(), e);
+                Bitacora.w(TAG, "wifi no responde: " + e + " causa=" + e.getCause(), e);
                 lanDownUntil = System.currentTimeMillis() + 60_000;
             }
         }
@@ -200,7 +216,7 @@ public final class Transport {
         URL url = new URL("http://" + addr + "/api/" + cmd);
         HttpURLConnection c = (HttpURLConnection) (net != null ? net.openConnection(url) : url.openConnection());
         c.setConnectTimeout(4000);
-        c.setReadTimeout(cmd.equals("shot") ? 30000 : 20000);
+        c.setReadTimeout(binary(cmd, args) ? 30000 : 20000);
         c.setRequestMethod("POST");
         c.setDoOutput(true);
         c.setRequestProperty("Content-Type", "application/json");
@@ -217,7 +233,7 @@ public final class Transport {
             try { msg = new JSONObject(new String(data, "UTF-8")).optString("error", msg); } catch (Exception ignored) { }
             throw new Exception(msg);
         }
-        if (cmd.equals("shot")) return new Result("wifi", null, data);
+        if (binary(cmd, args)) return new Result("wifi", null, data);
         JSONObject j = new JSONObject(new String(data, "UTF-8"));
         rememberLan(j);
         return new Result("wifi", j, null);
@@ -424,14 +440,14 @@ public final class Transport {
         synchronized (pending) { pending.put(id, p); }
         try {
             api("sendMessage", "chat_id=" + prefs.getLong("channel", 0) + "&disable_notification=true&text=" + enc(env.toString()), 15000);
-            if (!p.done.await(cmd.equals("shot") ? 45 : 25, TimeUnit.SECONDS)) {
+            if (!p.done.await(binary(cmd, args) ? 45 : 25, TimeUnit.SECONDS)) {
                 throw new Exception("La tele no respondió por Telegram");
             }
         } finally {
             synchronized (pending) { pending.remove(id); }
         }
         if (!p.reply.optBoolean("ok")) throw new Exception(p.reply.optString("e", "La tele dio un error"));
-        if (cmd.equals("shot")) return new Result("telegram", null, p.file);
+        if (binary(cmd, args)) return new Result("telegram", null, p.file);
         byte[] z = Base64.decode(p.reply.getString("z"), Base64.DEFAULT);
         Inflater inf = new Inflater();
         inf.setInput(z);
@@ -481,7 +497,7 @@ public final class Transport {
                 prefs.edit().putLong("offset", offset).apply();
             } catch (Exception e) {
                 if (!polling) break;
-                Log.w(TAG, "poll: " + e);
+                Bitacora.w(TAG, "poll: " + e);
                 try { Thread.sleep(3000); } catch (InterruptedException ie) { break; }
             }
         }
@@ -490,7 +506,7 @@ public final class Transport {
     private void handlePost(JSONObject post) {
         // Solo vale lo que llega del canal privado: cualquiera puede agregar el bot a otro canal y escribirle.
         JSONObject chat = post.optJSONObject("chat");
-        if (chat == null || channel() == 0 || chat.optLong("id") != channel()) { Log.w(TAG, "mensaje de otro canal, ignorado"); return; }
+        if (chat == null || channel() == 0 || chat.optLong("id") != channel()) { Bitacora.w(TAG, "mensaje de otro canal, ignorado"); return; }
         String text = post.optString("text", post.optString("caption", ""));
         if (text.startsWith("{\"e\"")) { handleEvent(text); return; }
         if (!text.startsWith("{\"re\"")) return;
@@ -504,7 +520,7 @@ public final class Transport {
             p.reply = reply;
             p.done.countDown();
         } catch (Exception e) {
-            Log.w(TAG, "respuesta: " + e);
+            Bitacora.w(TAG, "respuesta: " + e);
         }
     }
 
@@ -513,7 +529,7 @@ public final class Transport {
         try {
             JSONObject env = new JSONObject(text);
             String inner = env.getString("e");
-            if (!hmac(inner.getBytes("UTF-8")).equals(env.optString("s"))) { Log.w(TAG, "aviso con firma inválida"); return; }
+            if (!hmac(inner.getBytes("UTF-8")).equals(env.optString("s"))) { Bitacora.w(TAG, "aviso con firma inválida"); return; }
             JSONObject ev = new JSONObject(inner);
             String id = ev.optString("id");
             long ts = ev.optLong("ts");
@@ -522,10 +538,11 @@ public final class Transport {
             if (seen.contains("|" + id + "|")) return;
             seen = ("|" + id + "|" + seen);
             prefs.edit().putString("seen_events", seen.length() > 2000 ? seen.substring(0, 2000) : seen).apply();
+            Bitacora.i("AVISO", "de la tele: " + ev.optString("ev"));
             EventListener l = events;
             if (l != null) l.onEvent(ev.optString("ev"), ev.optJSONObject("d") == null ? new JSONObject() : ev.getJSONObject("d"), ts);
         } catch (Exception e) {
-            Log.w(TAG, "aviso: " + e);
+            Bitacora.w(TAG, "aviso: " + e);
         }
     }
 

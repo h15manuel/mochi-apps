@@ -54,7 +54,7 @@ fun HomeScreen(app: AppState, actions: Actions) {
             when { app.loading && !app.fresh -> "Conectando…"; app.route == "wifi" -> "Wi‑Fi"; app.route == "telegram" -> "Telegram"; else -> "Tele" },
             selected = true, icon = if (app.route == "telegram") Ic.send else Ic.wifi,
         ) { app.launch { app.refresh() } }
-        if (!temp.isNaN()) FilterChip("${Math.round(temp)} °C", false, dot = tempColor(temp)) { app.tab = 3 }
+        if (!temp.isNaN()) FilterChip("${Math.round(temp)} °C", app.showSys, dot = if (app.showSys) null else tempColor(temp)) { app.showSys = !app.showSys }
         FilterChip(if (shizOk) "Shizuku" else "Shizuku caído", false, dot = if (shizOk) p.ok else p.live) { app.checkShizuku() }
         if (!app.fresh) FilterChip("Guardado", false, icon = Ic.refresh) { app.launch { app.refresh() } }
     }
@@ -173,12 +173,18 @@ fun HomeScreen(app: AppState, actions: Actions) {
     // ── temperatura, RAM, disco (como Propinas / Créditos / Cupones) ──
     val sys = s.optJSONObject("sys")
     Row(Modifier.enter(3), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        MiniTile("Temp.", if (temp.isNaN()) "—" else "${Math.round(temp)}°", if (temp.isNaN()) "sin dato" else "del chip", p.amber, Modifier.weight(1f)) { app.tab = 3 }
+        MiniTile("Temp.", if (temp.isNaN()) "—" else "${Math.round(temp)}°", if (temp.isNaN()) "sin dato" else "del chip", p.amber, Modifier.weight(1f)) { app.showSys = !app.showSys }
         val ramU = sys?.dbl("ram_used_mb"); val ramT = sys?.dbl("ram_total_mb")
-        MiniTile("RAM", if (ramU != null && ramT != null && ramT > 0) "${Math.round(ramU / ramT * 100)}%" else "—", if (ramT != null) "de " + mb(ramT) else "sin dato", p.blue, Modifier.weight(1f)) { app.tab = 3 }
+        MiniTile("RAM", if (ramU != null && ramT != null && ramT > 0) "${Math.round(ramU / ramT * 100)}%" else "—", if (ramT != null) "de " + mb(ramT) else "sin dato", p.blue, Modifier.weight(1f)) { app.showSys = !app.showSys }
         val dU = sys?.dbl("disk_used_mb"); val dT = sys?.dbl("disk_total_mb")
-        MiniTile("Disco", if (dU != null && dT != null && dT > 0) "${Math.round(dU / dT * 100)}%" else "—", if (dT != null && dU != null) mb(dT - dU) + " libre" else "sin dato", p.violet, Modifier.weight(1f)) { app.tab = 3 }
+        MiniTile("Disco", if (dU != null && dT != null && dT > 0) "${Math.round(dU / dT * 100)}%" else "—", if (dT != null && dU != null) mb(dT - dU) + " libre" else "sin dato", p.violet, Modifier.weight(1f)) { app.showSys = !app.showSys }
     }
+    // tocar cualquiera de los tres despliega el detalle acá mismo (ya no está en Ajustes)
+    androidx.compose.animation.AnimatedVisibility(
+        app.showSys,
+        enter = androidx.compose.animation.expandVertically(springSoft()) + androidx.compose.animation.fadeIn(),
+        exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut(),
+    ) { Column { Gap(12.dp); SystemPanel(s) } }
     Gap(14.dp)
 
     // ── atajos ──

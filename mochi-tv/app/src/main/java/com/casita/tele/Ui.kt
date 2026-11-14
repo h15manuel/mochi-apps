@@ -355,38 +355,83 @@ fun CardHeader(icon: ImageVector, title: String) {
 }
 
 /**
- * Tarjeta plegable de Ajustes: el encabezado (ícono + título + resumen) abre y cierra el contenido.
- * Recuerda si estaba abierta mientras la app sigue viva.
+ * Tarjeta de Ajustes: encabezado limpio (ícono suelto, sin burbuja), unas líneas de información siempre a la vista
+ * y, si hay más, «Ver más» despliega el resto. Recuerda si estaba abierta mientras la app sigue viva.
  */
 @Composable
-fun Section(icon: ImageVector, title: String, summary: String? = null, open: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+fun Section(
+    icon: ImageVector,
+    title: String,
+    info: List<Pair<String, String>> = emptyList(),
+    open: Boolean = false,
+    always: (@Composable ColumnScope.() -> Unit)? = null,
+    more: (@Composable ColumnScope.() -> Unit)? = null,
+) {
     val p = LocalPal.current
     var expanded by androidx.compose.runtime.saveable.rememberSaveable(title) { mutableStateOf(open) }
     val turn by animateFloatAsState(if (expanded) 180f else 0f, springSoft(), label = "chevron")
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth(), pad = 22.dp) {
         Row(
-            Modifier.fillMaxWidth().tap(pressed = .98f) { expanded = !expanded },
+            Modifier.fillMaxWidth().then(if (more != null) Modifier.tap(pressed = .98f) { expanded = !expanded } else Modifier),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Box(Modifier.size(42.dp).clip(CircleShape).background(p.vivid), contentAlignment = Alignment.Center) {
-                Icon(icon, null, Modifier.size(22.dp), tint = Color.White)
-            }
-            Column(Modifier.weight(1f)) {
-                Text(title, color = p.on, fontFamily = Fonts.medium, fontSize = 22.sp, letterSpacing = (-.01).em, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (summary != null && !expanded) Sub(summary, maxLines = 1)
-            }
-            Icon(Ic.down, if (expanded) "Cerrar" else "Abrir", Modifier.size(26.dp).graphicsLayer { rotationZ = turn }, tint = p.onVar)
+            Icon(icon, null, Modifier.size(26.dp), tint = p.pri)
+            Text(title, Modifier.weight(1f), color = p.on, fontFamily = Fonts.medium, fontSize = 21.sp, letterSpacing = (-.01).em, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        androidx.compose.animation.AnimatedVisibility(
-            expanded,
-            enter = androidx.compose.animation.expandVertically(springSoft()) + fadeIn(tween(180)),
-            exit = androidx.compose.animation.shrinkVertically(tween(200)) + fadeOut(tween(120)),
-        ) {
-            Column {
-                Box(Modifier.height(12.dp))
-                content()
+        if (info.isNotEmpty()) {
+            Box(Modifier.height(14.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { info.forEach { (k, v) -> InfoLine(k, v) } }
+        }
+        if (always != null) { Box(Modifier.height(14.dp)); always() }
+        if (more != null) {
+            androidx.compose.animation.AnimatedVisibility(
+                expanded,
+                enter = androidx.compose.animation.expandVertically(springSoft()) + fadeIn(tween(180)),
+                exit = androidx.compose.animation.shrinkVertically(tween(200)) + fadeOut(tween(120)),
+            ) {
+                Column {
+                    Box(Modifier.height(10.dp))
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(p.outline.copy(alpha = .25f)))
+                    Box(Modifier.height(6.dp))
+                    more()
+                }
+            }
+            Box(Modifier.height(8.dp))
+            Row(
+                Modifier.align(Alignment.CenterHorizontally).tap { expanded = !expanded }.clip(RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(if (expanded) "Ver menos" else "Ver más", color = p.pri, fontFamily = Fonts.semi, fontSize = 14.sp)
+                Icon(Ic.down, null, Modifier.size(20.dp).graphicsLayer { rotationZ = turn }, tint = p.pri)
             }
         }
+    }
+}
+
+/** Dato suelto dentro de una tarjeta: etiqueta a la izquierda, valor a la derecha. */
+@Composable
+fun InfoLine(label: String, value: String) {
+    val p = LocalPal.current
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(label, Modifier.weight(1f), color = p.onVar, fontFamily = Fonts.medium, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, color = p.on, fontFamily = Fonts.semi, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Fila de opción de Ajustes, con aire y sin burbuja: ícono suelto, título y detalle. */
+@Composable
+fun OptionRow(title: String, sub: String? = null, icon: ImageVector? = null, onClick: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) {
+    val p = LocalPal.current
+    Row(
+        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.tap(pressed = .98f, onClick = onClick) else Modifier).heightIn(min = 60.dp).padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        if (icon != null) Icon(icon, null, Modifier.size(22.dp), tint = p.onVar)
+        Column(Modifier.weight(1f)) {
+            Text(title, color = p.on, fontFamily = Fonts.semi, fontSize = 16.sp)
+            if (sub != null) { Box(Modifier.height(2.dp)); Text(sub, color = p.onVar, fontFamily = Fonts.medium, fontSize = 14.sp, lineHeight = 19.sp) }
+        }
+        trailing?.invoke()
     }
 }
 

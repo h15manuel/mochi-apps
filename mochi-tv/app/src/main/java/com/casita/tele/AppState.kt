@@ -64,7 +64,7 @@ fun org.json.JSONObject.alarmDays(): Set<Int> {
 
 /** Todo lo que la pantalla muestra y las órdenes que manda a la tele. */
 /** Versión del protocolo que entiende esta Mochi TV (ver protocolo/PROTOCOLO.md). */
-const val PROTO = 6
+const val PROTO = 7
 
 class AppState(private val act: MainActivity, private val scope: CoroutineScope) {
     private val t = Transport.get(act)
@@ -91,6 +91,8 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     var apkProgress by mutableIntStateOf(-1)
     var apkResult by mutableStateOf<String?>(null)
     var showWall by mutableStateOf(false)
+    /** Panel de temperatura, RAM y disco abierto en Inicio. */
+    var showSys by mutableStateOf(false)
     val hasWall get() = act.wall != null
     private val lastStreams = mutableStateMapOf<String, JSONObject>()
 
@@ -106,6 +108,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     val configured get() = t.configured()
 
     fun snack(msg: String) {
+        Bitacora.i("PANTALLA", msg)
         snackJob?.cancel()
         snacks.currentSnackbarData?.dismiss()
         snackJob = scope.launch { snacks.showSnackbar(msg) }
@@ -172,9 +175,16 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         loading = false
     }
 
+    private var capturesFixed = false
+
     private fun applyState(s: JSONObject) {
         state = s
         fresh = true
+        // «Captura al abrir un canal» queda siempre encendida (ya no hay interruptor)
+        if (s.has("captures") && !s.optBoolean("captures") && !capturesFixed) {
+            capturesFixed = true
+            scope.launch { call("set", JSONObject().put("screenshot_enabled", true), quiet = true) }
+        }
         scope.launch(Dispatchers.IO) { try { stateFile.writeText(s.toString()) } catch (e: Exception) { } }
     }
 
@@ -216,13 +226,17 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         scope.launch { call("set", JSONObject().put(key, on))?.let { applyState(it); if (msg != null) snack(msg) } }
     }
 
+    private var autoOffArmed = 0L
+
     fun autoTile() {
         val a = state?.optJSONObject("auto") ?: return
         scope.launch {
             when {
                 a.optBoolean("enabled") && a.optBoolean("paused") -> call("resume_auto")?.let { applyState(it); snack("Automático reanudado") }
                 !a.optBoolean("enabled") -> call("set", JSONObject().put("auto_enabled", true))?.let { applyState(it); snack("Twitch automático encendido") }
-                else -> { snack("Para apagarlo usá el interruptor de Ajustes"); tab = 3 }
+                // ya no hay interruptor en Ajustes: se apaga acá, con un segundo toque para no hacerlo sin querer
+                System.currentTimeMillis() - autoOffArmed > 4000 -> { autoOffArmed = System.currentTimeMillis(); snack("Tocá otra vez para apagar el automático") }
+                else -> { autoOffArmed = 0; call("set", JSONObject().put("auto_enabled", false))?.let { applyState(it); snack("Twitch automático apagado") } }
             }
         }
     }
@@ -402,6 +416,52 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
 
     fun touchClose() = touchPool.execute { touchClient.close(); adbConns.values.forEach { it.close() } }
 
+    // ── registro (para mandárselo a Claude si algo falla) ────────────────────
+    var logBusy by mutableStateOf(false)
+
+    fun logSizeKb(): Long = (java.io.File(act.filesDir, "registro").listFiles()?.sumOf { it.length() } ?: 0L) / 1024
+
+    /** Junta el registro del celular y el de la tele de las últimas [hours] horas y abre «Compartir». */
+    fun shareLog(hours: Int) {
+        if (logBusy) return
+        logBusy = true
+        Bitacora.i("REGISTRO", "Compartir las últimas $hours h")
+        scope.launch {
+            try {
+                val file = withContext(Dispatchers.IO) {
+                    val now = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date())
+                    val sb = StringBuilder()
+                    sb.append("Registro de Mochi TV y Mochi Hija · últimas $hours h · $now\n")
+                    sb.append("Mochi TV ${versionName(act)} · protocolo $PROTO · ${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.RELEASE} · camino: ${route.ifEmpty { "—" }}\n")
+                    state?.let { sb.append("Mochi Hija ${it.optString("version").removePrefix("hija ")} · protocolo ${it.optInt("proto")}\n") }
+                    sb.append("\n===== MOCHI TV (celular) =====\n").append(Bitacora.lastHours(hours))
+                    sb.append("\n===== MOCHI HIJA (tele) =====\n")
+                    try {
+                        if ((state?.optInt("proto", 0) ?: 0) >= 7) {
+                            val r = t.call("log", JSONObject().put("hours", hours))
+                            sb.append(String(java.util.zip.GZIPInputStream(r.bytes.inputStream()).readBytes(), Charsets.UTF_8))
+                        } else {
+                            val r = t.call("log", JSONObject())
+                            sb.append("(Mochi Hija vieja: solo sus últimas líneas)\n").append(r.json?.optString("log") ?: "")
+                        }
+                    } catch (e: Exception) { sb.append("No pude traer el registro de la tele: ${e.message}\n") }
+                    val dir = java.io.File(act.cacheDir, "registro").apply { mkdirs() }
+                    dir.listFiles()?.forEach { it.delete() }
+                    java.io.File(dir, "mochi-registro-" + now.replace(' ', '_').replace(":", "") + ".txt").apply { writeText(sb.toString()) }
+                }
+                val uri = androidx.core.content.FileProvider.getUriForFile(act, "com.casita.tele.archivos", file)
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                    .putExtra(android.content.Intent.EXTRA_SUBJECT, "Registro de Mochi TV (${hours} h)")
+                    .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                act.startActivity(android.content.Intent.createChooser(send, "Mandar el registro"))
+            } catch (e: Exception) {
+                snack("No pude armar el registro: " + (e.message ?: "error"))
+            }
+            logBusy = false
+        }
+    }
+
     // ── otros aparatos por ADB ───────────────────────────────────────────────
     var adbDevices by mutableStateOf(loadAdb())
     /** "" = el Chromecast con Mochi Hija (siempre el predeterminado). */
@@ -462,7 +522,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
                 sheet = null
                 snack("${dev.name} quedó guardada ✦")
             } catch (e: Exception) {
-                adbMsg = when (e) {
+                Bitacora.w("ADB", "$ip:$port: " + e); adbMsg = when (e) {
                     is java.net.ConnectException, is java.net.SocketTimeoutException -> "No contesta en $ip:$port. En esa tele activá la depuración por red (Opciones de desarrollador) y revisá el puerto."
                     else -> e.message ?: "No pude conectar"
                 }
@@ -529,7 +589,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
                 p.edit().putLong("upd_checked", System.currentTimeMillis()).apply()
                 if (force) snack(if (tvUpdate() == null && hijaUpdate() == null) "Todo al día ✦" else "Hay actualizaciones")
             } catch (e: Exception) {
-                updError = e.message
+                updError = e.message; Bitacora.w("ACTUALIZAR", "buscar: " + e.message)
                 if (force) snack(e.message ?: "No pude revisar GitHub")
             }
             updChecking = false
@@ -681,7 +741,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
                 try { act.startForegroundService(android.content.Intent(act, EscuchaService::class.java)) } catch (e: Exception) { }
                 refresh()
             } catch (e: Exception) {
-                pairMsg = e.message ?: "No se pudo vincular"
+                pairMsg = e.message ?: "No se pudo vincular"; Bitacora.w("VINCULAR", "falló: " + pairMsg)
             }
             pairBusy = false
         }
