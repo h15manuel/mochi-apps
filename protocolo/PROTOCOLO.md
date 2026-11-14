@@ -1,6 +1,6 @@
 # Protocolo Mochi TV (Mamá) ↔ Mochi Hija
 
-**Versión del protocolo: 5**
+**Versión del protocolo: 6**
 
 Este archivo es el contrato entre las dos apps. Mochi TV (`com.casita.tele`, celular) decide qué pedir;
 Mochi Hija (`com.casita.hija`, Chromecast) es la única que toca la tele (ADB por Shizuku).
@@ -26,6 +26,7 @@ Si una función nueva necesita que la tele haga algo distinto, se cambia **aquí
 | 2 | 3.5 | 1.9 | Despertador: `set` acepta `alarm_days` (lista 1‑7, 1 = domingo) y `alarm_volume` (‑1 = no tocar, 0‑100); `state.alarm` incluye `days` y `volume` |
 | 4 | 4.0 | 2.3 | Vinculación con código (`/pair/*`, ver sección 5); orden `rotate_key` (solo Wi‑Fi); `set` acepta `telegram_enabled` y `eventsub_enabled`; Telegram encendido por defecto si hay token |
 | 5 | 4.1 | 2.4 | `shot` devuelve un **JPEG** de hasta 1280 px de ancho (antes PNG de 1920 px): la Hija lo arma desde la captura cruda, sin comprimir a PNG. Compatible en los dos sentidos: Mamá decodifica JPEG o PNG |
+| 6 | 4.3 | 2.5 | Vinculación: el anuncio mDNS suma el atributo `nombre` (nombre del aparato en Android TV) y `/pair/hola` responde `device`. Mochi TV además busca la tele recorriendo la red (POST `/pair/hola` a cada IP de su /24), así no hace falta escribir la IP |
 | 3 | 3.7 | 2.1 | Nueva orden `tv_volume` `{level}`: activa CEC, baja la TV a 0 y la sube a `level`, y apaga CEC si estaba apagado |
 
 ## 2. Transporte
@@ -104,8 +105,9 @@ Para que un aparato nuevo quede funcionando sin cargar claves a mano. **Solo por
 
 **Cuándo escucha la tele:** solo si no tiene claves (modo `recibir`, permanente hasta recibirlas) o si se pidió en su
 pantalla con «Vincular un celular» (modo `entregar`, 5 minutos). Nunca por una orden remota.
-Mientras está en uno de esos modos se anuncia por mDNS como `_mochihija._tcp` (atributos `modo`, `v`) y muestra en
-pantalla un código de 6 dígitos al azar y su IP.
+Mientras está en uno de esos modos se anuncia por mDNS como `_mochihija._tcp` (atributos `modo`, `v`, `nombre`) y muestra en
+pantalla un código de 6 dígitos al azar, su nombre y su IP. Mochi TV la encuentra por mDNS o recorriendo la /24 del Wi‑Fi
+(solo contesta `hola` una tele en modo vincular).
 
 **Reglas del código:** vence a los 5 minutos, sirve una sola vez, y tras 3 intentos fallidos se genera otro (en
 `entregar` se cierra). Solo se aceptan IPs privadas (10/8, 172.16/12, 192.168/16, enlace local).
@@ -113,7 +115,7 @@ pantalla un código de 6 dígitos al azar y su IP.
 **Pasos** (`POST http://<tele>:8767/pair/<paso>`, JSON, sin firma HMAC):
 | Paso | Envía Mochi TV | Responde la tele |
 |---|---|---|
-| `hola` | `{}` | `{mode: recibir|entregar, v, name}` |
+| `hola` | `{}` | `{mode: recibir|entregar, v, name, device}` (`device` desde la Hija 2.5) |
 | `r1` | `{sid, r1}` | `{r1}` |
 | `r2` | `{sid, r2}` | `{r2}` |
 | `r3` | `{sid, r3}` | `{r3}` (si el código está mal: error y cuenta un intento) |

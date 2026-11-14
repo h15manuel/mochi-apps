@@ -64,6 +64,15 @@ final class Pairing {
 
     Pairing(Core core) { this.core = core; }
 
+    /** Nombre del aparato como lo muestra Android TV (Ajustes → Acerca de → Nombre), para que Mochi TV lo reconozca. */
+    static String deviceName(Context ctx) {
+        String n = null;
+        try { n = android.provider.Settings.Global.getString(ctx.getContentResolver(), "device_name"); } catch (Exception ignored) { }
+        if (n == null || n.trim().isEmpty()) n = android.os.Build.MODEL;
+        n = n.replaceAll("[\\p{Cntrl}]", "").trim();
+        return n.length() > 40 ? n.substring(0, 40) : n;
+    }
+
     static boolean hasKeys(Store s) { return s.secret("mailbox_key").length() >= 32; }
 
     // ── encender / apagar ────────────────────────────────────────────────────
@@ -119,7 +128,7 @@ final class Pairing {
         try {
             return new JSONObject().put("mode", mode).put("code", code)
                     .put("seconds", Math.max(0, (codeUntil - System.currentTimeMillis()) / 1000))
-                    .put("address", core.lanAddress());
+                    .put("address", core.lanAddress()).put("device", deviceName(core.ctx));
         } catch (Exception e) { return null; }
     }
 
@@ -132,11 +141,13 @@ final class Pairing {
             if (nsdListener != null) { try { nsd.unregisterService(nsdListener); } catch (Exception ignored) { } nsdListener = null; }
             if (!on) return;
             NsdServiceInfo si = new NsdServiceInfo();
-            si.setServiceName("Mochi Hija");
+            String name = deviceName(core.ctx);
+            si.setServiceName("Mochi Hija " + name);
             si.setServiceType(SERVICE);
             si.setPort(core.store.cfg.optInt("lan_port", 8767));
             si.setAttribute("modo", mode);
             si.setAttribute("v", "1");
+            si.setAttribute("nombre", name);
             nsdListener = new NsdManager.RegistrationListener() {
                 @Override public void onServiceRegistered(NsdServiceInfo s) { Log.i("VINCULAR", "Anunciada en el Wi-Fi"); }
                 @Override public void onRegistrationFailed(NsdServiceInfo s, int e) { Log.w("VINCULAR", "No pude anunciarme en el Wi-Fi (" + e + ")"); }
@@ -163,7 +174,7 @@ final class Pairing {
         String ip = from.getHostAddress();
         switch (step) {
             case "hola":
-                return new JSONObject().put("mode", mode).put("v", 1).put("name", "Mochi Hija " + Core.VERSION);
+                return new JSONObject().put("mode", mode).put("v", 1).put("name", "Mochi Hija " + Core.VERSION).put("device", deviceName(core.ctx));
             case "r1": {
                 if (sid != null && now < sidUntil && !ip.equals(peer)) throw new IllegalStateException("Otro celular se está vinculando; probá en un minuto");
                 String s = in.getString("sid");

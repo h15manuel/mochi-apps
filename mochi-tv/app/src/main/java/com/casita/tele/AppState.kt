@@ -37,7 +37,11 @@ sealed class Sheet {
     /** give = darle claves a una tele nueva · take = recibirlas de la tele (celular nuevo) */
     data class Pair(val give: Boolean, val address: String? = null) : Sheet()
     data class Backup(val export: Boolean) : Sheet()
+    object AddAdb : Sheet()
 }
+
+/** Otro aparato manejado directo por ADB (por ejemplo la TCL), guardado en el celular. */
+data class AdbDev(val host: String, val port: Int, val name: String) { val id get() = "$host:$port" }
 
 /** Lo que se está editando en el despertador (sobrevive a ir y volver de la lista de canales). */
 data class AlarmDraft(val time: String, val url: String, val on: Boolean, val days: Set<Int> = ALL_DAYS, val volume: Int = -1)
@@ -60,7 +64,7 @@ fun org.json.JSONObject.alarmDays(): Set<Int> {
 
 /** Todo lo que la pantalla muestra y las órdenes que manda a la tele. */
 /** Versión del protocolo que entiende esta Mochi TV (ver protocolo/PROTOCOLO.md). */
-const val PROTO = 5
+const val PROTO = 6
 
 class AppState(private val act: MainActivity, private val scope: CoroutineScope) {
     private val t = Transport.get(act)
@@ -379,15 +383,100 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     }
 
     // ── control remoto ───────────────────────────────────────────────────────
-    fun key(k: String) = scope.launch { call("key", JSONObject().put("key", k)) }
+    /** Botón del control: a la Hija (Chromecast) o, si está elegido otro aparato, directo por ADB. */
+    fun key(k: String) {
+        if (adbTarget != null) { touch("k $k"); return }
+        scope.launch { call("key", JSONObject().put("key", k)) }
+    }
 
     fun touch(line: String) {
+        val dev = adbTarget
         touchPool.execute {
-            try { touchClient.send(line) } catch (e: Exception) { scope.launch { snack("Touchpad: " + (e.message ?: "sin conexión")) } }
+            try {
+                if (dev != null) adbTv(dev).send(line) else touchClient.send(line)
+            } catch (e: Exception) {
+                scope.launch { snack((if (dev != null) dev.name + ": " else "Touchpad: ") + (e.message ?: "sin conexión")) }
+            }
         }
     }
 
-    fun touchClose() = touchPool.execute { touchClient.close() }
+    fun touchClose() = touchPool.execute { touchClient.close(); adbConns.values.forEach { it.close() } }
+
+    // ── otros aparatos por ADB ───────────────────────────────────────────────
+    var adbDevices by mutableStateOf(loadAdb())
+    /** "" = el Chromecast con Mochi Hija (siempre el predeterminado). */
+    var ctrlTarget by mutableStateOf(t.pref("ctrl_target"))
+    val adbTarget get() = adbDevices.firstOrNull { it.id == ctrlTarget }
+    private val adbConns = java.util.concurrent.ConcurrentHashMap<String, AdbTv>()
+    var adbMsg by mutableStateOf<String?>(null)
+    var adbBusy by mutableStateOf(false)
+
+    private fun loadAdb(): List<AdbDev> = try {
+        JSONArray(t.pref("adb_devices").ifEmpty { "[]" }).objects().map { AdbDev(it.getString("host"), it.optInt("port", 5555), it.optString("name")) }
+    } catch (e: Exception) { emptyList() }
+
+    private fun saveAdb(list: List<AdbDev>) {
+        adbDevices = list
+        t.setPref("adb_devices", JSONArray(list.map { JSONObject().put("host", it.host).put("port", it.port).put("name", it.name) }).toString())
+    }
+
+    /** La llave de este celular para ADB: se crea una vez y queda cifrada (va en la copia cifrada). */
+    private fun adbKeys(): java.security.KeyPair {
+        var k = t.pref("adb_key")
+        if (k.isEmpty()) { k = Adb.newKey(); t.setPref("adb_key", k) }
+        return Adb.keyPair(k)
+    }
+
+    val adbFingerprint get() = try { Adb.fingerprint(adbKeys().public as java.security.interfaces.RSAPublicKey) } catch (e: Exception) { "" }
+
+    private fun adbTv(d: AdbDev) = adbConns.getOrPut(d.id) { AdbTv(d.host, d.port, adbKeys()) }
+
+    fun selectTarget(id: String) {
+        if (id == ctrlTarget) return
+        touchClose()
+        ctrlTarget = id
+        t.setPref("ctrl_target", id)
+    }
+
+    /** Conecta con un aparato nuevo; la primera vez la tele pregunta si permite la depuración. */
+    fun addAdb(ip: String, portText: String) {
+        if (adbBusy) return
+        val port = portText.trim().ifEmpty { "5555" }.toIntOrNull()
+        if (port == null || port !in 1..65535) { adbMsg = "El puerto es un número (normalmente 5555)"; return }
+        adbBusy = true
+        adbMsg = "Conectando…"
+        scope.launch {
+            try {
+                val dev = withContext(Dispatchers.IO) {
+                    val host = Vincular.parseAddress(ip).substringBefore(':')   // solo IPs de la red de casa
+                    val tv = AdbTv(host, port, adbKeys())
+                    try {
+                        tv.conn(90) { scope.launch { adbMsg = "Mirá la tele: aceptá «¿Permitir la depuración?» y marcá «Permitir siempre desde esta computadora»." } }
+                        AdbDev(host, port, tv.model().ifEmpty { "Tele $host" })
+                    } finally { tv.close() }
+                }
+                saveAdb(adbDevices.filter { it.id != dev.id } + dev)
+                adbConns.remove(dev.id)?.close()
+                selectTarget(dev.id)
+                adbMsg = null
+                sheet = null
+                snack("${dev.name} quedó guardada ✦")
+            } catch (e: Exception) {
+                adbMsg = when (e) {
+                    is java.net.ConnectException, is java.net.SocketTimeoutException -> "No contesta en $ip:$port. En esa tele activá la depuración por red (Opciones de desarrollador) y revisá el puerto."
+                    else -> e.message ?: "No pude conectar"
+                }
+            }
+            adbBusy = false
+        }
+    }
+
+    fun removeAdb(d: AdbDev) {
+        adbConns.remove(d.id)?.let { c -> touchPool.execute { c.close() } }
+        saveAdb(adbDevices.filter { it.id != d.id })
+        if (ctrlTarget == d.id) selectTarget("")
+        snack("Quité ${d.name}")
+    }
 
     // ── apps de la tele ──────────────────────────────────────────────────────
     fun openApps(kind: String?) {
@@ -530,10 +619,30 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     /** Busca teles que muestran un código (solo mientras la app está a la vista). */
     fun startFinder() {
         if (finder != null) return
-        finder = Vincular.Finder(act) { tele -> scope.launch { teles = teles + (tele.address to tele) } }.also { it.start() }
+        finder = Vincular.Finder(act) { tele -> scope.launch { teles = teles + (tele.address to mergeName(tele)) } }.also { it.start() }
     }
 
     fun stopFinder() { finder?.stop(); finder = null }
+
+    var scanning by mutableStateOf(false)
+
+    /** Busca la tele recorriendo el Wi‑Fi (además del mDNS), para no tener que escribir su IP. */
+    fun scanTeles() {
+        if (scanning) return
+        scanning = true
+        startFinder()
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    Vincular.sweep(act) { tele -> scope.launch { teles = teles + (tele.address to mergeName(tele)) } }
+                }
+            } catch (e: Exception) { snack(e.message ?: "No pude buscar en el Wi‑Fi") }
+            scanning = false
+        }
+    }
+
+    /** Si el mDNS ya la había encontrado sin nombre (o al revés), quedarse con el nombre. */
+    private fun mergeName(t: Vincular.Tele) = if (t.name.isEmpty()) teles[t.address]?.let { t.copy(name = it.name) } ?: t else t
 
     /** Tele nueva esperando claves (anunciada en el Wi‑Fi). */
     val newTv get() = teles.values.firstOrNull { it.mode == "recibir" && it.address != t.lanAddress() }
@@ -551,7 +660,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
                 val msg = withContext(Dispatchers.IO) {
                     val addr = Vincular.parseAddress(address)
                     val hi = Vincular.hello(addr)
-                    if (give && hi.optString("mode") != "recibir") throw Exception("Esa tele ya tiene claves. Para pasárselas a este celular usá «Copiar claves de mi tele».")
+                    if (give && hi.optString("mode") != "recibir") throw Exception("Esa tele ya tiene claves. Para pasárselas a este celular usá «Traer las claves desde mi tele».")
                     if (!give && hi.optString("mode") != "entregar") throw Exception("En la tele tocá «Vincular un celular» para que muestre el código.")
                     if (give) {
                         val bundle = Vincular.bundleForNewTv(t)

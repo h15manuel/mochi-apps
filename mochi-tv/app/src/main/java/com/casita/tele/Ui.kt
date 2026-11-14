@@ -48,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -350,6 +351,42 @@ fun CardHeader(icon: ImageVector, title: String) {
             Icon(icon, null, Modifier.size(22.dp), tint = Color.White)
         }
         Text(title, color = p.on, fontFamily = Fonts.medium, fontSize = 22.sp, letterSpacing = (-.01).em)
+    }
+}
+
+/**
+ * Tarjeta plegable de Ajustes: el encabezado (ícono + título + resumen) abre y cierra el contenido.
+ * Recuerda si estaba abierta mientras la app sigue viva.
+ */
+@Composable
+fun Section(icon: ImageVector, title: String, summary: String? = null, open: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    val p = LocalPal.current
+    var expanded by androidx.compose.runtime.saveable.rememberSaveable(title) { mutableStateOf(open) }
+    val turn by animateFloatAsState(if (expanded) 180f else 0f, springSoft(), label = "chevron")
+    Card(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().tap(pressed = .98f) { expanded = !expanded },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(Modifier.size(42.dp).clip(CircleShape).background(p.vivid), contentAlignment = Alignment.Center) {
+                Icon(icon, null, Modifier.size(22.dp), tint = Color.White)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(title, color = p.on, fontFamily = Fonts.medium, fontSize = 22.sp, letterSpacing = (-.01).em, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (summary != null && !expanded) Sub(summary, maxLines = 1)
+            }
+            Icon(Ic.down, if (expanded) "Cerrar" else "Abrir", Modifier.size(26.dp).graphicsLayer { rotationZ = turn }, tint = p.onVar)
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            expanded,
+            enter = androidx.compose.animation.expandVertically(springSoft()) + fadeIn(tween(180)),
+            exit = androidx.compose.animation.shrinkVertically(tween(200)) + fadeOut(tween(120)),
+        ) {
+            Column {
+                Box(Modifier.height(12.dp))
+                content()
+            }
+        }
     }
 }
 

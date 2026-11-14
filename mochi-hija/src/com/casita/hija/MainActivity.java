@@ -107,9 +107,9 @@ public class MainActivity extends Activity {
             boolean receive = p.optString("mode").equals("recibir");
             pairTitle.setText(receive ? "Vincular con Mochi TV" : "Vincular un celular nuevo");
             pairCode.setText(code.length() == 6 ? code.substring(0, 3) + " " + code.substring(3) : code);
-            pairInfo.setText((receive ? "En Mochi TV aparece «Tele nueva encontrada»: tocá Vincular y escribí este código."
-                    : "En el celular nuevo, Mochi TV → «Vincular con mi tele» y escribí este código.")
-                    + "\nEsta tele: " + p.optString("address", "sin Wi-Fi") + " · vence en " + (s / 60) + ":" + String.format(java.util.Locale.US, "%02d", s % 60));
+            pairInfo.setText((receive ? "En Mochi TV: Ajustes → Vincular → «Vincular tele nueva». La encuentra sola: solo escribí este código."
+                    : "En el celular nuevo: Mochi TV → «Traer las claves desde mi tele» y escribí este código.")
+                    + "\nEsta tele: " + p.optString("device", "") + " · " + p.optString("address", "sin Wi-Fi") + " · vence en " + (s / 60) + ":" + String.format(java.util.Locale.US, "%02d", s % 60));
             pairBtn.setText("Cancelar");
         }
         pairBtn.setVisibility(keys ? android.view.View.VISIBLE : android.view.View.GONE);

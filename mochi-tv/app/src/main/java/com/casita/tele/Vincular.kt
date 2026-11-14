@@ -35,8 +35,8 @@ object Vincular {
     const val SERVICE = "_mochihija._tcp."
     private val rnd = SecureRandom()
 
-    /** Tele encontrada en el Wi‑Fi (anunciada solo mientras muestra un código). */
-    data class Tele(val address: String, val mode: String)
+    /** Tele encontrada en el Wi‑Fi (anunciada solo mientras muestra un código). [name]: nombre del aparato (Hija 2.5+). */
+    data class Tele(val address: String, val mode: String, val name: String = "")
 
     // ── buscar en el Wi‑Fi (NSD / mDNS) ──────────────────────────────────────
     class Finder(private val ctx: Context, private val onFound: (Tele) -> Unit) {
@@ -64,7 +64,8 @@ object Vincular {
                                 val host = r.host ?: return
                                 if (host !is Inet4Address || !privateIp(host)) return
                                 val mode = r.attributes["modo"]?.toString(Charsets.UTF_8) ?: "recibir"
-                                onFound(Tele(host.hostAddress + ":" + r.port, mode))
+                                val name = r.attributes["nombre"]?.toString(Charsets.UTF_8) ?: ""
+                                onFound(Tele(host.hostAddress + ":" + r.port, mode, name))
                             }
                         })
                     } catch (e: Exception) { }
@@ -79,6 +80,47 @@ object Vincular {
             listener = null
             try { lock?.release() } catch (e: Exception) { }
             lock = null
+        }
+    }
+
+    // ── buscar recorriendo la red (por si el router no deja pasar el mDNS) ──────
+    /**
+     * Pregunta «hola» al puerto de Mochi Hija en cada dirección del Wi‑Fi (la /24 del celular).
+     * Solo contesta una tele que está mostrando un código. Tarda unos segundos.
+     */
+    fun sweep(ctx: Context, port: Int = 8767, onFound: (Tele) -> Unit) {
+        val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val net = cm.activeNetwork ?: throw Exception("Conectate al Wi‑Fi de casa")
+        val caps = cm.getNetworkCapabilities(net)
+        if (caps == null || !(caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)))
+            throw Exception("Conectate al Wi‑Fi de casa")
+        val mine = cm.getLinkProperties(net)?.linkAddresses?.map { it.address }?.firstOrNull { it is Inet4Address && privateIp(it) }
+            ?: throw Exception("No encuentro la dirección del celular en el Wi‑Fi")
+        val b = mine.address
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(48)
+        try {
+            for (last in 1..254) {
+                if (last == (b[3].toInt() and 0xff)) continue
+                val ip = "${b[0].toInt() and 0xff}.${b[1].toInt() and 0xff}.${b[2].toInt() and 0xff}.$last"
+                pool.execute {
+                    try {
+                        val c = net.openConnection(URL("http://$ip:$port/pair/hola")) as HttpURLConnection
+                        c.connectTimeout = 400; c.readTimeout = 2500
+                        c.requestMethod = "POST"; c.doOutput = true
+                        c.setRequestProperty("Content-Type", "application/json")
+                        c.outputStream.use { it.write("{}".toByteArray()) }
+                        if (c.responseCode == 200) {
+                            val j = JSONObject(c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) })
+                            val mode = j.optString("mode")
+                            if (mode == "recibir" || mode == "entregar") onFound(Tele("$ip:$port", mode, j.optString("device")))
+                        }
+                        c.disconnect()
+                    } catch (e: Exception) { }
+                }
+            }
+        } finally {
+            pool.shutdown()
+            pool.awaitTermination(12, java.util.concurrent.TimeUnit.SECONDS)
         }
     }
 
@@ -209,7 +251,7 @@ object Vincular {
 
     // ── copia cifrada con contraseña (PBKDF2-SHA256 + AES-256-GCM) ───────────
     private const val ITER = 310_000
-    private val MY_KEYS = arrayOf("token", "key", "twitch_id", "twitch_secret", "tw_user_token", "tw_refresh", "gh_token", "tele_bundle")
+    private val MY_KEYS = arrayOf("token", "key", "twitch_id", "twitch_secret", "tw_user_token", "tw_refresh", "gh_token", "tele_bundle", "adb_key", "adb_devices")
 
     private fun pbkdf2(pass: CharArray, salt: ByteArray, iter: Int): ByteArray =
         SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(PBEKeySpec(pass, salt, iter, 256)).encoded

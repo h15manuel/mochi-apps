@@ -2,6 +2,8 @@ package com.casita.tele
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,7 +50,26 @@ fun ControlScreen(app: AppState) {
     var pad by rememberSaveable { mutableStateOf(false) }
     val haptic = rememberHaptic()
 
-    if (app.route == "telegram") {
+    // ── a qué aparato le habla el control ──
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        FilterChip("Chromecast", app.ctrlTarget.isEmpty() || app.adbTarget == null, icon = Ic.tv) { app.selectTarget("") }
+        app.adbDevices.forEach { d ->
+            var armed by remember(d.id) { mutableStateOf(false) }
+            androidx.compose.runtime.LaunchedEffect(armed) { if (armed) { delay(3000); armed = false } }
+            val sel = app.ctrlTarget == d.id
+            FilterChip(if (armed) "¿Quitar? Tocá otra vez" else d.name, sel, icon = Ic.tv) {
+                when {
+                    armed -> { armed = false; app.removeAdb(d) }
+                    sel -> armed = true          // tocar el que ya está elegido ofrece quitarlo
+                    else -> app.selectTarget(d.id)
+                }
+            }
+        }
+        FilterChip("Agregar", false, icon = Ic.add) { app.sheet = Sheet.AddAdb }
+    }
+    Gap(16.dp)
+
+    if (app.adbTarget == null && app.route == "telegram") {
         Card(Modifier.fillMaxWidth()) {
             CardHeader(Ic.wifi, "Fuera de casa")
             Gap(12.dp)
@@ -62,6 +83,8 @@ fun ControlScreen(app: AppState) {
         if (pad) app.touch("p") else app.touchClose()
     }
     DisposableEffect(Unit) { onDispose { app.touchClose() } }
+    // el touchpad abierto sigue al aparato elegido
+    androidx.compose.runtime.LaunchedEffect(app.ctrlTarget) { if (pad) app.touch("p") }
     Gap(18.dp)
 
     if (!pad) {
