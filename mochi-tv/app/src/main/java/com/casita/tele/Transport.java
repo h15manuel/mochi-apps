@@ -488,6 +488,9 @@ public final class Transport {
     }
 
     private void handlePost(JSONObject post) {
+        // Solo vale lo que llega del canal privado: cualquiera puede agregar el bot a otro canal y escribirle.
+        JSONObject chat = post.optJSONObject("chat");
+        if (chat == null || channel() == 0 || chat.optLong("id") != channel()) { Log.w(TAG, "mensaje de otro canal, ignorado"); return; }
         String text = post.optString("text", post.optString("caption", ""));
         if (text.startsWith("{\"e\"")) { handleEvent(text); return; }
         if (!text.startsWith("{\"re\"")) return;
