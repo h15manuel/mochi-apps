@@ -1,6 +1,6 @@
 # Protocolo Mochi TV (Mamá) ↔ Mochi Hija
 
-**Versión del protocolo: 4**
+**Versión del protocolo: 5**
 
 Este archivo es el contrato entre las dos apps. Mochi TV (`com.casita.tele`, celular) decide qué pedir;
 Mochi Hija (`com.casita.hija`, Chromecast) es la única que toca la tele (ADB por Shizuku).
@@ -25,6 +25,7 @@ Si una función nueva necesita que la tele haga algo distinto, se cambia **aquí
 | 1 | 3.0 | 1.6 | `state` incluye `proto` |
 | 2 | 3.5 | 1.9 | Despertador: `set` acepta `alarm_days` (lista 1‑7, 1 = domingo) y `alarm_volume` (‑1 = no tocar, 0‑100); `state.alarm` incluye `days` y `volume` |
 | 4 | 4.0 | 2.3 | Vinculación con código (`/pair/*`, ver sección 5); orden `rotate_key` (solo Wi‑Fi); `set` acepta `telegram_enabled` y `eventsub_enabled`; Telegram encendido por defecto si hay token |
+| 5 | 4.1 | 2.4 | `shot` devuelve un **JPEG** de hasta 1280 px de ancho (antes PNG de 1920 px): la Hija lo arma desde la captura cruda, sin comprimir a PNG. Compatible en los dos sentidos: Mamá decodifica JPEG o PNG |
 | 3 | 3.7 | 2.1 | Nueva orden `tv_volume` `{level}`: activa CEC, baja la TV a 0 y la sube a `level`, y apaga CEC si estaba apagado |
 
 ## 2. Transporte
@@ -44,7 +45,7 @@ Dos caminos con **la misma clave secreta compartida** (`mailbox_key`, HMAC-SHA25
   - **Bot de la tele** (bot A): lo usa la hija. Además responde `/estado` y `/captura` en tu chat.
   - **@My_galeria_bot** (bot B): lo usa la mamá para dejar órdenes y leer respuestas y avisos.
 - Orden (mamá → canal): `{"m": "<json interno>", "s": "<hmac(clave, json interno)>"}`, con el json interno `{"id","cmd","a"(argumentos),"ts"}`.
-- Respuesta (hija → canal): `{"re": id, "ok": true, "z": base64(zlib(json))}` o `{"re": id, "ok": false, "e": "motivo"}`. La captura va como **archivo** PNG con el texto `{"re": id, "ok": true}`. Las órdenes y respuestas se borran a los 2 minutos.
+- Respuesta (hija → canal): `{"re": id, "ok": true, "z": base64(zlib(json))}` o `{"re": id, "ok": false, "e": "motivo"}`. La captura va como **archivo** JPEG (`tele.jpg`; PNG si la Hija es anterior a la 2.4) con el texto `{"re": id, "ok": true}`. Las órdenes y respuestas se borran a los 2 minutos.
 - La mamá prueba primero el Wi‑Fi (4 s de espera) y, si no llega, usa Telegram.
 
 ## 4. Avisos (Hija → Mamá)
@@ -75,7 +76,7 @@ Los avisos se borran del canal a las 6 h (el pulso, a los 15 min). La mamá desc
 | Orden | Argumentos | Qué hace |
 |---|---|---|
 | `state` | — | Estado completo: canal actual, si se reproduce, lista con en vivo/espectadores/fotos, automático, despertador (`time`, `url`, `content`), `settings`, `sys` (RAM y disco), `chan_times` (inicio, fin y duración de cada canal), temperatura de la última hora, Shizuku, versión, `lan` |
-| `shot` | — | Captura PNG de la pantalla |
+| `shot` | — | Captura de la pantalla en JPEG, hasta 1280 px de ancho (Hija < 2.4: PNG) |
 | `open` | `channel` | Abre el canal en Twitch y comprueba que suene (el automático espera `manual_hold_minutes`, 60 por defecto) |
 | `key` | `key` | Tecla del control (ver lista del touchpad) |
 | `toggle` | `what`: `auto` / `alarm` / `captures` | Invierte el valor (obsoleta: Mamá manda `set` con el valor que se ve) |

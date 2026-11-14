@@ -93,6 +93,60 @@ final class Device {
         }
     }
 
+    /** Tamaño de la última captura cruda (para reservar la memoria justa la próxima vez). */
+    private static volatile int rawHint = 1920 * 1080 * 4 + 16;
+
+    /**
+     * Captura rápida para mandar: pide la imagen cruda (sin el PNG, que es lo que más tarda en un procesador
+     * chico) y la deja en un JPEG de hasta maxW de ancho (~150 kB en vez de 2-4 MB). Si el formato no es el
+     * esperado, usa la captura PNG de siempre.
+     */
+    byte[] screenshotJpeg(int maxW) throws Exception {
+        synchronized (lock) {
+            long t0 = android.os.SystemClock.elapsedRealtime();
+            Shell.Result r = Shell.runBig("screencap", 25, rawHint);
+            byte[] jpeg = r.code == 0 ? rawToJpeg(r.out, r.len, maxW) : null;
+            if (jpeg != null) {
+                Log.i("CAPTURA", (jpeg.length >> 10) + " kB en " + (android.os.SystemClock.elapsedRealtime() - t0) + " ms");
+                return jpeg;
+            }
+            Log.w("CAPTURA", "cruda no sirvió (rc=" + r.code + ", " + r.len + " bytes); uso PNG");
+        }
+        return Cards.toJpeg(screenshot(), maxW);
+    }
+
+    /** Formato de «screencap» sin -p: ancho, alto, formato (1 = RGBA_8888) [y espacio de color], luego los píxeles. */
+    static byte[] rawToJpeg(byte[] d, int n, int maxW) {
+        if (d == null || n < 16) return null;
+        java.nio.ByteBuffer hb = java.nio.ByteBuffer.wrap(d, 0, 16).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        int w = hb.getInt(0), h = hb.getInt(4), f = hb.getInt(8);
+        if (w <= 0 || h <= 0 || w > 4096 || h > 4096 || f != 1) return null;
+        int px = w * h * 4;
+        int head = n - px;
+        if (head != 12 && head != 16) return null;
+        rawHint = n;
+        System.arraycopy(d, head, d, 0, px);   // los píxeles al principio, sin otro arreglo de 8 MB
+        android.graphics.Bitmap b = null;
+        try {
+            b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+            b.copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(d, 0, px));
+            b.setHasAlpha(false);              // la pantalla es opaca: el JPEG ignora el canal alfa
+            if (w > maxW) {
+                android.graphics.Bitmap s = android.graphics.Bitmap.createScaledBitmap(b, maxW, Math.round(h * maxW / (float) w), true);
+                b.recycle();
+                b = s;
+            }
+            java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream(256 * 1024);
+            if (!b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, o)) return null;
+            return o.toByteArray();
+        } catch (Throwable t) {
+            Log.w("CAPTURA", "cruda → JPEG: " + t);
+            return null;
+        } finally {
+            if (b != null) b.recycle();
+        }
+    }
+
     static boolean pngIntact(byte[] png) {
         if (png == null || png.length < 33 || (png[0] & 0xff) != 0x89 || png[1] != 'P' || png[2] != 'N' || png[3] != 'G') return false;
         int pos = 8;

@@ -60,7 +60,7 @@ fun org.json.JSONObject.alarmDays(): Set<Int> {
 
 /** Todo lo que la pantalla muestra y las órdenes que manda a la tele. */
 /** Versión del protocolo que entiende esta Mochi TV (ver protocolo/PROTOCOLO.md). */
-const val PROTO = 4
+const val PROTO = 5
 
 class AppState(private val act: MainActivity, private val scope: CoroutineScope) {
     private val t = Transport.get(act)
@@ -174,25 +174,34 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         scope.launch(Dispatchers.IO) { try { stateFile.writeText(s.toString()) } catch (e: Exception) { } }
     }
 
-    fun loadShot() {
+    /** quiet: al abrir la app no se avisa si falla (ya lo dice el estado). */
+    fun loadShot(quiet: Boolean = false) {
         if (shotLoading) return
         shotLoading = true
         scope.launch {
             try {
                 val res = withContext(Dispatchers.IO) {
                     val r = t.call("shot", JSONObject())
-                    val o = BitmapFactory.Options().apply { inSampleSize = 2 }
-                    val bmp = BitmapFactory.decodeByteArray(r.bytes, 0, r.bytes.size, o)
+                    val b = r.bytes
+                    // La Hija 2.4+ manda un JPEG de 1280 px listo; la vieja, un PNG de 1920 px que se achica a la mitad.
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(b, 0, b.size, bounds)
+                    val sample = if (bounds.outWidth > 1600) 2 else 1
+                    val bmp = BitmapFactory.decodeByteArray(b, 0, b.size, BitmapFactory.Options().apply { inSampleSize = sample })
                     if (bmp != null) try {
-                        val out = ByteArrayOutputStream()
-                        bmp.compress(Bitmap.CompressFormat.JPEG, 82, out)
-                        shotFile.writeBytes(out.toByteArray())
+                        val isJpeg = b.size > 2 && b[0] == 0xFF.toByte() && b[1] == 0xD8.toByte()
+                        if (isJpeg && sample == 1) shotFile.writeBytes(b)
+                        else {
+                            val out = ByteArrayOutputStream()
+                            bmp.compress(Bitmap.CompressFormat.JPEG, 82, out)
+                            shotFile.writeBytes(out.toByteArray())
+                        }
                     } catch (e: Exception) { }
                     bmp?.asImageBitmap() to r.route
                 }
-                if (res.first == null) snack("La captura llegó ilegible") else { shot = res.first; shotAt = clock() }
+                if (res.first == null) { if (!quiet) snack("La captura llegó ilegible") } else { shot = res.first; shotAt = clock() }
                 noteRoute(res.second)
-            } catch (e: Exception) { snack(e.message ?: "No pude capturar") }
+            } catch (e: Exception) { if (!quiet) snack(e.message ?: "No pude capturar") }
             shotLoading = false
         }
     }
@@ -279,8 +288,8 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
             val r = call("open", JSONObject().put("channel", login)) ?: return@launch
             snack(clean(r.optString("message", "Listo")))
             delay(7000)
+            loadShot()      // la captura y el estado viajan a la vez
             refresh()
-            loadShot()
         }
     }
 

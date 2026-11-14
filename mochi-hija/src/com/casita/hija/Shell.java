@@ -16,7 +16,9 @@ final class Shell {
     static final class Result {
         final int code;
         final byte[] out;
-        Result(int code, byte[] out) { this.code = code; this.out = out; }
+        final int len;   // bytes válidos de «out» (con runBig, «out» puede ser más grande)
+        Result(int code, byte[] out) { this(code, out, out.length); }
+        Result(int code, byte[] out, int len) { this.code = code; this.out = out; this.len = len; }
         String text() { try { return new String(out, "UTF-8").trim(); } catch (Exception e) { return ""; } }
         boolean ok() { return code == 0; }
     }
@@ -43,7 +45,21 @@ final class Shell {
     static Result run(String command, int timeoutSec) { return run(command, timeoutSec, null); }
 
     /** Igual que run, pero manda el archivo por la entrada estándar (p. ej. «pm install -S tamaño»). */
-    static Result run(String command, int timeoutSec, java.io.File input) {
+    static Result run(String command, int timeoutSec, java.io.File input) { return run(command, timeoutSec, input, 0); }
+
+    /**
+     * Para salidas grandes (la captura cruda pesa ~8 MB): reserva el espacio de una vez y devuelve el arreglo
+     * interno sin copiarlo. Usar result.len, no out.length.
+     */
+    static Result runBig(String command, int timeoutSec, int sizeHint) { return run(command, timeoutSec, null, Math.max(sizeHint, 65536)); }
+
+    /** Deja ver el arreglo interno: evita copiar megas en un aparato con poca RAM. */
+    private static final class Buf extends ByteArrayOutputStream {
+        Buf(int n) { super(n); }
+        byte[] data() { return buf; }
+    }
+
+    private static Result run(String command, int timeoutSec, java.io.File input, int big) {
         if (!ready()) return new Result(255, "Shizuku no responde".getBytes());
         long started = System.currentTimeMillis();
         Process p = null;
@@ -58,7 +74,7 @@ final class Shell {
                     while ((n = f.read(buf)) > 0) o.write(buf, 0, n);
                 } catch (Exception e) { Log.w("SHELL", "entrada: " + e); }
             }, "sh-in").start();
-            final ByteArrayOutputStream out = new ByteArrayOutputStream();
+            final Buf out = new Buf(big > 0 ? big : 32);
             Thread reader = new Thread(() -> copy(proc.getInputStream(), out), "sh-out");
             Thread errReader = new Thread(() -> copy(proc.getErrorStream(), new ByteArrayOutputStream()), "sh-err");
             reader.start();
@@ -74,6 +90,7 @@ final class Shell {
             }
             reader.join(5000);
             lastLatencyMs = System.currentTimeMillis() - started;
+            if (big > 0) synchronized (out) { return new Result(code[0], out.data(), out.size()); }
             return new Result(code[0], out.toByteArray());
         } catch (Throwable t) {
             if (p != null) p.destroy();
