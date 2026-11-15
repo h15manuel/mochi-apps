@@ -379,6 +379,7 @@ private fun sheetKey(s: Sheet): String = when (s) {
     is Sheet.Pair -> "pair:" + s.give
     is Sheet.Backup -> "backup:" + s.export
     Sheet.AddAdb -> "adb"
+    is Sheet.Tele -> "tele:" + s.slot
 }
 
 /** Profundidad para saber si se entra (→) o se vuelve (←). */

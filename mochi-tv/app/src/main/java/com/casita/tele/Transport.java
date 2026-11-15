@@ -141,8 +141,8 @@ public final class Transport {
     private final ThreadLocal<String> pinned = new ThreadLocal<>();
     private final Map<String, Long> lanDown = new java.util.concurrent.ConcurrentHashMap<>();
 
-    static final class Dev {
-        final String slot, name, hid;
+    public static final class Dev {
+        public final String slot, name, hid;
         Dev(String slot, String name, String hid) { this.slot = slot; this.name = name; this.hid = hid; }
     }
 
