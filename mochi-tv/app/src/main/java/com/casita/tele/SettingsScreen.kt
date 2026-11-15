@@ -106,13 +106,70 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
     )
     Gap(16.dp)
 
+    // ── teles: cuál manejás y agregar otra ──
+    Section(
+        Ic.tv, "Teles",
+        info = app.devices.map { d -> d.name to if (d.slot == app.activeSlot) "La que manejás" else "Tocá para manejarla" },
+        open = app.devices.size > 1,
+        more = {
+            app.devices.forEach { d ->
+                OptionRow(d.name, if (d.slot == app.activeSlot) "La que manejás ahora · tocá para cambiarle el nombre" else "Tocá para manejar esta tele",
+                    if (d.slot == app.activeSlot) Ic.check else Ic.tv,
+                    onClick = { if (d.slot == app.activeSlot) app.sheet = Sheet.Tele(d.slot) else app.switchDevice(d.slot) })
+            }
+            OptionRow("Agregar otra tele", "Otra Mochi Hija (por ejemplo la TV-Box de la pieza), con su propio bot", Ic.add,
+                onClick = { app.openPair(give = true, add = true) })
+        },
+    )
+    Gap(16.dp)
+
+    // ── esta tele: Modo pieza, guardián de memoria (Hija 2.7+) ──
+    val pz = s?.optJSONObject("pieza")
+    val g = s?.optJSONObject("guard")
+    if (pz != null && g != null) {
+        Section(
+            Ic.home, "Esta tele · " + app.activeName,
+            info = listOf(
+                "Modo pieza" to if (pz.optBoolean("enabled")) (if (pz.optBoolean("busy")) "Tele prendida" else "Encendido") else "Apagado",
+                "Memoria" to if (g.optBoolean("enabled")) "Máximo ${g.optInt("max", 3)} apps" else "Sin límite",
+            ),
+            more = {
+                OptionRow("Modo pieza", "Nunca prende la tele. Si la prenden en esta entrada, sale del directo, cierra las apps y no abre más hasta que la apaguen.") {
+                    MSwitch(pz.optBoolean("enabled")) { on -> app.setCfg("pieza_mode", on, if (on) "Modo pieza encendido" else "Modo pieza apagado") }
+                }
+                if (pz.optBoolean("enabled")) {
+                    Gap(4.dp)
+                    Label("Cuando apagan la tele")
+                    Gap(8.dp)
+                    val wait = pz.optString("resume") == "wait"
+                    Segmented(listOf("Vuelve solo" to Ic.auto, "Espera mi orden" to Ic.stop), if (wait) 1 else 0) { i ->
+                        app.setCfg("pieza_resume", if (i == 1) "wait" else "auto", if (i == 1) "Va a esperar a que reanudes el automático" else "Vuelve solo al automático al minuto")
+                    }
+                    Gap(6.dp)
+                    Sub(pz.optString("text"), maxLines = 3)
+                    if (pz.optBoolean("busy")) { Gap(8.dp); BigButton("La tele está apagada", Modifier.fillMaxWidth(), tonal = true) { app.piezaFree() } }
+                    Gap(10.dp)
+                }
+                OptionRow("Guardián de memoria", "Deja pocas apps abiertas en segundo plano y cierra las más viejas. Nunca cierra Mochi Hija, Shizuku, el launcher ni el teclado.") {
+                    MSwitch(g.optBoolean("enabled")) { on -> app.setCfg("memory_guard", on, if (on) "Guardián de memoria encendido" else "Guardián de memoria apagado") }
+                }
+                if (g.optBoolean("enabled")) {
+                    var max by remember(g.optInt("max", 3)) { mutableIntStateOf(g.optInt("max", 3)) }
+                    MSlider("Apps en segundo plano", max, 1..6, "", { max = it }) { app.setCfg("memory_guard_max", max, "Máximo $max apps en segundo plano") }
+                    if (g.optString("text").isNotEmpty()) Sub("Ahora: " + g.optString("text"), maxLines = 3)
+                }
+            },
+        )
+        Gap(16.dp)
+    }
+
     // ── vincular ──
     val tr = app.transport
     val bundle = Vincular.teleBundle(tr)
     Section(
         Ic.link, "Vincular",
         info = listOf(
-            "Tele" to tr.lanAddress().substringBefore(':').ifEmpty { "sin vincular" },
+            app.activeName to tr.lanAddress().substringBefore(':').ifEmpty { "sin vincular" },
             "Fuera de casa" to if (tr.telegramReady()) "Funciona" else "Falta el bot",
             "Claves de la tele" to if (bundle.optString("telegram_token").isNotEmpty()) "Guardadas" else "No guardadas",
         ),

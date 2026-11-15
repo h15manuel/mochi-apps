@@ -28,11 +28,15 @@ final class Avisos implements Transport.EventListener {
     static final String CH_LIVE = "directos", CH_TV = "tele", CH_ALARM = "despertador", CH_SERVICE = "conexion";
     private final Context ctx;
     private final PhoneTwitch twitch;
+    private final Transport t;
+    /** Tele del aviso que se está armando (para el nombre en el título y los botones). */
+    private String slot = Transport.MAIN;
     private static int nextId = 100;
 
     Avisos(Context ctx, Transport t) {
         this.ctx = ctx.getApplicationContext();
         this.twitch = new PhoneTwitch(t);
+        this.t = t;
         Cards.init(this.ctx);
         channels(this.ctx);
     }
@@ -64,11 +68,20 @@ final class Avisos implements Transport.EventListener {
     }
 
     @Override
-    public void onEvent(String type, JSONObject d, long ts) {
+    public synchronized void onEvent(String type, JSONObject d, long ts, String from) {
+        slot = from == null ? Transport.MAIN : from;
+        boolean kick = "kick".equals(d.optString("pf"));
         try {
             switch (type) {
                 case "live": {
                     String ch = d.optString("ch"), name = d.optString("name", ch);
+                    if (kick) {
+                        String game = d.optString("game");
+                        int viewers = d.optInt("viewers");
+                        post(CH_LIVE, "🟢 " + name + " está en vivo en Kick", "Ya está en la tele" + (game.isEmpty() ? "" : " · " + game)
+                                + (viewers > 0 ? " · " + viewers(viewers) + " espectadores" : ""), null, null, new String[]{"auto_off", "Apagar automático"});
+                        break;
+                    }
                     JSONObject info = twitch.configured() ? twitch.channel(ch) : new JSONObject();
                     byte[] av = PhoneTwitch.image(info.optString("avatar"));
                     byte[] prev = PhoneTwitch.image(info.optString("preview"));
@@ -81,7 +94,7 @@ final class Avisos implements Transport.EventListener {
                 }
                 case "ended": {
                     String ch = d.optString("ch"), next = d.optString("next", "");
-                    JSONObject info = twitch.configured() ? twitch.channel(ch) : new JSONObject();
+                    JSONObject info = twitch.configured() && !kick ? twitch.channel(ch) : new JSONObject();
                     byte[] av = PhoneTwitch.image(info.optString("avatar"));
                     String name = info.optString("name", ch);
                     String detail = next.isEmpty() || next.equals("null") ? "Espero al próximo canal en vivo" : "Sigue " + next;
@@ -90,13 +103,13 @@ final class Avisos implements Transport.EventListener {
                 }
                 case "open_failed": {
                     String ch = d.optString("ch");
-                    post(CH_TV, "⚠️ No pude abrir " + ch, "Lo pedí dos veces pero la tele no lo reproduce", null, null, null);
+                    post(CH_TV, "⚠️ No pude abrir " + ch + (kick ? " en Kick" : ""), "Lo pedí dos veces pero la tele no lo reproduce", null, null, null);
                     break;
                 }
                 case "reboot": {
                     String cut = clock(d.optLong("cut")), back = clock(d.optLong("back"));
                     byte[] card = Cards.reboot(cut, back, d.optString("before"), d.optString("now"), d.optString("reason"));
-                    post(CH_TV, "⚡ El Chromecast se reinició", "Se cortó " + cut + " · volvió " + back + " · " + d.optString("before") + " → " + d.optString("now"),
+                    post(CH_TV, "⚡ " + t.deviceName(slot) + " se reinició", "Se cortó " + cut + " · volvió " + back + " · " + d.optString("before") + " → " + d.optString("now"),
                             card, null, null);
                     break;
                 }
@@ -120,6 +133,14 @@ final class Avisos implements Transport.EventListener {
                 case "pulse":
                     pulse(d);
                     break;
+                case "pieza": {
+                    boolean busy = d.optBoolean("busy");
+                    post(CH_TV, busy ? "🏠 Prendieron la tele" : "🌙 Apagaron la tele",
+                            busy ? "Salí del directo y cerré las apps (" + d.optString("why") + ")"
+                                    : d.optBoolean("wait") ? "El automático espera a que lo reanudes" : "En un minuto vuelve el automático",
+                            null, null, null);
+                    break;
+                }
                 default:
                     Log.i(Transport.TAG, "aviso desconocido: " + type);
             }
@@ -143,6 +164,7 @@ final class Avisos implements Transport.EventListener {
             text = "🌡 " + d.optInt("temp") + " °C · RAM " + d.optLong("ram_used_mb") + "/" + d.optLong("ram_total_mb") + " MB"
                     + (d.optBoolean("auto") ? " · automático encendido" : "");
         }
+        if (t.devices().size() > 1) title = t.deviceName(slot) + " · " + title;
         ctx.getSharedPreferences("tele", Context.MODE_PRIVATE).edit().putString("pulse_title", title).putString("pulse_text", text).apply();
         EscuchaService.update(ctx, title, text);
     }
@@ -150,6 +172,7 @@ final class Avisos implements Transport.EventListener {
     static String viewers(int n) { return n >= 1000 ? String.format(Locale.US, "%.1f mil", n / 1000.0).replace(".", ",") : String.valueOf(n); }
 
     private void post(String channel, String title, String text, byte[] card, byte[] avatar, String[] action) {
+        if (t.devices().size() > 1) text = t.deviceName(slot) + " · " + text;   // con varias teles, de cuál es
         remember(title, text);
         Intent open = new Intent(ctx, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         PendingIntent pi = PendingIntent.getActivity(ctx, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
@@ -169,8 +192,8 @@ final class Avisos implements Transport.EventListener {
             b.setStyle(new Notification.BigTextStyle().bigText(text));
         }
         if (action != null) {
-            Intent a = new Intent(ctx, AccionReceiver.class).setAction("com.casita.tele." + action[0]);
-            PendingIntent ap = PendingIntent.getBroadcast(ctx, action[0].hashCode(), a, PendingIntent.FLAG_IMMUTABLE);
+            Intent a = new Intent(ctx, AccionReceiver.class).setAction("com.casita.tele." + action[0]).putExtra("slot", slot);
+            PendingIntent ap = PendingIntent.getBroadcast(ctx, (action[0] + slot).hashCode(), a, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             b.addAction(new Notification.Action.Builder(null, action[1], ap).build());
         }
         b.addAction(new Notification.Action.Builder(null, "Ver la tele", pi).build());

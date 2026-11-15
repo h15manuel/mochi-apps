@@ -78,10 +78,19 @@ jobs:
           V=$(grep -oP 'versionName="\K[^"]+' mochi-hija/AndroidManifest.xml)
           N="MochiHija-$V-b${{ github.run_number }}.apk"
           cp mochi-hija/out/Hija.apk "$RUNNER_TEMP/$N"
-          gh release create "mochi-hija-$V-b${{ github.run_number }}" "$RUNNER_TEMP/$N" \
-            --title "Mochi Hija $V (compilación ${{ github.run_number }})" \
-            --notes "Commit ${{ github.sha }}. Instalala en la tele desde Mochi TV → Apps → Instalar APK." \
-            --latest=false
+          if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            gh release create "mochi-hija-$V-b${{ github.run_number }}" "$RUNNER_TEMP/$N" \
+              --title "Mochi Hija $V (compilación ${{ github.run_number }})" \
+              --notes "Commit ${{ github.sha }}. Instalala en la tele desde Mochi TV → Apps → Instalar APK." \
+              --latest=false
+          else
+            # Compilación a mano desde otra rama: APK firmada «casita» para probar, como prerelease
+            # (Mochi TV ignora las prerelease y esta etiqueta: no se ofrece como actualización).
+            gh release create "prueba-mochi-hija-$V-b${{ github.run_number }}" "$RUNNER_TEMP/$N" \
+              --title "PRUEBA Mochi Hija $V (rama ${{ github.ref_name }}, compilación ${{ github.run_number }})" \
+              --notes "Commit ${{ github.sha }} de la rama ${{ github.ref_name }}. Para probar a mano; no es una actualización automática." \
+              --prerelease --target "${{ github.sha }}"
+          fi
 
       - uses: actions/upload-artifact@v4
         with:

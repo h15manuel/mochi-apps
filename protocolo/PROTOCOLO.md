@@ -1,6 +1,6 @@
 # Protocolo Mochi TV (Mamá) ↔ Mochi Hija
 
-**Versión del protocolo: 7**
+**Versión del protocolo: 8**
 
 Este archivo es el contrato entre las dos apps. Mochi TV (`com.casita.tele`, celular) decide qué pedir;
 Mochi Hija (`com.casita.hija`, Chromecast) es la única que toca la tele (ADB por Shizuku).
@@ -28,6 +28,7 @@ Si una función nueva necesita que la tele haga algo distinto, se cambia **aquí
 | 5 | 4.1 | 2.4 | `shot` devuelve un **JPEG** de hasta 1280 px de ancho (antes PNG de 1920 px): la Hija lo arma desde la captura cruda, sin comprimir a PNG. Compatible en los dos sentidos: Mamá decodifica JPEG o PNG |
 | 6 | 4.3 | 2.5 | Vinculación: el anuncio mDNS suma el atributo `nombre` (nombre del aparato en Android TV) y `/pair/hola` responde `device`. Mochi TV además busca la tele recorriendo la red (POST `/pair/hola` a cada IP de su /24), así no hace falta escribir la IP |
 | 7 | 4.4 | 2.6 | Registro de 48 h en archivos por día en las dos apps; `log` acepta `hours` y responde un archivo. La Hija mide la temperatura cada minuto (antes cada 2) |
+| 8 | 4.5 | 2.7 | Una misma Hija en dos aparatos con **ajustes por aparato**: Kick (`kick_channels`, orden `open_kick`, `open_url` con `kick.com/<canal>`), **Modo pieza** (`pieza_mode`, `pieza_resume`, orden `pieza_free`, aviso `pieza`), **guardián de memoria** (`memory_guard`, `memory_guard_max`, `guard_keep`), `device_name`, `kick_package`; `state` suma `kick`, `pieza`, `guard`, `device`; los avisos llevan `from` (id del aparato) y las órdenes del buzón aceptan `to` opcional. Todo es agregado. **Mochi TV 4.5 maneja varias teles** (sección 7) |
 | 3 | 3.7 | 2.1 | Nueva orden `tv_volume` `{level}`: activa CEC, baja la TV a 0 y la sube a `level`, y apaga CEC si estaba apagado |
 
 ## 2. Transporte
@@ -47,6 +48,9 @@ Dos caminos con **la misma clave secreta compartida** (`mailbox_key`, HMAC-SHA25
   - **Bot de la tele** (bot A): lo usa la hija. Además responde `/estado` y `/captura` en tu chat.
   - **@My_galeria_bot** (bot B): lo usa la mamá para dejar órdenes y leer respuestas y avisos.
 - Orden (mamá → canal): `{"m": "<json interno>", "s": "<hmac(clave, json interno)>"}`, con el json interno `{"id","cmd","a"(argumentos),"ts"}`.
+  Proto 8: `"to": "<device.id>"` opcional; una Hija con otro id la ignora (y no la borra).
+- **Un bot por aparato.** Cada Hija lee su propio bot (getUpdates). Si dos aparatos usan el mismo token, Telegram corta a uno
+  («409 Conflict»); la Hija 2.7 lo detecta, lo anota en el registro y lo muestra en `/estado`.
 - Respuesta (hija → canal): `{"re": id, "ok": true, "z": base64(zlib(json))}` o `{"re": id, "ok": false, "e": "motivo"}`. La captura va como **archivo** JPEG (`tele.jpg`; PNG si la Hija es anterior a la 2.4) con el texto `{"re": id, "ok": true}`. Las órdenes y respuestas se borran a los 2 minutos.
 - La mamá prueba primero el Wi‑Fi (4 s de espera) y, si no llega, usa Telegram.
 
@@ -63,6 +67,10 @@ La hija **no dibuja notificaciones**: manda datos cortos firmados al canal, `{"e
 | `shizuku` | `ok` | 🔑 se cayó o volvió la llave |
 | `installed` | `ok, name, version, previous, result` | 📦 la hija se actualizó a sí misma (o ❌ si no) |
 | `pulse` | `live[{ch,name,viewers,game}], watching, temp, ram_used_mb, ram_total_mb, auto` | actualiza la **notificación fija** (sin sonido), cada 10 min o cuando cambia quién está en vivo |
+| `pieza` | `busy` (bool), `why`, `wait` | 🏠 (proto 8) Modo pieza: prendieron la tele de la pieza (`busy: true`) o la apagaron |
+
+Desde proto 8, `live`, `ended` y `open_failed` llevan `pf: "kick"` cuando son de Kick (sin `pf` = Twitch), y todo aviso lleva
+`from` = `device.id` del aparato que lo manda (en el JSON interno, junto a `ev`, `d`, `ts`, `id`).
 
 Los avisos se borran del canal a las 6 h (el pulso, a los 15 min). La mamá descarta los repetidos y los de más de 24 h.
 
@@ -77,13 +85,16 @@ Los avisos se borran del canal a las 6 h (el pulso, a los 15 min). La mamá desc
 
 | Orden | Argumentos | Qué hace |
 |---|---|---|
-| `state` | — | Estado completo: canal actual, si se reproduce, lista con en vivo/espectadores/fotos, automático, despertador (`time`, `url`, `content`), `settings`, `sys` (RAM y disco), `chan_times` (inicio, fin y duración de cada canal), temperatura de la última hora, Shizuku, versión, `lan` |
+| `state` | — | (proto 8 suma `kick {channels[], watching, keys, package, installed, error}`, `pieza {enabled, busy, why, since, resume, waiting, text}`, `guard {enabled, max, keep, text}`, `device {id, name, model}`) Estado completo: canal actual, si se reproduce, lista con en vivo/espectadores/fotos, automático, despertador (`time`, `url`, `content`), `settings`, `sys` (RAM y disco), `chan_times` (inicio, fin y duración de cada canal), temperatura de la última hora, Shizuku, versión, `lan` |
 | `shot` | — | Captura de la pantalla en JPEG, hasta 1280 px de ancho (Hija < 2.4: PNG) |
 | `open` | `channel` | Abre el canal en Twitch y comprueba que suene (el automático espera `manual_hold_minutes`, 60 por defecto) |
 | `key` | `key` | Tecla del control (ver lista del touchpad) |
 | `toggle` | `what`: `auto` / `alarm` / `captures` | Invierte el valor (obsoleta: Mamá manda `set` con el valor que se ve) |
 | `resume_auto` | — | Saca la espera por uso manual del automático |
-| `set` | cualquiera de: `channels` (lista ≤10), `pluto_alarm_time`, `alarm_url`, `pluto_alarm_enabled`, `alarm_days`, `alarm_volume`, `auto_enabled`, `screenshot_enabled`, `schedule_enabled`, `schedule_start`, `schedule_end`, `switch_mode` (`priority`/`wait`), `manual_hold_minutes`, `chat_notify` | Cambia ajustes; devuelve el estado |
+| `set` | cualquiera de: `channels` (lista ≤10), `pluto_alarm_time`, `alarm_url`, `pluto_alarm_enabled`, `alarm_days`, `alarm_volume`, `auto_enabled`, `screenshot_enabled`, `schedule_enabled`, `schedule_start`, `schedule_end`, `switch_mode` (`priority`/`wait`), `manual_hold_minutes`, `chat_notify`. **Proto 8:** `kick_channels` (lista ≤10, también acepta enlaces kick.com), `pieza_mode`, `pieza_resume` (`auto`/`wait`), `memory_guard`, `memory_guard_max` (1‑10), `guard_keep` (paquetes que nunca se cierran), `kick_package` (por defecto `com.kick.mobile`), `device_name` | Cambia ajustes; devuelve el estado. En Modo pieza `pluto_alarm_enabled: true` da error (el despertador prende la tele) |
+| `open_kick` | `channel` | (proto 8) Abre el canal en la app de Kick (`https://kick.com/<canal>` con `-p <kick_package>`) y comprueba que suene; misma espera por uso manual que `open` |
+| `pieza_free` | — | (proto 8) Marca la tele de la pieza como apagada (por si la detección se equivocó) |
+| `cec_info` | — | (proto 8) Lo que ve el aparato por HDMI‑CEC (solo lectura, para diagnosticar el Modo pieza) |
 | `tv_volume` | `level` (0‑100) | Deja el volumen de la TV en ese nivel por HDMI‑CEC (activar `volume_control_enabled`, esperar 2 s, teclas de a 5 con pausa) |
 | `alarm_test` | — | Prueba el despertador ya |
 | `open_url` | `url` | Abre un enlace de YouTube, YouTube Music, Pluto TV o Twitch en la tele (lo usan «Compartir» y «Probar canal»). **Pluto TV:** el enlace debe llevar el id del canal: `https://pluto.tv/live-tv/<id de 24 caracteres>`, **sin** `/en/` ni nombre (probado en el Chromecast; con nombre o con idioma Pluto se queda en su inicio). Los ids salen de `https://api.pluto.tv/v2/channels.json` (campo `_id`); Mamá convierte los enlaces con nombre. La Hija abre primero la app, espera que cargue y recién ahí manda el canal (en frío Pluto lo ignora) |
@@ -138,3 +149,45 @@ Firmada con la clave actual como cualquier orden. Cuerpo `{iv, ct}`: AES‑256�
 `SHA‑256("mochi-rotar-v1|" + clave actual)` y dato asociado `rotar|<X-Tele-Id>`; adentro `{new_key}` (64 hex).
 Por Telegram la tele la rechaza.
 
+
+---
+
+## 6. Ajustes por aparato (proto 8)
+
+Una sola APK (`com.casita.hija`) para todos los aparatos. Lo que cambia entre el Chromecast y la TV-Box son **ajustes**
+guardados en cada aparato (todos apagados por defecto, así el Chromecast sigue igual):
+
+| Ajuste | Chromecast | TV-Box pieza | Qué hace |
+|---|---|---|---|
+| `pieza_mode` | no | **sí** | Nunca toca HDMI‑CEC ni prende la tele; escucha CEC y, si prenden la tele en esta entrada, sale de Twitch/Kick, cierra las apps y frena el automático. Sin despertador ni `tv_volume` |
+| `pieza_resume` | — | `auto` o `wait` | Al apagar la tele: vuelve solo al automático al minuto (`auto`) o espera `resume_auto` / `/auto reanudar` (`wait`) |
+| `memory_guard` / `memory_guard_max` | no | **sí** / 3 | Como mucho N apps en segundo plano; cierra las usadas hace más tiempo |
+| `kick_channels` | (opcional) | (opcional) | Lista de Kick; el automático la usa cuando no hay nadie de la lista de Twitch en vivo |
+| `device_name` | «Chromecast» | «TV-Box pieza» | Nombre en avisos y tarjetas |
+
+Se cambian con `set` (Mochi TV) o con el bot del aparato (`/pieza`, `/memoria`, `/kick`…), y se pueden dejar listos al
+instalar con `SetupReceiver` (`--ez pieza_mode true --ez memory_guard true --es device_name "TV-Box pieza"`).
+
+**Detección de la tele (Modo pieza), solo escuchando:** historial de mensajes CEC de `dumpsys hdmi_control`
+(`Set Stream Path`/`Routing Change`/`Routing Information` a nuestra dirección física, `User Control Pressed` a nuestra
+dirección lógica, `Request Active Source` con nosotros como fuente → **prendida**; `Standby` o `Report Power Status`
+en espera desde la tele, `Active Source` de otro aparato, otra entrada → **apagada**), más «somos la fuente activa» y
+el estado de energía del aparato (se durmió → apagada; se despertó sin que la Hija lo despertara → prendida).
+Nunca manda `Image View On`/`One Touch Play`; si encuentra `hdmi_control_one_touch_play_enabled = 1`, lo vuelve a 0.
+
+---
+
+## 7. Varias teles en Mochi TV (Mochi TV 4.5, proto 8)
+
+- Mochi TV guarda una lista de teles («lugares»). Cada una tiene **su propia** `mailbox_key`, dirección Wi‑Fi, canal y
+  copia de claves. La primera usa las claves de siempre (`key`, `lan`, `channel`, `tele_bundle`); las demás, `clave@<n>`.
+  El bot de Mochi TV (`token`) y Twitch del celular son uno solo para todas.
+- Arriba de la app se elige qué tele manejar; Inicio, Canales, Control y Ajustes muestran esa. Cada pedido queda fijo a la
+  tele con la que empezó aunque cambies de tele en la pantalla.
+- **Agregar otra tele** (Ajustes → Teles, o el aviso «Tele nueva encontrada»): la vinculación con código de siempre, pero
+  Mochi TV le manda una `mailbox_key` **nueva**, el token del **bot propio** de esa tele (lo escribís en el celular) y copia
+  de la tele principal el canal, tu chat, Twitch y Kick. Así ninguna orden de una tele sirve para la otra.
+- **Avisos:** Mochi TV prueba la firma con la clave de cada tele; la que coincide dice de qué tele es el aviso (se nombra en
+  la notificación y el botón «Apagar automático» va a esa tele). Acepta mensajes de los canales de cualquiera de sus teles.
+- Con `state.device.id` de la Hija 2.7, Mochi TV recuerda el id y (si no le pusiste nombre) el nombre de cada tele.
+- La copia cifrada incluye todas las teles.

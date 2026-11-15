@@ -23,6 +23,10 @@ import java.util.zip.CRC32;
 final class Device {
     static final String TWITCH = "tv.twitch.android.app";
     static final String YOUTUBE = "com.google.android.youtube.tv";
+    /** App oficial de Kick para Android TV (se puede cambiar con «set kick_package»). */
+    static final String KICK = "com.kick.mobile";
+    /** Última vez que la Hija despertó el aparato o mandó una tecla (Modo pieza: no confundirlo con la tele). */
+    static volatile long lastWakeAt;
     static final Map<String, int[]> KEYS = new HashMap<>();
     static {
         KEYS.put("home", new int[]{3}); KEYS.put("back", new int[]{4}); KEYS.put("up", new int[]{19}); KEYS.put("down", new int[]{20});
@@ -33,9 +37,30 @@ final class Device {
     private static final Pattern TOP = Pattern.compile("topResumedActivity=ActivityRecord\\{\\S+ u\\d+ ([A-Za-z0-9_.]+)/");
     private static final Pattern TEMP = Pattern.compile("mValue=([0-9.]+), mType=-?\\d+, mName=([A-Za-z0-9_]+)");
     private final Context ctx;
+    private Store store;
     final Object lock = new Object();   // una acción visible en la tele a la vez
 
     Device(Context ctx) { this.ctx = ctx.getApplicationContext(); }
+
+    void setStore(Store s) { store = s; }
+
+    String kickPkg() {
+        String p = store == null ? "" : store.cfg.optString("kick_package", "");
+        return p.matches("[A-Za-z0-9_.]{3,100}") ? p : KICK;
+    }
+
+    boolean installed(String pkg) {
+        try { ctx.getPackageManager().getPackageInfo(pkg, 0); return true; } catch (Exception e) { return false; }
+    }
+
+    /** Abre un canal de Kick en la app de Kick (enlace kick.com/<canal>). */
+    boolean openKick(String slug) {
+        wake();
+        String pkg = kickPkg();
+        Shell.Result r = Shell.run("am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d "
+                + Shell.q("https://kick.com/" + slug.toLowerCase()) + " -p " + pkg + " -f 0x10000000", 10);
+        return r.code == 0 && !r.text().contains("Error");
+    }
 
     String foreground() {
         Shell.Result r = Shell.run("dumpsys activity activities | grep -m1 topResumedActivity", 8);
@@ -58,6 +83,7 @@ final class Device {
     void wake() {
         String w = Shell.run("dumpsys power | grep -m1 mWakefulness=", 5).text();
         if (w.contains("Awake")) return;
+        lastWakeAt = android.os.SystemClock.elapsedRealtime();
         Shell.run("input keyevent 224", 5);   // KEYCODE_WAKEUP: sale del modo ambiente
         Core.sleep(1200);
         Log.i("PANTALLA", "Desperté la tele (" + w.replace("mWakefulness=", "").trim() + ")");
@@ -73,6 +99,7 @@ final class Device {
     boolean key(String name) {
         int[] k = KEYS.get(name);
         if (k == null) throw new IllegalArgumentException("botón desconocido");
+        lastWakeAt = android.os.SystemClock.elapsedRealtime();
         return Shell.run("input keyevent " + k[0], 6).code == 0;
     }
 
@@ -254,7 +281,7 @@ final class Device {
         return "Pluto TV abrió, pero el canal no empezó a sonar";
     }
 
-    /** RAM y almacenamiento del Chromecast. */
+    /** RAM y almacenamiento del aparato. */
     JSONObject system() {
         JSONObject o = new JSONObject();
         try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader("/proc/meminfo"))) {

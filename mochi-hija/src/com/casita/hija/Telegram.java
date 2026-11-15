@@ -78,7 +78,8 @@ final class Telegram {
         core.pool.execute(() -> {
             try {
                 JSONObject inner = new JSONObject().put("ev", type).put("d", data).put("ts", System.currentTimeMillis() / 1000)
-                        .put("id", Long.toHexString(Double.doubleToLongBits(Math.random())));
+                        .put("id", Long.toHexString(Double.doubleToLongBits(Math.random())))
+                        .put("from", core.deviceId());   // proto 8: qué aparato manda el aviso
                 String text = inner.toString();
                 String env = new JSONObject().put("e", text).put("s", Lan.hmac(core.store.secret("mailbox_key"), text.getBytes("UTF-8"))).toString();
                 long mid = call("sendMessage", "chat_id", String.valueOf(channel()), "text", env, "disable_notification", "true")
@@ -132,6 +133,7 @@ final class Telegram {
     void start() {
         if (running) return;
         running = true;
+        core.pool.execute(this::publishCommands);
         Thread t = new Thread(this::loop, "telegram");
         t.setDaemon(true);
         t.start();
@@ -153,8 +155,17 @@ final class Telegram {
                 if (r.length() > 0) core.store.setState("tg_offset", offset);
                 core.store.st.put("last_telegram_ok", System.currentTimeMillis() / 1000);
             } catch (Exception e) {
-                Log.w("TELEGRAM", e.getMessage());
-                Core.sleep(5000);
+                String msg = String.valueOf(e.getMessage());
+                if (msg.contains("Conflict") || msg.contains("409")) {
+                    // Otro aparato está leyendo con el mismo bot: cada tele necesita su propio token
+                    if (System.currentTimeMillis() / 1000 - core.store.st.optLong("tg_conflict") > 3600)
+                        Log.w("TELEGRAM", "Otro aparato usa este mismo bot. Cargá en esta tele el token de un bot propio (SetupReceiver).");
+                    core.store.setState("tg_conflict", System.currentTimeMillis() / 1000);
+                    Core.sleep(30_000);
+                } else {
+                    Log.w("TELEGRAM", msg);
+                    Core.sleep(5000);
+                }
             }
         }
     }
@@ -180,6 +191,8 @@ final class Telegram {
         String key = core.store.secret("mailbox_key");
         if (key.length() < 32 || !Lan.same(Lan.hmac(key, inner.getBytes("UTF-8")), env.optString("s"))) { Log.w("BUZÓN", "firma inválida"); return; }
         JSONObject m = new JSONObject(inner);
+        // proto 8: una orden con «to» es solo para ese aparato; las demás Hijas la dejan pasar sin tocarla
+        if (m.has("to") && !m.optString("to").equals(core.deviceId())) { Log.i("BUZÓN", "orden para otro aparato"); return; }
         String id = m.optString("id");
         long mts = (long) m.optDouble("ts");
         boolean fresh = "install".equals(m.optString("cmd"))   // subir la APK puede tardar: 15 min, y el id vale una sola vez
@@ -278,11 +291,23 @@ final class Telegram {
     private void message(JSONObject msg) throws Exception {
         long chat = msg.getJSONObject("chat").optLong("id");
         if (chat != owner()) return;
-        String text = msg.optString("text").trim().toLowerCase();
-        if (text.startsWith("/captura")) sendShot();
-        else if (text.startsWith("/estado") || text.startsWith("/temperatura")) call("sendMessage", "chat_id", String.valueOf(chat), "text", core.statusText());
-        else call("sendMessage", "chat_id", String.valueOf(chat), "text",
-                    "Hola ✦ Ahora la tele se maneja desde la app Mochi TV del celular.\nAcá te llegan los avisos. También entiendo /estado y /captura.");
+        String text = msg.optString("text").trim();
+        if (text.isEmpty()) return;
+        String reply;
+        try { reply = Bot.handle(core, text); }
+        catch (Exception e) { reply = "❌ " + (e.getMessage() == null ? "No pude hacerlo" : e.getMessage()); }
+        if (reply != null) call("sendMessage", "chat_id", String.valueOf(chat), "text", reply.length() > 4000 ? reply.substring(0, 4000) : reply);
+    }
+
+    /** Menú «/» del bot (una vez por versión). */
+    private void publishCommands() {
+        try {
+            if (!enabled() || Core.VERSION.equals(core.store.st.optString("bot_cmds"))) return;
+            JSONArray cmds = new JSONArray();
+            for (String[] c : Bot.COMMANDS) cmds.put(new JSONObject().put("command", c[0]).put("description", c[1]));
+            call("setMyCommands", "commands", cmds.toString());
+            core.store.setState("bot_cmds", Core.VERSION);
+        } catch (Exception e) { Log.w("TELEGRAM", "menú: " + e.getMessage()); }
     }
 
     private void callback(JSONObject q) throws Exception {

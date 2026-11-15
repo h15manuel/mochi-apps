@@ -162,6 +162,7 @@ private fun MochiScreen(act: MainActivity) {
         val uiAlpha by animateFloatAsState(if (app.showWall) 0f else 1f, tween(300), label = "ui")
         Column(Modifier.fillMaxSize().graphicsLayer { alpha = uiAlpha }) {
             Header(app, TITLES[app.tab])
+            DeviceSwitcher(app)
             Box(Modifier.weight(1f)) {
                 if (!app.configured) {
                     Onboarding(app)
@@ -378,6 +379,7 @@ private fun sheetKey(s: Sheet): String = when (s) {
     is Sheet.Pair -> "pair:" + s.give
     is Sheet.Backup -> "backup:" + s.export
     Sheet.AddAdb -> "adb"
+    is Sheet.Tele -> "tele:" + s.slot
 }
 
 /** Profundidad para saber si se entra (→) o se vuelve (←). */

@@ -18,6 +18,7 @@ final class Store {
     final JSONObject st;
     final JSONObject secrets;
     private final File dir;
+    private boolean newId;
 
     Store(Context ctx) {
         dir = ctx.getFilesDir();
@@ -25,6 +26,7 @@ final class Store {
         st = read("state.json");
         secrets = readSecrets();
         defaults();
+        if (newId) saveCfg();
     }
 
     private void defaults() {
@@ -43,6 +45,13 @@ final class Store {
             put(cfg, "screenshot_enabled", true);
             put(cfg, "lan_port", 8767);
             if (!cfg.has("channels")) cfg.put("channels", new JSONArray());
+            // 2.7: ajustes por aparato (todos apagados: en el Chromecast todo sigue igual)
+            if (!cfg.has("kick_channels")) cfg.put("kick_channels", new JSONArray());
+            put(cfg, "pieza_mode", false);
+            put(cfg, "pieza_resume", "auto");                  // al apagar la tele: "auto" (vuelve solo) o "wait" (espera tu orden)
+            put(cfg, "memory_guard", false);
+            put(cfg, "memory_guard_max", 3);
+            if (!cfg.has("device_id")) { cfg.put("device_id", Long.toHexString(new java.security.SecureRandom().nextLong() & 0xffffffffL)); newId = true; }
         } catch (Exception ignored) { }
     }
 
@@ -118,8 +127,12 @@ final class Store {
     synchronized void setState(String k, Object v) { try { st.put(k, v); } catch (Exception ignored) { } saveState(); }
     synchronized String secret(String k) { return secrets.optString(k, ""); }
 
-    synchronized String[] channels() {
-        JSONArray a = cfg.optJSONArray("channels");
+    synchronized String[] channels() { return list("channels"); }
+
+    synchronized String[] kickChannels() { return list("kick_channels"); }
+
+    private String[] list(String key) {
+        JSONArray a = cfg.optJSONArray(key);
         if (a == null) return new String[0];
         String[] out = new String[a.length()];
         for (int i = 0; i < a.length(); i++) out[i] = a.optString(i);

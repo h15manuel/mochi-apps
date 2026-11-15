@@ -36,14 +36,30 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONObject
 
+/** Con más de una tele: elegí cuál manejar (tocá la elegida para cambiarle el nombre o quitarla). */
+@Composable
+fun DeviceSwitcher(app: AppState) {
+    if (app.devices.size < 2) return
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        app.devices.forEach { d ->
+            val sel = d.slot == app.activeSlot
+            FilterChip(d.name, sel, icon = Ic.tv) { if (sel) app.sheet = Sheet.Tele(d.slot) else app.switchDevice(d.slot) }
+        }
+    }
+}
+
 @Composable
 fun HomeScreen(app: AppState, actions: Actions) {
     val p = LocalPal.current
     val s = app.state ?: return
     val now = s.optJSONObject("now") ?: JSONObject()
     val info = now.optJSONObject("info") ?: JSONObject()
-    val playing = now.optBoolean("playing")
-    val channel = now.optString("channel")
+    val kickNow = s.optJSONObject("kick")?.optString("watching").orEmpty()
+    val playing = now.optBoolean("playing") || kickNow.isNotEmpty()
+    val channel = now.optString("channel").ifEmpty { kickNow }
 
     // ── chips: camino, temperatura, Shizuku ──
     val hist = s.optJSONObject("temp")?.optJSONArray("history")
@@ -110,7 +126,7 @@ fun HomeScreen(app: AppState, actions: Actions) {
             }
             Box(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Label(if (playing) "En vivo ahora" else "En la tele", color = p.onPriCont.copy(alpha = .85f))
+                Label(if (kickNow.isNotEmpty() && now.optString("channel").isEmpty()) "En vivo en Kick" else if (playing) "En vivo ahora" else "En la tele", color = p.onPriCont.copy(alpha = .85f))
                 Num(info.optString("name").ifEmpty { channel.ifEmpty { "Nada abierto" } }, 26f, p.onPriCont)
                 Sub(
                     when {
@@ -144,6 +160,22 @@ fun HomeScreen(app: AppState, actions: Actions) {
     }
     Gap(14.dp)
 
+    // ── Modo pieza (Hija 2.7+): la tele está en uso o libre ──
+    val pz = s.optJSONObject("pieza")
+    if (pz != null && pz.optBoolean("enabled")) {
+        Card(Modifier.fillMaxWidth().enter(2), color = if (pz.optBoolean("busy")) p.secCont.copy(alpha = if (p.wall) .92f else 1f) else p.card) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Label(if (pz.optBoolean("busy")) "🏠 Tele prendida" else "🌙 Modo pieza", color = if (pz.optBoolean("busy")) p.onSecCont else p.onVar)
+                    Gap(4.dp)
+                    Sub(pz.optString("text"), color = if (pz.optBoolean("busy")) p.onSecCont else p.on, maxLines = 3)
+                }
+                if (pz.optBoolean("busy")) SmallButton("Está apagada") { app.piezaFree() }
+            }
+        }
+        Gap(14.dp)
+    }
+
     // ── automático y despertador ──
     val a = s.optJSONObject("auto") ?: JSONObject()
     val al = s.optJSONObject("alarm") ?: JSONObject()
@@ -160,7 +192,13 @@ fun HomeScreen(app: AppState, actions: Actions) {
             Modifier.weight(1f), size = 21f, trailing = Ic.auto,
             valueColor = if (a.optBoolean("enabled") && !a.optBoolean("paused")) p.on else p.onVar,
         ) { app.autoTile() }
-        StatTile(
+        if (pz != null && pz.optBoolean("enabled")) StatTile(
+            "Memoria",
+            s.optJSONObject("guard")?.let { g -> if (g.optBoolean("enabled")) "Máx. " + g.optInt("max", 3) else "Libre" } ?: "—",
+            "Apps en segundo plano",
+            Modifier.weight(1f), size = 21f, trailing = Ic.chip,
+        ) { app.tab = 3 }
+        else StatTile(
             "Despertador",
             if (al.optBoolean("enabled")) al.optString("time", "—") else "Apagado",
             if (al.optBoolean("enabled")) al.optString("content", "Pluto TV") + (if (al.has("days") && al.alarmDays() != ALL_DAYS) " · " + daysText(al.alarmDays()) else "") else "Toca para configurar",
