@@ -1,5 +1,9 @@
 # Mochi Hija 2.7 — una sola app para el Chromecast y la TV-Box de la pieza
 
+> **2.8 (versionCode 19):** arregla la vinculación con código, que fallaba con «Round1 payload already created for
+> mochi-hija». En cada ronda del J‑PAKE la Hija ahora crea su parte antes de validar la del celular, que es el orden que
+> exige BouncyCastle. Mochi TV no cambia.
+
 Versión **2.7** (versionCode **18**), protocolo **8**. Mismo paquete (`com.casita.hija`) y misma llave `casita`:
 se instala **encima** de la 2.6 sin perder datos. En el Chromecast todo sigue igual: lo nuevo viene apagado y se
 enciende por aparato.

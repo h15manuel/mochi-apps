@@ -183,13 +183,15 @@ final class Pairing {
                 resetSession();
                 sid = s; peer = ip; sidUntil = now + HANDSHAKE_TTL;
                 jpake = new JPAKEParticipant("mochi-hija", code.toCharArray(), JPAKEPrimeOrderGroups.NIST_2048, new SHA256Digest(), rnd);
+                // BouncyCastle exige este orden en cada ronda: primero crear la propia, después validar la del celular
+                JSONObject out = new JSONObject().put("r1", r1To(jpake.createRound1PayloadToSend()));
                 jpake.validateRound1PayloadReceived(r1From(in.getJSONObject("r1")));
-                return new JSONObject().put("r1", r1To(jpake.createRound1PayloadToSend()));
+                return out;
             }
             case "r2": {
                 session(in, ip, now);
-                jpake.validateRound2PayloadReceived(r2From(in.getJSONObject("r2")));
                 JSONObject out = new JSONObject().put("r2", r2To(jpake.createRound2PayloadToSend()));
+                jpake.validateRound2PayloadReceived(r2From(in.getJSONObject("r2")));
                 keying = jpake.calculateKeyingMaterial();
                 return out;
             }
@@ -197,6 +199,7 @@ final class Pairing {
                 session(in, ip, now);
                 if (keying == null) throw new IllegalStateException("fuera de orden");
                 JSONObject r3 = in.getJSONObject("r3");
+                JPAKERound3Payload mine = jpake.createRound3PayloadToSend(keying);   // antes de validar (orden de BouncyCastle)
                 try {
                     jpake.validateRound3PayloadReceived(new JPAKERound3Payload(r3.getString("id"), new BigInteger(r3.getString("mac"), 16)), keying);
                 } catch (Exception wrong) {
@@ -211,7 +214,6 @@ final class Pairing {
                     throw new IllegalStateException("Código incorrecto (" + fails + " de " + MAX_FAILS + ")");
                 }
                 confirmed = true;
-                JPAKERound3Payload mine = jpake.createRound3PayloadToSend(keying);
                 return new JSONObject().put("r3", new JSONObject().put("id", mine.getParticipantId()).put("mac", mine.getMacTag().toString(16)));
             }
             case "fin": {
