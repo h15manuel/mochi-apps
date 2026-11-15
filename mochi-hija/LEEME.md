@@ -1,5 +1,10 @@
 # Mochi Hija 2.7 — una sola app para el Chromecast y la TV-Box de la pieza
 
+> **2.9 (versionCode 20):** capturas con Kick en pantalla. Kick protege su video y la captura lo deja como un
+> recuadro gris; ahora ese recuadro se rellena con la miniatura del directo que publica Kick (se renueva cada ~1 min), con el
+> cartel «Vista previa (~1 min) · 🔊/🔇». Se respetan los controles y el chat que están encima, y si algo falla sale la
+> captura de siempre. Vale para `/captura`, la captura de Mochi TV y la tarjeta «en vivo».
+>
 > **2.8 (versionCode 19):** arregla la vinculación con código, que fallaba con «Round1 payload already created for
 > mochi-hija». En cada ronda del J‑PAKE la Hija ahora crea su parte antes de validar la del celular, que es el orden que
 > exige BouncyCastle. Mochi TV no cambia.

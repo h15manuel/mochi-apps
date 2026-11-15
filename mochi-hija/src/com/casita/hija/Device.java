@@ -44,6 +44,14 @@ final class Device {
 
     void setStore(Store s) { store = s; }
 
+    private Kick kick;
+    void setKick(Kick k) { kick = k; }
+
+    /** ¿La app de Kick está en pantalla? (su video sale como hueco en la captura) */
+    private boolean kickUp() {
+        try { return kick != null && store != null && kickPkg().equals(foreground()); } catch (Exception e) { return false; }
+    }
+
     String kickPkg() {
         String p = store == null ? "" : store.cfg.optString("kick_package", "");
         return p.matches("[A-Za-z0-9_.]{3,100}") ? p : KICK;
@@ -106,7 +114,14 @@ final class Device {
     void home() { Shell.run("input keyevent 3", 6); }
 
     // ── capturas ──
+    /** Captura para tarjetas (PNG; con Kick en pantalla, JPEG con la vista previa del directo). */
     byte[] screenshot() throws Exception {
+        byte[] png = screenshotPng();
+        if (kickUp()) { byte[] k = KickShot.compose(this, kick, store, png, 1920); if (k != null) return k; }
+        return png;
+    }
+
+    private byte[] screenshotPng() throws Exception {
         synchronized (lock) {
             for (int i = 0; i < 2; i++) {
                 Shell.Result r = Shell.run("screencap -p", 25);
@@ -129,6 +144,10 @@ final class Device {
      * esperado, usa la captura PNG de siempre.
      */
     byte[] screenshotJpeg(int maxW) throws Exception {
+        if (kickUp()) {
+            byte[] k = KickShot.compose(this, kick, store, screenshotPng(), maxW);
+            if (k != null) return k;
+        }
         synchronized (lock) {
             long t0 = android.os.SystemClock.elapsedRealtime();
             Shell.Result r = Shell.runBig("screencap", 25, rawHint);
@@ -139,7 +158,7 @@ final class Device {
             }
             Log.w("CAPTURA", "cruda no sirvió (rc=" + r.code + ", " + r.len + " bytes); uso PNG");
         }
-        return Cards.toJpeg(screenshot(), maxW);
+        return Cards.toJpeg(screenshotPng(), maxW);
     }
 
     /** Formato de «screencap» sin -p: ancho, alto, formato (1 = RGBA_8888) [y espacio de color], luego los píxeles. */

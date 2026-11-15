@@ -152,5 +152,13 @@ final class Kick {
         return out;
     }
 
+    /** Miniatura del directo según la API oficial (respaldo de la captura con Kick). */
+    String thumbnailUrl(String slug) throws Exception {
+        org.json.JSONArray data = api("channels", "slug=" + java.net.URLEncoder.encode(slug.toLowerCase(), "UTF-8")).optJSONArray("data");
+        JSONObject st = data == null || data.length() == 0 ? null : data.getJSONObject(0).optJSONObject("stream");
+        String u = st == null ? "" : st.optString("thumbnail");
+        return u.startsWith("https://") ? u : null;
+    }
+
     private static String cut(String s, int n) { return s.length() > n ? s.substring(0, n) : s; }
 }
