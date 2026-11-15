@@ -108,7 +108,18 @@ final class KickShot {
     }
 
     /** Qué canal muestra la app de Kick: lo último que pidió la app (registro), o el que abrió la Hija. */
-    private static String channel(String pkg, Store store) {
+    private static String chanCache;
+    private static long chanAt;
+
+    /** Igual que [channel] pero recordado 20 s (el estado se pide seguido). */
+    static synchronized String channelCached(String pkg, Store store) {
+        if (chanCache != null && System.currentTimeMillis() - chanAt < 20_000) return chanCache;
+        chanCache = channel(pkg, store);
+        chanAt = System.currentTimeMillis();
+        return chanCache;
+    }
+
+    static String channel(String pkg, Store store) {
         String q = Shell.run("p=$(pidof " + Shell.q(pkg) + "); [ -n \"$p\" ] && logcat -d -t 6000 --pid=$p 2>/dev/null"
                 + " | grep -oE 'api/v[12]/channels/[A-Za-z0-9_-]+/(livestream|info)' | tail -n 20", 12).text();
         String found = null;

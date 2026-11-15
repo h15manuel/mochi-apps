@@ -36,18 +36,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONObject
 
-/** Con más de una tele: elegí cuál manejar (tocá la elegida para cambiarle el nombre o quitarla). */
+/**
+ * Qué aparato manejás: un solo botón con el nombre; al tocarlo se abre la lista para elegir (y cambiar nombres,
+ * agregar otra tele y, en Control, los aparatos por ADB).
+ */
 @Composable
 fun DeviceSwitcher(app: AppState) {
-    if (app.devices.size < 2) return
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        app.devices.forEach { d ->
-            val sel = d.slot == app.activeSlot
-            FilterChip(d.name, sel, icon = Ic.tv) { if (sel) app.sheet = Sheet.Tele(d.slot) else app.switchDevice(d.slot) }
-        }
+    val control = app.tab == 2
+    val name = if (control) app.adbTarget?.name ?: app.activeName else app.activeName
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
+        FilterChip("$name  ▾", true, icon = Ic.tv) { app.sheet = Sheet.Devices }
     }
 }
 
@@ -56,10 +54,13 @@ fun HomeScreen(app: AppState, actions: Actions) {
     val p = LocalPal.current
     val s = app.state ?: return
     val now = s.optJSONObject("now") ?: JSONObject()
-    val info = now.optJSONObject("info") ?: JSONObject()
-    val kickNow = s.optJSONObject("kick")?.optString("watching").orEmpty()
-    val playing = now.optBoolean("playing") || kickNow.isNotEmpty()
-    val channel = now.optString("channel").ifEmpty { kickNow }
+    val info = now.optJSONObject("kick") ?: now.optJSONObject("info") ?: JSONObject()
+    // Kick en pantalla (Hija 2.10 lo informa aunque lo hayan abierto a mano)
+    val kn = now.optJSONObject("kick")
+    val kickNow = kn?.optString("channel").orEmpty().ifEmpty { s.optJSONObject("kick")?.optString("watching").orEmpty() }
+    val onKick = kickNow.isNotEmpty() && now.optString("channel").let { it.isEmpty() || it == "null" || kn != null }
+    val playing = now.optBoolean("playing") || (onKick && (kn?.optBoolean("playing") ?: true))
+    val channel = if (onKick) kn?.optString("name").orEmpty().ifEmpty { kickNow } else now.optString("channel").takeUnless { it == "null" }.orEmpty()
 
     // ── chips: camino, temperatura, Shizuku ──
     val hist = s.optJSONObject("temp")?.optJSONArray("history")
@@ -126,7 +127,7 @@ fun HomeScreen(app: AppState, actions: Actions) {
             }
             Box(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Label(if (kickNow.isNotEmpty() && now.optString("channel").isEmpty()) "En vivo en Kick" else if (playing) "En vivo ahora" else "En la tele", color = p.onPriCont.copy(alpha = .85f))
+                Label(if (onKick) "En vivo en Kick" else if (playing) "En vivo ahora" else "En la tele", color = p.onPriCont.copy(alpha = .85f))
                 Num(info.optString("name").ifEmpty { channel.ifEmpty { "Nada abierto" } }, 26f, p.onPriCont)
                 Sub(
                     when {
@@ -168,7 +169,15 @@ fun HomeScreen(app: AppState, actions: Actions) {
                 Column(Modifier.weight(1f)) {
                     Label(if (pz.optBoolean("busy")) "🏠 Tele prendida" else "🌙 Modo pieza", color = if (pz.optBoolean("busy")) p.onSecCont else p.onVar)
                     Gap(4.dp)
-                    Sub(pz.optString("text"), color = if (pz.optBoolean("busy")) p.onSecCont else p.on, maxLines = 3)
+                    Sub(
+                        if (pz.optBoolean("busy")) "Alguien está usando la tele: no abro directos hasta que la apaguen."
+                        else "Tele apagada: sigo abriendo tus directos sin prenderla.",
+                        color = if (pz.optBoolean("busy")) p.onSecCont else p.on, maxLines = 3,
+                    )
+                    s.optJSONObject("guard")?.takeIf { it.optBoolean("enabled") }?.let { g ->
+                        Gap(4.dp)
+                        Sub("Memoria: máximo ${g.optInt("max", 3)} apps abiertas", color = if (pz.optBoolean("busy")) p.onSecCont else p.onVar, maxLines = 1)
+                    }
                 }
                 if (pz.optBoolean("busy")) SmallButton("Está apagada") { app.piezaFree() }
             }
@@ -183,25 +192,28 @@ fun HomeScreen(app: AppState, actions: Actions) {
     Row(Modifier.enter(2), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         StatTile(
             "Automático",
-            when { !a.optBoolean("enabled") -> "Apagado"; a.optBoolean("paused") -> "En pausa"; else -> "Encendido" },
             when {
-                !a.optBoolean("enabled") -> "Toca para encender"
-                a.optBoolean("paused") -> (if (until > 0) "Hasta las ${clock(until * 1000)} · " else "") + "toca para reanudar"
+                !a.optBoolean("enabled") -> "Apagado"
+                a.optString("reason") == "pieza_wait" -> "Esperando"
+                a.optBoolean("paused") -> "En pausa"
+                else -> "Encendido"
+            },
+            when (if (!a.optBoolean("enabled")) "off" else a.optString("reason").ifEmpty { if (a.optBoolean("paused")) "manual" else "" }) {
+                "off" -> "Toca para encender"
+                "pieza_busy" -> "La tele está prendida · sigue cuando la apaguen"
+                "pieza_wait" -> "Apagaron la tele · toca para reanudar"
+                "pieza_resume" -> "Apagaron la tele · sigue en un minuto"
+                "manual" -> "Se usó la tele a mano" + (if (until > 0) " · vuelve ${clock(until * 1000)}" else "") + " · toca para reanudar"
                 else -> "Abre tus canales"
             },
             Modifier.weight(1f), size = 21f, trailing = Ic.auto,
             valueColor = if (a.optBoolean("enabled") && !a.optBoolean("paused")) p.on else p.onVar,
         ) { app.autoTile() }
-        if (pz != null && pz.optBoolean("enabled")) StatTile(
-            "Memoria",
-            s.optJSONObject("guard")?.let { g -> if (g.optBoolean("enabled")) "Máx. " + g.optInt("max", 3) else "Libre" } ?: "—",
-            "Apps en segundo plano",
-            Modifier.weight(1f), size = 21f, trailing = Ic.chip,
-        ) { app.tab = 3 }
-        else StatTile(
+        StatTile(
             "Despertador",
             if (al.optBoolean("enabled")) al.optString("time", "—") else "Apagado",
-            if (al.optBoolean("enabled")) al.optString("content", "Pluto TV") + (if (al.has("days") && al.alarmDays() != ALL_DAYS) " · " + daysText(al.alarmDays()) else "") else "Toca para configurar",
+            if (al.optBoolean("enabled")) al.optString("content", "Pluto TV") + (if (al.has("days") && al.alarmDays() != ALL_DAYS) " · " + daysText(al.alarmDays()) else "")
+                + (if (pz?.optBoolean("enabled") == true) " · sin prender la tele" else "") else "Toca para configurar",
             Modifier.weight(1f), size = 21f, trailing = Ic.alarm,
             valueColor = if (al.optBoolean("enabled")) p.on else p.onVar,
         ) { app.sheet = Sheet.Alarm }

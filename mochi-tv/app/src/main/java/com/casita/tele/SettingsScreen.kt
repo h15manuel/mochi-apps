@@ -106,23 +106,6 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
     )
     Gap(16.dp)
 
-    // ── teles: cuál manejás y agregar otra ──
-    Section(
-        Ic.tv, "Teles",
-        info = app.devices.map { d -> d.name to if (d.slot == app.activeSlot) "La que manejás" else "Tocá para manejarla" },
-        open = app.devices.size > 1,
-        more = {
-            app.devices.forEach { d ->
-                OptionRow(d.name, if (d.slot == app.activeSlot) "La que manejás ahora · tocá para cambiarle el nombre" else "Tocá para manejar esta tele",
-                    if (d.slot == app.activeSlot) Ic.check else Ic.tv,
-                    onClick = { if (d.slot == app.activeSlot) app.sheet = Sheet.Tele(d.slot) else app.switchDevice(d.slot) })
-            }
-            OptionRow("Agregar otra tele", "Otra Mochi Hija (por ejemplo la TV-Box de la pieza), con su propio bot", Ic.add,
-                onClick = { app.openPair(give = true, add = true) })
-        },
-    )
-    Gap(16.dp)
-
     // ── esta tele: Modo pieza, guardián de memoria (Hija 2.7+) ──
     val pz = s?.optJSONObject("pieza")
     val g = s?.optJSONObject("guard")
@@ -134,19 +117,29 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
                 "Memoria" to if (g.optBoolean("enabled")) "Máximo ${g.optInt("max", 3)} apps" else "Sin límite",
             ),
             more = {
-                OptionRow("Modo pieza", "Nunca prende la tele. Si la prenden en esta entrada, sale del directo, cierra las apps y no abre más hasta que la apaguen.") {
+                OptionRow("Modo pieza", "Para una tele que usa otra persona.") {
                     MSwitch(pz.optBoolean("enabled")) { on -> app.setCfg("pieza_mode", on, if (on) "Modo pieza encendido" else "Modo pieza apagado") }
                 }
+                Sub(
+                    "• Con la tele apagada, esta caja sigue abriendo tus directos (Twitch y Kick) sin prender la pantalla.\n" +
+                        "• Cuando alguien prende la tele y elige esta caja: sale del directo, cierra las apps abiertas y no abre nada mientras la tele esté prendida.\n" +
+                        "• Nunca prende la tele. El despertador deja el contenido abierto, sin prender la tele.",
+                    maxLines = 8, modifier = Modifier.padding(start = 6.dp, end = 6.dp, bottom = 10.dp),
+                )
                 if (pz.optBoolean("enabled")) {
                     Gap(4.dp)
-                    Label("Cuando apagan la tele")
+                    Label("Cuando apagan la tele, el automático…")
                     Gap(8.dp)
                     val wait = pz.optString("resume") == "wait"
-                    Segmented(listOf("Vuelve solo" to Ic.auto, "Espera mi orden" to Ic.stop), if (wait) 1 else 0) { i ->
-                        app.setCfg("pieza_resume", if (i == 1) "wait" else "auto", if (i == 1) "Va a esperar a que reanudes el automático" else "Vuelve solo al automático al minuto")
+                    Segmented(listOf("Sigue solo" to Ic.auto, "Espera que lo reanude" to Ic.stop), if (wait) 1 else 0) { i ->
+                        app.setCfg("pieza_resume", if (i == 1) "wait" else "auto", if (i == 1) "El automático va a esperar a que lo reanudes" else "El automático sigue solo al minuto")
                     }
                     Gap(6.dp)
-                    Sub(pz.optString("text"), maxLines = 3)
+                    Sub(
+                        if (wait) "Queda en pausa hasta que toques «Automático» en Inicio. No vuelve solo."
+                        else "Un minuto después de apagarla vuelve a abrir tus directos.",
+                        maxLines = 3, modifier = Modifier.padding(horizontal = 6.dp),
+                    )
                     if (pz.optBoolean("busy")) { Gap(8.dp); BigButton("La tele está apagada", Modifier.fillMaxWidth(), tonal = true) { app.piezaFree() } }
                     Gap(10.dp)
                 }

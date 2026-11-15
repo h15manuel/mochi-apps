@@ -65,6 +65,7 @@ fun SheetContent(app: AppState, s: Sheet, actions: Actions) {
         Sheet.PlutoPick -> PlutoSheet(app)
         is Sheet.Pair -> PairSheet(app, s)
         is Sheet.Tele -> TeleSheet(app, s)
+        Sheet.Devices -> DevicesSheet(app)
         Sheet.AddAdb -> AddAdbSheet(app)
         is Sheet.Backup -> BackupSheet(app, s, actions)
     }
@@ -232,7 +233,12 @@ private fun AlarmBody(app: AppState) {
     val draft = { AlarmDraft(time, url, on, days, volume) }
     val plutoName by produceState<String?>(null, url) { value = if (Pluto.isPluto(url)) withContext(Dispatchers.IO) { Pluto.nameFor(c, url) } else null }
     SheetTitle("Despertador")
-    SettingRow("Prender la tele", (if (app.alarmExtras) daysText(days).replaceFirstChar { it.uppercase() } else "Todos los días") + " a esta hora", Ic.alarm) { MSwitch(on) { on = it } }
+    val quiet = app.state?.optJSONObject("pieza")?.optBoolean("enabled") == true
+    if (quiet) {
+        Sub("Esta tele está en Modo pieza: a la hora elegida el contenido queda abierto, pero no se prende la tele ni se toca el volumen. Si alguien la está usando, no cambia nada.",
+            maxLines = 5, modifier = Modifier.padding(start = 6.dp, end = 6.dp, bottom = 10.dp))
+    }
+    SettingRow(if (quiet) "Abrir a esta hora" else "Prender la tele", (if (app.alarmExtras) daysText(days).replaceFirstChar { it.uppercase() } else "Todos los días") + " a esta hora", Ic.alarm) { MSwitch(on) { on = it } }
     Gap(6.dp)
     Card(Modifier.fillMaxWidth(), color = p.surfHigh, pad = 18.dp, onClick = {
         val parts = time.split(":")
@@ -434,6 +440,60 @@ private fun PairSheet(app: AppState, s: Sheet.Pair) = Scroll {
         enabled = !app.pairBusy && code.length == 6 && addr.isNotBlank()) { app.pair(s.give, addr, code, s.give && add, newName, botToken) }
     Gap(8.dp)
     Sub("Las claves viajan cifradas solo por el Wi‑Fi de casa. El código vence a los 5 minutos y cambia después de 3 intentos fallidos.", maxLines = 4, modifier = Modifier.padding(horizontal = 6.dp))
+}
+
+// ── elegir qué aparato manejar ───────────────────────────────────────────────
+@Composable
+private fun DevicesSheet(app: AppState) = Scroll {
+    val p = LocalPal.current
+    val control = app.tab == 2
+    SheetTitle("¿Qué tele manejás?")
+    app.devices.forEach { d ->
+        val sel = d.slot == app.activeSlot && (!control || app.adbTarget == null)
+        Card(Modifier.fillMaxWidth(), color = if (sel) p.priCont else p.surfHigh, pad = 16.dp, onClick = {
+            app.sheet = null
+            if (control) app.selectTarget("")
+            app.switchDevice(d.slot)
+        }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Ic.tv, null, tint = if (sel) p.onPriCont else p.onVar, modifier = Modifier.size(24.dp))
+                Box(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(d.name, color = if (sel) p.onPriCont else p.on, fontFamily = Fonts.title, fontSize = 18.sp)
+                    Sub(if (sel) "La que manejás ahora" else "Mochi Hija", color = if (sel) p.onPriCont else p.onVar, maxLines = 1)
+                }
+                SmallButton("Nombre") { app.sheet = Sheet.Tele(d.slot) }
+            }
+        }
+        Gap(8.dp)
+    }
+    if (control && app.adbDevices.isNotEmpty()) {
+        Gap(8.dp)
+        Label("Otros aparatos (solo control remoto por ADB)", modifier = Modifier.padding(start = 6.dp))
+        Gap(8.dp)
+        app.adbDevices.forEach { d ->
+            var armed by remember(d.id) { mutableStateOf(false) }
+            val sel = app.ctrlTarget == d.id
+            Card(Modifier.fillMaxWidth(), color = if (sel) p.priCont else p.surfHigh, pad = 16.dp, onClick = { app.selectTarget(d.id); app.sheet = null }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Ic.remote, null, tint = if (sel) p.onPriCont else p.onVar, modifier = Modifier.size(24.dp))
+                    Box(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(d.name, color = if (sel) p.onPriCont else p.on, fontFamily = Fonts.title, fontSize = 18.sp)
+                        Sub(d.id, color = if (sel) p.onPriCont else p.onVar, maxLines = 1)
+                    }
+                    SmallButton(if (armed) "¿Seguro?" else "Quitar") { if (armed) app.removeAdb(d) else armed = true }
+                }
+            }
+            Gap(8.dp)
+        }
+    }
+    Gap(8.dp)
+    BigButton("Agregar otra tele con Mochi Hija", Modifier.fillMaxWidth(), icon = Ic.add, tonal = true) { app.openPair(give = true, add = true) }
+    if (control) {
+        Gap(8.dp)
+        BigButton("Agregar un aparato por ADB", Modifier.fillMaxWidth(), icon = Ic.remote, tonal = true) { app.sheet = Sheet.AddAdb }
+    }
 }
 
 // ── una tele de la lista: nombre y quitar ────────────────────────────────────

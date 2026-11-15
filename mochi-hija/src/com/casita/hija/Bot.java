@@ -59,7 +59,7 @@ final class Bot {
                         + "\nUsá /auto on, /auto off o /auto reanudar.";
             }
             case "/pieza": {
-                if (a0.equals("on")) { core.action("set", new JSONObject().put("pieza_mode", true).put("pluto_alarm_enabled", false)); return "🏠 Modo pieza encendido: si prenden la tele, dejo de abrir directos y cierro las apps."; }
+                if (a0.equals("on")) { core.action("set", new JSONObject().put("pieza_mode", true)); return "🏠 Modo pieza encendido: si prenden la tele, dejo de abrir directos y cierro las apps."; }
                 if (a0.equals("off")) { core.action("set", new JSONObject().put("pieza_mode", false)); return "🏠 Modo pieza apagado: funciono como el Chromecast."; }
                 if (a0.equals("auto")) { core.action("set", new JSONObject().put("pieza_resume", "auto")); return "🏠 Al apagar la tele vuelvo solo al automático (al minuto)."; }
                 if (a0.startsWith("espera") || a0.equals("wait")) { core.action("set", new JSONObject().put("pieza_resume", "wait")); return "🏠 Al apagar la tele espero a que me digas /auto reanudar."; }

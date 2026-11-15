@@ -14,7 +14,7 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "2.9";
+    static final String VERSION = "2.10";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
     static final int PROTO = 8;
     final Store store;
@@ -218,8 +218,8 @@ final class Core {
     private void alarmLoop() {
         while (running) {
             try {
-                if (pieza.enabled()) { sleep(30_000); continue; }   // Modo pieza: nunca tocar CEC ni prender la tele
-                if (store.st.optBoolean("cec_cleanup_pending") && !alarmBusy
+                // Modo pieza: nunca tocar CEC (el despertador suena «callado», sin prender la tele)
+                if (!pieza.enabled() && store.st.optBoolean("cec_cleanup_pending") && !alarmBusy
                         && android.os.SystemClock.elapsedRealtime() > cecHoldUntil && Shell.ready()) setCec(false);
                 Calendar c = Calendar.getInstance();
                 String hhmm = String.format(java.util.Locale.US, "%02d:%02d", c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE));
@@ -299,8 +299,8 @@ final class Core {
 
     void runAlarm() {
         String result;
-        if (pieza.enabled()) { Log.w("ALARMA", "Modo pieza: el despertador no suena (prendería la tele)"); return; }
         if (alarmBusy) { Log.i("ALARMA", "ya está sonando"); return; }
+        if (pieza.enabled()) { runAlarmQuiet(); return; }
         alarmBusy = true;
         try {
             boolean cecOk;
@@ -345,6 +345,37 @@ final class Core {
         if (!telegram.chatNotices()) return;
         telegram.card(Cards.alarm(store.cfg.optString("pluto_alarm_time"), result), "⏰ " + result,
                 Telegram.buttons(new String[]{"📸 Ver la tele", "shot", "⏰ Apagar despertador", "alarm_off"}));
+    }
+
+    /**
+     * Despertador en Modo pieza: deja el contenido abierto en este aparato para cuando prendan la tele, pero NO prende
+     * la tele ni toca HDMI‑CEC ni el volumen. Si la tele ya está prendida (alguien la está usando), no hace nada.
+     */
+    private void runAlarmQuiet() {
+        String result;
+        if (pieza.busy) result = "La tele de la pieza estaba prendida: no cambié lo que estaban viendo";
+        else {
+            alarmBusy = true;
+            try {
+                synchronized (device.lock) {
+                    device.wake();
+                    String url = alarmUrl();
+                    if (!url.isEmpty()) {
+                        String app = Device.appFor(url);
+                        String name = Device.YT_MUSIC.equals(app) ? "YouTube Music" : Device.PLUTO.equals(app) ? "Pluto TV" : "YouTube";
+                        String err = device.openAndPlay(url);
+                        result = err == null ? name + " quedó abierto (sin prender la tele)" : name + ": " + err;
+                    } else {
+                        result = device.launch(Device.PLUTO) ? "Pluto TV quedó abierto (sin prender la tele)" : "No pude abrir Pluto TV";
+                    }
+                }
+                pauseForManualUse();   // que el automático no lo tape enseguida
+            } finally { alarmBusy = false; }
+        }
+        Log.i("ALARMA", result);
+        store.setState("last_result", "⏰ " + result);
+        try { telegram.event("alarm", new JSONObject().put("time", store.cfg.optString("pluto_alarm_time")).put("result", result)); } catch (Exception ignored) { }
+        notify("⏰ " + result);
     }
 
     // ── tarjeta de directo ──────────────────────────────────────────────────
@@ -452,6 +483,17 @@ final class Core {
         now.put("confirmed", st.has("confirmed_channel"));
         now.put("playing", Device.TWITCH.equals(fg) && Boolean.TRUE.equals(playing()));
         now.put("foreground", fg == null ? JSONObject.NULL : fg);
+        if (fg != null && fg.equals(device.kickPkg())) {
+            // Kick en pantalla (abierto por el automático o a mano): qué canal y si suena
+            String kc = KickShot.channelCached(fg, store);
+            if (kc != null) {
+                JSONObject ki = null;
+                try { ki = kick.info(Twitch.list(kc), false).get(kc); } catch (Exception ignored) { }
+                now.put("kick", new JSONObject().put("channel", kc).put("name", ki == null ? kc : ki.optString("name", kc))
+                        .put("avatar", ki == null ? "" : ki.optString("avatar")).put("game", ki == null ? "" : ki.optString("game"))
+                        .put("viewers", ki == null ? 0 : ki.optInt("viewers")).put("playing", device.playing(fg)));
+            }
+        }
         JSONObject ci = info.get(current.toLowerCase());
         now.put("info", ci == null ? new JSONObject() : ci);
         JSONArray chans = new JSONArray();
@@ -464,8 +506,12 @@ final class Core {
         out.put("version", "hija " + VERSION);
         out.put("proto", PROTO);
         out.put("now", now);
-        out.put("auto", new JSONObject().put("enabled", cfg.optBoolean("auto_enabled")).put("paused", cfg.optBoolean("auto_enabled") && autoPaused())
-                .put("until", autoPaused() ? st.optLong("manual_hold_until") : 0));
+        // por qué está quieto el automático: tele de la pieza prendida, esperando tu orden, o porque se usó a mano
+        String why = !cfg.optBoolean("auto_enabled") ? "" : pieza.enabled() && pieza.busy ? "pieza_busy"
+                : pieza.enabled() && st.optBoolean("pieza_waiting") ? "pieza_wait" : pieza.blocksAuto() ? "pieza_resume"
+                : autoPaused() ? "manual" : "";
+        out.put("auto", new JSONObject().put("enabled", cfg.optBoolean("auto_enabled")).put("paused", !why.isEmpty())
+                .put("until", why.equals("manual") ? st.optLong("manual_hold_until") : 0).put("reason", why));
         String aUrl = alarmUrl();
         String aApp = aUrl.isEmpty() ? Device.PLUTO : Device.appFor(aUrl);
         out.put("alarm", new JSONObject().put("enabled", cfg.optBoolean("pluto_alarm_enabled")).put("time", cfg.optString("pluto_alarm_time", "07:00"))
@@ -583,7 +629,6 @@ final class Core {
                 return new JSONObject().put("message", "🔊 Dejando la TV en " + level + " (unos 15 s)…");
             }
             case "alarm_test":
-                if (pieza.enabled()) throw new IllegalStateException("En Modo pieza el despertador no funciona (prendería la tele)");
                 pool.execute(this::runAlarm);
                 return new JSONObject().put("message", "⏰ Probando el despertador en la tele…");
             case "open_url": {
@@ -706,7 +751,6 @@ final class Core {
                     break;
                 }
                 case "pluto_alarm_enabled":
-                    if (pieza.enabled() && a.getBoolean(k)) throw new IllegalArgumentException("En Modo pieza el despertador no funciona (prendería la tele)");
                     store.setCfg(k, a.getBoolean(k));
                     break;
                 case "auto_enabled": case "screenshot_enabled": case "schedule_enabled": case "chat_notify":
