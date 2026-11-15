@@ -42,7 +42,8 @@ final class Pairing {
     private static final long HANDSHAKE_TTL = 90_000L;
     private static final int MAX_FAILS = 3;
     /** Lo que se puede recibir o entregar: las claves de la tele (no hay otras). */
-    static final String[] KEYS_TEXT = {"telegram_token", "mailbox_key", "twitch_client_id", "twitch_client_secret", "eventsub_refresh_token"};
+    static final String[] KEYS_TEXT = {"telegram_token", "mailbox_key", "twitch_client_id", "twitch_client_secret", "eventsub_refresh_token",
+            "kick_client_id", "kick_client_secret"};
     static final String[] KEYS_NUM = {"mailbox_channel", "owner_chat"};
 
     private final Core core;

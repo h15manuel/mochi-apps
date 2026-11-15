@@ -14,11 +14,12 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "2.6";
+    static final String VERSION = "2.7";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
-    static final int PROTO = 7;
+    static final int PROTO = 8;
     final Store store;
     final Twitch twitch;
+    final Kick kick;
     final Device device;
     final Apps apps;
     final ExecutorService pool = Executors.newCachedThreadPool();
@@ -34,6 +35,8 @@ final class Core {
     Telegram telegram;
     EventSub eventsub;
     final Pairing pairing;
+    final Pieza pieza;
+    final Guard guard;
     final Context ctx;
 
     Core(Context ctx) {
@@ -42,12 +45,17 @@ final class Core {
         store = new Store(ctx);
         twitch = new Twitch(store);
         device = new Device(ctx);
+        device.setStore(store);
+        kick = new Kick(store);
         apps = new Apps(this, ctx);
         this.ctx = ctx.getApplicationContext();
         Cards.init(ctx);
         telegram = new Telegram(this);
         eventsub = new EventSub(this);
         pairing = new Pairing(this);
+        pieza = new Pieza(this);
+        guard = new Guard(this);
+        if (pieza.enabled() || guard.enabled()) Log.i("ARRANQUE", "Modo pieza: " + (pieza.enabled() ? "sí" : "no") + " · guardián de memoria: " + (guard.enabled() ? "máx. " + guard.max() : "no"));
     }
 
     void start() {
@@ -64,6 +72,8 @@ final class Core {
         thread("alarm", this::alarmLoop);
         thread("alive", this::aliveLoop);
         thread("pulse", this::pulseLoop);
+        thread("pieza", pieza::tick);
+        thread("guardian", guard::tick);
         pool.execute(this::checkReboot);
         pool.execute(() -> { sleep(15_000); apps.reportSelfUpdate(); });
         telegram.start();
@@ -81,17 +91,32 @@ final class Core {
         return null;
     }
 
+    /** Cómo se llama este aparato en los avisos («Chromecast», «TV-Box pieza»…). */
+    String label() {
+        String n = store.cfg.optString("device_name", "").trim();
+        return n.isEmpty() ? Pairing.deviceName(ctx) : n;
+    }
+
+    String deviceId() { return store.cfg.optString("device_id", ""); }
+
     String statusText() {
         JSONArray h = store.st.optJSONArray("temp_history");
         String temp = "sin datos";
         try { if (h != null && h.length() > 0) temp = Math.round(h.getJSONArray(h.length() - 1).getDouble(1)) + " °C (se frena a los 88 °C)"; } catch (Exception ignored) { }
         boolean auto = store.cfg.optBoolean("auto_enabled");
-        return "📺 Mochi Hija " + VERSION + "\n"
-                + "Viendo: " + store.st.optString("confirmed_channel", "nada confirmado") + "\n"
-                + "Twitch automático: " + (!auto ? "apagado" : autoPaused() ? "en pausa" : "encendido") + "\n"
-                + "Despertador: " + (store.cfg.optBoolean("pluto_alarm_enabled") ? store.cfg.optString("pluto_alarm_time") : "apagado") + "\n"
+        String watching = store.st.optString("confirmed_channel", "");
+        if (watching.isEmpty() && store.st.has("kick_confirmed")) watching = store.st.optString("kick_confirmed") + " (Kick)";
+        long conflict = store.st.optLong("tg_conflict");
+        return "📺 Mochi Hija " + VERSION + " · " + label() + "\n"
+                + "Viendo: " + (watching.isEmpty() ? "nada confirmado" : watching) + "\n"
+                + "Automático (Twitch + Kick): " + (!auto ? "apagado" : pieza.blocksAuto() ? "esperando (Modo pieza)" : autoPaused() ? "en pausa" : "encendido") + "\n"
+                + "Listas: " + store.channels().length + " de Twitch · " + store.kickChannels().length + " de Kick" + (kick.lastError.isEmpty() ? "" : " (⚠️ " + kick.lastError + ")") + "\n"
+                + (pieza.enabled() ? "🏠 Modo pieza: " + pieza.stateText() + "\n"
+                        : "Despertador: " + (store.cfg.optBoolean("pluto_alarm_enabled") ? store.cfg.optString("pluto_alarm_time") : "apagado") + "\n")
+                + (guard.enabled() ? "🧹 Memoria: máximo " + guard.max() + " apps · " + (guard.lastText.isEmpty() ? "revisando…" : guard.lastText) + "\n" : "")
                 + "🌡 Chip: " + temp + "\n"
-                + "Shizuku: " + (Shell.ready() ? "listo" : "no responde");
+                + "Shizuku: " + (Shell.ready() ? "listo" : "no responde")
+                + (System.currentTimeMillis() / 1000 - conflict < 3600 ? "\n⚠️ Otro aparato está usando este mismo bot de Telegram" : "");
     }
 
     private void notify(String text) { telegram.text(text); }
@@ -184,14 +209,15 @@ final class Core {
                     .put("reason", reason.isEmpty() ? "sin registro" : reason).put("shizuku", Shell.ready()));
         } catch (Exception ignored) { }
         if (!telegram.chatNotices()) return;
-        byte[] card = Cards.reboot(clock(aliveAt), clock(bootAt), before, now, reason.isEmpty() ? "sin registro" : reason);
-        telegram.card(card, "⚡ El Chromecast se reinició. Ya estoy de vuelta y Shizuku " + (Shell.ready() ? "funciona." : "todavía no responde."), null);
+        byte[] card = Cards.reboot(label(), clock(aliveAt), clock(bootAt), before, now, reason.isEmpty() ? "sin registro" : reason);
+        telegram.card(card, "⚡ " + label() + " se reinició. Ya estoy de vuelta y Shizuku " + (Shell.ready() ? "funciona." : "todavía no responde."), null);
     }
 
     // ── despertador ─────────────────────────────────────────────────────────
     private void alarmLoop() {
         while (running) {
             try {
+                if (pieza.enabled()) { sleep(30_000); continue; }   // Modo pieza: nunca tocar CEC ni prender la tele
                 if (store.st.optBoolean("cec_cleanup_pending") && !alarmBusy
                         && android.os.SystemClock.elapsedRealtime() > cecHoldUntil && Shell.ready()) setCec(false);
                 Calendar c = Calendar.getInstance();
@@ -272,6 +298,7 @@ final class Core {
 
     void runAlarm() {
         String result;
+        if (pieza.enabled()) { Log.w("ALARMA", "Modo pieza: el despertador no suena (prendería la tele)"); return; }
         if (alarmBusy) { Log.i("ALARMA", "ya está sonando"); return; }
         alarmBusy = true;
         try {
@@ -340,6 +367,30 @@ final class Core {
         } catch (Exception e) {
             Log.w("AVISO", "tarjeta de directo: " + e);
             notify("🔴 " + channel + " está en vivo. Ya está en la tele.");
+        }
+    }
+
+    /** Tarjeta de directo de Kick (mismo aviso «live» que Twitch, con pf = "kick"). */
+    void kickLiveCard(String slug) {
+        JSONObject inf = null;
+        try { inf = kick.info(Twitch.list(slug), false).get(slug.toLowerCase()); } catch (Exception ignored) { }
+        String name = inf == null ? slug : inf.optString("name", slug);
+        try {
+            telegram.event("live", new JSONObject().put("ch", slug).put("pf", "kick").put("name", name)
+                    .put("game", inf == null ? "" : inf.optString("game")).put("viewers", inf == null ? 0 : inf.optInt("viewers")));
+        } catch (Exception ignored) { }
+        if (!telegram.chatNotices()) return;
+        try {
+            byte[] shot = null, av = null;
+            try { shot = device.screenshot(); } catch (Exception ignored) { }
+            String avUrl = inf == null ? "" : inf.optString("avatar");
+            if (avUrl.matches("https://[a-z0-9.-]+\\.kick\\.com/.*")) try { av = Net.raw("GET", avUrl, null, null, null, 15000); } catch (Exception ignored) { }
+            byte[] card = Cards.live(shot, av, name + " · Kick", inf == null ? "" : inf.optString("game"), inf == null ? 0 : inf.optInt("viewers"));
+            telegram.card(card, "🟢 " + name + " está en vivo en Kick. Ya está en la tele.",
+                    Telegram.buttons(new String[]{"📸 Otra captura", "shot", "🤖 Apagar automático", "auto_off"}));
+        } catch (Exception e) {
+            Log.w("AVISO", "tarjeta de Kick: " + e);
+            notify("🟢 " + name + " está en vivo en Kick. Ya está en la tele.");
         }
     }
 
@@ -434,6 +485,21 @@ final class Core {
         out.put("temp", new JSONObject().put("history", hist).put("limit", 88));
         out.put("shizuku", new JSONObject().put("ok", Shell.ready()).put("ms", Shell.lastLatencyMs));
         out.put("result", st.optString("last_result"));
+        // 2.7 (proto 8): Kick, Modo pieza, guardián de memoria y quién es este aparato
+        JSONArray kchans = new JSONArray();
+        Map<String, JSONObject> kinfo;
+        try { kinfo = kick.info(java.util.Arrays.asList(store.kickChannels()), false); } catch (Exception e) { kinfo = new java.util.HashMap<>(); }
+        for (String c : store.kickChannels()) {
+            JSONObject e = kinfo.get(c.toLowerCase());
+            JSONObject o = e == null ? new JSONObject().put("name", c).put("avatar", "").put("live", false) : new JSONObject(e.toString());
+            kchans.put(o.put("login", c));
+        }
+        out.put("kick", new JSONObject().put("channels", kchans).put("watching", st.optString("kick_confirmed", ""))
+                .put("keys", kick.hasKeys()).put("package", device.kickPkg()).put("installed", device.installed(device.kickPkg()))
+                .put("error", kick.lastError));
+        out.put("pieza", pieza.json());
+        out.put("guard", guard.json());
+        out.put("device", new JSONObject().put("id", deviceId()).put("name", label()).put("model", android.os.Build.MODEL));
         return out;
     }
 
@@ -451,6 +517,24 @@ final class Core {
                 pool.execute(() -> openAndVerify(ch, "manual"));
                 return new JSONObject().put("message", "⏳ Abriendo " + ch + " en la tele…");
             }
+            case "open_kick": {
+                String ch = a.optString("channel").trim().replace("@", "");
+                if (!Kick.CHANNEL.matcher(ch).matches()) throw new IllegalArgumentException("Nombre de canal de Kick inválido");
+                if (!device.installed(device.kickPkg())) throw new IllegalStateException("La app de Kick no está instalada en la tele");
+                synchronized (store) {
+                    store.st.put("manual_hold_until", System.currentTimeMillis() / 1000 + 60L * store.cfg.optInt("manual_hold_minutes", 60));
+                    store.st.remove("kick_last_auto");
+                    store.st.remove("last_auto_channel");
+                }
+                pool.execute(() -> openKickAndVerify(ch, "manual"));
+                return new JSONObject().put("message", "⏳ Abriendo " + ch + " en Kick…");
+            }
+            case "pieza_free":
+                pieza.free();
+                wakeUp();
+                return state();
+            case "cec_info":
+                return new JSONObject().put("message", pieza.diag.isEmpty() ? cecInfo() : pieza.diag);
             case "key": {
                 String k = a.optString("key");
                 if (!device.key(k)) throw new RuntimeException("Android no aceptó la tecla");
@@ -491,16 +575,20 @@ final class Core {
             case "set": return setConfig(a);
             case "rotate_key": throw new IllegalStateException("La clave solo se cambia por el Wi-Fi de casa");
             case "tv_volume": {
+                if (pieza.enabled()) throw new IllegalStateException("En Modo pieza no se toca HDMI-CEC");
                 int level = a.getInt("level");
                 if (level < 0 || level > 100) throw new IllegalArgumentException("Volumen inválido (0 a 100)");
                 pool.execute(() -> tvVolumeNow(level));
                 return new JSONObject().put("message", "🔊 Dejando la TV en " + level + " (unos 15 s)…");
             }
             case "alarm_test":
+                if (pieza.enabled()) throw new IllegalStateException("En Modo pieza el despertador no funciona (prendería la tele)");
                 pool.execute(this::runAlarm);
                 return new JSONObject().put("message", "⏰ Probando el despertador en la tele…");
             case "open_url": {
                 String url = a.optString("url").trim();
+                java.util.regex.Matcher km = java.util.regex.Pattern.compile("^https?://(?:www\\.)?kick\\.com/([A-Za-z0-9_-]{2,40})/?(?:[?#].*)?$").matcher(url);
+                if (km.find()) return action("open_kick", new JSONObject().put("channel", km.group(1)));
                 String app = Device.appFor(url);
                 if (app == null) throw new IllegalArgumentException("Ese enlace no es de YouTube, YouTube Music, Twitch ni Pluto TV");
                 pauseForManualUse();
@@ -545,6 +633,44 @@ final class Core {
                     channelsChanged = true;
                     break;
                 }
+                case "kick_channels": {
+                    JSONArray in = a.getJSONArray(k), out = new JSONArray();
+                    java.util.Set<String> seen = new java.util.HashSet<>();
+                    for (int i = 0; i < in.length(); i++) {
+                        String c = in.getString(i).trim().replace("@", "").replaceAll("(?i)^https?://(www\\.)?kick\\.com/", "").replaceAll("[/?#].*$", "");
+                        if (!Kick.CHANNEL.matcher(c).matches()) throw new IllegalArgumentException("Canal de Kick inválido: " + c);
+                        if (seen.add(c.toLowerCase())) out.put(c.toLowerCase());
+                    }
+                    if (out.length() > 10) throw new IllegalArgumentException("Máximo 10 canales de Kick");
+                    store.setCfg("kick_channels", out);
+                    break;
+                }
+                case "pieza_mode": case "memory_guard":
+                    store.setCfg(k, a.getBoolean(k));
+                    if (k.equals("pieza_mode") && !a.getBoolean(k)) store.setState("pieza_waiting", false);
+                    break;
+                case "pieza_resume":
+                    if (!v.equals("auto") && !v.equals("wait")) throw new IllegalArgumentException("pieza_resume: auto o wait");
+                    store.setCfg(k, v);
+                    if (v.equals("auto")) store.setState("pieza_waiting", false);
+                    break;
+                case "memory_guard_max":
+                    store.setCfg(k, Math.max(1, Math.min(10, a.getInt(k))));
+                    break;
+                case "guard_keep": {
+                    JSONArray in = a.getJSONArray(k), out = new JSONArray();
+                    for (int i = 0; i < in.length() && i < 30; i++) out.put(Apps.checkPkg(in.getString(i).trim()));
+                    store.setCfg(k, out);
+                    break;
+                }
+                case "kick_package":
+                    store.setCfg(k, String.valueOf(v).isEmpty() ? "" : Apps.checkPkg(String.valueOf(v)));
+                    break;
+                case "device_name": {
+                    String n = String.valueOf(v).replaceAll("[\\p{Cntrl}]", "").trim();
+                    store.setCfg(k, n.length() > 40 ? n.substring(0, 40) : n);
+                    break;
+                }
                 case "pluto_alarm_time":
                 case "schedule_start":
                 case "schedule_end":
@@ -578,9 +704,13 @@ final class Core {
                     store.setCfg("alarm_youtube_url", "");
                     break;
                 }
-                case "pluto_alarm_enabled": case "auto_enabled": case "screenshot_enabled": case "schedule_enabled": case "chat_notify":
+                case "pluto_alarm_enabled":
+                    if (pieza.enabled() && a.getBoolean(k)) throw new IllegalArgumentException("En Modo pieza el despertador no funciona (prendería la tele)");
                     store.setCfg(k, a.getBoolean(k));
-                    if (k.equals("auto_enabled") && a.getBoolean(k)) clearHold();   // encender = que funcione ya
+                    break;
+                case "auto_enabled": case "screenshot_enabled": case "schedule_enabled": case "chat_notify":
+                    store.setCfg(k, a.getBoolean(k));
+                    if (k.equals("auto_enabled") && a.getBoolean(k)) { clearHold(); store.setState("pieza_waiting", false); }   // encender = que funcione ya
                     break;
                 case "switch_mode":
                     if (!v.equals("priority") && !v.equals("wait")) throw new IllegalArgumentException("Modo inválido");
@@ -671,7 +801,7 @@ final class Core {
     }
 
     void clearHold() {
-        synchronized (store) { try { store.st.put("manual_hold_until", 0); } catch (Exception ignored) { } store.st.remove("remote_auto_paused"); }
+        synchronized (store) { try { store.st.put("manual_hold_until", 0).put("pieza_waiting", false); } catch (Exception ignored) { } store.st.remove("remote_auto_paused"); }
         store.saveState();
     }
 
@@ -681,6 +811,7 @@ final class Core {
 
     // ── abrir y comprobar ───────────────────────────────────────────────────
     void openAndVerify(String channel, String source) {
+        if (source.equals("auto") && pieza.blocksAuto()) { Log.i("APERTURA", "Modo pieza: no abro " + channel + " (la tele está en uso)"); return; }
         synchronized (device.lock) {
             Log.i("APERTURA", channel + " (" + source + ")");
             boolean ok = device.openChannel(channel);
@@ -688,6 +819,9 @@ final class Core {
                 try {
                     store.st.put("last_channel", channel);
                     store.st.remove("confirmed_channel");
+                    store.st.remove("kick_confirmed");     // Twitch tomó la tele: Kick ya no está en pantalla
+                    store.st.remove("kick_last_auto");
+                    store.st.remove("kick_last_channel");
                     store.st.put("last_open_at", System.currentTimeMillis() / 1000);
                     store.st.put("last_source", source);
                     if (source.equals("auto")) store.st.put("last_auto_channel", channel);
@@ -710,7 +844,11 @@ final class Core {
                     return;
                 }
             }
-            if (attempt == 1) { Log.i("APERTURA", "sin video; pido " + channel + " otra vez"); device.openChannel(channel); }
+            if (attempt == 1) {
+                if (source.equals("auto") && pieza.blocksAuto()) return;
+                Log.i("APERTURA", "sin video; pido " + channel + " otra vez");
+                device.openChannel(channel);
+            }
         }
         result("⚠️ Pedí " + channel + " dos veces pero Twitch no está reproduciendo.");
         try { telegram.event("open_failed", new JSONObject().put("ch", channel)); } catch (Exception ignored) { }
@@ -736,8 +874,10 @@ final class Core {
         while (running) {
             long delay = eventsub.connected ? 600_000 : 60_000;   // con avisos al instante, consulta de respaldo cada 10 min
             try {
-                if (store.cfg.optBoolean("auto_enabled") && bootSettled && !autoPaused() && withinSchedule() && Shell.ready()) autoTick();
+                if (store.cfg.optBoolean("auto_enabled") && bootSettled && !autoPaused() && withinSchedule() && Shell.ready() && !pieza.blocksAuto()) autoTick();
                 if (!store.st.optString("last_auto_channel").isEmpty() && !store.st.has("confirmed_channel")) delay = Math.min(delay, 90_000);
+                if (!store.st.optString("kick_last_auto").isEmpty() && !store.st.has("kick_confirmed")) delay = Math.min(delay, 90_000);
+                if (store.kickChannels().length > 0) delay = Math.min(delay, 120_000);   // Kick no avisa al instante: se consulta cada 2 min
                 long hold = store.st.optLong("manual_hold_until") * 1000 - System.currentTimeMillis();
                 if (hold > 0) delay = Math.min(delay, hold + 1000);
             } catch (Exception e) {
@@ -754,7 +894,17 @@ final class Core {
         List<String> names = new ArrayList<>();
         for (String c : chans) names.add(c);
         if (!confirmed.isEmpty()) names.add(confirmed);
-        Map<String, JSONObject> info = twitch.info(names, true);
+        Map<String, JSONObject> info;
+        if (names.isEmpty()) info = new java.util.HashMap<>();
+        else try { info = twitch.info(names, true); } catch (Exception e) {
+            // Twitch no respondió: si no hay nada de Twitch en pantalla, Kick puede seguir solo
+            if (confirmed.isEmpty() && store.st.optString("last_auto_channel").isEmpty() && store.kickChannels().length > 0) {
+                Log.w("AUTO", "Twitch: " + e.getMessage() + " · reviso Kick");
+                kickTick();
+                return;
+            }
+            throw e;
+        }
         for (Map.Entry<String, long[]> e : eventsub.recent.entrySet()) {   // el aviso manda sobre la API, que tarda
             if (System.currentTimeMillis() - e.getValue()[1] > 60_000 || !info.containsKey(e.getKey())) continue;
             info.get(e.getKey()).put("live", e.getValue()[0] == 1);
@@ -793,7 +943,124 @@ final class Core {
             }
         }
         if (first != null) { store.setState("auto_open_tries", 1); openAndVerify(first, "auto"); }
+        else if (store.kickChannels().length > 0 || store.st.has("kick_confirmed") || store.st.has("kick_last_auto")) kickTick();
         else Log.i("AUTO", "Ningún canal prioritario en vivo");
+    }
+
+    // ── Kick automático (cuando no hay nadie de la lista de Twitch en vivo: Twitch tiene prioridad) ──
+    private void kickTick() throws Exception {
+        String[] chans = store.kickChannels();
+        String confirmed = store.st.optString("kick_confirmed", "");
+        String previous = store.st.optString("kick_last_auto", "");
+        List<String> names = new ArrayList<>();
+        for (String c : chans) names.add(c);
+        if (!confirmed.isEmpty() && !names.contains(confirmed)) names.add(confirmed);
+        if (!previous.isEmpty() && !names.contains(previous)) names.add(previous);
+        if (names.isEmpty()) return;
+        if (!device.installed(device.kickPkg())) { Log.w("KICK", "La app de Kick (" + device.kickPkg() + ") no está instalada"); return; }
+        Map<String, JSONObject> info = kick.info(names, true);
+        String first = null;
+        for (String c : chans) { JSONObject e = info.get(c.toLowerCase()); if (e != null && e.optBoolean("live")) { first = c; break; } }
+        boolean confirmedLive = !confirmed.isEmpty() && info.containsKey(confirmed.toLowerCase()) && info.get(confirmed.toLowerCase()).optBoolean("live");
+        if (confirmedLive) {
+            if ("priority".equals(store.cfg.optString("switch_mode")) && first != null && !first.equalsIgnoreCase(confirmed)
+                    && rank(chans, first) < rank(chans, confirmed)) {
+                Log.i("AUTO", "Kick: mayor prioridad en vivo: " + first + "; dejo " + confirmed);
+                openKickAndVerify(first, "auto");
+            }
+            return;
+        }
+        if (!confirmed.isEmpty() || !previous.isEmpty()) {
+            String ended = confirmed.isEmpty() ? previous : confirmed;
+            boolean endedLive = info.containsKey(ended.toLowerCase()) && info.get(ended.toLowerCase()).optBoolean("live");
+            if (!endedLive) {
+                synchronized (store) { store.st.remove("kick_confirmed"); store.st.remove("kick_last_auto"); }
+                store.saveState();
+                Log.i("AUTO", "Kick: terminó " + ended);
+                if (device.kickPkg().equals(device.foreground())) device.home();
+                try { telegram.event("ended", new JSONObject().put("ch", ended).put("pf", "kick").put("next", first)); } catch (Exception ignored) { }
+                notify("📴 " + ended + " terminó su transmisión en Kick." + (first == null ? " Espero al próximo canal." : ""));
+            } else if (ended.equalsIgnoreCase(previous)) {
+                long since = System.currentTimeMillis() / 1000 - store.st.optLong("kick_last_open_at");
+                int tries = store.st.optInt("kick_open_tries");
+                if (since < 150 || tries >= 3) return;
+                store.setState("kick_open_tries", tries + 1);
+                Log.i("AUTO", "Kick: reintento " + previous + " (" + (tries + 1) + ")");
+                openKickAndVerify(previous, "auto");
+                return;
+            }
+        }
+        if (first != null) { store.setState("kick_open_tries", 1); openKickAndVerify(first, "auto"); }
+        else Log.i("AUTO", "Ningún canal prioritario en vivo (Twitch ni Kick)");
+    }
+
+    void openKickAndVerify(String slug, String source) {
+        if (source.equals("auto") && pieza.blocksAuto()) { Log.i("APERTURA", "Modo pieza: no abro Kick " + slug); return; }
+        String pkg = device.kickPkg();
+        synchronized (device.lock) {
+            Log.i("APERTURA", "Kick " + slug + " (" + source + ")");
+            boolean ok = device.openKick(slug);
+            synchronized (store) {
+                try {
+                    store.st.put("kick_last_channel", slug);
+                    store.st.remove("kick_confirmed");
+                    store.st.put("kick_last_open_at", System.currentTimeMillis() / 1000);
+                    store.st.put("last_source", source);
+                    if (source.equals("auto")) store.st.put("kick_last_auto", slug);
+                    store.st.remove("confirmed_channel");   // Kick tomó la tele: Twitch ya no está en pantalla
+                    store.st.remove("last_auto_channel");
+                } catch (Exception ignored) { }
+            }
+            store.saveState();
+            if (!ok) { result("❌ Android no aceptó abrir " + slug + " en Kick (¿está instalada la app " + pkg + "?)"); return; }
+        }
+        for (int attempt = 1; attempt <= 2; attempt++) {
+            for (int i = 0; i < 6; i++) {
+                sleep(3000);
+                if (!slug.equals(store.st.optString("kick_last_channel"))) return;   // otra orden tomó la tele
+                if (pkg.equals(device.foreground()) && device.playing(pkg)) {
+                    store.setState("kick_confirmed", slug);
+                    store.setState("kick_open_tries", 0);
+                    result("✅ " + slug + ": Kick está reproduciendo el directo.");
+                    if (source.equals("auto")) kickLiveCard(slug);
+                    return;
+                }
+            }
+            if (attempt == 1) {
+                if (source.equals("auto") && pieza.blocksAuto()) return;
+                Log.i("APERTURA", "Kick sin video; pido " + slug + " otra vez");
+                device.openKick(slug);
+            }
+        }
+        result("⚠️ Pedí " + slug + " dos veces pero Kick no está reproduciendo.");
+        try { telegram.event("open_failed", new JSONObject().put("ch", slug).put("pf", "kick")); } catch (Exception ignored) { }
+        notify("⚠️ Pedí el directo de " + slug + " en Kick dos veces, pero en la tele no se está reproduciendo.");
+    }
+
+    /**
+     * Modo pieza: prendieron la tele y muestra este aparato. Se sale de Twitch/Kick, se cierran las apps abiertas
+     * (menos las protegidas) y el automático queda quieto hasta que apaguen la tele.
+     */
+    void tvTakenOver() {
+        try {
+            String fg = device.foreground();
+            boolean wasLive = Device.TWITCH.equals(fg) || device.kickPkg().equals(fg);
+            synchronized (device.lock) {
+                if (wasLive) device.home();
+                synchronized (store) {
+                    store.st.remove("confirmed_channel"); store.st.remove("last_auto_channel"); store.st.remove("auto_open_tries");
+                    store.st.remove("kick_confirmed"); store.st.remove("kick_last_auto"); store.st.remove("kick_open_tries");
+                }
+                store.saveState();
+                Core.sleep(800);
+                int closed = guard.closeAll();
+                result("🏠 Tele de la pieza en uso: " + (wasLive ? "salí del directo y " : "") + "cerré " + closed + " apps");
+            }
+            try { telegram.event("pieza", new JSONObject().put("busy", true).put("why", pieza.why)); } catch (Exception ignored) { }
+            notify("🏠 Prendieron la tele de la pieza (" + pieza.why + "). " + (wasLive ? "Salí del directo, " : "") + "cerré las apps abiertas y no abro directos hasta que la apaguen.");
+        } catch (Exception e) {
+            Log.w("PIEZA", "dejar la tele libre: " + e);
+        }
     }
 
     private static int rank(String[] chans, String c) {

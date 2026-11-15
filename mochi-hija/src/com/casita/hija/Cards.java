@@ -120,6 +120,10 @@ final class Cards {
 
     /** Reinicio: tarjeta durazno con horario y temperaturas. */
     static byte[] reboot(String cutAt, String backAt, String tempBefore, String tempNow, String reason) {
+        return reboot("El Chromecast", cutAt, backAt, tempBefore, tempNow, reason);
+    }
+
+    static byte[] reboot(String who, String cutAt, String backAt, String tempBefore, String tempNow, String reason) {
         Bitmap out = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(out);
         Paint bg = new Paint();
@@ -127,7 +131,8 @@ final class Cards {
         c.drawRect(0, 0, W, H, bg);
         int ink = Color.parseColor("#3a1a12");
         brand(c, Color.parseColor("#a2405c"));
-        c.drawText("⚡ El Chromecast se reinició", 48, 190, text(ink, 66, true));
+        Paint title = text(ink, 66, true);
+        c.drawText(fit("⚡ " + who + " se reinició", title, W - 96), 48, 190, title);
         c.drawText(fit("Motivo según Android: " + reason, text(ink, 30, false), W - 96), 50, 248, text(Color.parseColor("#6b3a2c"), 30, false));
         String[][] stats = {{cutAt, "se cortó"}, {backAt, "volvió"}, {tempBefore, "antes del corte"}, {tempNow, "ahora"}};
         float x = 48, w = (W - 96 - 3 * 24) / 4f;

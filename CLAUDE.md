@@ -5,7 +5,13 @@ Apps personales de entretenimiento de Nacho (Android TV y celular). Cada app viv
 | Carpeta | App | Paquete | Dónde corre | Compila |
 |---|---|---|---|---|
 | `mochi-tv/` | Mochi TV («Mamá») | `com.casita.tele` | Celular (Samsung A55, Android 16) | Gradle + Compose, `.github/workflows/mochi-tv.yml` |
-| `mochi-hija/` | Mochi Hija | `com.casita.hija` | Chromecast con Google TV (Android 14) | `build.sh` sin Gradle, `.github/workflows/mochi-hija.yml` |
+| `mochi-hija/` | Mochi Hija | `com.casita.hija` | Chromecast con Google TV (Android 14) **y** TV-Box MundoGoTV de la pieza (Amlogic, Android 14, 2 GB) | `build.sh` sin Gradle, `.github/workflows/mochi-hija.yml` |
+
+**Una sola Mochi Hija para todos los aparatos.** Lo que cambia entre aparatos son ajustes guardados en cada uno
+(`pieza_mode`, `memory_guard`, `device_name`…; ver `protocolo/PROTOCOLO.md` sección 6), nunca otra APK ni otro paquete.
+Cada aparato tiene **su propio bot de Telegram** y su propia `mailbox_key` (se cargan con `SetupReceiver`). En la TV-Box,
+con `pieza_mode`, la Hija **nunca** toca HDMI‑CEC ni prende la tele: solo escucha. Mochi TV (Mamá) hoy maneja un solo
+aparato (el Chromecast); la TV-Box se maneja con su bot (`/ayuda`).
 
 Próximas: `mochi-home/` (menú de atajos en la tele), `mochi-player/` (reproductor de streams). Cada una con su
 carpeta, su workflow con filtro `paths:` y su prefijo de release (`mochi-home-…`).
@@ -41,6 +47,11 @@ sin que él tenga que explicarlo.
        con temperaturas y vuelve a abrir el directo cuando Shizuku está listo.
      - **Pulso** (`pulseLoop`): resumen cada 10 min (o al cambiar quién está en vivo) para la notificación fija.
      - **Horarios de canales** (`chan_times`): cuándo empezó y terminó cada directo.
+     - **Kick automático** (`kickTick`, desde 2.7): igual que Twitch con su propia lista (`kick_channels`), cuando no hay
+       nadie de la lista de Twitch en vivo (Twitch tiene prioridad). API oficial de Kick con `kick_client_id/secret`.
+     - **Modo pieza** (`Pieza`, solo si `pieza_mode`): escucha HDMI‑CEC; si prenden la tele en esta entrada, sale del
+       directo, cierra las apps y frena el automático hasta que la apaguen.
+     - **Guardián de memoria** (`Guard`, solo si `memory_guard`): máximo N apps en segundo plano.
      - **Shizuku**: mantiene la depuración inalámbrica encendida y avisa si la llave se cae o vuelve.
      - **Buzón de Telegram**: atiende órdenes, borra mensajes viejos, responde `/estado` y `/captura`.
      - **Arranque y autoactualización**: inicia al encender (`BootReceiver`) y avisa `installed` tras actualizarse.
