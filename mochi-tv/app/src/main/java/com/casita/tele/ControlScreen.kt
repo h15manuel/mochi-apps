@@ -50,24 +50,7 @@ fun ControlScreen(app: AppState) {
     var pad by rememberSaveable { mutableStateOf(false) }
     val haptic = rememberHaptic()
 
-    // ── a qué aparato le habla el control ──
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        FilterChip("Chromecast", app.ctrlTarget.isEmpty() || app.adbTarget == null, icon = Ic.tv) { app.selectTarget("") }
-        app.adbDevices.forEach { d ->
-            var armed by remember(d.id) { mutableStateOf(false) }
-            androidx.compose.runtime.LaunchedEffect(armed) { if (armed) { delay(3000); armed = false } }
-            val sel = app.ctrlTarget == d.id
-            FilterChip(if (armed) "¿Quitar? Tocá otra vez" else d.name, sel, icon = Ic.tv) {
-                when {
-                    armed -> { armed = false; app.removeAdb(d) }
-                    sel -> armed = true          // tocar el que ya está elegido ofrece quitarlo
-                    else -> app.selectTarget(d.id)
-                }
-            }
-        }
-        FilterChip("Agregar", false, icon = Ic.add) { app.sheet = Sheet.AddAdb }
-    }
-    Gap(16.dp)
+    // a qué aparato le habla el control: el botón de arriba (DeviceSwitcher) abre la lista
 
     if (app.adbTarget == null && app.route == "telegram") {
         Card(Modifier.fillMaxWidth()) {

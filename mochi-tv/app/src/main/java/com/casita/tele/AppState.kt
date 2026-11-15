@@ -38,6 +38,8 @@ sealed class Sheet {
     data class Pair(val give: Boolean, val address: String? = null, val add: Boolean = false) : Sheet()
     /** Renombrar o quitar una tele de la lista. */
     data class Tele(val slot: String) : Sheet()
+    /** Lista de aparatos para elegir cuál manejar. */
+    data object Devices : Sheet()
     data class Backup(val export: Boolean) : Sheet()
     object AddAdb : Sheet()
 }
@@ -133,8 +135,8 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         if (slot == activeSlot) { launch { refresh() }; return }
         t.setActive(slot)
         activeSlot = t.activeSlot()
-        state = null; fresh = false; error = null; shot = null; shotAt = ""
-        lastStreams.clear(); followed = null; searchResults = null
+        state = null; fresh = false; error = null; shot = null; shotAt = ""; shotLoading = false
+        // «Seguidos en vivo», la búsqueda y los últimos directos son de tu cuenta de Twitch: sirven para las dos teles
         loadCache()
         snack("Ahora manejás " + activeName)
         launch { refresh(); loadShot(quiet = true) }
@@ -188,7 +190,8 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         cmd == "last_stream" -> tw.lastBroadcast(args.optString("login"))
         cmd == "tw_login_start" -> tw.loginStart()
         cmd == "tw_login_poll" -> JSONObject().put("ok", tw.loginPoll())
-        else -> { val r = t.call(cmd, args); (r.json ?: JSONObject()).put("_route", r.route) }
+        // cada respuesta lleva de qué tele es: si mientras tanto elegiste otra, no se mezcla
+        else -> { val slot = t.activeSlot(); val r = t.callOn(slot, cmd, args); (r.json ?: JSONObject()).put("_route", r.route).put("_slot", slot) }
     }
 
     private fun noteRoute(r: String) {
@@ -208,6 +211,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
 
     suspend fun refresh() {
         loading = true
+        val slot = activeSlot
         try {
             val r = withContext(Dispatchers.IO) { raw("state", JSONObject()) }
             noteRoute(r.optString("_route"))
@@ -216,7 +220,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
             history = readHistory()
             fetchLastStreams(r)
         } catch (e: Exception) {
-            error = e.message ?: "No pude hablar con la tele"
+            if (slot == activeSlot) error = e.message ?: "No pude hablar con la tele"
         }
         loading = false
     }
@@ -224,6 +228,8 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     private var capturesFixed = false
 
     private fun applyState(s: JSONObject) {
+        val from = s.optString("_slot")
+        if (from.isNotEmpty() && from != activeSlot) return   // respuesta de la tele que dejaste de mirar
         state = s
         fresh = true
         s.optJSONObject("device")?.let { d ->
@@ -242,10 +248,12 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     fun loadShot(quiet: Boolean = false) {
         if (shotLoading) return
         shotLoading = true
+        val slot = activeSlot
+        val file = shotFile    // la captura se guarda en la caché de SU tele
         scope.launch {
             try {
                 val res = withContext(Dispatchers.IO) {
-                    val r = t.call("shot", JSONObject())
+                    val r = t.callOn(slot, "shot", JSONObject())
                     val b = r.bytes
                     // La Hija 2.4+ manda un JPEG de 1280 px listo; la vieja, un PNG de 1920 px que se achica a la mitad.
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -254,18 +262,20 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
                     val bmp = BitmapFactory.decodeByteArray(b, 0, b.size, BitmapFactory.Options().apply { inSampleSize = sample })
                     if (bmp != null) try {
                         val isJpeg = b.size > 2 && b[0] == 0xFF.toByte() && b[1] == 0xD8.toByte()
-                        if (isJpeg && sample == 1) shotFile.writeBytes(b)
+                        if (isJpeg && sample == 1) file.writeBytes(b)
                         else {
                             val out = ByteArrayOutputStream()
                             bmp.compress(Bitmap.CompressFormat.JPEG, 82, out)
-                            shotFile.writeBytes(out.toByteArray())
+                            file.writeBytes(out.toByteArray())
                         }
                     } catch (e: Exception) { }
                     bmp?.asImageBitmap() to r.route
                 }
-                if (res.first == null) { if (!quiet) snack("La captura llegó ilegible") } else { shot = res.first; shotAt = clock() }
-                noteRoute(res.second)
-            } catch (e: Exception) { if (!quiet) snack(e.message ?: "No pude capturar") }
+                if (slot == activeSlot) {
+                    if (res.first == null) { if (!quiet) snack("La captura llegó ilegible") } else { shot = res.first; shotAt = clock() }
+                    noteRoute(res.second)
+                }
+            } catch (e: Exception) { if (!quiet && slot == activeSlot) snack(e.message ?: "No pude capturar") }
             shotLoading = false
         }
     }
@@ -280,6 +290,8 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
 
     fun autoTile() {
         val a = state?.optJSONObject("auto") ?: return
+        val reason = a.optString("reason")
+        if (reason == "pieza_busy") { snack("La tele de la pieza está prendida: el automático sigue cuando la apaguen"); return }
         scope.launch {
             when {
                 a.optBoolean("enabled") && a.optBoolean("paused") -> call("resume_auto")?.let { applyState(it); snack("Automático reanudado") }
