@@ -43,8 +43,7 @@ enciende por aparato.
   prueba la página de Kick, que a veces bloquea las consultas.
 - Se maneja desde el bot: `/kick`, `/kick_agregar canal`, `/kick_quitar canal`, `/kick_abrir canal`.
   También `open_url` con un enlace `kick.com/<canal>`.
-- **Desde Mochi TV:** el protocolo ya lo tiene (`set kick_channels`, `open_kick`, `state.kick`), pero la pantalla de
-  Mochi TV todavía no muestra Kick (Mochi TV 4.4 maneja un solo aparato, el Chromecast). Queda para la próxima.
+- **Desde Mochi TV 4.5:** Canales → «Mi lista de Kick» (agregar, ordenar, quitar, abrir), para la tele que elijas.
 
 ### 3. Bot propio para la TV-Box
 - Cada aparato lee **su propio bot**. El token se carga con `SetupReceiver` y queda cifrado en el aparato, como siempre.
@@ -59,8 +58,9 @@ enciende por aparato.
   `/estado`, `/captura`, `/twitch`, `/twitch_agregar`, `/twitch_quitar`, `/twitch_abrir`, `/kick`, `/kick_agregar`,
   `/kick_quitar`, `/kick_abrir`, `/auto on|off|reanudar`, `/pieza on|off|auto|espera|libre`,
   `/memoria on|off|<n>|cuidar <paquete>`, `/cec`, `/ayuda`. Solo responde a tu chat (`owner_chat`).
-- ⚠️ **No vincules la TV-Box con Mochi TV usando el código de 6 dígitos:** Mochi TV le copiaría las claves del Chromecast,
-  con su mismo bot. Cargale las claves por ADB (abajo).
+- Con **Mochi TV 4.5** se vincula con el código de 6 dígitos eligiendo **«Es otra tele»**: Mochi TV le da una clave nueva y el
+  bot que escribas para ella (no el del Chromecast). Con «Reemplaza a…» (o con una Mochi TV vieja) le copiaría las claves del
+  Chromecast, con su mismo bot: no lo uses para la TV-Box.
 
 ### 4. Guardián de memoria (ajuste por aparato)
 - Apagado en el Chromecast, encendido en la TV-Box (`memory_guard`, máximo `memory_guard_max` = 3).
@@ -75,7 +75,23 @@ enciende por aparato.
 - Todo lo de la 2.6 sigue igual (Twitch, EventSub, despertador del Chromecast, capturas, instalación de APK, registro
   de 48 h, vinculación, touchpad…).
 
-## Instalar en la TV-Box (MundoGoTV)
+## Mochi TV 4.5: manejar las dos teles
+
+- Arriba de la app aparecen las teles (Chromecast, TV-Box pieza…): tocá una para manejarla. Tocá la elegida para cambiarle
+  el nombre o quitarla.
+- **Agregar la TV-Box:** Ajustes → Teles → «Agregar otra tele» (o el aviso «Tele nueva encontrada» en Inicio). Ponele nombre,
+  pegá el **token del bot nuevo** (queda cifrado en tu celular y en la tele) y escribí el código de 6 dígitos que muestra la
+  TV-Box. Después agregá ese bot nuevo como **administrador del canal privado**, así la manejás también fuera de casa.
+- Ajustes → «Esta tele»: Modo pieza, qué hace al apagar la tele y guardián de memoria de la tele elegida.
+- Inicio muestra si la tele de la pieza está prendida (con «Está apagada» por si la detección se equivoca).
+- Los avisos dicen de qué tele son.
+
+## Instalar en la TV-Box (MundoGoTV) — por Mochi TV o por ADB
+
+**Por Mochi TV 4.5 (lo más fácil):** instalá Mochi Hija 2.7 en la TV-Box, abrila, dale el permiso de Shizuku y seguí
+«Agregar otra tele» (arriba). Después, en Ajustes → «Esta tele», encendé Modo pieza y el guardián de memoria.
+
+**Por ADB (respaldo):**
 
 1. Instalá la APK (misma llave `casita`; en el Chromecast se instala encima de la 2.6 desde Mochi TV → Apps).
 2. Abrí Mochi Hija una vez y dale el permiso de Shizuku.

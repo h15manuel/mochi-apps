@@ -35,7 +35,9 @@ sealed class Sheet {
     object Shot : Sheet()
     object PlutoPick : Sheet()
     /** give = darle claves a una tele nueva · take = recibirlas de la tele (celular nuevo) */
-    data class Pair(val give: Boolean, val address: String? = null) : Sheet()
+    data class Pair(val give: Boolean, val address: String? = null, val add: Boolean = false) : Sheet()
+    /** Renombrar o quitar una tele de la lista. */
+    data class Tele(val slot: String) : Sheet()
     data class Backup(val export: Boolean) : Sheet()
     object AddAdb : Sheet()
 }
@@ -64,7 +66,7 @@ fun org.json.JSONObject.alarmDays(): Set<Int> {
 
 /** Todo lo que la pantalla muestra y las órdenes que manda a la tele. */
 /** Versión del protocolo que entiende esta Mochi TV (ver protocolo/PROTOCOLO.md). */
-const val PROTO = 7
+const val PROTO = 8
 
 class AppState(private val act: MainActivity, private val scope: CoroutineScope) {
     private val t = Transport.get(act)
@@ -117,8 +119,51 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     fun clean(m: String) = m.replace(Regex("^[^\\p{L}\\p{N}]+"), "")
 
     // ── precarga: lo último que se vio aparece al instante ───────────────────
-    private val stateFile = File(act.filesDir, "cache_state.json")
-    private val shotFile = File(act.filesDir, "cache_shot.jpg")
+    // cada tele con su caché (la primera conserva los archivos de siempre)
+    private val stateFile get() = File(act.filesDir, if (activeSlot == Transport.MAIN) "cache_state.json" else "cache_state_$activeSlot.json")
+    private val shotFile get() = File(act.filesDir, if (activeSlot == Transport.MAIN) "cache_shot.jpg" else "cache_shot_$activeSlot.jpg")
+
+    // ── varias teles (Mochi TV 4.5) ──────────────────────────────────────────
+    var devices by mutableStateOf(t.devices())
+    var activeSlot by mutableStateOf(t.activeSlot())
+    val activeName get() = devices.firstOrNull { it.slot == activeSlot }?.name ?: "Tele"
+
+    /** Pasa a manejar otra tele: Inicio, Canales, Control y Ajustes muestran esa. */
+    fun switchDevice(slot: String) {
+        if (slot == activeSlot) { launch { refresh() }; return }
+        t.setActive(slot)
+        activeSlot = t.activeSlot()
+        state = null; fresh = false; error = null; shot = null; shotAt = ""
+        lastStreams.clear(); followed = null; searchResults = null
+        loadCache()
+        snack("Ahora manejás " + activeName)
+        launch { refresh(); loadShot(quiet = true) }
+    }
+
+    fun renameDevice(slot: String, name: String) {
+        val n = name.trim().take(40)
+        if (n.isEmpty()) return
+        t.renameDevice(slot, n)
+        devices = t.devices()
+        // también en la tele (Hija 2.7+), para sus avisos y su bot
+        if (state?.has("device") == true) launch { withContext(Dispatchers.IO) { runCatching { t.callOn(slot, "set", JSONObject().put("device_name", n)) } } }
+    }
+
+    fun removeDevice(slot: String) {
+        if (slot == Transport.MAIN) return
+        val name = devices.firstOrNull { it.slot == slot }?.name ?: "la tele"
+        t.removeDevice(slot)
+        devices = t.devices()
+        if (activeSlot == slot) switchDevice(Transport.MAIN)
+        File(act.filesDir, "cache_state_$slot.json").delete(); File(act.filesDir, "cache_shot_$slot.jpg").delete()
+        sheet = null
+        snack("Quité $name de Mochi TV (en la tele siguen sus claves)")
+    }
+
+    /** Ajuste suelto de la tele (Kick, Modo pieza, guardián…), mandando el valor que se ve. */
+    fun setCfg(key: String, value: Any, msg: String? = null) {
+        scope.launch { call("set", JSONObject().put(key, value))?.let { applyState(it); if (msg != null) snack(msg) } }
+    }
 
     fun loadCache() {
         try { if (stateFile.exists()) state = JSONObject(stateFile.readText()) } catch (e: Exception) { }
@@ -129,6 +174,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
             }
         } catch (e: Exception) { }
         route = t.pref("last_route")
+        devices = t.devices()
         history = readHistory()
     }
 
@@ -180,6 +226,10 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     private fun applyState(s: JSONObject) {
         state = s
         fresh = true
+        s.optJSONObject("device")?.let { d ->
+            t.noteDevice(activeSlot, d.optString("id"), d.optString("name"))
+            devices = t.devices()
+        }
         // «Captura al abrir un canal» queda siempre encendida (ya no hay interruptor)
         if (s.has("captures") && !s.optBoolean("captures") && !capturesFixed) {
             capturesFixed = true
@@ -335,6 +385,48 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         val x = l[i]; l[i] = l[j]; l[j] = x
         saveChannels(l, "Orden guardado")
     }
+
+    // ── Kick (Hija 2.7+) ─────────────────────────────────────────────────────
+    private fun kickLogins() = state?.optJSONObject("kick")?.optJSONArray("channels").objects().map { it.optString("login") }.toMutableList()
+
+    private fun saveKick(list: List<String>, msg: String) {
+        scope.launch { call("set", JSONObject().put("kick_channels", JSONArray(list)))?.let { applyState(it); snack(msg) } }
+    }
+
+    fun addKick(raw: String) {
+        val c = raw.trim().removePrefix("@").replace(Regex("(?i)^https?://(www\\.)?kick\\.com/"), "").substringBefore('/').substringBefore('?').lowercase()
+        if (!c.matches(Regex("[a-z0-9_-]{2,40}"))) { snack("Escribí el nombre del canal de Kick (como sale en kick.com/…)"); return }
+        val l = kickLogins()
+        if (l.any { it.equals(c, true) }) { snack("$c ya está en la lista de Kick"); return }
+        if (l.size >= 10) { snack("La lista de Kick admite hasta 10 canales"); return }
+        l.add(c)
+        saveKick(l, "Agregué $c a la lista de Kick ✦")
+    }
+
+    /** dir: -1 sube, 1 baja, 0 quita. */
+    fun moveKick(i: Int, dir: Int) {
+        val l = kickLogins()
+        if (i !in l.indices) return
+        if (dir == 0) { val n = l.removeAt(i); saveKick(l, "Quité $n de la lista de Kick"); return }
+        val j = i + dir
+        if (j !in l.indices) return
+        val x = l[i]; l[i] = l[j]; l[j] = x
+        saveKick(l, "Orden guardado")
+    }
+
+    fun openKick(slug: String, name: String) {
+        tab = 0
+        snack("Abriendo ${name.ifEmpty { slug }} en Kick…")
+        scope.launch {
+            val r = call("open_kick", JSONObject().put("channel", slug)) ?: return@launch
+            snack(clean(r.optString("message", "Listo")))
+            delay(7000)
+            loadShot()
+            refresh()
+        }
+    }
+
+    fun piezaFree() = scope.launch { call("pieza_free")?.let { applyState(it); snack("Marqué la tele como apagada") } }
 
     private var searchJob: Job? = null
     fun search(q: String) {
@@ -705,24 +797,37 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     private fun mergeName(t: Vincular.Tele) = if (t.name.isEmpty()) teles[t.address]?.let { t.copy(name = it.name) } ?: t else t
 
     /** Tele nueva esperando claves (anunciada en el Wi‑Fi). */
-    val newTv get() = teles.values.firstOrNull { it.mode == "recibir" && it.address != t.lanAddress() }
+    val newTv get() = teles.values.firstOrNull { tv -> tv.mode == "recibir" && devices.none { d -> runCatching { t.on(d.slot) { t.lanAddress() } }.getOrDefault("") == tv.address } }
 
-    fun openPair(give: Boolean, address: String? = null) {
+    /** add: es OTRA tele (se agrega a la lista) y no un reemplazo de la que manejás. Por defecto, si ya hay una tele vinculada. */
+    fun openPair(give: Boolean, address: String? = null, add: Boolean? = null) {
         pairMsg = null; pairDone = false; pairBusy = false
-        sheet = Sheet.Pair(give, address)
+        sheet = Sheet.Pair(give, address, add ?: (give && t.on(Transport.MAIN) { t.pref("key").length >= 32 }))
     }
 
-    fun pair(give: Boolean, address: String, code: String) {
+    fun pair(give: Boolean, address: String, code: String, add: Boolean = false, addName: String = "", botToken: String = "") {
         if (pairBusy) return
         pairBusy = true; pairDone = false; pairMsg = "Conectando con la tele…"
         scope.launch {
             try {
+                var newSlot: String? = null
                 val msg = withContext(Dispatchers.IO) {
                     val addr = Vincular.parseAddress(address)
                     val hi = Vincular.hello(addr)
                     if (give && hi.optString("mode") != "recibir") throw Exception("Esa tele ya tiene claves. Para pasárselas a este celular usá «Traer las claves desde mi tele».")
                     if (!give && hi.optString("mode") != "entregar") throw Exception("En la tele tocá «Vincular un celular» para que muestre el código.")
-                    if (give) {
+                    if (give && add) {
+                        // OTRA tele: su propio bot y su propia clave del buzón; se agrega a la lista sin tocar las demás
+                        val bundle = Vincular.bundleForExtraTv(t, botToken)
+                        val name = addName.trim().ifEmpty { hi.optString("device").ifEmpty { "Tele " + (devices.size + 1) } }
+                        val r = Vincular.exchange(addr, code, JSONObject().put("claves", bundle)) { m -> scope.launch { pairMsg = m } }
+                        val slot = t.addDevice(name)
+                        Vincular.afterGiveExtra(t, slot, bundle, r.optString("address").ifEmpty { addr })
+                        t.renameDevice(slot, name)
+                        newSlot = slot
+                        if (bundle.optString("telegram_token").isEmpty()) "$name agregada ✦ Funciona por Wi‑Fi. Para usarla fuera de casa le falta su bot."
+                        else "$name agregada ✦ Con su propio bot. Agregá ese bot como administrador del canal privado para manejarla fuera de casa."
+                    } else if (give) {
                         val bundle = Vincular.bundleForNewTv(t)
                         if (bundle.optString("mailbox_key").length < 32) throw Exception("Este celular no tiene claves para darle a la tele")
                         val r = Vincular.exchange(addr, code, JSONObject().put("claves", bundle)) { m -> scope.launch { pairMsg = m } }
@@ -738,6 +843,8 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
                 }
                 pairMsg = msg; pairDone = true
                 teles = emptyMap()
+                devices = t.devices()
+                newSlot?.let { t.setActive(it); activeSlot = it; state = null; fresh = false; shot = null; loadCache() }
                 try { act.startForegroundService(android.content.Intent(act, EscuchaService::class.java)) } catch (e: Exception) { }
                 refresh()
             } catch (e: Exception) {

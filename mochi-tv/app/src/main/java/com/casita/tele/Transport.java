@@ -41,7 +41,6 @@ public final class Transport {
     private final Map<String, Pending> pending = new HashMap<>();
     private volatile boolean polling;
     private Thread poller;
-    private volatile long lanDownUntil;
     volatile String lastRoute = "";
 
     static final class Pending {
@@ -65,7 +64,8 @@ public final class Transport {
         return instance;
     }
 
-    interface EventListener { void onEvent(String type, JSONObject data, long ts); }
+    /** slot: de qué tele vino el aviso (se sabe por la clave que lo firma). */
+    interface EventListener { void onEvent(String type, JSONObject data, long ts, String slot); }
     volatile EventListener events;
 
     /** Claves que se guardan cifradas (Vault): nunca en texto plano en el teléfono. */
@@ -73,8 +73,9 @@ public final class Transport {
             "token", "key", "twitch_secret", "tw_user_token", "tw_refresh", "tw_device_code", "gh_token", "tele_bundle", "adb_key"));
     private final Map<String, String> plain = new HashMap<>();   // descifradas, solo en memoria
 
-    String pref(String k) {
-        if (!SECRET.contains(k)) return prefs.getString(k, "");
+    String pref(String base) {
+        String k = sk(base);
+        if (!SECRET.contains(base)) return prefs.getString(k, "");
         synchronized (plain) {
             String v = plain.get(k);
             if (v != null) return v;
@@ -91,8 +92,9 @@ public final class Transport {
         }
     }
 
-    void setPref(String k, String v) {
-        if (!SECRET.contains(k)) { prefs.edit().putString(k, v).apply(); return; }
+    void setPref(String base, String v) {
+        String k = sk(base);
+        if (!SECRET.contains(base)) { prefs.edit().putString(k, v).apply(); return; }
         synchronized (plain) {
             try { prefs.edit().putString(k, v.isEmpty() ? "" : Vault.seal(v)).apply(); plain.put(k, v); }
             catch (Exception e) { Bitacora.w(TAG, "no pude cifrar " + k); }
@@ -110,16 +112,155 @@ public final class Transport {
 
     /** Con la clave del buzón y la dirección de la tele ya funciona en casa; el bot suma el camino por Telegram. */
     boolean configured() {
-        return pref("key").length() >= 32 && (telegramReady() || !prefs.getString("lan", "").isEmpty());
+        return pref("key").length() >= 32 && (telegramReady() || !lanAddress().isEmpty());
     }
 
     /** ¿Hay bot de Mochi TV y canal? Sin eso, solo Wi‑Fi de casa. */
-    boolean telegramReady() { return pref("token").length() > 20 && prefs.getLong("channel", 0) != 0; }
+    boolean telegramReady() { return pref("token").length() > 20 && channel() != 0; }
 
-    String lanAddress() { return prefs.getString("lan", ""); }
-    void setLan(String addr) { prefs.edit().putString("lan", addr).apply(); lanDownUntil = 0; }
-    long channel() { return prefs.getLong("channel", 0); }
-    void setChannel(long ch) { if (ch != 0) prefs.edit().putLong("channel", ch).apply(); }
+    String lanAddress() { return prefs.getString(sk("lan"), ""); }
+    /** La primera tele conserva la dirección de siempre como respaldo; las demás necesitan la suya. */
+    private String lanOrDefault() {
+        String a = lanAddress();
+        return !a.isEmpty() ? a : MAIN.equals(activeSlot()) ? "192.168.1.7:8767" : "0.0.0.0:8767";
+    }
+    void setLan(String addr) { prefs.edit().putString(sk("lan"), addr).apply(); lanDown.remove(activeSlot()); }
+    long channel() { return prefs.getLong(sk("channel"), 0); }
+    void setChannel(long ch) { if (ch != 0) prefs.edit().putLong(sk("channel"), ch).apply(); }
+
+    // ── varias teles (Mochi TV 4.5, protocolo 8) ────────────────────────────
+    /**
+     * Cada tele es un «lugar» (slot) con su propia clave del buzón, dirección en el Wi‑Fi, canal y copia de claves.
+     * La primera ("1") usa las claves de siempre (así una Mochi TV vieja queda igual); las demás, «clave@slot».
+     * El bot de Mochi TV (token) y lo de Twitch del celular son uno solo para todas.
+     */
+    static final String MAIN = "1";
+    private static final java.util.Set<String> SCOPED = new java.util.HashSet<>(java.util.Arrays.asList(
+            "key", "lan", "channel", "tele_bundle", "last_route"));
+    /** Mientras dura un pedido, la tele queda fija aunque en la pantalla elijas otra. */
+    private final ThreadLocal<String> pinned = new ThreadLocal<>();
+    private final Map<String, Long> lanDown = new java.util.concurrent.ConcurrentHashMap<>();
+
+    static final class Dev {
+        final String slot, name, hid;
+        Dev(String slot, String name, String hid) { this.slot = slot; this.name = name; this.hid = hid; }
+    }
+
+    String activeSlot() {
+        String p = pinned.get();
+        if (p != null) return p;
+        String a = prefs.getString("active_dev", MAIN);
+        return devJson(a) != null ? a : MAIN;
+    }
+
+    private String sk(String k) {
+        String s = activeSlot();
+        return MAIN.equals(s) || !SCOPED.contains(k) ? k : k + "@" + s;
+    }
+
+    /** Hace algo con otra tele fija (sin cambiar la que se ve en pantalla). */
+    <T> T on(String slot, java.util.concurrent.Callable<T> c) throws Exception {
+        String prev = pinned.get();
+        pinned.set(slot);
+        try { return c.call(); }
+        finally { if (prev == null) pinned.remove(); else pinned.set(prev); }
+    }
+
+    Result callOn(String slot, String cmd, JSONObject args) throws Exception { return on(slot, () -> call(cmd, args)); }
+
+    private synchronized JSONArray devArray() {
+        try {
+            JSONArray a = new JSONArray(prefs.getString("devices", "[]"));
+            if (a.length() > 0) return a;
+        } catch (Exception ignored) { }
+        try { return new JSONArray().put(new JSONObject().put("slot", MAIN).put("name", "Tele principal").put("hid", "")); }
+        catch (Exception e) { return new JSONArray(); }
+    }
+
+    private JSONObject devJson(String slot) {
+        JSONArray a = devArray();
+        for (int i = 0; i < a.length(); i++) { JSONObject o = a.optJSONObject(i); if (o != null && slot.equals(o.optString("slot"))) return o; }
+        return null;
+    }
+
+    synchronized java.util.List<Dev> devices() {
+        java.util.List<Dev> out = new java.util.ArrayList<>();
+        JSONArray a = devArray();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o != null) out.add(new Dev(o.optString("slot"), o.optString("name", "Tele"), o.optString("hid")));
+        }
+        return out;
+    }
+
+    String deviceName(String slot) { JSONObject o = devJson(slot); return o == null ? "Tele" : o.optString("name", "Tele"); }
+
+    private synchronized void saveDevices(JSONArray a) { prefs.edit().putString("devices", a.toString()).apply(); }
+
+    synchronized void setActive(String slot) { if (devJson(slot) != null) prefs.edit().putString("active_dev", slot).apply(); }
+
+    /** Agrega una tele (todavía sin claves) y devuelve su lugar. */
+    synchronized String addDevice(String name) {
+        JSONArray a = devArray();
+        int max = 1;
+        for (int i = 0; i < a.length(); i++) try { max = Math.max(max, Integer.parseInt(a.getJSONObject(i).optString("slot"))); } catch (Exception ignored) { }
+        String slot = String.valueOf(max + 1);
+        try { a.put(new JSONObject().put("slot", slot).put("name", name.isEmpty() ? "Tele " + slot : name).put("hid", "")); } catch (Exception ignored) { }
+        saveDevices(a);
+        return slot;
+    }
+
+    synchronized void renameDevice(String slot, String name) {
+        JSONArray a = devArray();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o != null && slot.equals(o.optString("slot"))) try { o.put("name", name); o.put("named", true); } catch (Exception ignored) { }
+        }
+        saveDevices(a);
+    }
+
+    /** La Hija 2.7 dice quién es (state.device): se guarda su id y, si no le pusiste nombre, el suyo. */
+    synchronized void noteDevice(String slot, String hid, String name) {
+        JSONArray a = devArray();
+        boolean changed = false;
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o == null || !slot.equals(o.optString("slot"))) continue;
+            try {
+                if (!hid.isEmpty() && !hid.equals(o.optString("hid"))) { o.put("hid", hid); changed = true; }
+                if (!name.isEmpty() && !o.optBoolean("named") && !name.equals(o.optString("name"))) { o.put("name", name); changed = true; }
+            } catch (Exception ignored) { }
+        }
+        if (changed || prefs.getString("devices", "").isEmpty()) saveDevices(a);
+    }
+
+    /** Borra una tele agregada (la primera no se borra) con todas sus claves. */
+    synchronized void removeDevice(String slot) {
+        if (MAIN.equals(slot)) return;
+        JSONArray a = devArray(), out = new JSONArray();
+        for (int i = 0; i < a.length(); i++) { JSONObject o = a.optJSONObject(i); if (o != null && !slot.equals(o.optString("slot"))) out.put(o); }
+        saveDevices(out);
+        SharedPreferences.Editor e = prefs.edit();
+        for (String k : SCOPED) e.remove(k + "@" + slot);
+        if (slot.equals(prefs.getString("active_dev", MAIN))) e.putString("active_dev", MAIN);
+        e.apply();
+        synchronized (plain) { for (String k : SCOPED) plain.remove(k + "@" + slot); }
+    }
+
+    /** Clave del buzón de cada tele: para saber de cuál viene un aviso. */
+    private Map<String, String> allKeys() {
+        Map<String, String> m = new java.util.LinkedHashMap<>();
+        for (Dev d : devices()) {
+            try { String k = on(d.slot, () -> pref("key")); if (k.length() >= 32) m.put(d.slot, k); } catch (Exception ignored) { }
+        }
+        return m;
+    }
+
+    private java.util.Set<Long> allChannels() {
+        java.util.Set<Long> s = new java.util.HashSet<>();
+        for (Dev d : devices()) try { long c = on(d.slot, this::channel); if (c != 0) s.add(c); } catch (Exception ignored) { }
+        return s;
+    }
 
     /** Orden solo por Wi‑Fi (nunca por Telegram), por ejemplo para cambiar la clave. */
     JSONObject lanOnly(String cmd, JSONObject args) throws Exception {
@@ -134,16 +275,18 @@ public final class Transport {
     void configure(String token, String key, long channel, String lan) {
         if (token != null) setPref("token", token);
         if (key != null) setPref("key", key);
-        if (channel != 0) prefs.edit().putLong("channel", channel).apply();
-        if (lan != null) prefs.edit().putString("lan", lan).apply();
+        if (channel != 0) prefs.edit().putLong(sk("channel"), channel).apply();
+        if (lan != null) prefs.edit().putString(sk("lan"), lan).apply();
     }
 
     // ── firma ────────────────────────────────────────────────────────────────
     String sign(byte[] data) throws Exception { return hmac(data); }
 
-    private String hmac(byte[] data) throws Exception {
+    private String hmac(byte[] data) throws Exception { return hmacWith(pref("key"), data); }
+
+    private static String hmacWith(String key, byte[] data) throws Exception {
         Mac mac = Mac.getInstance("HmacSHA256");
-        mac.init(new SecretKeySpec(pref("key").getBytes("UTF-8"), "HmacSHA256"));
+        mac.init(new SecretKeySpec(key.getBytes("UTF-8"), "HmacSHA256"));
         byte[] out = mac.doFinal(data);
         StringBuilder sb = new StringBuilder();
         for (byte b : out) sb.append(String.format("%02x", b & 0xff));
@@ -160,6 +303,7 @@ public final class Transport {
 
     // ── pedido principal ────────────────────────────────────────────────────
     Result call(String cmd, JSONObject args) throws Exception {
+        if (pinned.get() == null) return on(activeSlot(), () -> call(cmd, args));
         long t0 = System.currentTimeMillis();
         try {
             Result r = route(cmd, args);
@@ -173,14 +317,15 @@ public final class Transport {
 
     private Result route(String cmd, JSONObject args) throws Exception {
         if (!configured()) throw new Exception("Falta configurar la app");
-        if (onWifi() && System.currentTimeMillis() > lanDownUntil) {
+        Long down = lanDown.get(activeSlot());
+        if (onWifi() && (down == null || System.currentTimeMillis() > down)) {
             try {
                 Result r = lan(cmd, args);
                 lastRoute = "wifi";
                 return r;
             } catch (java.io.IOException e) {
                 Bitacora.w(TAG, "wifi no responde: " + e + " causa=" + e.getCause(), e);
-                lanDownUntil = System.currentTimeMillis() + 60_000;
+                lanDown.put(activeSlot(), System.currentTimeMillis() + 60_000);
             }
         }
         if (!telegramReady()) throw new Exception(onWifi() ? "La tele no responde por Wi‑Fi" : "Fuera de casa hace falta el bot de Mochi TV (importá tu copia cifrada)");
@@ -205,7 +350,7 @@ public final class Transport {
     }
 
     private Result lan(String cmd, JSONObject args, String id) throws Exception {
-        String addr = prefs.getString("lan", "192.168.1.7:8767");
+        String addr = lanOrDefault();
         byte[] body = args.toString().getBytes("UTF-8");
         long ts = System.currentTimeMillis() / 1000;
         ByteArrayOutputStream signed = new ByteArrayOutputStream();
@@ -241,8 +386,8 @@ public final class Transport {
 
     private void rememberLan(JSONObject j) {
         String lan = j.optString("lan", "");
-        if (lan.matches("\\d+\\.\\d+\\.\\d+\\.\\d+:\\d+") && !lan.equals(prefs.getString("lan", ""))) {
-            prefs.edit().putString("lan", lan).apply();
+        if (lan.matches("\\d+\\.\\d+\\.\\d+\\.\\d+:\\d+") && !lan.equals(lanAddress())) {
+            prefs.edit().putString(sk("lan"), lan).apply();
         }
     }
 
@@ -257,6 +402,7 @@ public final class Transport {
      * por Telegram va como archivo adjunto a una orden firmada que incluye su SHA-256 y su tamaño.
      */
     Result install(java.io.File apk, Progress progress) throws Exception {
+        if (pinned.get() == null) return on(activeSlot(), () -> install(apk, progress));
         if (!configured()) throw new Exception("Falta configurar la app");
         if (onWifi() && lanReachable()) {
             Result r = lanInstall(apk, progress);
@@ -276,7 +422,7 @@ public final class Transport {
         try {
             ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
             Network net = cm.getActiveNetwork();
-            URL url = new URL("http://" + prefs.getString("lan", "192.168.1.7:8767") + "/health");
+            URL url = new URL("http://" + lanOrDefault() + "/health");
             HttpURLConnection c = (HttpURLConnection) (net != null ? net.openConnection(url) : url.openConnection());
             c.setConnectTimeout(3000);
             c.setReadTimeout(4000);
@@ -315,7 +461,7 @@ public final class Transport {
         for (byte b : mac.doFinal()) sig.append(String.format("%02x", b & 0xff));
         ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
         Network net = cm.getActiveNetwork();
-        URL url = new URL("http://" + prefs.getString("lan", "192.168.1.7:8767") + "/api/install");
+        URL url = new URL("http://" + lanOrDefault() + "/api/install");
         HttpURLConnection c = (HttpURLConnection) (net != null ? net.openConnection(url) : url.openConnection());
         c.setConnectTimeout(4000);
         c.setReadTimeout(330_000);
@@ -359,7 +505,7 @@ public final class Transport {
         try {
             String boundary = "mochi" + newId() + newId();
             ByteArrayOutputStream head = new ByteArrayOutputStream();
-            String[][] fields = {{"chat_id", String.valueOf(prefs.getLong("channel", 0))}, {"caption", caption}, {"disable_notification", "true"}};
+            String[][] fields = {{"chat_id", String.valueOf(channel())}, {"caption", caption}, {"disable_notification", "true"}};
             for (String[] f : fields)
                 head.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + f[0] + "\"\r\n\r\n" + f[1] + "\r\n").getBytes("UTF-8"));
             head.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"document\"; filename=\"app.apk\"\r\n"
@@ -439,7 +585,7 @@ public final class Transport {
         Pending p = new Pending();
         synchronized (pending) { pending.put(id, p); }
         try {
-            api("sendMessage", "chat_id=" + prefs.getLong("channel", 0) + "&disable_notification=true&text=" + enc(env.toString()), 15000);
+            api("sendMessage", "chat_id=" + channel() + "&disable_notification=true&text=" + enc(env.toString()), 15000);
             if (!p.done.await(binary(cmd, args) ? 45 : 25, TimeUnit.SECONDS)) {
                 throw new Exception("La tele no respondió por Telegram");
             }
@@ -506,7 +652,7 @@ public final class Transport {
     private void handlePost(JSONObject post) {
         // Solo vale lo que llega del canal privado: cualquiera puede agregar el bot a otro canal y escribirle.
         JSONObject chat = post.optJSONObject("chat");
-        if (chat == null || channel() == 0 || chat.optLong("id") != channel()) { Bitacora.w(TAG, "mensaje de otro canal, ignorado"); return; }
+        if (chat == null || !allChannels().contains(chat.optLong("id"))) { Bitacora.w(TAG, "mensaje de otro canal, ignorado"); return; }
         String text = post.optString("text", post.optString("caption", ""));
         if (text.startsWith("{\"e\"")) { handleEvent(text); return; }
         if (!text.startsWith("{\"re\"")) return;
@@ -529,7 +675,10 @@ public final class Transport {
         try {
             JSONObject env = new JSONObject(text);
             String inner = env.getString("e");
-            if (!hmac(inner.getBytes("UTF-8")).equals(env.optString("s"))) { Bitacora.w(TAG, "aviso con firma inválida"); return; }
+            String slot = null;
+            for (Map.Entry<String, String> k : allKeys().entrySet())
+                if (hmacWith(k.getValue(), inner.getBytes("UTF-8")).equals(env.optString("s"))) { slot = k.getKey(); break; }
+            if (slot == null) { Bitacora.w(TAG, "aviso con firma inválida"); return; }
             JSONObject ev = new JSONObject(inner);
             String id = ev.optString("id");
             long ts = ev.optLong("ts");
@@ -538,9 +687,9 @@ public final class Transport {
             if (seen.contains("|" + id + "|")) return;
             seen = ("|" + id + "|" + seen);
             prefs.edit().putString("seen_events", seen.length() > 2000 ? seen.substring(0, 2000) : seen).apply();
-            Bitacora.i("AVISO", "de la tele: " + ev.optString("ev"));
+            Bitacora.i("AVISO", "de " + deviceName(slot) + ": " + ev.optString("ev"));
             EventListener l = events;
-            if (l != null) l.onEvent(ev.optString("ev"), ev.optJSONObject("d") == null ? new JSONObject() : ev.getJSONObject("d"), ts);
+            if (l != null) l.onEvent(ev.optString("ev"), ev.optJSONObject("d") == null ? new JSONObject() : ev.getJSONObject("d"), ts, slot);
         } catch (Exception e) {
             Bitacora.w(TAG, "aviso: " + e);
         }

@@ -129,6 +129,54 @@ fun ChannelsScreen(app: AppState) {
         "El automático abre el primero de esta lista que esté en vivo. Para agregar, buscá arriba y tocá «+ Lista».",
         modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp), maxLines = 3,
     )
+
+    // ── lista de Kick (Mochi Hija 2.7+) ──
+    val kick = s.optJSONObject("kick") ?: return
+    val kchans = kick.optJSONArray("channels").objects()
+    var kEditing by rememberSaveable { mutableStateOf(false) }
+    var kq by rememberSaveable { mutableStateOf("") }
+    Section("Mi lista de Kick", if (kEditing) "Listo" else "Editar") { kEditing = !kEditing }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(p.card).height(52.dp).padding(start = 18.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.weight(1f)) {
+            if (kq.isEmpty()) Text("Canal de Kick (kick.com/…)", color = p.onVar, fontFamily = Fonts.medium, fontSize = 16.sp)
+            BasicTextField(
+                kq, { kq = it.take(80) }, Modifier.fillMaxWidth(),
+                textStyle = TextStyle(color = p.on, fontFamily = Fonts.medium, fontSize = 16.sp),
+                singleLine = true, cursorBrush = SolidColor(p.pri),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (kq.isNotBlank()) { app.addKick(kq); kq = "" }; focus.clearFocus() }),
+            )
+        }
+        if (kq.isNotBlank()) SmallButton("+ Lista") { app.addKick(kq); kq = ""; focus.clearFocus() }
+    }
+    Gap(10.dp)
+    Card(Modifier.fillMaxWidth(), pad = 10.dp) {
+        if (kchans.isEmpty()) Sub("Sin canales de Kick. Escribí uno arriba.", modifier = Modifier.padding(12.dp))
+        kchans.forEachIndexed { i, c -> androidx.compose.runtime.key("k" + c.optString("login").lowercase()) {
+            val live = c.optBoolean("live")
+            ChannelRow(c, live, if (live) liveSub(c) else "Desconectado", onClick = if (kEditing) null else ({ app.openKick(c.optString("login"), c.optString("name")) }), index = i) {
+                if (kEditing) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    RoundIcon(Ic.arrowUp, enabled = i > 0) { app.moveKick(i, -1) }
+                    RoundIcon(Ic.arrowDown, enabled = i < kchans.lastIndex) { app.moveKick(i, 1) }
+                    RoundIcon(Ic.close, tint = p.live) { app.moveKick(i, 0) }
+                } else if (live) Pill("EN VIVO", p.live, Color.White)
+                else Text("${i + 1}º", color = p.onVar, fontFamily = Fonts.title, fontSize = 14.sp)
+            }
+        } }
+    }
+    val warn = when {
+        !kick.optBoolean("installed", true) -> "La app de Kick no está instalada en " + app.activeName + "."
+        kick.optString("error").isNotEmpty() -> kick.optString("error")
+        !kick.optBoolean("keys") -> "Sin claves de desarrollador de Kick la tele usa la página de Kick, que a veces bloquea."
+        else -> null
+    }
+    Sub(
+        "Twitch va primero: Kick se abre cuando no hay nadie de tu lista de Twitch en vivo." + (warn?.let { "\n⚠️ $it" } ?: ""),
+        modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp), maxLines = 5,
+    )
 }
 
 fun liveSub(c: JSONObject): String = c.optString("game").ifEmpty { "En vivo" } +

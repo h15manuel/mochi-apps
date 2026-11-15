@@ -162,6 +162,7 @@ private fun MochiScreen(act: MainActivity) {
         val uiAlpha by animateFloatAsState(if (app.showWall) 0f else 1f, tween(300), label = "ui")
         Column(Modifier.fillMaxSize().graphicsLayer { alpha = uiAlpha }) {
             Header(app, TITLES[app.tab])
+            DeviceSwitcher(app)
             Box(Modifier.weight(1f)) {
                 if (!app.configured) {
                     Onboarding(app)

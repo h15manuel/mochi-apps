@@ -28,7 +28,7 @@ Si una función nueva necesita que la tele haga algo distinto, se cambia **aquí
 | 5 | 4.1 | 2.4 | `shot` devuelve un **JPEG** de hasta 1280 px de ancho (antes PNG de 1920 px): la Hija lo arma desde la captura cruda, sin comprimir a PNG. Compatible en los dos sentidos: Mamá decodifica JPEG o PNG |
 | 6 | 4.3 | 2.5 | Vinculación: el anuncio mDNS suma el atributo `nombre` (nombre del aparato en Android TV) y `/pair/hola` responde `device`. Mochi TV además busca la tele recorriendo la red (POST `/pair/hola` a cada IP de su /24), así no hace falta escribir la IP |
 | 7 | 4.4 | 2.6 | Registro de 48 h en archivos por día en las dos apps; `log` acepta `hours` y responde un archivo. La Hija mide la temperatura cada minuto (antes cada 2) |
-| 8 | 4.4 (sin cambios) | 2.7 | Una misma Hija en dos aparatos con **ajustes por aparato**: Kick (`kick_channels`, orden `open_kick`, `open_url` con `kick.com/<canal>`), **Modo pieza** (`pieza_mode`, `pieza_resume`, orden `pieza_free`, aviso `pieza`), **guardián de memoria** (`memory_guard`, `memory_guard_max`, `guard_keep`), `device_name`, `kick_package`; `state` suma `kick`, `pieza`, `guard`, `device`; los avisos llevan `from` (id del aparato) y las órdenes del buzón aceptan `to` opcional. Todo es agregado: Mochi TV 4.4 sigue funcionando y no ve lo nuevo |
+| 8 | 4.5 | 2.7 | Una misma Hija en dos aparatos con **ajustes por aparato**: Kick (`kick_channels`, orden `open_kick`, `open_url` con `kick.com/<canal>`), **Modo pieza** (`pieza_mode`, `pieza_resume`, orden `pieza_free`, aviso `pieza`), **guardián de memoria** (`memory_guard`, `memory_guard_max`, `guard_keep`), `device_name`, `kick_package`; `state` suma `kick`, `pieza`, `guard`, `device`; los avisos llevan `from` (id del aparato) y las órdenes del buzón aceptan `to` opcional. Todo es agregado. **Mochi TV 4.5 maneja varias teles** (sección 7) |
 | 3 | 3.7 | 2.1 | Nueva orden `tv_volume` `{level}`: activa CEC, baja la TV a 0 y la sube a `level`, y apaga CEC si estaba apagado |
 
 ## 2. Transporte
@@ -174,3 +174,20 @@ dirección lógica, `Request Active Source` con nosotros como fuente → **prend
 en espera desde la tele, `Active Source` de otro aparato, otra entrada → **apagada**), más «somos la fuente activa» y
 el estado de energía del aparato (se durmió → apagada; se despertó sin que la Hija lo despertara → prendida).
 Nunca manda `Image View On`/`One Touch Play`; si encuentra `hdmi_control_one_touch_play_enabled = 1`, lo vuelve a 0.
+
+---
+
+## 7. Varias teles en Mochi TV (Mochi TV 4.5, proto 8)
+
+- Mochi TV guarda una lista de teles («lugares»). Cada una tiene **su propia** `mailbox_key`, dirección Wi‑Fi, canal y
+  copia de claves. La primera usa las claves de siempre (`key`, `lan`, `channel`, `tele_bundle`); las demás, `clave@<n>`.
+  El bot de Mochi TV (`token`) y Twitch del celular son uno solo para todas.
+- Arriba de la app se elige qué tele manejar; Inicio, Canales, Control y Ajustes muestran esa. Cada pedido queda fijo a la
+  tele con la que empezó aunque cambies de tele en la pantalla.
+- **Agregar otra tele** (Ajustes → Teles, o el aviso «Tele nueva encontrada»): la vinculación con código de siempre, pero
+  Mochi TV le manda una `mailbox_key` **nueva**, el token del **bot propio** de esa tele (lo escribís en el celular) y copia
+  de la tele principal el canal, tu chat, Twitch y Kick. Así ninguna orden de una tele sirve para la otra.
+- **Avisos:** Mochi TV prueba la firma con la clave de cada tele; la que coincide dice de qué tele es el aviso (se nombra en
+  la notificación y el botón «Apagar automático» va a esa tele). Acepta mensajes de los canales de cualquiera de sus teles.
+- Con `state.device.id` de la Hija 2.7, Mochi TV recuerda el id y (si no le pusiste nombre) el nombre de cada tele.
+- La copia cifrada incluye todas las teles.
