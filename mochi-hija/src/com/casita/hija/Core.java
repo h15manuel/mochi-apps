@@ -14,7 +14,7 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "2.8";
+    static final String VERSION = "2.9";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
     static final int PROTO = 8;
     final Store store;
@@ -47,6 +47,7 @@ final class Core {
         device = new Device(ctx);
         device.setStore(store);
         kick = new Kick(store);
+        device.setKick(kick);
         apps = new Apps(this, ctx);
         this.ctx = ctx.getApplicationContext();
         Cards.init(ctx);
