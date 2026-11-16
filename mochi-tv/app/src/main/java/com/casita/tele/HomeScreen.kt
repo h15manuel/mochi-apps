@@ -187,17 +187,18 @@ fun HomeScreen(app: AppState, actions: Actions) {
 
     // ── automático y despertador ──
     val a = s.optJSONObject("auto") ?: JSONObject()
+    val autoOn = app.cfg("auto_enabled", a.optBoolean("enabled"))   // lo que tocaste, hasta que la tele confirme
     val al = s.optJSONObject("alarm") ?: JSONObject()
     val until = a.optLong("until")
     Row(Modifier.enter(2), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         StatTile(
             "Automático",
             when {
-                !a.optBoolean("enabled") -> "Desactivado"
+                !autoOn -> "Desactivado"
                 a.optBoolean("paused") -> "En pausa"
                 else -> "Activado"
             },
-            when (if (!a.optBoolean("enabled")) "off" else a.optString("reason").ifEmpty { if (a.optBoolean("paused")) "manual" else "" }) {
+            when (if (!autoOn) "off" else a.optString("reason").ifEmpty { if (a.optBoolean("paused")) "manual" else "" }) {
                 "off" -> "Tocá para activarlo"
                 "pieza_busy" -> "Tele en uso · se reanuda cuando quede libre"
                 "pieza_wait" -> "Tele libre · tocá para reanudar"
@@ -206,11 +207,11 @@ fun HomeScreen(app: AppState, actions: Actions) {
                 else -> s.optJSONObject("peers")?.let { peersText(it) } ?: "Abre tus canales"
             },
             Modifier.weight(1f), size = 21f, trailing = Ic.auto,
-            valueColor = if (a.optBoolean("enabled") && !a.optBoolean("paused")) p.on else p.onVar,
+            valueColor = if (autoOn && !a.optBoolean("paused")) p.on else p.onVar,
         ) { app.autoTile() }
         StatTile(
             "Despertador",
-            if (al.optBoolean("enabled")) al.optString("time", "—") else "Apagado",
+            if (al.optBoolean("enabled")) al.optString("time", "—") else "Desactivado",
             if (al.optBoolean("enabled")) al.optString("content", "Pluto TV") + (if (al.has("days") && al.alarmDays() != ALL_DAYS) " · " + daysText(al.alarmDays()) else "")
                 + (if (pz?.optBoolean("enabled") == true) " · sin prender la tele" else "") else "Tocá para configurar",
             Modifier.weight(1f), size = 21f, trailing = Ic.alarm,

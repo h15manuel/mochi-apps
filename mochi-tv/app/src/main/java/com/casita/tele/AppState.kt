@@ -261,9 +261,8 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
             val r = withContext(Dispatchers.IO) { raw("state", JSONObject()) }
             noteRoute(r.optString("_route"))
             applyState(r)
-            error = null
             history = readHistory()
-            fetchLastStreams(r)
+            if (slot == activeSlot) { error = null; fetchLastStreams(r) }   // si elegiste otra tele mientras tanto, no se mezcla
         } catch (e: Exception) {
             if (slot == activeSlot) error = e.message ?: "No pude hablar con la tele"
         }
@@ -286,7 +285,8 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
             capturesFixed = true
             scope.launch { call("set", JSONObject().put("screenshot_enabled", true), quiet = true) }
         }
-        scope.launch(Dispatchers.IO) { try { stateFile.writeText(s.toString()) } catch (e: Exception) { } }
+        val file = stateFile   // la caché de ESTA tele, aunque elijas otra antes de que se termine de guardar
+        scope.launch(Dispatchers.IO) { try { file.writeText(s.toString()) } catch (e: Exception) { } }
     }
 
     /** quiet: al abrir la app no se avisa si falla (ya lo dice el estado). */
@@ -326,22 +326,21 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     }
 
     // ── automático, despertador, interruptores ───────────────────────────────
-    /** Se manda el valor que se ve (no «invertir»): si la pantalla estaba vieja, no se apaga sin querer. */
-    fun setFlag(key: String, on: Boolean, msg: String? = null) = setCfg(key, on, msg)
-
     private var autoOffArmed = 0L
 
     fun autoTile() {
         val a = state?.optJSONObject("auto") ?: return
         val reason = a.optString("reason")
         if (reason == "pieza_busy") { snack("La tele está en uso: el automático se reanuda cuando quede libre"); return }
+        val on = cfg("auto_enabled", a.optBoolean("enabled"))   // lo mismo que muestra la tarjeta
         once("auto") {
             when {
-                a.optBoolean("enabled") && a.optBoolean("paused") -> call("resume_auto")?.let { applyState(it); snack("Automático reanudado") }
-                !a.optBoolean("enabled") -> call("set", JSONObject().put("auto_enabled", true))?.let { applyState(it); snack("Automático activado") }
+                on && a.optBoolean("paused") -> call("resume_auto")?.let { applyState(it); snack("Automático reanudado") }
+                // activar y desactivar pasan por setCfg: la tarjeta cambia al tocar y vuelve atrás si la tele lo rechaza
+                !on -> setCfg("auto_enabled", true, "Automático activado")
                 // ya no hay interruptor en Ajustes: se apaga acá, con un segundo toque para no hacerlo sin querer
                 System.currentTimeMillis() - autoOffArmed > 4000 -> { autoOffArmed = System.currentTimeMillis(); snack("Tocá otra vez para desactivar el automático") }
-                else -> { autoOffArmed = 0; call("set", JSONObject().put("auto_enabled", false))?.let { applyState(it); snack("Automático desactivado") } }
+                else -> { autoOffArmed = 0; setCfg("auto_enabled", false, "Automático desactivado") }
             }
         }
     }

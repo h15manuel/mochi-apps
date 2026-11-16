@@ -161,7 +161,7 @@ final class Peers {
     }
 
     String text() {
-        if (!enabled()) return "apagado";
+        if (!enabled()) return "desactivado";
         StringBuilder sb = new StringBuilder();
         long now = System.currentTimeMillis();
         synchronized (others) {
@@ -171,6 +171,6 @@ final class Peers {
                         .append(o.pf.equals("kick") ? " (Kick)" : "");
             }
         }
-        return sb.length() == 0 ? "encendido · ninguna otra tele con un directo" : "encendido · " + sb;
+        return sb.length() == 0 ? "activado · ninguna otra tele con un directo" : "activado · " + sb;
     }
 }
