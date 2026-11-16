@@ -19,6 +19,7 @@ final class Bot {
             {"estado", "Cómo está la tele"},
             {"captura", "Foto de la pantalla"},
             {"encender", "Prender la tele en esta entrada"},
+            {"apagar", "Apagar la tele"},
             {"twitch", "Lista de Twitch (agregar / quitar / abrir)"},
             {"kick", "Lista de Kick (agregar / quitar / abrir)"},
             {"auto", "Automático: on, off o reanudar"},
@@ -45,6 +46,7 @@ final class Bot {
             case "/captura": core.telegram.sendShot(); return null;
             case "/estado": case "/temperatura": return core.statusText();
             case "/encender": return core.action("tv_on", new JSONObject()).optString("message");
+            case "/apagar": return core.action("tv_off", new JSONObject()).optString("message");
             case "/twitch": return list(core, "twitch", args);
             case "/twitch_agregar": return edit(core, "twitch", args, true);
             case "/twitch_quitar": return edit(core, "twitch", args, false);
@@ -107,7 +109,7 @@ final class Bot {
 
     private static String help(Core core) {
         return "📺 Mochi Hija " + Core.VERSION + " · " + core.label() + "\n"
-                + "/estado · /captura · /encender\n"
+                + "/estado · /captura · /encender · /apagar\n"
                 + "/twitch — lista · /twitch_agregar canal · /twitch_quitar canal · /twitch_abrir canal\n"
                 + "/kick — lista · /kick_agregar canal · /kick_quitar canal · /kick_abrir canal\n"
                 + "/auto on|off|reanudar\n"

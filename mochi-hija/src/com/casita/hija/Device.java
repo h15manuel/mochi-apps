@@ -61,6 +61,14 @@ final class Device {
         try { ctx.getPackageManager().getPackageInfo(pkg, 0); return true; } catch (Exception e) { return false; }
     }
 
+    /** Cuándo durmió la Hija el aparato a propósito («Apagar la tele»): no es el botón de encendido. */
+    static volatile long lastSleepAt;
+
+    /** Versión instalada de una app (para el registro), o «?». */
+    String versionOf(String pkg) {
+        try { return ctx.getPackageManager().getPackageInfo(pkg, 0).versionName; } catch (Exception e) { return "?"; }
+    }
+
     /** Formas de abrir un canal en la app de Kick (cada aparato recuerda la que le funcionó). */
     static final String[] KICK_METHODS = {"puente de Mochi", "puente con Kick reiniciado"};
 

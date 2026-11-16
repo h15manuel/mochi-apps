@@ -105,7 +105,8 @@ final class Avisos implements Transport.EventListener {
                     String ch = d.optString("ch");
                     // Hija 2.12+: el automático avisa una sola vez, al rendirse tras 3 intentos
                     post(CH_TV, "⚠️ No pude abrir " + ch + (kick ? " en Kick" : ""),
-                            d.optBoolean("auto") ? "Lo intenté 3 veces. El automático sigue con el resto de tu lista" : "Lo pedí dos veces pero la tele no lo reproduce",
+                            "kick_nav".equals(d.optString("why")) ? "Kick se abrió pero no entró al canal. Si está en vivo, puede que Kick haya cambiado y haya que ajustar Mochi Hija"
+                                    : d.optBoolean("auto") ? "Lo intenté 3 veces. El automático sigue con el resto de tu lista" : "Lo pedí dos veces pero la tele no lo reproduce",
                             null, null, null);
                     break;
                 }

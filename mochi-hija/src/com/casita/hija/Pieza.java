@@ -51,6 +51,8 @@ final class Pieza {
     private boolean warnedCecOff;
     /** Ya se leyó el historial una vez (lo de antes no cuenta). */
     private boolean primed;
+    /** Lo último que la tele dijo de sí misma por HDMI‑CEC: "on", "off" o "" (no se sabe). Vale para cualquier entrada. */
+    volatile String tv = "";
     // último despertar y última dormida del aparato según Android (dumpsys power): hora (uptime ms) y motivo
     private long lastWakeTime = -1, lastSleepTime = -1;
     private static final Pattern P_WAKE_T = Pattern.compile("mLastGlobalWakeTime[:=]\\s*(\\d+)"),
@@ -85,7 +87,7 @@ final class Pieza {
     JSONObject json() throws Exception {
         return new JSONObject().put("enabled", enabled()).put("busy", enabled() && busy).put("why", why).put("since", since / 1000)
                 .put("resume", core.store.cfg.optString("pieza_resume", "auto")).put("waiting", core.store.st.optBoolean("pieza_waiting"))
-                .put("text", stateText());
+                .put("text", stateText()).put("tv", enabled() ? tv : "");
     }
 
     /** Cada ~5 s (hilo «pieza» de Core). */
@@ -154,7 +156,12 @@ final class Pieza {
             lastSleepTime = sleepT;
             Log.i("COMPARTIDA", "El aparato se durmió · motivo de Android: " + sleepR);
             // con la tele libre (apagada), el botón de encendido duerme el aparato en vez de prender la tele: se corrige
-            if (isPowerButton(sleepR, "4") && !busy && !lastActive) { powerOn("apretaste el botón de encendido con la tele apagada"); return; }
+            // Solo si la tele NO está prendida: si está prendida en otra entrada, apretar el botón fue para apagar.
+            boolean oursSleep = android.os.SystemClock.elapsedRealtime() - Device.lastSleepAt < 30_000;
+            if (isPowerButton(sleepR, "4") && !oursSleep && !busy && !lastActive) {
+                if (tv.equals("on")) Log.i("COMPARTIDA", "La tele está prendida en otra entrada: el botón de encendido no la cambia");
+                else { powerOn("apretaste el botón de encendido con la tele apagada"); return; }
+            }
         }
         Boolean verdict = null;
         String reason = null;
@@ -172,6 +179,12 @@ final class Pieza {
             }
             if (myLa >= 0 && src == myLa) continue;
             String addr = p.length() >= 4 ? p.substring(0, 4) : "";
+            // ¿la tele está prendida? Lo dice ella: se apaga (36), informa su estado (90) o hace cosas de tele prendida
+            if (src == 0) {
+                if (op.equals("36")) tv = "off";
+                else if (op.equals("90") && p.length() >= 2) tv = p.startsWith("00") || p.startsWith("02") ? "on" : "off";
+                else if (op.equals("80") || op.equals("86") || op.equals("85") || op.equals("44")) tv = "on";
+            } else if (op.equals("82")) tv = "on";   // otro aparato pasó a la pantalla: la tele está prendida
             switch (op) {
                 case "36": if (src == 0) { verdict = false; reason = "la tele se apagó"; } break;
                 case "90": if (src == 0 && p.length() >= 2) {
