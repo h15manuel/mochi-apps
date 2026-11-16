@@ -103,7 +103,10 @@ final class Avisos implements Transport.EventListener {
                 }
                 case "open_failed": {
                     String ch = d.optString("ch");
-                    post(CH_TV, "⚠️ No pude abrir " + ch + (kick ? " en Kick" : ""), "Lo pedí dos veces pero la tele no lo reproduce", null, null, null);
+                    // Hija 2.12+: el automático avisa una sola vez, al rendirse tras 3 intentos
+                    post(CH_TV, "⚠️ No pude abrir " + ch + (kick ? " en Kick" : ""),
+                            d.optBoolean("auto") ? "Lo intenté 3 veces. El automático sigue con el resto de tu lista" : "Lo pedí dos veces pero la tele no lo reproduce",
+                            null, null, null);
                     break;
                 }
                 case "reboot": {

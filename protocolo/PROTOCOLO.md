@@ -1,6 +1,6 @@
 # Protocolo Mochi TV (Mamá) ↔ Mochi Hija
 
-**Versión del protocolo: 9**
+**Versión del protocolo: 10**
 
 Este archivo es el contrato entre las dos apps. Mochi TV (`com.casita.tele`, celular) decide qué pedir;
 Mochi Hija (`com.casita.hija`, Chromecast) es la única que toca la tele (ADB por Shizuku).
@@ -29,6 +29,7 @@ Si una función nueva necesita que la tele haga algo distinto, se cambia **aquí
 | 6 | 4.3 | 2.5 | Vinculación: el anuncio mDNS suma el atributo `nombre` (nombre del aparato en Android TV) y `/pair/hola` responde `device`. Mochi TV además busca la tele recorriendo la red (POST `/pair/hola` a cada IP de su /24), así no hace falta escribir la IP |
 | 7 | 4.4 | 2.6 | Registro de 48 h en archivos por día en las dos apps; `log` acepta `hours` y responde un archivo. La Hija mide la temperatura cada minuto (antes cada 2) |
 | 8 | 4.5 | 2.7 | Una misma Hija en dos aparatos con **ajustes por aparato**: Kick (`kick_channels`, orden `open_kick`, `open_url` con `kick.com/<canal>`), **Modo pieza** (`pieza_mode`, `pieza_resume`, orden `pieza_free`, aviso `pieza`), **guardián de memoria** (`memory_guard`, `memory_guard_max`, `guard_keep`), `device_name`, `kick_package`; `state` suma `kick`, `pieza`, `guard`, `device`; los avisos llevan `from` (id del aparato) y las órdenes del buzón aceptan `to` opcional. Todo es agregado. **Mochi TV 4.5 maneja varias teles** (sección 7) |
+| 10 | 4.8 | 2.12 | Orden nueva `tv_on` (prender la tele en la entrada de este aparato; vale también con Tele compartida porque es explícita). Con Tele compartida, el **botón de encendido** (control físico o Google Home) prende la tele: la Hija lee el motivo del despertar/dormir en `dumpsys power` (`mLastGlobalWakeReason`/`SleepReason`) y, si fue el botón de encendido, hace `tv_on` y marca la tele en uso. `open_failed` suma `auto` y `tries`: el automático avisa **una sola vez**, al rendirse tras 3 intentos, y deja ese canal de lado (hasta que termine o 3 h). Kick prueba tres formas de abrir el enlace y recuerda la que funcionó en cada aparato. Todo es agregado |
 | 9 | 4.7 | 2.11 | **Reparto entre teles**: aviso nuevo `watching` `{pf, ch, since, manual, name}` (qué directo muestra la tele; `ch` vacío = nada) y `pulse` suma `showing` (lo mismo); `set` acepta `share_streams` (por defecto `true`); `state` suma `peers {enabled, mine, others[{id,name,pf,ch,manual}]}`; el aviso `pieza` suma `live` y `closed`. «Modo pieza» pasa a llamarse **Tele compartida** en las pantallas (las claves `pieza_*` no cambian). La Hija no se reinstala con la misma versión de sí misma. Todo es agregado |
 | 3 | 3.7 | 2.1 | Nueva orden `tv_volume` `{level}`: activa CEC, baja la TV a 0 y la sube a `level`, y apaga CEC si estaba apagado |
 
@@ -62,7 +63,7 @@ La hija **no dibuja notificaciones**: manda datos cortos firmados al canal, `{"e
 |---|---|---|
 | `live` | `ch, name, game, viewers` | 🔴 tarjeta con la miniatura del directo, la foto del canal, «Apagar automático» |
 | `ended` | `ch, next` | 📴 terminó (y cuál sigue) |
-| `open_failed` | `ch` | ⚠️ no se pudo abrir |
+| `open_failed` | `ch`; proto 10: `auto`, `tries` | ⚠️ no se pudo abrir (con `auto`: el automático se rindió tras 3 intentos y sigue con el resto de la lista) |
 | `reboot` | `cut, back` (Unix), `before, now` (°C), `reason`, `shizuku` | ⚡ tarjeta durazno con horarios y temperaturas |
 | `alarm` | `time, result` | ⏰ tarjeta de amanecer, «Apagar despertador» |
 | `shizuku` | `ok` | 🔑 se cayó o volvió la llave |
@@ -95,6 +96,7 @@ Los avisos se borran del canal a las 6 h (el pulso, a los 15 min). La mamá desc
 | `resume_auto` | — | Saca la espera por uso manual del automático |
 | `set` | (proto 9 suma `share_streams`) cualquiera de: `channels` (lista ≤10), `pluto_alarm_time`, `alarm_url`, `pluto_alarm_enabled`, `alarm_days`, `alarm_volume`, `auto_enabled`, `screenshot_enabled`, `schedule_enabled`, `schedule_start`, `schedule_end`, `switch_mode` (`priority`/`wait`), `manual_hold_minutes`, `chat_notify`. **Proto 8:** `kick_channels` (lista ≤10, también acepta enlaces kick.com), `pieza_mode`, `pieza_resume` (`auto`/`wait`), `memory_guard`, `memory_guard_max` (1‑10), `guard_keep` (paquetes que nunca se cierran), `kick_package` (por defecto `com.kick.mobile`), `device_name` | Cambia ajustes; devuelve el estado. En Modo pieza `pluto_alarm_enabled: true` da error (el despertador prende la tele) |
 | `open_kick` | `channel` | (proto 8) Abre el canal en la app de Kick (`https://kick.com/<canal>` con `-p <kick_package>`) y comprueba que suene; misma espera por uso manual que `open` |
+| `tv_on` | — | (proto 10) Despierta el aparato y prende la tele en su entrada (One Touch Play). En el Chromecast activa HDMI‑CEC si hacía falta y lo apaga a los 2 min. Con Tele compartida marca la tele en uso |
 | `pieza_free` | — | (proto 8) Marca la tele de la pieza como apagada (por si la detección se equivocó) |
 | `cec_info` | — | (proto 8) Lo que ve el aparato por HDMI‑CEC (solo lectura, para diagnosticar el Modo pieza) |
 | `tv_volume` | `level` (0‑100) | Deja el volumen de la TV en ese nivel por HDMI‑CEC (activar `volume_control_enabled`, esperar 2 s, teclas de a 5 con pausa) |

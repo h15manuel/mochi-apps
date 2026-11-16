@@ -85,6 +85,8 @@ fun ControlScreen(app: AppState) {
         }
         Gap(18.dp)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            // «Encender»: prende la tele en esta entrada (Hija 2.12+; con otro aparato por ADB no aplica)
+            if (app.adbTarget == null && app.canTvOn) KeyButton(Ic.power, "Encender", Modifier.weight(1f)) { haptic(true); app.tvOn() }
             KeyButton(Ic.back, "Atrás", Modifier.weight(1f)) { app.key("back") }
             KeyButton(Ic.home, "Inicio", Modifier.weight(1f)) { app.key("home") }
             KeyButton(Ic.playPause, "Pausa", Modifier.weight(1f)) { app.key("play_pause") }

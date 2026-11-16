@@ -61,12 +61,36 @@ final class Device {
         try { ctx.getPackageManager().getPackageInfo(pkg, 0); return true; } catch (Exception e) { return false; }
     }
 
-    /** Abre un canal de Kick en la app de Kick (enlace kick.com/<canal>). */
-    boolean openKick(String slug) {
+    /** Formas de abrir un canal en la app de Kick (cada aparato recuerda la que le funcionó). */
+    static final String[] KICK_METHODS = {"enlace directo", "actividad del enlace", "app abierta y después el enlace"};
+
+    /**
+     * Abre un canal de Kick. method: 0 = enlace kick.com/<canal> con el paquete de Kick (lo de siempre);
+     * 1 = la actividad exacta que Android elige para ese enlace (`am start -n`), por si el enlace solo no la trae adelante;
+     * 2 = como Pluto: abrir la app, esperar que cargue y recién ahí mandar el enlace (en frío algunas apps lo ignoran).
+     */
+    boolean openKick(String slug, int method) {
         wake();
         String pkg = kickPkg();
-        Shell.Result r = Shell.run("am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d "
-                + Shell.q("https://kick.com/" + slug.toLowerCase()) + " -p " + pkg + " -f 0x10000000", 10);
+        String url = Shell.q("https://kick.com/" + slug.toLowerCase());
+        String view = "am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d " + url;
+        Shell.Result r;
+        if (method == 1) {
+            String comp = "";
+            for (String l : Shell.run("cmd package resolve-activity --brief -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d "
+                    + url + " " + pkg, 8).text().split("\n")) if (l.trim().matches("[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+")) comp = l.trim();
+            if (comp.isEmpty()) { Log.i("KICK", "Android no encontró una actividad de Kick para el enlace"); return false; }
+            r = Shell.run(view + " -n " + comp + " -f 0x10000000", 10);
+        } else if (method == 2) {
+            if (!pkg.equals(foreground())) {
+                if (!launch(pkg)) return false;
+                for (int i = 0; i < 12 && !pkg.equals(foreground()); i++) Core.sleep(1000);
+                Core.sleep(5000);   // pantalla de carga de Kick
+            }
+            r = Shell.run(view + " -p " + pkg, 10);
+        } else {
+            r = Shell.run(view + " -p " + pkg + " -f 0x10000000", 10);
+        }
         return r.code == 0 && !r.text().contains("Error");
     }
 

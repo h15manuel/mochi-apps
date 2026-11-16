@@ -68,7 +68,7 @@ fun org.json.JSONObject.alarmDays(): Set<Int> {
 
 /** Todo lo que la pantalla muestra y las órdenes que manda a la tele. */
 /** Versión del protocolo que entiende esta Mochi TV (ver protocolo/PROTOCOLO.md). */
-const val PROTO = 9
+const val PROTO = 10
 
 class AppState(private val act: MainActivity, private val scope: CoroutineScope) {
     private val t = Transport.get(act)
@@ -542,6 +542,18 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
 
     // ── control remoto ───────────────────────────────────────────────────────
     /** Botón del control: a la Hija (Chromecast) o, si está elegido otro aparato, directo por ADB. */
+    /** ¿La Hija entiende «tv_on»? (protocolo 10) */
+    val canTvOn get() = (state?.optInt("proto", 0) ?: 0) >= 10
+
+    /** Prende la tele en la entrada de este aparato (también con «Tele compartida»: es una orden explícita). */
+    fun tvOn() = once("tv_on") {
+        val slot = activeSlot
+        val r = callOn(slot, "tv_on", JSONObject()) ?: return@once
+        if (slot == activeSlot) snack(clean(r.optString("message", "Encendiendo la tele…")))
+        delay(8000)
+        if (slot == activeSlot) { refresh(); loadShot(quiet = true) }   // el estado muestra «Tele en uso» si es compartida
+    }
+
     fun key(k: String) {
         if (adbTarget != null) { touch("k $k"); return }
         scope.launch { call("key", JSONObject().put("key", k)) }
