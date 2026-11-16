@@ -14,7 +14,7 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "2.14";
+    static final String VERSION = "2.15";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
     static final int PROTO = 10;
     final Store store;
@@ -1212,12 +1212,12 @@ final class Core {
                 if (!slug.equals(store.st.optString("kick_last_channel"))) return;   // otra orden tomó la tele
                 if (pkg.equals(device.foreground()) && device.playing(pkg)) {
                     // Kick suena, pero ¿es el canal pedido? (su inicio reproduce otros directos solo)
-                    String shown = KickShot.channelSince(pkg, openedAt);
+                    String shown = KickShot.channelSince(pkg, openedAt, slug);
                     if (shown != null && !shown.equalsIgnoreCase(slug)) { other = shown; continue; }
                     store.setState("kick_confirmed", slug);
                     store.setState("kick_open_tries", 0);
-                    if (method != store.st.optInt("kick_method", 0)) {
-                        store.setState("kick_method", method);
+                    if (method != store.st.optInt("kick_way", 0)) {
+                        store.setState("kick_way", method);
                         Log.i("KICK", "En este aparato Kick abre con: " + Device.KICK_METHODS[method]);
                     }
                     result("✅ " + slug + ": Kick está reproduciendo el directo.");
@@ -1239,7 +1239,8 @@ final class Core {
         openFailed("kick", slug, source);
     }
 
-    private int kickMethod() { return Math.floorMod(store.st.optInt("kick_method", 0), Device.KICK_METHODS.length); }
+    // «kick_way» (2.15): forma de abrir que funcionó en este aparato; «kick_method» de antes ya no sirve (otras formas)
+    private int kickMethod() { return Math.floorMod(store.st.optInt("kick_way", 0), Device.KICK_METHODS.length); }
 
     /**
      * Tele compartida: alguien empezó a usar la tele en esta entrada. Se sale de Twitch/Kick, se cierran las apps

@@ -123,14 +123,18 @@ final class KickShot {
      * Qué canal pidió la app de Kick DESPUÉS de [sinceMs] (según su registro), o null si todavía no pidió ninguno.
      * Sirve para comprobar que Kick abrió el canal pedido y no su inicio u otro directo que se reproduce solo.
      */
-    static String channelSince(String pkg, long sinceMs) {
+    static String channelSince(String pkg, long sinceMs, String want) {
         String t = new java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(new java.util.Date(sinceMs));
         String q = Shell.run("p=$(pidof " + Shell.q(pkg) + "); [ -n \"$p\" ] && logcat -d -T " + Shell.q(t) + " --pid=$p 2>/dev/null"
                 + " | grep -oE 'api/v[12]/channels/[A-Za-z0-9_-]+/(livestream|info)' | tail -n 20", 12).text();
         String found = null;
         for (String line : q.split("\n")) {
             String[] parts = line.trim().split("/");
-            if (parts.length >= 4 && !parts[3].matches("\\d+") && Kick.CHANNEL.matcher(parts[3]).matches()) found = parts[3];
+            if (parts.length >= 4 && !parts[3].matches("\\d+") && Kick.CHANNEL.matcher(parts[3]).matches()) {
+                found = parts[3];
+                // si pidió el canal buscado alguna vez, alcanza (el reproductor también consulta otros canales sugeridos)
+                if (found.equalsIgnoreCase(want)) return want.toLowerCase();
+            }
         }
         return found == null ? null : found.toLowerCase();
     }

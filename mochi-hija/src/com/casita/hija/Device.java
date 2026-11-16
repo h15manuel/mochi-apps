@@ -62,50 +62,20 @@ final class Device {
     }
 
     /** Formas de abrir un canal en la app de Kick (cada aparato recuerda la que le funcionó). */
-    static final String[] KICK_METHODS = {"enlace directo", "actividad del enlace", "app abierta y después el enlace", "Kick reiniciado con el enlace"};
+    static final String[] KICK_METHODS = {"puente de Mochi", "puente con Kick reiniciado"};
 
     /**
-     * Abre un canal de Kick. method: 0 = enlace kick.com/<canal> con el paquete de Kick (lo de siempre);
-     * 1 = la actividad exacta que Android elige para ese enlace (`am start -n`), por si el enlace solo no la trae adelante;
-     * 2 = como Pluto: abrir la app, esperar que cargue y recién ahí mandar el enlace (en frío algunas apps lo ignoran).
+     * Abre un canal de Kick por el puente ([KickPuente]): Kick TV no acepta enlaces, pero sí el «deep link» de su
+     * navegación, que solo se puede mandar desde una app. method 0 = puente; 1 = Kick cerrado del todo y puente
+     * (por si quedó trabada en una pantalla que no suelta).
      */
     boolean openKick(String slug, int method) {
         wake();
         String pkg = kickPkg();
-        String url = Shell.q("https://kick.com/" + slug.toLowerCase());
-        String view = "am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d " + url;
-        Shell.Result r;
-        if (method == 1) {
-            // todas las actividades que dicen abrir este enlace (con y sin «BROWSABLE»); nos quedamos con la de Kick
-            String comp = "";
-            String q = Shell.run("cmd package query-activities --brief -a android.intent.action.VIEW -d " + url + "; "
-                    + "cmd package query-activities --brief -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d " + url, 10).text();
-            for (String l : q.split("\n")) if (l.trim().startsWith(pkg + "/")) { comp = l.trim(); break; }
-            if (comp.isEmpty()) {
-                // Kick no declara el enlace: su actividad principal, con el enlace como dato
-                for (String l : Shell.run("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER " + pkg
-                        + "; cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER " + pkg, 10).text().split("\n"))
-                    if (l.trim().startsWith(pkg + "/")) { comp = l.trim(); break; }
-                Log.i("KICK", comp.isEmpty() ? "Android no encontró ninguna actividad de Kick" : "Kick no declara el enlace; uso su actividad principal " + comp);
-                if (comp.isEmpty()) return false;
-            }
-            r = Shell.run(view + " -n " + Shell.q(comp) + " -f 0x10000000", 10);
-        } else if (method == 3) {
-            // Kick cerrado del todo y abierto de cero con el enlace (si ya estaba abierta, algunas apps ignoran el enlace nuevo)
-            Shell.run("am force-stop " + Shell.q(pkg), 8);
-            Core.sleep(800);
-            r = Shell.run(view + " -p " + pkg + " -f 0x10000000", 10);
-        } else if (method == 2) {
-            if (!pkg.equals(foreground())) {
-                if (!launch(pkg)) return false;
-                for (int i = 0; i < 12 && !pkg.equals(foreground()); i++) Core.sleep(1000);
-                Core.sleep(5000);   // pantalla de carga de Kick
-            }
-            r = Shell.run(view + " -p " + pkg, 10);
-        } else {
-            r = Shell.run(view + " -p " + pkg + " -f 0x10000000", 10);
-        }
-        // qué contestó Android (a qué actividad fue, o si lo entregó a una que ya estaba abierta): sirve para las pruebas
+        if (method == 1) { Shell.run("am force-stop " + Shell.q(pkg), 8); Core.sleep(800); }
+        Shell.Result r = Shell.run("am start -n com.casita.hija/.KickPuente --es slug " + Shell.q(slug.toLowerCase())
+                + " --es pkg " + Shell.q(pkg) + " -f 0x10000000", 10);
+        // qué contestó Android (sirve para las pruebas)
         String t = r.text().replaceAll("\\s+", " ").trim();
         Log.i("KICK", KICK_METHODS[method] + " → " + (t.length() > 220 ? t.substring(0, 220) : t));
         return r.code == 0 && !t.contains("Error");
