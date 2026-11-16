@@ -51,6 +51,12 @@ final class Pieza {
     private boolean warnedCecOff;
     /** Ya se leyó el historial una vez (lo de antes no cuenta). */
     private boolean primed;
+    // último despertar y última dormida del aparato según Android (dumpsys power): hora (uptime ms) y motivo
+    private long lastWakeTime = -1, lastSleepTime = -1;
+    private static final Pattern P_WAKE_T = Pattern.compile("mLastGlobalWakeTime[:=]\\s*(\\d+)"),
+            P_SLEEP_T = Pattern.compile("mLastGlobalSleepTime[:=]\\s*(\\d+)"),
+            P_WAKE_R = Pattern.compile("mLastGlobalWakeReason[:=]\\s*(\\S+)"),
+            P_SLEEP_R = Pattern.compile("mLastGlobalSleepReason[:=]\\s*(\\S+)");
     volatile String diag = "";
 
     Pieza(Core core) {
@@ -93,10 +99,14 @@ final class Pieza {
         guardOneTouchPlay();
         String out = Shell.run("d=$(dumpsys hdmi_control 2>/dev/null); "
                 + "echo \"$d\" | grep -iE 'activesource|mDeviceInfo|physical_?address|hdmi_cec_enabled|mHdmiControlEnabled' | head -12; echo '@@MOCHI@@'; "
-                + "echo \"$d\" | grep -E '\\[[RS]\\] time=' | tail -n 40; echo '@@MOCHI@@'; dumpsys power | grep -m1 mWakefulness=", 15).text();
+                + "echo \"$d\" | grep -E '\\[[RS]\\] time=' | tail -n 40; echo '@@MOCHI@@'; dumpsys power | grep -E 'mWakefulness=|mLastGlobal(Wake|Sleep)(Time|Reason)' | head -8", 15).text();
         String[] parts = out.split("@@MOCHI@@", -1);
         if (parts.length < 3) return;
-        String head = parts[0].trim(), wake = parts[2].trim().replace("mWakefulness=", "").trim();
+        String power = parts[2], head = parts[0].trim(), wake = "";
+        Matcher wm = Pattern.compile("mWakefulness=(\\S+)").matcher(power);
+        if (wm.find()) wake = wm.group(1).trim();
+        long wakeT = num(P_WAKE_T, power), sleepT = num(P_SLEEP_T, power);
+        String wakeR = str(P_WAKE_R, power), sleepR = str(P_SLEEP_R, power);
         diag = head.trim() + "\n· " + wake;
         if (head.matches("(?is).*(hdmi_cec_enabled|mHdmiControlEnabled)[:=]\\s*(false|0).*")) {
             if (!warnedCecOff) { warnedCecOff = true; Log.w("COMPARTIDA", "HDMI-CEC está desactivado: no puedo saber si alguien usa la tele"); }
@@ -131,6 +141,20 @@ final class Pieza {
             from = msgs.size();
             lastActive = active;
             if (!wake.isEmpty()) lastWake = wake;
+            lastWakeTime = wakeT; lastSleepTime = sleepT;
+        }
+        // ── botón de encendido: si lo apretaste, querés la tele prendida (control físico o el de Google Home) ──
+        boolean oursWake = android.os.SystemClock.elapsedRealtime() - Device.lastWakeAt < 30_000;
+        if (wakeT > 0 && wakeT != lastWakeTime) {
+            lastWakeTime = wakeT;
+            Log.i("COMPARTIDA", "El aparato se despertó · motivo de Android: " + wakeR + (oursWake ? " (lo despertó Mochi Hija)" : ""));
+            if (isPowerButton(wakeR) && !oursWake) { powerOn("apretaste el botón de encendido"); return; }
+        }
+        if (sleepT > 0 && sleepT != lastSleepTime) {
+            lastSleepTime = sleepT;
+            Log.i("COMPARTIDA", "El aparato se durmió · motivo de Android: " + sleepR);
+            // con la tele libre (apagada), el botón de encendido duerme el aparato en vez de prender la tele: se corrige
+            if (isPowerButton(sleepR) && !busy && !lastActive) { powerOn("apretaste el botón de encendido con la tele apagada"); return; }
         }
         Boolean verdict = null;
         String reason = null;
@@ -190,6 +214,27 @@ final class Pieza {
         }
         if (verdict != null && verdict != busy) setBusy(verdict, reason, true);
     }
+
+    private static long num(Pattern p, String s) { Matcher m = p.matcher(s); try { return m.find() ? Long.parseLong(m.group(1)) : 0; } catch (Exception e) { return 0; } }
+    private static String str(Pattern p, String s) { Matcher m = p.matcher(s); return m.find() ? m.group(1) : "?"; }
+
+    /** Android lo anota como «WAKE_REASON_POWER_BUTTON» / «power_button» (o con su número: 1 al despertar, 4 al dormir). */
+    private static boolean isPowerButton(String reason) {
+        String r = reason.toLowerCase();
+        return r.contains("power_button") || r.contains("power-button") || r.equals("1") || r.equals("4");
+    }
+
+    /**
+     * Apretaste el botón de encendido: la intención es usar la tele. Es la única excepción a «nunca prender la tele»:
+     * despierta el aparato, le pide a la tele que se prenda en esta entrada (One Touch Play) y la marca en uso.
+     */
+    private void powerOn(String why) {
+        if (busy) return;
+        core.pool.execute(() -> core.tvOn(why));
+    }
+
+    /** La tele quedó en uso por una orden explícita (botón de encendido o «Encender la tele» en Mochi TV). */
+    void inUse(String why) { if (enabled() && !busy) setBusy(true, why, true); }
 
     /** Lo pide el dueño (por si la detección se equivocó): marcar la tele como apagada. */
     void free() { setBusy(false, "lo marcaste a mano", true); core.store.setState("pieza_waiting", false); resumeAt = 0; }

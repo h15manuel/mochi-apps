@@ -10,7 +10,8 @@ Apps personales de entretenimiento de Nacho (Android TV y celular). Cada app viv
 **Una sola Mochi Hija para todos los aparatos.** Lo que cambia entre aparatos son ajustes guardados en cada uno
 (`pieza_mode`, `memory_guard`, `device_name`…; ver `protocolo/PROTOCOLO.md` sección 6), nunca otra APK ni otro paquete.
 Cada aparato tiene **su propio bot de Telegram** y su propia `mailbox_key` (se cargan con `SetupReceiver`). En la TV-Box,
-con `pieza_mode`, la Hija **nunca** toca HDMI‑CEC ni prende la tele: solo escucha. Desde la 4.5, Mochi TV (Mamá) maneja
+con `pieza_mode`, la Hija **nunca** prende la tele por su cuenta: solo escucha HDMI‑CEC. Única excepción, porque es una
+orden explícita: el **botón de encendido** (control o Google Home) y «Encender» en Mochi TV (`tv_on`) sí la prenden. Desde la 4.5, Mochi TV (Mamá) maneja
 **varias teles** (elegís cuál arriba; ver protocolo sección 7); cada tele además entiende órdenes en su bot (`/ayuda`).
 Cuando una función nueva depende del aparato, va como ajuste por aparato en la Hija y Mamá lo muestra para la tele elegida.
 

@@ -14,9 +14,9 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "2.11";
+    static final String VERSION = "2.12";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
-    static final int PROTO = 9;
+    static final int PROTO = 10;
     final Store store;
     final Twitch twitch;
     final Kick kick;
@@ -293,6 +293,35 @@ final class Core {
         Shell.Result r = Shell.run("cmd hdmi_control onetouchplay", 22);
         String t = r.text().toLowerCase();
         return r.code == 0 && !t.contains("fail") && !t.contains("timed out");
+    }
+
+    private volatile boolean tvOnBusy;
+
+    /**
+     * Prender la tele a pedido (botón de encendido del control o de Google Home, o «Encender la tele» en Mochi TV).
+     * Es una orden explícita, así que vale también con «Tele compartida»: despierta el aparato y le pide a la tele que
+     * se prenda en esta entrada (One Touch Play). En el Chromecast activa HDMI‑CEC si hacía falta y lo apaga después.
+     */
+    void tvOn(String why) {
+        if (tvOnBusy || alarmBusy) return;
+        tvOnBusy = true;
+        try {
+            boolean ok;
+            synchronized (device.lock) {
+                device.wake();
+                if (!pieza.enabled() && !Shell.run("cmd hdmi_control cec_setting get hdmi_cec_enabled", 8).text().replace(" ", "").contains("=1")) {
+                    store.setState("cec_cleanup_pending", true);
+                    if (!setCec(true)) { result("❌ No pude prender la tele: Android no activó HDMI-CEC"); return; }
+                    sleep(3000);                    // el servicio HDMI tarda en tomar su dirección en el bus
+                    cecHoldUntil = android.os.SystemClock.elapsedRealtime() + 120_000;
+                }
+                ok = oneTouchPlay();
+                if (!ok) { sleep(3000); ok = oneTouchPlay(); }
+            }
+            Log.i("ENCENDER", (ok ? "Le pedí a la tele que se prenda" : "La tele no confirmó el encendido") + " (" + why + ") · " + cecInfo());
+            result(ok ? "📺 Tele encendida (" + why + ")" : "⚠️ Le pedí a la tele que se prenda, pero no lo confirmó");
+            pieza.inUse(why);
+        } finally { tvOnBusy = false; }
     }
 
     /** Lo que Android sabe de la fuente activa (para el registro). */
@@ -581,6 +610,9 @@ final class Core {
                 pool.execute(() -> openKickAndVerify(ch, "manual"));
                 return new JSONObject().put("message", "⏳ Abriendo " + ch + " en Kick…");
             }
+            case "tv_on":   // proto 10: botón «Encender la tele» de Mochi TV
+                pool.execute(() -> tvOn("la encendiste desde Mochi TV"));
+                return new JSONObject().put("message", "📺 Encendiendo la tele…");
             case "pieza_free":
                 pieza.free();
                 wakeUp();
@@ -900,14 +932,73 @@ final class Core {
             }
             if (attempt == 1) {
                 if (source.equals("auto") && pieza.blocksAuto()) return;
-                Log.i("APERTURA", "sin video; pido " + channel + " otra vez");
+                Log.i("APERTURA", "sin video (en pantalla: " + fgName() + "); pido " + channel + " otra vez");
                 device.openChannel(channel);
             }
         }
-        result("⚠️ Pedí " + channel + " dos veces pero Twitch no está reproduciendo.");
         if (channel.equals(store.st.optString("last_channel"))) peers.clearMine();
-        try { telegram.event("open_failed", new JSONObject().put("ch", channel)); } catch (Exception ignored) { }
-        notify("⚠️ Pedí el directo de " + channel + " dos veces, pero en la tele no se está reproduciendo.");
+        openFailed("twitch", channel, source);
+    }
+
+    private String fgName() { String fg = device.foreground(); return fg == null ? "nada" : fg; }
+
+    /**
+     * Un directo no arrancó. Pedido a mano: se avisa ya. Automático: se reintenta hasta 3 veces en silencio
+     * (solo queda en el registro) y se avisa una sola vez al rendirse; ese canal queda de lado hasta que termine
+     * (o 3 h) y el automático sigue con el resto de la lista.
+     */
+    private void openFailed(String pf, String ch, String source) {
+        boolean kick = pf.equals("kick");
+        String app = kick ? "Kick" : "Twitch";
+        Log.i("APERTURA", "No arrancó " + ch + " en " + app + " · en pantalla quedó: " + fgName());
+        if (source.equals("auto")) {
+            int tries = store.st.optInt(kick ? "kick_open_tries" : "auto_open_tries");
+            if (tries < 3) { result("⚠️ " + ch + " no arrancó en " + app + " (intento " + Math.max(1, tries) + " de 3): reintento en unos minutos."); return; }
+            markFailed(pf, ch);
+            synchronized (store) {
+                if (kick) { store.st.remove("kick_last_auto"); store.st.remove("kick_open_tries"); }
+                else { store.st.remove("last_auto_channel"); store.st.remove("auto_open_tries"); }
+            }
+            store.saveState();
+            result("⚠️ " + ch + " no arrancó en " + app + " tras 3 intentos: el automático sigue con el resto de la lista.");
+            try {
+                JSONObject d = new JSONObject().put("ch", ch).put("auto", true).put("tries", 3);
+                if (kick) d.put("pf", "kick");
+                telegram.event("open_failed", d);
+            } catch (Exception ignored) { }
+            notify("⚠️ " + label() + " · No pude abrir el directo de " + ch + (kick ? " en Kick" : "") + " después de 3 intentos. "
+                    + "El automático lo deja de lado y sigue con el resto de tu lista.");
+            wakeUp();
+            return;
+        }
+        result("⚠️ Pedí " + ch + " dos veces, pero " + app + " no está reproduciendo.");
+        try { telegram.event("open_failed", kick ? new JSONObject().put("ch", ch).put("pf", "kick") : new JSONObject().put("ch", ch)); } catch (Exception ignored) { }
+        notify("⚠️ " + label() + " · Pedí el directo de " + ch + (kick ? " en Kick" : "") + " dos veces, pero no se está reproduciendo.");
+    }
+
+    // canales que el automático dejó de lado porque no arrancaron (clave "twitch:canal" → hasta cuándo, en segundos)
+    private void markFailed(String pf, String ch) {
+        synchronized (store) {
+            try {
+                JSONObject f = store.st.optJSONObject("auto_failed");
+                if (f == null) { f = new JSONObject(); store.st.put("auto_failed", f); }
+                f.put(pf + ":" + ch.toLowerCase(), System.currentTimeMillis() / 1000 + 3 * 3600);
+            } catch (Exception ignored) { }
+        }
+        store.saveState();
+    }
+
+    private boolean failedRecently(String pf, String ch) {
+        JSONObject f = store.st.optJSONObject("auto_failed");
+        return f != null && f.optLong(pf + ":" + ch.toLowerCase()) > System.currentTimeMillis() / 1000;
+    }
+
+    /** El canal ya no está en vivo: la próxima vez que empiece se vuelve a intentar. */
+    private void clearFailed(String pf, String ch) {
+        JSONObject f = store.st.optJSONObject("auto_failed");
+        if (f == null || !f.has(pf + ":" + ch.toLowerCase())) return;
+        synchronized (store) { f.remove(pf + ":" + ch.toLowerCase()); }
+        store.saveState();
     }
 
     private void result(String text) { Log.i("RESULTADO", text); store.setState("last_result", text); }
@@ -968,7 +1059,8 @@ final class Core {
         String first = null;
         for (String c : chans) {
             JSONObject e = info.get(c.toLowerCase());
-            if (e != null && e.optBoolean("live") && !peers.takenByOther("twitch", c)) { first = c; break; }
+            if (e == null || !e.optBoolean("live")) { clearFailed("twitch", c); continue; }
+            if (!peers.takenByOther("twitch", c) && !failedRecently("twitch", c)) { first = c; break; }
         }
         boolean confirmedLive = !confirmed.isEmpty() && info.containsKey(confirmed.toLowerCase()) && info.get(confirmed.toLowerCase()).optBoolean("live");
         if (confirmedLive && store.st.optString("last_source").equals("auto") && peers.takenByOther("twitch", confirmed)) {
@@ -1034,7 +1126,8 @@ final class Core {
         String first = null;
         for (String c : chans) {
             JSONObject e = info.get(c.toLowerCase());
-            if (e != null && e.optBoolean("live") && !peers.takenByOther("kick", c)) { first = c; break; }
+            if (e == null || !e.optBoolean("live")) { clearFailed("kick", c); continue; }
+            if (!peers.takenByOther("kick", c) && !failedRecently("kick", c)) { first = c; break; }
         }
         boolean confirmedLive = !confirmed.isEmpty() && info.containsKey(confirmed.toLowerCase()) && info.get(confirmed.toLowerCase()).optBoolean("live");
         if (confirmedLive && store.st.optString("last_source").equals("auto") && peers.takenByOther("kick", confirmed)) {
@@ -1085,8 +1178,8 @@ final class Core {
         if (source.equals("auto") && pieza.blocksAuto()) { Log.i("APERTURA", "Tele en uso: no abro Kick " + slug); return; }
         String pkg = device.kickPkg();
         synchronized (device.lock) {
-            Log.i("APERTURA", "Kick " + slug + " (" + source + ")");
-            boolean ok = device.openKick(slug);
+            Log.i("APERTURA", "Kick " + slug + " (" + source + ") · " + Device.KICK_METHODS[kickMethod()]);
+            boolean ok = device.openKick(slug, kickMethod());
             synchronized (store) {
                 try {
                     store.st.put("kick_last_channel", slug);
@@ -1102,6 +1195,7 @@ final class Core {
             if (!ok) { result("❌ Android no aceptó abrir " + slug + " en Kick (¿está instalada la app " + pkg + "?)"); peers.clearMine(); return; }
             peers.setMine("kick", slug, !source.equals("auto"));
         }
+        int method = kickMethod(), first = method;
         for (int attempt = 1; attempt <= 2; attempt++) {
             for (int i = 0; i < 6; i++) {
                 sleep(3000);
@@ -1109,6 +1203,10 @@ final class Core {
                 if (pkg.equals(device.foreground()) && device.playing(pkg)) {
                     store.setState("kick_confirmed", slug);
                     store.setState("kick_open_tries", 0);
+                    if (method != store.st.optInt("kick_method", 0)) {
+                        store.setState("kick_method", method);
+                        Log.i("KICK", "En este aparato Kick abre con: " + Device.KICK_METHODS[method]);
+                    }
                     result("✅ " + slug + ": Kick está reproduciendo el directo.");
                     if (source.equals("auto")) kickLiveCard(slug);
                     return;
@@ -1116,15 +1214,18 @@ final class Core {
             }
             if (attempt == 1) {
                 if (source.equals("auto") && pieza.blocksAuto()) return;
-                Log.i("APERTURA", "Kick sin video; pido " + slug + " otra vez");
-                device.openKick(slug);
+                method = (first + 1) % Device.KICK_METHODS.length;
+                Log.i("APERTURA", "Kick sin video (en pantalla: " + fgName() + "); pruebo con «" + Device.KICK_METHODS[method] + "»");
+                device.openKick(slug, method);
             }
         }
-        result("⚠️ Pedí " + slug + " dos veces pero Kick no está reproduciendo.");
+        // ninguna de las dos sirvió: la próxima vez empieza por la forma que todavía no se probó
+        store.setState("kick_method", (first + 2) % Device.KICK_METHODS.length);
         if (slug.equals(store.st.optString("kick_last_channel"))) peers.clearMine();
-        try { telegram.event("open_failed", new JSONObject().put("ch", slug).put("pf", "kick")); } catch (Exception ignored) { }
-        notify("⚠️ Pedí el directo de " + slug + " en Kick dos veces, pero en la tele no se está reproduciendo.");
+        openFailed("kick", slug, source);
     }
+
+    private int kickMethod() { return Math.floorMod(store.st.optInt("kick_method", 0), Device.KICK_METHODS.length); }
 
     /**
      * Tele compartida: alguien empezó a usar la tele en esta entrada. Se sale de Twitch/Kick, se cierran las apps
