@@ -235,7 +235,7 @@ private fun AlarmBody(app: AppState) {
     SheetTitle("Despertador")
     val quiet = app.state?.optJSONObject("pieza")?.optBoolean("enabled") == true
     if (quiet) {
-        Sub("Esta tele está en Modo pieza: a la hora elegida el contenido queda abierto, pero no se prende la tele ni se toca el volumen. Si alguien la está usando, no cambia nada.",
+        Sub("Esta tele es compartida: a la hora elegida el contenido queda abierto, pero no se prende la tele ni se toca el volumen. Si alguien la está usando, no cambia nada.",
             maxLines = 5, modifier = Modifier.padding(start = 6.dp, end = 6.dp, bottom = 10.dp))
     }
     SettingRow(if (quiet) "Abrir a esta hora" else "Prender la tele", (if (app.alarmExtras) daysText(days).replaceFirstChar { it.uppercase() } else "Todos los días") + " a esta hora", Ic.alarm) { MSwitch(on) { on = it } }
@@ -356,7 +356,7 @@ private fun PairSheet(app: AppState, s: Sheet.Pair) = Scroll {
         if (add) {
             Label("Nombre", modifier = Modifier.padding(start = 6.dp))
             Gap(6.dp)
-            Field(newName, "TV-Box pieza", androidx.compose.ui.text.input.KeyboardType.Text) { newName = it.take(40) }
+            Field(newName, "TV-Box", androidx.compose.ui.text.input.KeyboardType.Text) { newName = it.take(40) }
             Gap(10.dp)
             Label("Token del bot de esta tele", modifier = Modifier.padding(start = 6.dp))
             Gap(6.dp)
@@ -522,7 +522,7 @@ private fun TeleSheet(app: AppState, s: Sheet.Tele) = Scroll {
             if (!armed) armed = true else app.removeDevice(d.slot)
         }
         Gap(6.dp)
-        Sub("Mochi TV olvida sus claves. La tele sigue funcionando sola (automático, Modo pieza, su bot).", color = p.onVar, maxLines = 3, modifier = Modifier.padding(horizontal = 6.dp))
+        Sub("Mochi TV olvida sus claves. La tele sigue funcionando sola (automático, tele compartida, su bot).", color = p.onVar, maxLines = 3, modifier = Modifier.padding(horizontal = 6.dp))
     }
 }
 

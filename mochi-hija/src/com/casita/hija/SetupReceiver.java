@@ -16,7 +16,7 @@ public class SetupReceiver extends BroadcastReceiver {
     private static final String[] TEXT = {"telegram_token", "mailbox_key", "twitch_client_id", "twitch_client_secret", "eventsub_refresh_token",
             "kick_client_id", "kick_client_secret"};
     /** Ajustes del aparato (no son claves) que conviene dejar listos al instalar: --ez pieza_mode true, --es device_name … */
-    private static final String[] CFG_BOOL = {"pieza_mode", "memory_guard"};
+    private static final String[] CFG_BOOL = {"pieza_mode", "memory_guard", "share_streams"};
     private static final String[] CFG_TEXT = {"device_name"};
     private static final String[] NUMS = {"mailbox_channel", "owner_chat"};
 

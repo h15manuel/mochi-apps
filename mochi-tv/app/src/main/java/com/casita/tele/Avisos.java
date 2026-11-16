@@ -133,14 +133,23 @@ final class Avisos implements Transport.EventListener {
                 case "pulse":
                     pulse(d);
                     break;
-                case "pieza": {
+                case "pieza": {   // Tele compartida
                     boolean busy = d.optBoolean("busy");
-                    post(CH_TV, busy ? "🏠 Prendieron la tele" : "🌙 Apagaron la tele",
-                            busy ? "Salí del directo y cerré las apps (" + d.optString("why") + ")"
-                                    : d.optBoolean("wait") ? "El automático espera a que lo reanudes" : "En un minuto vuelve el automático",
-                            null, null, null);
+                    String why = d.optString("why");
+                    String text;
+                    if (busy) {
+                        // Hija 2.11+ dice si había un directo y cuántas apps cerró; la vieja, no
+                        String freed = !d.has("closed") ? "Dejé la pantalla libre" : freedText(d.optBoolean("live"), d.optInt("closed"));
+                        text = freed + ". El automático queda en pausa" + (why.isEmpty() ? "" : " · " + why);
+                    } else {
+                        text = (d.optBoolean("wait") ? "El automático queda en pausa hasta que lo reanudes" : "El automático se reanuda en un minuto")
+                                + (why.isEmpty() ? "" : " · " + why);
+                    }
+                    post(CH_TV, busy ? "📺 Tele en uso" : "🌙 Tele libre", text, null, null, null);
                     break;
                 }
+                case "watching":   // reparto entre teles: es para las otras Hijas, no se muestra
+                    break;
                 default:
                     Log.i(Transport.TAG, "aviso desconocido: " + type);
             }
@@ -162,11 +171,18 @@ final class Avisos implements Transport.EventListener {
         } else {
             title = "Ningún canal de tu lista en vivo";
             text = "🌡 " + d.optInt("temp") + " °C · RAM " + d.optLong("ram_used_mb") + "/" + d.optLong("ram_total_mb") + " MB"
-                    + (d.optBoolean("auto") ? " · automático encendido" : "");
+                    + (d.optBoolean("auto") ? " · automático activado" : "");
         }
         if (t.devices().size() > 1) title = t.deviceName(slot) + " · " + title;
         ctx.getSharedPreferences("tele", Context.MODE_PRIVATE).edit().putString("pulse_title", title).putString("pulse_text", text).apply();
         EscuchaService.update(ctx, title, text);
+    }
+
+    /** «Salí del directo y cerré 2 apps», «Cerré 1 app», «La pantalla ya estaba libre». */
+    static String freedText(boolean live, int closed) {
+        String apps = closed == 1 ? "cerré 1 app" : "cerré " + closed + " apps";
+        String s = live ? (closed > 0 ? "salí del directo y " + apps : "salí del directo") : closed > 0 ? apps : "la pantalla ya estaba libre";
+        return Character.toUpperCase(s.charAt(0)) + s.substring(1);
     }
 
     static String viewers(int n) { return n >= 1000 ? String.format(Locale.US, "%.1f mil", n / 1000.0).replace(".", ",") : String.valueOf(n); }

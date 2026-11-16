@@ -250,6 +250,15 @@ final class Apps {
             apk.delete();
             throw new IllegalArgumentException(name + " " + ver + " es más vieja que la instalada (" + old.versionName + ")");
         }
+        if (pkg.equals(ctx.getPackageName()) && old != null) {
+            // la propia Hija: no reinstalarse con la misma versión ni dos veces seguidas (cada vez se reinicia)
+            JSONObject pend = core.store.st.optJSONObject("pending_install");
+            if (neu.getLongVersionCode() == old.getLongVersionCode()) { apk.delete(); throw new IllegalArgumentException("Mochi Hija ya está en la " + old.versionName); }
+            if (pend != null && pend.optLong("version_code") == neu.getLongVersionCode() && System.currentTimeMillis() / 1000 - pend.optLong("at") < 300) {
+                apk.delete();
+                throw new IllegalStateException("Mochi Hija ya se está actualizando a la " + ver);
+            }
+        }
         String space = spaceProblem(apk.length());
         if (space != null) { apk.delete(); throw new IllegalStateException(space); }
         final String oldVer = old == null ? null : old.versionName;

@@ -120,7 +120,7 @@ public class MainActivity extends Activity {
         showPairing(c);
         status.setText("Versión " + Core.VERSION + "\nShizuku: " + (Shell.ready() ? "listo ✓ (" + Shell.lastLatencyMs + " ms)" : "sin llave")
                 + "\nWi‑Fi: puerto " + (c == null ? "—" : c.store.cfg.optInt("lan_port", 8767))
-                + "\nTwitch automático: " + (c != null && c.store.cfg.optBoolean("auto_enabled") ? "encendido" : "apagado"));
+                + "\nAutomático: " + (c != null && c.store.cfg.optBoolean("auto_enabled") ? "activado" : "desactivado"));
         log.setText(Log.tail(14));
         h.postDelayed(this::tick, 2000);
     }

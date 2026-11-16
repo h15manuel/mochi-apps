@@ -161,17 +161,17 @@ fun HomeScreen(app: AppState, actions: Actions) {
     }
     Gap(14.dp)
 
-    // ── Modo pieza (Hija 2.7+): la tele está en uso o libre ──
+    // ── Tele compartida (Hija 2.7+): la tele está en uso o libre ──
     val pz = s.optJSONObject("pieza")
     if (pz != null && pz.optBoolean("enabled")) {
         Card(Modifier.fillMaxWidth().enter(2), color = if (pz.optBoolean("busy")) p.secCont.copy(alpha = if (p.wall) .92f else 1f) else p.card) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Label(if (pz.optBoolean("busy")) "🏠 Tele prendida" else "🌙 Modo pieza", color = if (pz.optBoolean("busy")) p.onSecCont else p.onVar)
+                    Label(if (pz.optBoolean("busy")) "📺 Tele en uso" else "📺 Tele compartida", color = if (pz.optBoolean("busy")) p.onSecCont else p.onVar)
                     Gap(4.dp)
                     Sub(
-                        if (pz.optBoolean("busy")) "Alguien está usando la tele: no abro directos hasta que la apaguen."
-                        else "Tele apagada: sigo abriendo tus directos sin prenderla.",
+                        if (pz.optBoolean("busy")) "Alguien está usando la tele: el automático queda en pausa hasta que la apaguen."
+                        else "Tele libre: el automático abre tus directos sin prender la pantalla.",
                         color = if (pz.optBoolean("busy")) p.onSecCont else p.on, maxLines = 3,
                     )
                     s.optJSONObject("guard")?.takeIf { it.optBoolean("enabled") }?.let { g ->
@@ -179,7 +179,7 @@ fun HomeScreen(app: AppState, actions: Actions) {
                         Sub("Memoria: máximo ${g.optInt("max", 3)} apps abiertas", color = if (pz.optBoolean("busy")) p.onSecCont else p.onVar, maxLines = 1)
                     }
                 }
-                if (pz.optBoolean("busy")) SmallButton("Está apagada") { app.piezaFree() }
+                if (pz.optBoolean("busy")) SmallButton("Está libre") { app.piezaFree() }
             }
         }
         Gap(14.dp)
@@ -193,18 +193,17 @@ fun HomeScreen(app: AppState, actions: Actions) {
         StatTile(
             "Automático",
             when {
-                !a.optBoolean("enabled") -> "Apagado"
-                a.optString("reason") == "pieza_wait" -> "Esperando"
+                !a.optBoolean("enabled") -> "Desactivado"
                 a.optBoolean("paused") -> "En pausa"
-                else -> "Encendido"
+                else -> "Activado"
             },
             when (if (!a.optBoolean("enabled")) "off" else a.optString("reason").ifEmpty { if (a.optBoolean("paused")) "manual" else "" }) {
-                "off" -> "Toca para encender"
-                "pieza_busy" -> "La tele está prendida · sigue cuando la apaguen"
-                "pieza_wait" -> "Apagaron la tele · toca para reanudar"
-                "pieza_resume" -> "Apagaron la tele · sigue en un minuto"
-                "manual" -> "Se usó la tele a mano" + (if (until > 0) " · vuelve ${clock(until * 1000)}" else "") + " · toca para reanudar"
-                else -> "Abre tus canales"
+                "off" -> "Tocá para activarlo"
+                "pieza_busy" -> "Tele en uso · se reanuda cuando quede libre"
+                "pieza_wait" -> "Tele libre · tocá para reanudar"
+                "pieza_resume" -> "Tele libre · se reanuda en un minuto"
+                "manual" -> "Uso manual" + (if (until > 0) " · se reanuda a las ${clock(until * 1000)}" else "") + " · tocá para reanudar"
+                else -> s.optJSONObject("peers")?.let { peersText(it) } ?: "Abre tus canales"
             },
             Modifier.weight(1f), size = 21f, trailing = Ic.auto,
             valueColor = if (a.optBoolean("enabled") && !a.optBoolean("paused")) p.on else p.onVar,
@@ -213,7 +212,7 @@ fun HomeScreen(app: AppState, actions: Actions) {
             "Despertador",
             if (al.optBoolean("enabled")) al.optString("time", "—") else "Apagado",
             if (al.optBoolean("enabled")) al.optString("content", "Pluto TV") + (if (al.has("days") && al.alarmDays() != ALL_DAYS) " · " + daysText(al.alarmDays()) else "")
-                + (if (pz?.optBoolean("enabled") == true) " · sin prender la tele" else "") else "Toca para configurar",
+                + (if (pz?.optBoolean("enabled") == true) " · sin prender la tele" else "") else "Tocá para configurar",
             Modifier.weight(1f), size = 21f, trailing = Ic.alarm,
             valueColor = if (al.optBoolean("enabled")) p.on else p.onVar,
         ) { app.sheet = Sheet.Alarm }

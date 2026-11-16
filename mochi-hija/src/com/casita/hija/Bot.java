@@ -10,8 +10,8 @@ import java.util.Map;
 
 /**
  * Órdenes escritas en el chat con el bot de este aparato (solo el dueño, owner_chat).
- * En la TV-Box de la pieza es la forma principal de manejarla: listas de Twitch y Kick, automático,
- * Modo pieza y guardián de memoria. Todo pasa por las mismas órdenes validadas que usa Mochi TV.
+ * En la TV-Box es la forma principal de manejarla: listas de Twitch y Kick, automático,
+ * tele compartida, reparto entre teles y guardián de memoria. Todo pasa por las mismas órdenes validadas que usa Mochi TV.
  */
 final class Bot {
     /** Para el menú «/» de Telegram (setMyCommands). */
@@ -21,7 +21,8 @@ final class Bot {
             {"twitch", "Lista de Twitch (agregar / quitar / abrir)"},
             {"kick", "Lista de Kick (agregar / quitar / abrir)"},
             {"auto", "Automático: on, off o reanudar"},
-            {"pieza", "Modo pieza: on, off, auto, espera, libre"},
+            {"compartida", "Tele compartida: on, off, auto, espera, libre"},
+            {"reparto", "Reparto de directos entre teles: on u off"},
             {"memoria", "Guardián de memoria: on, off o un número"},
             {"cec", "Qué ve la TV-Box por HDMI-CEC"},
             {"ayuda", "Lista de órdenes"},
@@ -51,26 +52,34 @@ final class Bot {
             case "/kick_quitar": return edit(core, "kick", args, false);
             case "/kick_abrir": return open(core, "kick", args);
             case "/auto": {
-                if (a0.equals("on") || a0.equals("si") || a0.equals("sí")) { core.action("set", new JSONObject().put("auto_enabled", true)); return "🤖 Automático encendido."; }
-                if (a0.equals("off") || a0.equals("no")) { core.action("set", new JSONObject().put("auto_enabled", false)); return "🤖 Automático apagado."; }
-                if (a0.startsWith("reanud") || a0.equals("ya")) { core.action("resume_auto", new JSONObject()); return "🤖 Listo: el automático vuelve ahora" + (core.pieza.blocksAuto() ? " (cuando la tele esté apagada)." : "."); }
-                return "🤖 Automático: " + (core.store.cfg.optBoolean("auto_enabled") ? "encendido" : "apagado")
-                        + (core.pieza.blocksAuto() ? " · esperando (Modo pieza)" : core.autoPaused() ? " · en pausa por uso manual" : "")
+                if (a0.equals("on") || a0.equals("si") || a0.equals("sí")) { core.action("set", new JSONObject().put("auto_enabled", true)); return "🤖 Automático activado."; }
+                if (a0.equals("off") || a0.equals("no")) { core.action("set", new JSONObject().put("auto_enabled", false)); return "🤖 Automático desactivado."; }
+                if (a0.startsWith("reanud") || a0.equals("ya")) {
+                    core.action("resume_auto", new JSONObject());
+                    return core.pieza.enabled() && core.pieza.busy ? "🤖 El automático se reanuda cuando la tele quede libre." : "🤖 Automático reanudado.";
+                }
+                return "🤖 Automático: " + (core.store.cfg.optBoolean("auto_enabled") ? "activado" : "desactivado")
+                        + (core.pieza.blocksAuto() ? " · en pausa (tele en uso)" : core.autoPaused() ? " · en pausa por uso manual" : "")
                         + "\nUsá /auto on, /auto off o /auto reanudar.";
             }
-            case "/pieza": {
-                if (a0.equals("on")) { core.action("set", new JSONObject().put("pieza_mode", true)); return "🏠 Modo pieza encendido: si prenden la tele, dejo de abrir directos y cierro las apps."; }
-                if (a0.equals("off")) { core.action("set", new JSONObject().put("pieza_mode", false)); return "🏠 Modo pieza apagado: funciono como el Chromecast."; }
-                if (a0.equals("auto")) { core.action("set", new JSONObject().put("pieza_resume", "auto")); return "🏠 Al apagar la tele vuelvo solo al automático (al minuto)."; }
-                if (a0.startsWith("espera") || a0.equals("wait")) { core.action("set", new JSONObject().put("pieza_resume", "wait")); return "🏠 Al apagar la tele espero a que me digas /auto reanudar."; }
-                if (a0.equals("libre")) { core.action("pieza_free", new JSONObject()); return "🏠 Marqué la tele como apagada."; }
-                return "🏠 Modo pieza: " + core.pieza.stateText()
-                        + "\nAl apagar la tele: " + ("wait".equals(core.store.cfg.optString("pieza_resume", "auto")) ? "espera tu orden" : "vuelve solo al automático")
-                        + "\nUsá /pieza on, /pieza off, /pieza auto, /pieza espera o /pieza libre.";
+            case "/compartida": case "/pieza": {   // /pieza queda como atajo viejo
+                if (a0.equals("on")) { core.action("set", new JSONObject().put("pieza_mode", true)); return "📺 Tele compartida activada: si alguien usa la tele, dejo la pantalla libre y pongo el automático en pausa."; }
+                if (a0.equals("off")) { core.action("set", new JSONObject().put("pieza_mode", false)); return "📺 Tele compartida desactivada."; }
+                if (a0.equals("auto")) { core.action("set", new JSONObject().put("pieza_resume", "auto")); return "📺 Cuando la tele quede libre, el automático se reanuda en un minuto."; }
+                if (a0.startsWith("espera") || a0.equals("wait")) { core.action("set", new JSONObject().put("pieza_resume", "wait")); return "📺 Cuando la tele quede libre, el automático queda en pausa hasta que lo reanudes (/auto reanudar)."; }
+                if (a0.equals("libre")) { core.action("pieza_free", new JSONObject()); return "📺 Marqué la tele como libre."; }
+                return "📺 Tele compartida: " + core.pieza.stateText()
+                        + "\nCuando la tele queda libre: " + ("wait".equals(core.store.cfg.optString("pieza_resume", "auto")) ? "el automático espera a que lo reanudes" : "el automático se reanuda en un minuto")
+                        + "\nUsá /compartida on, off, auto, espera o libre.";
+            }
+            case "/reparto": {
+                if (a0.equals("on")) { core.action("set", new JSONObject().put("share_streams", true)); return "🔀 Reparto activado: si otra tele ya muestra un directo, el automático elige el siguiente de la lista."; }
+                if (a0.equals("off")) { core.action("set", new JSONObject().put("share_streams", false)); return "🔀 Reparto desactivado: el automático no mira qué muestran las otras teles."; }
+                return "🔀 Reparto entre teles: " + core.peers.text() + "\nUsá /reparto on o /reparto off.";
             }
             case "/memoria": {
-                if (a0.equals("on")) { core.action("set", new JSONObject().put("memory_guard", true)); return "🧹 Guardián de memoria encendido (máximo " + core.guard.max() + " apps en segundo plano)."; }
-                if (a0.equals("off")) { core.action("set", new JSONObject().put("memory_guard", false)); return "🧹 Guardián de memoria apagado."; }
+                if (a0.equals("on")) { core.action("set", new JSONObject().put("memory_guard", true)); return "🧹 Guardián de memoria activado (máximo " + core.guard.max() + " apps en segundo plano)."; }
+                if (a0.equals("off")) { core.action("set", new JSONObject().put("memory_guard", false)); return "🧹 Guardián de memoria desactivado."; }
                 if (a0.matches("\\d{1,2}")) { core.action("set", new JSONObject().put("memory_guard_max", Integer.parseInt(a0))); return "🧹 Máximo " + core.guard.max() + " apps en segundo plano."; }
                 if (a0.equals("cuidar") && args.size() > 1) {
                     JSONArray keep = core.store.cfg.optJSONArray("guard_keep");
@@ -81,7 +90,7 @@ final class Bot {
                 }
                 JSONObject sys = core.device.system();
                 List<String[]> bg = core.guard.enabled() || Shell.ready() ? core.guard.background() : new ArrayList<>();
-                StringBuilder sb = new StringBuilder("🧹 Guardián de memoria: " + (core.guard.enabled() ? "encendido, máximo " + core.guard.max() : "apagado")
+                StringBuilder sb = new StringBuilder("🧹 Guardián de memoria: " + (core.guard.enabled() ? "activado, máximo " + core.guard.max() : "desactivado")
                         + "\nRAM: " + sys.optLong("ram_used_mb") + " de " + sys.optLong("ram_total_mb") + " MB"
                         + "\nEn segundo plano (" + bg.size() + "):");
                 for (String[] a : bg) sb.append("\n• ").append(a[0]);
@@ -100,10 +109,12 @@ final class Bot {
                 + "/twitch — lista · /twitch_agregar canal · /twitch_quitar canal · /twitch_abrir canal\n"
                 + "/kick — lista · /kick_agregar canal · /kick_quitar canal · /kick_abrir canal\n"
                 + "/auto on|off|reanudar\n"
-                + "/pieza on|off|auto|espera|libre\n"
+                + "/compartida on|off|auto|espera|libre\n"
+                + "/reparto on|off — no repetir el directo de otra tele\n"
                 + "/memoria on|off|3|cuidar paquete\n"
                 + "/cec — diagnóstico de la tele\n"
-                + "La lista va por prioridad: el primero que esté en vivo gana. Twitch va antes que Kick.";
+                + "La lista va por prioridad: el primero que esté en vivo gana. Twitch va antes que Kick. "
+                + "Si otra tele ya muestra ese directo, sigo con el siguiente.";
     }
 
     private static String[] current(Core core, String pf) { return pf.equals("kick") ? core.store.kickChannels() : core.store.channels(); }

@@ -1,6 +1,6 @@
 # Protocolo Mochi TV (Mamá) ↔ Mochi Hija
 
-**Versión del protocolo: 8**
+**Versión del protocolo: 9**
 
 Este archivo es el contrato entre las dos apps. Mochi TV (`com.casita.tele`, celular) decide qué pedir;
 Mochi Hija (`com.casita.hija`, Chromecast) es la única que toca la tele (ADB por Shizuku).
@@ -29,6 +29,7 @@ Si una función nueva necesita que la tele haga algo distinto, se cambia **aquí
 | 6 | 4.3 | 2.5 | Vinculación: el anuncio mDNS suma el atributo `nombre` (nombre del aparato en Android TV) y `/pair/hola` responde `device`. Mochi TV además busca la tele recorriendo la red (POST `/pair/hola` a cada IP de su /24), así no hace falta escribir la IP |
 | 7 | 4.4 | 2.6 | Registro de 48 h en archivos por día en las dos apps; `log` acepta `hours` y responde un archivo. La Hija mide la temperatura cada minuto (antes cada 2) |
 | 8 | 4.5 | 2.7 | Una misma Hija en dos aparatos con **ajustes por aparato**: Kick (`kick_channels`, orden `open_kick`, `open_url` con `kick.com/<canal>`), **Modo pieza** (`pieza_mode`, `pieza_resume`, orden `pieza_free`, aviso `pieza`), **guardián de memoria** (`memory_guard`, `memory_guard_max`, `guard_keep`), `device_name`, `kick_package`; `state` suma `kick`, `pieza`, `guard`, `device`; los avisos llevan `from` (id del aparato) y las órdenes del buzón aceptan `to` opcional. Todo es agregado. **Mochi TV 4.5 maneja varias teles** (sección 7) |
+| 9 | 4.7 | 2.11 | **Reparto entre teles**: aviso nuevo `watching` `{pf, ch, since, manual, name}` (qué directo muestra la tele; `ch` vacío = nada) y `pulse` suma `showing` (lo mismo); `set` acepta `share_streams` (por defecto `true`); `state` suma `peers {enabled, mine, others[{id,name,pf,ch,manual}]}`; el aviso `pieza` suma `live` y `closed`. «Modo pieza» pasa a llamarse **Tele compartida** en las pantallas (las claves `pieza_*` no cambian). La Hija no se reinstala con la misma versión de sí misma. Todo es agregado |
 | 3 | 3.7 | 2.1 | Nueva orden `tv_volume` `{level}`: activa CEC, baja la TV a 0 y la sube a `level`, y apaga CEC si estaba apagado |
 
 ## 2. Transporte
@@ -67,7 +68,8 @@ La hija **no dibuja notificaciones**: manda datos cortos firmados al canal, `{"e
 | `shizuku` | `ok` | 🔑 se cayó o volvió la llave |
 | `installed` | `ok, name, version, previous, result` | 📦 la hija se actualizó a sí misma (o ❌ si no) |
 | `pulse` | `live[{ch,name,viewers,game}], watching, temp, ram_used_mb, ram_total_mb, auto` | actualiza la **notificación fija** (sin sonido), cada 10 min o cuando cambia quién está en vivo |
-| `pieza` | `busy` (bool), `why`, `wait` | 🏠 (proto 8) Modo pieza: prendieron la tele de la pieza (`busy: true`) o la apagaron |
+| `pieza` | `busy` (bool), `why`, `wait`; proto 9: `live` (había un directo), `closed` (apps cerradas) | 📺 (proto 8) Tele compartida: alguien usa la tele (`busy: true`) o quedó libre |
+| `watching` | `pf` (`twitch`/`kick`), `ch` (vacío = nada), `since` (Unix), `manual`, `name` | (proto 9) Nada: es para las **otras Hijas** (reparto entre teles). Mamá lo ignora |
 
 Desde proto 8, `live`, `ended` y `open_failed` llevan `pf: "kick"` cuando son de Kick (sin `pf` = Twitch), y todo aviso lleva
 `from` = `device.id` del aparato que lo manda (en el JSON interno, junto a `ev`, `d`, `ts`, `id`).
@@ -91,7 +93,7 @@ Los avisos se borran del canal a las 6 h (el pulso, a los 15 min). La mamá desc
 | `key` | `key` | Tecla del control (ver lista del touchpad) |
 | `toggle` | `what`: `auto` / `alarm` / `captures` | Invierte el valor (obsoleta: Mamá manda `set` con el valor que se ve) |
 | `resume_auto` | — | Saca la espera por uso manual del automático |
-| `set` | cualquiera de: `channels` (lista ≤10), `pluto_alarm_time`, `alarm_url`, `pluto_alarm_enabled`, `alarm_days`, `alarm_volume`, `auto_enabled`, `screenshot_enabled`, `schedule_enabled`, `schedule_start`, `schedule_end`, `switch_mode` (`priority`/`wait`), `manual_hold_minutes`, `chat_notify`. **Proto 8:** `kick_channels` (lista ≤10, también acepta enlaces kick.com), `pieza_mode`, `pieza_resume` (`auto`/`wait`), `memory_guard`, `memory_guard_max` (1‑10), `guard_keep` (paquetes que nunca se cierran), `kick_package` (por defecto `com.kick.mobile`), `device_name` | Cambia ajustes; devuelve el estado. En Modo pieza `pluto_alarm_enabled: true` da error (el despertador prende la tele) |
+| `set` | (proto 9 suma `share_streams`) cualquiera de: `channels` (lista ≤10), `pluto_alarm_time`, `alarm_url`, `pluto_alarm_enabled`, `alarm_days`, `alarm_volume`, `auto_enabled`, `screenshot_enabled`, `schedule_enabled`, `schedule_start`, `schedule_end`, `switch_mode` (`priority`/`wait`), `manual_hold_minutes`, `chat_notify`. **Proto 8:** `kick_channels` (lista ≤10, también acepta enlaces kick.com), `pieza_mode`, `pieza_resume` (`auto`/`wait`), `memory_guard`, `memory_guard_max` (1‑10), `guard_keep` (paquetes que nunca se cierran), `kick_package` (por defecto `com.kick.mobile`), `device_name` | Cambia ajustes; devuelve el estado. En Modo pieza `pluto_alarm_enabled: true` da error (el despertador prende la tele) |
 | `open_kick` | `channel` | (proto 8) Abre el canal en la app de Kick (`https://kick.com/<canal>` con `-p <kick_package>`) y comprueba que suene; misma espera por uso manual que `open` |
 | `pieza_free` | — | (proto 8) Marca la tele de la pieza como apagada (por si la detección se equivocó) |
 | `cec_info` | — | (proto 8) Lo que ve el aparato por HDMI‑CEC (solo lectura, para diagnosticar el Modo pieza) |
@@ -159,7 +161,8 @@ guardados en cada aparato (todos apagados por defecto, así el Chromecast sigue 
 
 | Ajuste | Chromecast | TV-Box pieza | Qué hace |
 |---|---|---|---|
-| `pieza_mode` | no | **sí** | Nunca toca HDMI‑CEC ni prende la tele; escucha CEC y, si prenden la tele en esta entrada, sale de Twitch/Kick, cierra las apps y frena el automático. Sin despertador ni `tv_volume` |
+| `share_streams` | sí | sí | (proto 9) Reparto entre teles: el automático salta los directos que ya muestra otra tele (ver sección 8) |
+| `pieza_mode` | no | **sí** | **Tele compartida** (antes «Modo pieza»). Nunca toca HDMI‑CEC ni prende la tele; escucha CEC y, si prenden la tele en esta entrada, sale de Twitch/Kick, cierra las apps y frena el automático. Sin despertador ni `tv_volume` |
 | `pieza_resume` | — | `auto` o `wait` | Al apagar la tele: vuelve solo al automático al minuto (`auto`) o espera `resume_auto` / `/auto reanudar` (`wait`) |
 | `memory_guard` / `memory_guard_max` | no | **sí** / 3 | Como mucho N apps en segundo plano; cierra las usadas hace más tiempo |
 | `kick_channels` | (opcional) | (opcional) | Lista de Kick; el automático la usa cuando no hay nadie de la lista de Twitch en vivo |
@@ -191,3 +194,22 @@ Nunca manda `Image View On`/`One Touch Play`; si encuentra `hdmi_control_one_tou
   la notificación y el botón «Apagar automático» va a esa tele). Acepta mensajes de los canales de cualquiera de sus teles.
 - Con `state.device.id` de la Hija 2.7, Mochi TV recuerda el id y (si no le pusiste nombre) el nombre de cada tele.
 - La copia cifrada incluye todas las teles.
+
+---
+
+## 8. Reparto entre teles (proto 9, Hija 2.11)
+
+Objetivo: dos teles con listas parecidas nunca muestran el mismo directo. Si el Chromecast está con el n.º 1 de la
+lista, la TV-Box abre el siguiente en vivo (Twitch y después Kick). Funciona sin Mamá y sin servidor.
+
+- **Anuncio:** cada Hija publica `watching` en el canal del buzón cuando empieza a mostrar un directo (al pedirlo, no al
+  confirmarlo, para que la otra se entere antes), cuando lo deja (`ch` vacío) y, como renovación, dentro de cada `pulse`
+  (`showing`, cada 10 min). Un anuncio vale **25 min** si no se renueva.
+- **Lectura:** las Hijas leen todo lo que se publica en el canal. De los avisos de otra tele solo toman `watching`/`pulse`
+  con `from` distinto al propio. **No se puede verificar la firma** (es la clave de la otra tele): por eso solo se aceptan
+  `pf` (`twitch`/`kick`), `ch` (`[a-z0-9_-]{2,40}`), `since`, `manual` y `name`, y lo único que pueden provocar es que el
+  automático **salte** un canal. Nunca abren, cierran ni cambian nada. En el canal privado solo publican tus bots.
+- **Conflicto** (las dos quieren el mismo canal): se lo queda la que lo abrió **a mano**; si las dos son automáticas, la que
+  lo abrió **antes** (`since`); si empatan, la de `device.id` menor. La otra pasa al siguiente en vivo libre de su lista;
+  si no queda ninguno, vuelve al inicio. Lo abierto a mano nunca cede.
+- **Ajuste:** `share_streams` (por defecto `true`), en Mochi TV (Ajustes → Esta tele) y en el bot (`/reparto on|off`).

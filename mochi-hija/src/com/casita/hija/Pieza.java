@@ -8,7 +8,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Modo pieza (ajuste por aparato; pensado para la TV-Box de la pieza).
+ * Tele compartida (ajuste por aparato `pieza_mode`; pensado para la TV-Box de una tele que usa otra persona).
  *
  * Con la tele apagada la Hija hace lo de siempre (Twitch/Kick automático, capturas…). Cuando alguien prende la
  * tele y la tele muestra este aparato, la Hija deja la tele libre: sale de Twitch/Kick, cierra las apps abiertas
@@ -23,6 +23,9 @@ import java.util.regex.Pattern;
  *  • si el aparato se despertó sin que la Hija lo despertara (lo prendió la tele o el control), y si se durmió
  *    (la tele mandó «Standby» al apagarse).
  * Nunca toca hdmi_cec_enabled ni manda «One Touch Play». Si «One Touch Play» aparece encendido, lo vuelve a apagar.
+ *
+ * La primera vuelta solo toma nota de dónde termina el historial CEC: lo viejo (de antes de arrancar o de activar el
+ * ajuste) no cuenta, para no marcar la tele como prendida ni avisar de mensajes que se mandaron hace horas.
  */
 final class Pieza {
     private static final Pattern MSG = Pattern.compile(
@@ -46,6 +49,8 @@ final class Pieza {
     private long inactiveSince;
     private long otpCheckedAt;
     private boolean warnedCecOff;
+    /** Ya se leyó el historial una vez (lo de antes no cuenta). */
+    private boolean primed;
     volatile String diag = "";
 
     Pieza(Core core) {
@@ -64,11 +69,11 @@ final class Pieza {
     }
 
     String stateText() {
-        if (!enabled()) return "apagado";
-        if (busy) return "tele prendida mostrando la TV-Box (" + why + ")";
-        if (core.store.st.optBoolean("pieza_waiting")) return "tele apagada · el automático espera tu orden";
-        if (System.currentTimeMillis() < resumeAt) return "tele recién apagada · el automático vuelve en unos segundos";
-        return "tele apagada · automático libre";
+        if (!enabled()) return "desactivada";
+        if (busy) return "tele en uso (" + why + ") · automático en pausa";
+        if (core.store.st.optBoolean("pieza_waiting")) return "tele apagada · el automático espera a que lo reanudes";
+        if (System.currentTimeMillis() < resumeAt) return "tele apagada · el automático se reanuda en un minuto";
+        return "tele apagada · automático activo";
     }
 
     JSONObject json() throws Exception {
@@ -80,7 +85,8 @@ final class Pieza {
     /** Cada ~5 s (hilo «pieza» de Core). */
     void tick() {
         if (!enabled()) {
-            if (busy) setBusy(false, "Modo pieza apagado", false);
+            if (busy) setBusy(false, "Tele compartida desactivada", false);
+            primed = false;
             return;
         }
         if (!Shell.ready()) return;
@@ -93,7 +99,7 @@ final class Pieza {
         String head = parts[0].trim(), wake = parts[2].trim().replace("mWakefulness=", "").trim();
         diag = head.trim() + "\n· " + wake;
         if (head.matches("(?is).*(hdmi_cec_enabled|mHdmiControlEnabled)[:=]\\s*(false|0).*")) {
-            if (!warnedCecOff) { warnedCecOff = true; Log.w("PIEZA", "HDMI-CEC está apagado: no puedo saber si prendieron la tele"); }
+            if (!warnedCecOff) { warnedCecOff = true; Log.w("COMPARTIDA", "HDMI-CEC está desactivado: no puedo saber si alguien usa la tele"); }
         } else warnedCecOff = false;
 
         List<String[]> msgs = new ArrayList<>();
@@ -119,6 +125,13 @@ final class Pieza {
             for (int i = msgs.size() - 1; i >= 0; i--) if (msgs.get(i)[0].equals(lastLine)) { from = i + 1; break; }
         }
         if (!msgs.isEmpty()) lastLine = msgs.get(msgs.size() - 1)[0];
+        if (!primed) {
+            // primera vuelta: el historial es de antes; solo se anota dónde termina y cómo estaba el aparato
+            primed = true;
+            from = msgs.size();
+            lastActive = active;
+            if (!wake.isEmpty()) lastWake = wake;
+        }
         Boolean verdict = null;
         String reason = null;
         for (int i = from; i < msgs.size(); i++) {
@@ -126,8 +139,11 @@ final class Pieza {
             String dir = x[1], op = x[5], p = x[6].replace(":", "");
             int src = Integer.parseInt(x[3], 16), dst = Integer.parseInt(x[4], 16);
             if (dir.equals("S")) {
-                if ((op.equals("04") || op.equals("0D")) && dst == 0)
-                    Log.w("PIEZA", "¡Este aparato mandó «" + x[2] + "» a la tele! (eso la prende) · revisá One Touch Play");
+                if ((op.equals("04") || op.equals("0D")) && dst == 0) {
+                    otpCheckedAt = 0;   // revisar One Touch Play en esta misma vuelta
+                    guardOneTouchPlay();
+                    Log.w("COMPARTIDA", "Este aparato mandó «" + x[2] + "» a la tele (eso la prende) · reviso One Touch Play");
+                }
                 continue;
             }
             if (myLa >= 0 && src == myLa) continue;
@@ -176,7 +192,7 @@ final class Pieza {
     }
 
     /** Lo pide el dueño (por si la detección se equivocó): marcar la tele como apagada. */
-    void free() { setBusy(false, "lo pediste vos", true); core.store.setState("pieza_waiting", false); resumeAt = 0; }
+    void free() { setBusy(false, "lo marcaste a mano", true); core.store.setState("pieza_waiting", false); resumeAt = 0; }
 
     private void setBusy(boolean on, String reason, boolean act) {
         busy = on;
@@ -186,7 +202,7 @@ final class Pieza {
             try { core.store.st.put("pieza_busy", on).put("pieza_why", reason).put("pieza_since", since); } catch (Exception ignored) { }
         }
         core.store.saveState();
-        Log.i("PIEZA", (on ? "Tele PRENDIDA: " : "Tele apagada: ") + reason);
+        Log.i("COMPARTIDA", (on ? "Tele en uso: " : "Tele libre: ") + reason);
         if (!act) return;
         if (on) {
             resumeAt = 0;
@@ -197,19 +213,20 @@ final class Pieza {
             if (wait) core.store.setState("pieza_waiting", true);
             else resumeAt = System.currentTimeMillis() + 60_000;   // 1 min de gracia por si solo cambiaron de entrada
             try { core.telegram.event("pieza", new JSONObject().put("busy", false).put("why", reason).put("wait", wait)); } catch (Exception ignored) { }
-            core.telegram.text("🌙 Apagaron la tele de la pieza. " + (wait ? "El automático espera a que me lo pidas (/auto reanudar)." : "En un minuto vuelvo al automático."));
+            core.telegram.text("🌙 " + core.label() + " · La tele se liberó (" + reason + "). "
+                    + (wait ? "El automático queda en pausa hasta que lo reanudes (/auto reanudar)." : "El automático se reanuda en un minuto."));
             core.pool.execute(() -> { Core.sleep(61_000); core.wakeUp(); });
         }
     }
 
-    /** One Touch Play prende la tele al despertar el aparato: en Modo pieza tiene que quedar apagado. */
-    private void guardOneTouchPlay() {
+    /** One Touch Play prende la tele al despertar el aparato: con «Tele compartida» tiene que quedar apagado. */
+    void guardOneTouchPlay() {
         if (System.currentTimeMillis() - otpCheckedAt < 10 * 60_000) return;
         otpCheckedAt = System.currentTimeMillis();
         String v = Shell.run("settings get global hdmi_control_one_touch_play_enabled", 6).text().trim();
         if (v.equals("1")) {
             Shell.run("settings put global hdmi_control_one_touch_play_enabled 0", 6);
-            Log.w("PIEZA", "One Touch Play estaba encendido: lo apagué (prendería la tele)");
+            Log.w("COMPARTIDA", "One Touch Play estaba activado: lo desactivé (prendería la tele)");
         }
     }
 }

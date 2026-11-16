@@ -68,7 +68,7 @@ fun org.json.JSONObject.alarmDays(): Set<Int> {
 
 /** Todo lo que la pantalla muestra y las órdenes que manda a la tele. */
 /** Versión del protocolo que entiende esta Mochi TV (ver protocolo/PROTOCOLO.md). */
-const val PROTO = 8
+const val PROTO = 9
 
 class AppState(private val act: MainActivity, private val scope: CoroutineScope) {
     private val t = Transport.get(act)
@@ -139,7 +139,19 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         // «Seguidos en vivo», la búsqueda y los últimos directos son de tu cuenta de Twitch: sirven para las dos teles
         loadCache()
         snack("Ahora manejás " + activeName)
-        launch { refresh(); loadShot(quiet = true) }
+        // si cambiás varias veces seguidas, solo se le pide estado y captura a la última que elegiste
+        switchJob?.cancel()
+        switchJob = launch { delay(450); refresh(); loadShot(quiet = true) }
+    }
+
+    private var switchJob: Job? = null
+
+    /** Pedidos en curso: el mismo ajuste no se manda dos veces si se toca rápido (doble toque o pantalla lenta). */
+    private val inflight = mutableSetOf<String>()
+
+    private fun once(key: String, block: suspend CoroutineScope.() -> Unit) {
+        if (!inflight.add(key)) return
+        scope.launch { try { block() } finally { inflight.remove(key) } }
     }
 
     fun renameDevice(slot: String, name: String) {
@@ -162,9 +174,42 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         snack("Quité $name de Mochi TV (en la tele siguen sus claves)")
     }
 
-    /** Ajuste suelto de la tele (Kick, Modo pieza, guardián…), mandando el valor que se ve. */
+    // ── consistencia del estado ──────────────────────────────────────────────
+    // La verdad la tiene la tele: cada «set» devuelve su estado completo y la pantalla muestra eso.
+    // Mientras la tele confirma, el interruptor queda en la posición que tocaste (pendingCfg); si la tele lo
+    // rechaza, vuelve a lo que diga la tele. Los «set» salen de a uno y en orden, siempre a la tele que estaba elegida.
+    private val setMutex = kotlinx.coroutines.sync.Mutex()
+    private val pendingCfg = mutableStateMapOf<String, Any>()
+
+    /** Valor a mostrar de un ajuste de la tele: el que tocaste (si la tele todavía no contestó) o el de la tele. */
+    fun cfg(key: String, actual: Boolean): Boolean = pendingCfg["$activeSlot|$key"] as? Boolean ?: actual
+    fun cfg(key: String, actual: String): String = pendingCfg["$activeSlot|$key"] as? String ?: actual
+
+    /** Ajuste suelto de la tele (Kick, tele compartida, guardián…), mandando el valor que se ve. */
     fun setCfg(key: String, value: Any, msg: String? = null) {
-        scope.launch { call("set", JSONObject().put(key, value))?.let { applyState(it); if (msg != null) snack(msg) } }
+        val slot = activeSlot
+        val pk = "$slot|$key"
+        if (pendingCfg[pk] == value) return            // ya se está mandando ese mismo valor
+        pendingCfg[pk] = value
+        scope.launch {
+            setMutex.lock()
+            try {
+                val r = callOn(slot, "set", JSONObject().put(key, value))
+                val latest = pendingCfg[pk] == value
+                if (latest) pendingCfg.remove(pk)       // si tocaste otra vez, manda el valor nuevo (que viene atrás)
+                if (r != null) { applyState(r); if (msg != null && latest && slot == activeSlot) snack(msg) }
+            } finally { setMutex.unlock() }
+        }
+    }
+
+    /** Como [call], pero fijo a una tele aunque mientras tanto elijas otra en la pantalla. */
+    private suspend fun callOn(slot: String, cmd: String, args: JSONObject): JSONObject? = try {
+        val r = withContext(Dispatchers.IO) { val x = t.callOn(slot, cmd, args); (x.json ?: JSONObject()).put("_route", x.route).put("_slot", slot) }
+        if (slot == activeSlot) noteRoute(r.optString("_route"))
+        r
+    } catch (e: Exception) {
+        if (slot == activeSlot) snack(e.message ?: "No se pudo")
+        null
     }
 
     fun loadCache() {
@@ -282,23 +327,21 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
 
     // ── automático, despertador, interruptores ───────────────────────────────
     /** Se manda el valor que se ve (no «invertir»): si la pantalla estaba vieja, no se apaga sin querer. */
-    fun setFlag(key: String, on: Boolean, msg: String? = null) {
-        scope.launch { call("set", JSONObject().put(key, on))?.let { applyState(it); if (msg != null) snack(msg) } }
-    }
+    fun setFlag(key: String, on: Boolean, msg: String? = null) = setCfg(key, on, msg)
 
     private var autoOffArmed = 0L
 
     fun autoTile() {
         val a = state?.optJSONObject("auto") ?: return
         val reason = a.optString("reason")
-        if (reason == "pieza_busy") { snack("La tele de la pieza está prendida: el automático sigue cuando la apaguen"); return }
-        scope.launch {
+        if (reason == "pieza_busy") { snack("La tele está en uso: el automático se reanuda cuando quede libre"); return }
+        once("auto") {
             when {
                 a.optBoolean("enabled") && a.optBoolean("paused") -> call("resume_auto")?.let { applyState(it); snack("Automático reanudado") }
-                !a.optBoolean("enabled") -> call("set", JSONObject().put("auto_enabled", true))?.let { applyState(it); snack("Twitch automático encendido") }
+                !a.optBoolean("enabled") -> call("set", JSONObject().put("auto_enabled", true))?.let { applyState(it); snack("Automático activado") }
                 // ya no hay interruptor en Ajustes: se apaga acá, con un segundo toque para no hacerlo sin querer
-                System.currentTimeMillis() - autoOffArmed > 4000 -> { autoOffArmed = System.currentTimeMillis(); snack("Tocá otra vez para apagar el automático") }
-                else -> { autoOffArmed = 0; call("set", JSONObject().put("auto_enabled", false))?.let { applyState(it); snack("Twitch automático apagado") } }
+                System.currentTimeMillis() - autoOffArmed > 4000 -> { autoOffArmed = System.currentTimeMillis(); snack("Tocá otra vez para desactivar el automático") }
+                else -> { autoOffArmed = 0; call("set", JSONObject().put("auto_enabled", false))?.let { applyState(it); snack("Automático desactivado") } }
             }
         }
     }
@@ -365,19 +408,19 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         tab = 0
         snack("Abriendo ${name.ifEmpty { login }} en la tele…")
         scope.launch {
-            val r = call("open", JSONObject().put("channel", login)) ?: return@launch
-            snack(clean(r.optString("message", "Listo")))
+            call("open", JSONObject().put("channel", login)) ?: return@launch   // el aviso «Abriendo…» ya se mostró
             delay(7000)
             loadShot()      // la captura y el estado viajan a la vez
             refresh()
         }
     }
 
-    private fun logins() = state?.optJSONArray("channels").objects().map { it.optString("login") }.toMutableList()
+    /** Lista a editar: la que se está mandando (si hay) o la de la tele; así dos cambios seguidos no se pisan. */
+    private fun pendingList(key: String): MutableList<String>? = (pendingCfg["$activeSlot|$key"] as? JSONArray)?.let { a -> (0 until a.length()).map { a.optString(it) }.toMutableList() }
 
-    private fun saveChannels(list: List<String>, msg: String) {
-        scope.launch { call("set", JSONObject().put("channels", JSONArray(list)))?.let { applyState(it); snack(msg) } }
-    }
+    private fun logins() = pendingList("channels") ?: state?.optJSONArray("channels").objects().map { it.optString("login") }.toMutableList()
+
+    private fun saveChannels(list: List<String>, msg: String) = setCfg("channels", JSONArray(list), msg)
 
     fun addChannel(login: String, name: String) {
         val l = logins()
@@ -399,11 +442,9 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     }
 
     // ── Kick (Hija 2.7+) ─────────────────────────────────────────────────────
-    private fun kickLogins() = state?.optJSONObject("kick")?.optJSONArray("channels").objects().map { it.optString("login") }.toMutableList()
+    private fun kickLogins() = pendingList("kick_channels") ?: state?.optJSONObject("kick")?.optJSONArray("channels").objects().map { it.optString("login") }.toMutableList()
 
-    private fun saveKick(list: List<String>, msg: String) {
-        scope.launch { call("set", JSONObject().put("kick_channels", JSONArray(list)))?.let { applyState(it); snack(msg) } }
-    }
+    private fun saveKick(list: List<String>, msg: String) = setCfg("kick_channels", JSONArray(list), msg)
 
     fun addKick(raw: String) {
         val c = raw.trim().removePrefix("@").replace(Regex("(?i)^https?://(www\\.)?kick\\.com/"), "").substringBefore('/').substringBefore('?').lowercase()
@@ -430,15 +471,14 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         tab = 0
         snack("Abriendo ${name.ifEmpty { slug }} en Kick…")
         scope.launch {
-            val r = call("open_kick", JSONObject().put("channel", slug)) ?: return@launch
-            snack(clean(r.optString("message", "Listo")))
+            call("open_kick", JSONObject().put("channel", slug)) ?: return@launch   // el aviso «Abriendo…» ya se mostró
             delay(7000)
             loadShot()
             refresh()
         }
     }
 
-    fun piezaFree() = scope.launch { call("pieza_free")?.let { applyState(it); snack("Marqué la tele como apagada") } }
+    fun piezaFree() = scope.launch { call("pieza_free")?.let { applyState(it); snack("Marqué la tele como libre") } }
 
     private var searchJob: Job? = null
     fun search(q: String) {
@@ -701,7 +741,11 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     }
 
     fun tvUpdate(): Updater.Rel? = updates["tv"]?.takeIf { Updater.tvIsNewer(act, it) }
+    /** Teles a las que ya se les mandó la actualización de Mochi Hija (slot → cuándo): no se ofrece otra vez enseguida. */
+    private val hijaSent = mutableStateMapOf<String, Long>()
+
     fun hijaUpdate(): Updater.Rel? {
+        if (System.currentTimeMillis() - (hijaSent[activeSlot] ?: 0L) < 5 * 60_000L) return null
         val v = state?.optString("version") ?: return null
         return updates["hija"]?.takeIf { Updater.hijaIsNewer(v, it) }
     }
@@ -761,10 +805,16 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         apkProgress = 0
         scope.launch {
             try {
+                val slot = activeSlot
                 val r = withContext(Dispatchers.IO) { t.install(f) { pct -> scope.launch { apkProgress = minOf(pct, 99) } } }
                 apkResult = clean(r.json.optString("message", "Listo"))
                 snack(apkResult!!)
                 apkProgress = 100
+                if (r.json.optBoolean("self")) {
+                    // Mochi Hija se reinicia: no ofrecerla de nuevo mientras vuelve, y pedir el estado cuando ya debería estar
+                    hijaSent[slot] = System.currentTimeMillis()
+                    launch { delay(40_000); if (slot == activeSlot) refresh() }
+                }
             } catch (e: Exception) {
                 apkResult = "No se instaló: " + (e.message ?: "error")
                 apkProgress = -2

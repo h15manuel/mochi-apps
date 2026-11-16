@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
  * Solo cuenta y cierra apps «de verdad» (las que aparecen en el inicio), nunca: Mochi Hija, Shizuku, el launcher
  * (Monet y el de Google), Mochi Home Box, los teclados, la tienda y los servicios de Google, ni procesos del sistema.
  * Tampoco cierra una app que está sonando (música con servicio en primer plano) ni la que está en pantalla.
- * El mismo filtro sirve para «cerrar todo» cuando prenden la tele en Modo pieza.
+ * El mismo filtro sirve para «cerrar todo» cuando alguien usa la tele (Tele compartida).
  */
 final class Guard {
     static final String MONET = "com.klevico.monet";
@@ -76,7 +76,7 @@ final class Guard {
         return out;
     }
 
-    /** Cierra todo lo que se puede cerrar (Modo pieza). Devuelve cuántas cerró. */
+    /** Cierra todo lo que se puede cerrar (Tele compartida). Devuelve cuántas cerró. */
     int closeAll() {
         int n = 0;
         StringBuilder names = new StringBuilder();

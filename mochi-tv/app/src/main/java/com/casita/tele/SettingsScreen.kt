@@ -106,47 +106,56 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
     )
     Gap(16.dp)
 
-    // ── esta tele: Modo pieza, guardián de memoria (Hija 2.7+) ──
+    // ── esta tele: tele compartida, reparto entre teles, guardián de memoria (Hija 2.7+) ──
     val pz = s?.optJSONObject("pieza")
     val g = s?.optJSONObject("guard")
+    val peers = s?.optJSONObject("peers")   // Hija 2.11+
     if (pz != null && g != null) {
         Section(
             Ic.home, "Esta tele · " + app.activeName,
-            info = listOf(
-                "Modo pieza" to if (pz.optBoolean("enabled")) (if (pz.optBoolean("busy")) "Tele prendida" else "Encendido") else "Apagado",
+            info = listOfNotNull(
+                "Tele compartida" to if (pz.optBoolean("enabled")) (if (pz.optBoolean("busy")) "En uso" else "Activada") else "Desactivada",
+                peers?.let { "Reparto entre teles" to if (it.optBoolean("enabled")) "Activado" else "Desactivado" },
                 "Memoria" to if (g.optBoolean("enabled")) "Máximo ${g.optInt("max", 3)} apps" else "Sin límite",
             ),
             more = {
-                OptionRow("Modo pieza", "Para una tele que usa otra persona.") {
-                    MSwitch(pz.optBoolean("enabled")) { on -> app.setCfg("pieza_mode", on, if (on) "Modo pieza encendido" else "Modo pieza apagado") }
+                OptionRow("Tele compartida", "Para una tele que también usa otra persona.") {
+                    MSwitch(app.cfg("pieza_mode", pz.optBoolean("enabled"))) { on -> app.setCfg("pieza_mode", on, if (on) "Tele compartida activada" else "Tele compartida desactivada") }
                 }
                 Sub(
-                    "• Con la tele apagada, esta caja sigue abriendo tus directos (Twitch y Kick) sin prender la pantalla.\n" +
-                        "• Cuando alguien prende la tele y elige esta caja: sale del directo, cierra las apps abiertas y no abre nada mientras la tele esté prendida.\n" +
-                        "• Nunca prende la tele. El despertador deja el contenido abierto, sin prender la tele.",
+                    "• Con la tele apagada, este aparato sigue abriendo tus directos (Twitch y Kick) sin prender la pantalla.\n" +
+                        "• Cuando alguien usa la tele en esta entrada: sale del directo, cierra las apps abiertas y pone el automático en pausa.\n" +
+                        "• Nunca prende la tele: el despertador deja el contenido abierto sin prenderla.",
                     maxLines = 8, modifier = Modifier.padding(start = 6.dp, end = 6.dp, bottom = 10.dp),
                 )
-                if (pz.optBoolean("enabled")) {
+                if (app.cfg("pieza_mode", pz.optBoolean("enabled"))) {
                     Gap(4.dp)
-                    Label("Cuando apagan la tele, el automático…")
+                    Label("Cuando la tele queda libre, el automático…")
                     Gap(8.dp)
-                    val wait = pz.optString("resume") == "wait"
-                    Segmented(listOf("Sigue solo" to Ic.auto, "Espera que lo reanude" to Ic.stop), if (wait) 1 else 0) { i ->
-                        app.setCfg("pieza_resume", if (i == 1) "wait" else "auto", if (i == 1) "El automático va a esperar a que lo reanudes" else "El automático sigue solo al minuto")
+                    val wait = app.cfg("pieza_resume", pz.optString("resume", "auto")) == "wait"
+                    Segmented(listOf("Se reanuda solo" to Ic.auto, "Espera a que lo reanudes" to Ic.stop), if (wait) 1 else 0) { i ->
+                        app.setCfg("pieza_resume", if (i == 1) "wait" else "auto",
+                            if (i == 1) "El automático queda en pausa hasta que lo reanudes" else "El automático se reanuda en un minuto")
                     }
                     Gap(6.dp)
                     Sub(
-                        if (wait) "Queda en pausa hasta que toques «Automático» en Inicio. No vuelve solo."
-                        else "Un minuto después de apagarla vuelve a abrir tus directos.",
+                        if (wait) "Queda en pausa hasta que toques «Automático» en Inicio."
+                        else "Un minuto después de que la tele queda libre, vuelve a abrir tus directos.",
                         maxLines = 3, modifier = Modifier.padding(horizontal = 6.dp),
                     )
-                    if (pz.optBoolean("busy")) { Gap(8.dp); BigButton("La tele está apagada", Modifier.fillMaxWidth(), tonal = true) { app.piezaFree() } }
+                    if (pz.optBoolean("busy")) { Gap(8.dp); BigButton("Marcar la tele como libre", Modifier.fillMaxWidth(), tonal = true) { app.piezaFree() } }
                     Gap(10.dp)
                 }
-                OptionRow("Guardián de memoria", "Deja pocas apps abiertas en segundo plano y cierra las más viejas. Nunca cierra Mochi Hija, Shizuku, el launcher ni el teclado.") {
-                    MSwitch(g.optBoolean("enabled")) { on -> app.setCfg("memory_guard", on, if (on) "Guardián de memoria encendido" else "Guardián de memoria apagado") }
+                if (peers != null) {
+                    OptionRow("Reparto entre teles", "Si otra tele ya muestra un directo de tu lista, esta abre el siguiente en vivo. Nunca las dos el mismo.") {
+                        MSwitch(app.cfg("share_streams", peers.optBoolean("enabled", true))) { on -> app.setCfg("share_streams", on, if (on) "Reparto entre teles activado" else "Reparto entre teles desactivado") }
+                    }
+                    peersText(peers)?.let { Sub(it, maxLines = 3, modifier = Modifier.padding(start = 6.dp, end = 6.dp, bottom = 10.dp)) }
                 }
-                if (g.optBoolean("enabled")) {
+                OptionRow("Guardián de memoria", "Deja pocas apps abiertas en segundo plano y cierra las más viejas. Nunca cierra Mochi Hija, Shizuku, el launcher ni el teclado.") {
+                    MSwitch(app.cfg("memory_guard", g.optBoolean("enabled"))) { on -> app.setCfg("memory_guard", on, if (on) "Guardián de memoria activado" else "Guardián de memoria desactivado") }
+                }
+                if (app.cfg("memory_guard", g.optBoolean("enabled"))) {
                     var max by remember(g.optInt("max", 3)) { mutableIntStateOf(g.optInt("max", 3)) }
                     MSlider("Apps en segundo plano", max, 1..6, "", { max = it }) { app.setCfg("memory_guard_max", max, "Máximo $max apps en segundo plano") }
                     if (g.optString("text").isNotEmpty()) Sub("Ahora: " + g.optString("text"), maxLines = 3)
@@ -243,3 +252,12 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
 }
 
 fun versionName(c: android.content.Context): String = try { c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: "?" } catch (e: Exception) { "?" }
+
+/** «Chromecast muestra xodalive (Kick)» con lo que dicen las otras teles; null si ninguna muestra nada. */
+fun peersText(peers: org.json.JSONObject): String? {
+    val list = peers.optJSONArray("others").objects()
+    if (list.isEmpty()) return null
+    return list.joinToString(" · ") { o ->
+        o.optString("name").ifEmpty { "Otra tele" } + " muestra " + o.optString("ch") + if (o.optString("pf") == "kick") " (Kick)" else ""
+    }
+}

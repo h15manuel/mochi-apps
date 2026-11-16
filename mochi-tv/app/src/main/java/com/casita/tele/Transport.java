@@ -318,6 +318,9 @@ public final class Transport {
     private Result route(String cmd, JSONObject args) throws Exception {
         if (!configured()) throw new Exception("Falta configurar la app");
         Long down = lanDown.get(activeSlot());
+        // Si el Wi‑Fi falló hace poco (p. ej. la Hija se estaba reiniciando), antes de irse a Telegram se prueba
+        // /health: si la tele ya contesta, la orden vuelve a ir por Wi‑Fi (más rápida y sin depender del bot).
+        if (onWifi() && down != null && System.currentTimeMillis() <= down && lanReachable()) { lanDown.remove(activeSlot()); down = null; }
         if (onWifi() && (down == null || System.currentTimeMillis() > down)) {
             try {
                 Result r = lan(cmd, args);
@@ -325,7 +328,7 @@ public final class Transport {
                 return r;
             } catch (java.io.IOException e) {
                 Bitacora.w(TAG, "wifi no responde: " + e + " causa=" + e.getCause(), e);
-                lanDown.put(activeSlot(), System.currentTimeMillis() + 60_000);
+                lanDown.put(activeSlot(), System.currentTimeMillis() + 20_000);
             }
         }
         if (!telegramReady()) throw new Exception(onWifi() ? "La tele no responde por Wi‑Fi" : "Fuera de casa hace falta el bot de Mochi TV (importá tu copia cifrada)");
@@ -553,19 +556,32 @@ public final class Transport {
 
     // ── Telegram ────────────────────────────────────────────────────────────
     private JSONObject api(String method, String params, int timeoutMs) throws Exception {
-        HttpURLConnection c = (HttpURLConnection) new URL("https://api.telegram.org/bot" + pref("token") + "/" + method).openConnection();
-        c.setConnectTimeout(10000);
-        c.setReadTimeout(timeoutMs);
-        c.setRequestMethod("POST");
-        c.setDoOutput(true);
-        c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
-        try (OutputStream o = c.getOutputStream()) { o.write(params.getBytes("UTF-8")); }
-        int code = c.getResponseCode();
-        byte[] data = readAll(code < 400 ? c.getInputStream() : c.getErrorStream());
-        c.disconnect();
-        JSONObject j = new JSONObject(new String(data, "UTF-8"));
-        if (!j.optBoolean("ok")) throw new Exception("Telegram: " + j.optString("description", "error " + code));
-        return j;
+        for (int attempt = 0; ; attempt++) {
+            HttpURLConnection c = (HttpURLConnection) new URL("https://api.telegram.org/bot" + pref("token") + "/" + method).openConnection();
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(timeoutMs);
+            c.setRequestMethod("POST");
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+            try (OutputStream o = c.getOutputStream()) { o.write(params.getBytes("UTF-8")); }
+            int code = c.getResponseCode();
+            byte[] data = readAll(code < 400 ? c.getInputStream() : c.getErrorStream());
+            c.disconnect();
+            JSONObject j;
+            try { j = new JSONObject(new String(data, "UTF-8")); }
+            catch (Exception e) { j = new JSONObject().put("ok", false).put("error_code", code).put("description", code == 502 ? "Bad Gateway" : "error " + code); }
+            if (j.optBoolean("ok")) return j;
+            // «Too Many Requests»: se espera lo que pide Telegram (máx. 15 s) y se prueba una vez más; «Bad Gateway»: 2 s.
+            int err = j.optInt("error_code", code);
+            if (attempt == 0 && !method.equals("getUpdates") && (err == 429 || err == 502)) {
+                JSONObject par = j.optJSONObject("parameters");
+                long wait = err == 429 ? Math.min(15, par == null ? 3 : par.optLong("retry_after", 3)) * 1000L + 300 : 2000;
+                Bitacora.i(TAG, "Telegram pide esperar " + wait / 1000 + " s (" + j.optString("description") + ")");
+                Thread.sleep(wait);
+                continue;
+            }
+            throw new Exception("Telegram: " + j.optString("description", "error " + code));
+        }
     }
 
     private static String enc(String s) throws Exception { return URLEncoder.encode(s, "UTF-8"); }
@@ -687,7 +703,7 @@ public final class Transport {
             if (seen.contains("|" + id + "|")) return;
             seen = ("|" + id + "|" + seen);
             prefs.edit().putString("seen_events", seen.length() > 2000 ? seen.substring(0, 2000) : seen).apply();
-            Bitacora.i("AVISO", "de " + deviceName(slot) + ": " + ev.optString("ev"));
+            if (!"watching".equals(ev.optString("ev"))) Bitacora.i("AVISO", "de " + deviceName(slot) + ": " + ev.optString("ev"));
             EventListener l = events;
             if (l != null) l.onEvent(ev.optString("ev"), ev.optJSONObject("d") == null ? new JSONObject() : ev.getJSONObject("d"), ts, slot);
         } catch (Exception e) {
