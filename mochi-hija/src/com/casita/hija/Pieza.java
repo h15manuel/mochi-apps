@@ -148,13 +148,13 @@ final class Pieza {
         if (wakeT > 0 && wakeT != lastWakeTime) {
             lastWakeTime = wakeT;
             Log.i("COMPARTIDA", "El aparato se despertó · motivo de Android: " + wakeR + (oursWake ? " (lo despertó Mochi Hija)" : ""));
-            if (isPowerButton(wakeR) && !oursWake) { powerOn("apretaste el botón de encendido"); return; }
+            if (isPowerButton(wakeR, "1") && !oursWake) { powerOn("apretaste el botón de encendido"); return; }
         }
         if (sleepT > 0 && sleepT != lastSleepTime) {
             lastSleepTime = sleepT;
             Log.i("COMPARTIDA", "El aparato se durmió · motivo de Android: " + sleepR);
             // con la tele libre (apagada), el botón de encendido duerme el aparato en vez de prender la tele: se corrige
-            if (isPowerButton(sleepR) && !busy && !lastActive) { powerOn("apretaste el botón de encendido con la tele apagada"); return; }
+            if (isPowerButton(sleepR, "4") && !busy && !lastActive) { powerOn("apretaste el botón de encendido con la tele apagada"); return; }
         }
         Boolean verdict = null;
         String reason = null;
@@ -219,9 +219,9 @@ final class Pieza {
     private static String str(Pattern p, String s) { Matcher m = p.matcher(s); return m.find() ? m.group(1) : "?"; }
 
     /** Android lo anota como «WAKE_REASON_POWER_BUTTON» / «power_button» (o con su número: 1 al despertar, 4 al dormir). */
-    private static boolean isPowerButton(String reason) {
+    private static boolean isPowerButton(String reason, String code) {
         String r = reason.toLowerCase();
-        return r.contains("power_button") || r.contains("power-button") || r.equals("1") || r.equals("4");
+        return r.contains("power_button") || r.contains("power-button") || r.equals(code);
     }
 
     /**

@@ -64,12 +64,16 @@ final class Core {
     void start() {
         String boot = bootId(), lastBoot = store.st.optString("boot_id");
         boolean rebooted = !lastBoot.isEmpty() && !boot.isEmpty() && !lastBoot.equals(boot);
-        synchronized (store) { store.st.remove("remote_auto_paused"); }   // la pausa sin fin de la 1.3 ya no existe
+        synchronized (store) {
+            store.st.remove("remote_auto_paused");   // la pausa sin fin de la 1.3 ya no existe
+            store.st.remove("kick_method");          // formas de abrir Kick de 2.12–2.14, reemplazadas por el puente
+        }
         store.saveState();
         if (rebooted) {
             bootSettled = false;
             thread1("reanudar", this::resumeAfterBoot);
         }
+        thread1("reparto", peers::hello);
         thread("auto", this::autoLoop);
         thread("temp", this::tempLoop);
         thread("alarm", this::alarmLoop);
@@ -319,7 +323,7 @@ final class Core {
                 if (!ok) { sleep(3000); ok = oneTouchPlay(); }
             }
             Log.i("ENCENDER", (ok ? "Le pedí a la tele que se prenda" : "La tele no confirmó el encendido") + " (" + why + ") · " + cecInfo());
-            result(ok ? "📺 Tele encendida (" + why + ")" : "⚠️ Le pedí a la tele que se prenda, pero no lo confirmó");
+            result(ok ? "📺 Le pedí a la tele que se prenda (" + why + ")" : "⚠️ Le pedí a la tele que se prenda, pero no contestó");
             pieza.inUse(why);
         } finally { tvOnBusy = false; }
     }
@@ -591,9 +595,8 @@ final class Core {
             case "open": {
                 String ch = a.optString("channel");
                 if (!Twitch.CHANNEL.matcher(ch).matches()) throw new IllegalArgumentException("Nombre de canal inválido");
-                if (ch.equalsIgnoreCase(store.st.optString("last_channel")) && !store.st.has("confirmed_channel")
-                        && System.currentTimeMillis() / 1000 - store.st.optLong("last_open_at") < 40)
-                    return new JSONObject().put("message", "⏳ Ya estoy abriendo " + ch + "…");
+                // el mismo canal pedido otra vez mientras todavía se está abriendo (doble toque): no se abre de nuevo
+                if (opening.contains("twitch:" + ch.toLowerCase())) return new JSONObject().put("message", "⏳ Ya estoy abriendo " + ch + "…");
                 synchronized (store) {
                     store.st.put("manual_hold_until", System.currentTimeMillis() / 1000 + 60L * store.cfg.optInt("manual_hold_minutes", 60));
                     store.st.remove("last_auto_channel");
@@ -605,10 +608,7 @@ final class Core {
                 String ch = a.optString("channel").trim().replace("@", "");
                 if (!Kick.CHANNEL.matcher(ch).matches()) throw new IllegalArgumentException("Nombre de canal de Kick inválido");
                 if (!device.installed(device.kickPkg())) throw new IllegalStateException("La app de Kick no está instalada en la tele");
-                // el mismo canal pedido otra vez mientras todavía se está abriendo (doble toque): no se abre de nuevo
-                if (ch.equalsIgnoreCase(store.st.optString("kick_last_channel")) && !store.st.has("kick_confirmed")
-                        && System.currentTimeMillis() / 1000 - store.st.optLong("kick_last_open_at") < 45)
-                    return new JSONObject().put("message", "⏳ Ya estoy abriendo " + ch + " en Kick…");
+                if (opening.contains("kick:" + ch.toLowerCase())) return new JSONObject().put("message", "⏳ Ya estoy abriendo " + ch + " en Kick…");
                 synchronized (store) {
                     store.st.put("manual_hold_until", System.currentTimeMillis() / 1000 + 60L * store.cfg.optInt("manual_hold_minutes", 60));
                     store.st.remove("kick_last_auto");
@@ -902,7 +902,16 @@ final class Core {
     }
 
     // ── abrir y comprobar ───────────────────────────────────────────────────
+    /** Aperturas en curso («twitch:canal», «kick:canal»): mientras una se comprueba, pedir la misma no lanza otra. */
+    private final java.util.Set<String> opening = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
     void openAndVerify(String channel, String source) {
+        String key = "twitch:" + channel.toLowerCase();
+        if (!opening.add(key)) return;
+        try { openAndVerify0(channel, source); } finally { opening.remove(key); }
+    }
+
+    private void openAndVerify0(String channel, String source) {
         if (source.equals("auto") && pieza.blocksAuto()) { Log.i("APERTURA", "Tele en uso: no abro " + channel); return; }
         synchronized (device.lock) {
             Log.i("APERTURA", channel + " (" + source + ")");
@@ -1080,6 +1089,7 @@ final class Core {
             if ("priority".equals(store.cfg.optString("switch_mode")) && first != null && !first.equalsIgnoreCase(confirmed)
                     && rank(chans, first) < rank(chans, confirmed)) {
                 Log.i("AUTO", "Mayor prioridad en vivo: " + first + "; dejo " + confirmed);
+                store.setState("auto_open_tries", 1);
                 openAndVerify(first, "auto");
             }
             return;
@@ -1146,6 +1156,7 @@ final class Core {
             if ("priority".equals(store.cfg.optString("switch_mode")) && first != null && !first.equalsIgnoreCase(confirmed)
                     && rank(chans, first) < rank(chans, confirmed)) {
                 Log.i("AUTO", "Kick: mayor prioridad en vivo: " + first + "; dejo " + confirmed);
+                store.setState("kick_open_tries", 1);
                 openKickAndVerify(first, "auto");
             }
             return;
@@ -1182,6 +1193,12 @@ final class Core {
     }
 
     void openKickAndVerify(String slug, String source) {
+        String key = "kick:" + slug.toLowerCase();
+        if (!opening.add(key)) return;
+        try { openKickAndVerify0(slug, source); } finally { opening.remove(key); }
+    }
+
+    private void openKickAndVerify0(String slug, String source) {
         if (source.equals("auto") && pieza.blocksAuto()) { Log.i("APERTURA", "Tele en uso: no abro Kick " + slug); return; }
         String pkg = device.kickPkg();
         synchronized (device.lock) {
@@ -1202,7 +1219,7 @@ final class Core {
             if (!ok) { result("❌ Android no aceptó abrir " + slug + " en Kick (¿está instalada la app " + pkg + "?)"); peers.clearMine(); return; }
             peers.setMine("kick", slug, !source.equals("auto"));
         }
-        // hasta 3 intentos, cada uno con otra forma de abrir (empezando por la que funcionó la última vez)
+        // un intento por cada forma de abrir, empezando por la que funcionó la última vez en este aparato
         int method = kickMethod(), first = method, n = Device.KICK_METHODS.length;
         long openedAt = System.currentTimeMillis() - 1500;
         for (int attempt = 1; attempt <= n; attempt++) {

@@ -58,6 +58,19 @@ final class Peers {
 
     void clearMine() { setMine("", "", false); }
 
+    /**
+     * Al arrancar: lo que mostraban las otras teles no se guarda, así que se les pide que lo repitan (`hello`).
+     * Sin esto, tras un reinicio esta tele podía abrir el mismo directo que otra hasta el próximo pulso (10 min).
+     */
+    void hello() {
+        try {
+            Core.sleep(8000);   // que el buzón de Telegram ya esté escuchando
+            core.telegram.event("watching", showing().put("name", core.label()).put("hello", true), 5 * 60_000L);
+        } catch (Exception ignored) { }
+    }
+
+    private volatile long lastEcho;
+
     /** Lo que muestra esta tele, para el aviso y el pulso: {pf, ch, since, manual} o {} si nada. */
     JSONObject showing() {
         JSONObject s = core.store.st.optJSONObject("showing");
@@ -79,6 +92,11 @@ final class Peers {
                 if (d == null) return;
             } else if (!ev.equals("watching")) return;
             String pf = d.optString("pf"), ch = d.optString("ch").toLowerCase();
+            // otra tele recién arrancó y pregunta: se le repite lo que muestra esta (como mucho una vez cada 20 s)
+            if (d.optBoolean("hello") && System.currentTimeMillis() - lastEcho > 20_000 && !showing().optString("ch").isEmpty()) {
+                lastEcho = System.currentTimeMillis();
+                try { core.telegram.event("watching", showing().put("name", core.label()), 30 * 60_000L); } catch (Exception ignored) { }
+            }
             boolean changed;
             synchronized (others) {
                 Claim old = others.get(from);
