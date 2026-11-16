@@ -14,7 +14,7 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "2.12";
+    static final String VERSION = "2.13";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
     static final int PROTO = 10;
     final Store store;
@@ -591,6 +591,9 @@ final class Core {
             case "open": {
                 String ch = a.optString("channel");
                 if (!Twitch.CHANNEL.matcher(ch).matches()) throw new IllegalArgumentException("Nombre de canal inválido");
+                if (ch.equalsIgnoreCase(store.st.optString("last_channel")) && !store.st.has("confirmed_channel")
+                        && System.currentTimeMillis() / 1000 - store.st.optLong("last_open_at") < 40)
+                    return new JSONObject().put("message", "⏳ Ya estoy abriendo " + ch + "…");
                 synchronized (store) {
                     store.st.put("manual_hold_until", System.currentTimeMillis() / 1000 + 60L * store.cfg.optInt("manual_hold_minutes", 60));
                     store.st.remove("last_auto_channel");
@@ -602,6 +605,10 @@ final class Core {
                 String ch = a.optString("channel").trim().replace("@", "");
                 if (!Kick.CHANNEL.matcher(ch).matches()) throw new IllegalArgumentException("Nombre de canal de Kick inválido");
                 if (!device.installed(device.kickPkg())) throw new IllegalStateException("La app de Kick no está instalada en la tele");
+                // el mismo canal pedido otra vez mientras todavía se está abriendo (doble toque): no se abre de nuevo
+                if (ch.equalsIgnoreCase(store.st.optString("kick_last_channel")) && !store.st.has("kick_confirmed")
+                        && System.currentTimeMillis() / 1000 - store.st.optLong("kick_last_open_at") < 45)
+                    return new JSONObject().put("message", "⏳ Ya estoy abriendo " + ch + " en Kick…");
                 synchronized (store) {
                     store.st.put("manual_hold_until", System.currentTimeMillis() / 1000 + 60L * store.cfg.optInt("manual_hold_minutes", 60));
                     store.st.remove("kick_last_auto");
@@ -1195,9 +1202,10 @@ final class Core {
             if (!ok) { result("❌ Android no aceptó abrir " + slug + " en Kick (¿está instalada la app " + pkg + "?)"); peers.clearMine(); return; }
             peers.setMine("kick", slug, !source.equals("auto"));
         }
-        int method = kickMethod(), first = method;
-        for (int attempt = 1; attempt <= 2; attempt++) {
-            for (int i = 0; i < 6; i++) {
+        // hasta 3 intentos, cada uno con otra forma de abrir (empezando por la que funcionó la última vez)
+        int method = kickMethod(), first = method, n = Device.KICK_METHODS.length;
+        for (int attempt = 1; attempt <= n; attempt++) {
+            for (int i = 0; i < 5; i++) {
                 sleep(3000);
                 if (!slug.equals(store.st.optString("kick_last_channel"))) return;   // otra orden tomó la tele
                 if (pkg.equals(device.foreground()) && device.playing(pkg)) {
@@ -1212,15 +1220,14 @@ final class Core {
                     return;
                 }
             }
-            if (attempt == 1) {
+            if (attempt < n) {
                 if (source.equals("auto") && pieza.blocksAuto()) return;
-                method = (first + 1) % Device.KICK_METHODS.length;
+                method = (first + attempt) % n;
                 Log.i("APERTURA", "Kick sin video (en pantalla: " + fgName() + "); pruebo con «" + Device.KICK_METHODS[method] + "»");
-                device.openKick(slug, method);
+                synchronized (device.lock) { device.openKick(slug, method); }
             }
         }
-        // ninguna de las dos sirvió: la próxima vez empieza por la forma que todavía no se probó
-        store.setState("kick_method", (first + 2) % Device.KICK_METHODS.length);
+        Log.i("KICK", "Ninguna forma funcionó. Rastro de Android: " + device.kickTrace());
         if (slug.equals(store.st.optString("kick_last_channel"))) peers.clearMine();
         openFailed("kick", slug, source);
     }
