@@ -17,7 +17,7 @@ android {
         minSdk = 26
         targetSdk = 33
         versionCode = (System.getenv("MOCHI_BUILD")?.toIntOrNull() ?: 0) + 100
-        versionName = "4.6"
+        versionName = "4.7"
     }
     signingConfigs {
         create("casita") {

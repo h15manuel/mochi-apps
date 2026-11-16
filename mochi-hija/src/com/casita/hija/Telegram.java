@@ -30,12 +30,23 @@ final class Telegram {
     // ── API ──────────────────────────────────────────────────────────────────
     JSONObject call(String method, String... kv) throws Exception {
         byte[] body = Net.form(kv).getBytes("UTF-8");
-        JSONObject j;
-        try {
-            j = Net.json("POST", "https://api.telegram.org/bot" + token() + "/" + method, null, body,
-                    "application/x-www-form-urlencoded", method.equals("getUpdates") ? 40000 : 20000);
-        } catch (Net.HttpError e) {
-            throw new Exception("Telegram " + method + ": " + e.body.replace(token(), "***"));
+        JSONObject j = null;
+        for (int attempt = 0; j == null; attempt++) {
+            try {
+                j = Net.json("POST", "https://api.telegram.org/bot" + token() + "/" + method, null, body,
+                        "application/x-www-form-urlencoded", method.equals("getUpdates") ? 40000 : 20000);
+            } catch (Net.HttpError e) {
+                // «Too Many Requests»: esperar lo que pide Telegram (máx. 15 s) y probar una vez más; «Bad Gateway»: 2 s
+                java.util.regex.Matcher ra = java.util.regex.Pattern.compile("\"retry_after\"\\s*:\\s*(\\d+)").matcher(e.body);
+                boolean busy = e.body.contains("\"error_code\":429") || ra.find();
+                boolean gateway = e.body.contains("\"error_code\":502") || e.body.contains("Bad Gateway");
+                if (attempt == 0 && !method.equals("getUpdates") && (busy || gateway)) {
+                    long wait = busy ? Math.min(15, ra.find(0) ? Long.parseLong(ra.group(1)) : 3) * 1000 + 300 : 2000;
+                    Core.sleep(wait);
+                    continue;
+                }
+                throw new Exception("Telegram " + method + ": " + e.body.replace(token(), "***"));
+            }
         }
         if (!j.optBoolean("ok")) throw new Exception("Telegram " + method + ": " + j.optString("description"));
         return j;
@@ -172,7 +183,7 @@ final class Telegram {
 
     private void dispatch(JSONObject u) {
         try {
-            Log.i("TELEGRAM", "llegó " + (u.has("channel_post") ? "orden del buzón" : u.has("callback_query") ? "botón" : "mensaje"));
+            if (!u.has("channel_post")) Log.i("TELEGRAM", "llegó " + (u.has("callback_query") ? "un botón" : "un mensaje"));
             if (u.has("channel_post")) mailbox(u.getJSONObject("channel_post"));
             else if (u.has("callback_query")) callback(u.getJSONObject("callback_query"));
             else if (u.has("message")) message(u.getJSONObject("message"));
@@ -185,14 +196,18 @@ final class Telegram {
     private void mailbox(JSONObject post) throws Exception {
         if (post.getJSONObject("chat").optLong("id") != channel()) { Log.w("BUZÓN", "mensaje de otro canal: " + post.getJSONObject("chat").optLong("id")); return; }
         String text = post.optString("text", post.optString("caption", ""));
-        if (!text.startsWith("{\"m\"")) { Log.i("BUZÓN", "no es una orden: " + (text.length() > 40 ? text.substring(0, 40) : text)); return; }
+        // En el canal también escriben Mamá (respuestas que esperan) y las otras teles (sus avisos y respuestas).
+        if (text.startsWith("{\"e\"")) { core.peers.onEvent(text); return; }   // aviso: solo interesa qué muestra otra tele
+        if (text.startsWith("{\"re\"")) return;                                // respuesta de otra tele a Mamá
+        if (!text.startsWith("{\"m\"")) { Log.i("BUZÓN", "mensaje que no es una orden: " + (text.length() > 40 ? text.substring(0, 40) : text)); return; }
         JSONObject env = new JSONObject(text);
         String inner = env.optString("m");
+        // proto 8/9: una orden con «to» es solo para ese aparato; las demás Hijas la dejan pasar sin tocarla ni anotarla
+        // (mirar «to» antes de la firma es seguro: lo único que puede pasar es ignorar la orden)
+        try { String to = new JSONObject(inner).optString("to"); if (!to.isEmpty() && !to.equals(core.deviceId())) return; } catch (Exception ignored) { }
         String key = core.store.secret("mailbox_key");
         if (key.length() < 32 || !Lan.same(Lan.hmac(key, inner.getBytes("UTF-8")), env.optString("s"))) { Log.w("BUZÓN", "firma inválida"); return; }
         JSONObject m = new JSONObject(inner);
-        // proto 8: una orden con «to» es solo para ese aparato; las demás Hijas la dejan pasar sin tocarla
-        if (m.has("to") && !m.optString("to").equals(core.deviceId())) { Log.i("BUZÓN", "orden para otro aparato"); return; }
         String id = m.optString("id");
         long mts = (long) m.optDouble("ts");
         boolean fresh = "install".equals(m.optString("cmd"))   // subir la APK puede tardar: 15 min, y el id vale una sola vez
@@ -315,8 +330,8 @@ final class Telegram {
         String data = q.optString("data");
         call("answerCallbackQuery", "callback_query_id", q.optString("id"));
         if (data.equals("shot")) sendShot();
-        else if (data.equals("auto_off")) { core.store.setCfg("auto_enabled", false); text("🤖 Twitch automático apagado."); }
-        else if (data.equals("alarm_off")) { core.store.setCfg("pluto_alarm_enabled", false); text("⏰ Despertador apagado."); }
+        else if (data.equals("auto_off")) { core.action("set", new JSONObject().put("auto_enabled", false)); text("🤖 Automático desactivado."); }
+        else if (data.equals("alarm_off")) { core.action("set", new JSONObject().put("pluto_alarm_enabled", false)); text("⏰ Despertador desactivado."); }
     }
 
     void sendShot() {

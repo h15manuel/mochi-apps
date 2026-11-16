@@ -25,7 +25,7 @@ final class Device {
     static final String YOUTUBE = "com.google.android.youtube.tv";
     /** App oficial de Kick para Android TV (se puede cambiar con «set kick_package»). */
     static final String KICK = "com.kick.mobile";
-    /** Última vez que la Hija despertó el aparato o mandó una tecla (Modo pieza: no confundirlo con la tele). */
+    /** Última vez que la Hija despertó el aparato o mandó una tecla (Tele compartida: no confundirlo con la tele). */
     static volatile long lastWakeAt;
     static final Map<String, int[]> KEYS = new HashMap<>();
     static {
@@ -91,10 +91,18 @@ final class Device {
     void wake() {
         String w = Shell.run("dumpsys power | grep -m1 mWakefulness=", 5).text();
         if (w.contains("Awake")) return;
+        if (store != null && store.cfg.optBoolean("pieza_mode")) {
+            // Tele compartida: despertar el aparato nunca debe prender la tele. One Touch Play apagado ANTES de la tecla.
+            String otp = Shell.run("settings get global hdmi_control_one_touch_play_enabled", 5).text().trim();
+            if (otp.equals("1")) {
+                Shell.run("settings put global hdmi_control_one_touch_play_enabled 0", 5);
+                Log.w("COMPARTIDA", "One Touch Play estaba activado: lo desactivé antes de despertar el aparato");
+            }
+        }
         lastWakeAt = android.os.SystemClock.elapsedRealtime();
         Shell.run("input keyevent 224", 5);   // KEYCODE_WAKEUP: sale del modo ambiente
         Core.sleep(1200);
-        Log.i("PANTALLA", "Desperté la tele (" + w.replace("mWakefulness=", "").trim() + ")");
+        Log.i("PANTALLA", "Desperté el aparato (" + w.replace("mWakefulness=", "").trim() + ")");
     }
 
     boolean openChannel(String channel) {

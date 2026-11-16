@@ -50,8 +50,10 @@ sin que él tenga que explicarlo.
      - **Horarios de canales** (`chan_times`): cuándo empezó y terminó cada directo.
      - **Kick automático** (`kickTick`, desde 2.7): igual que Twitch con su propia lista (`kick_channels`), cuando no hay
        nadie de la lista de Twitch en vivo (Twitch tiene prioridad). API oficial de Kick con `kick_client_id/secret`.
-     - **Modo pieza** (`Pieza`, solo si `pieza_mode`): escucha HDMI‑CEC; si prenden la tele en esta entrada, sale del
-       directo, cierra las apps y frena el automático hasta que la apaguen.
+     - **Tele compartida** (`Pieza`, solo si `pieza_mode`; antes «Modo pieza»): escucha HDMI‑CEC; si alguien usa la tele
+       en esta entrada, sale del directo, cierra las apps y pone el automático en pausa hasta que quede libre.
+     - **Reparto entre teles** (`Peers`, `share_streams`, desde 2.11): anuncia en el canal qué directo muestra y salta
+       los que ya muestra otra tele (protocolo sección 8). Nunca dos teles con el mismo directo.
      - **Guardián de memoria** (`Guard`, solo si `memory_guard`): máximo N apps en segundo plano.
      - **Shizuku**: mantiene la depuración inalámbrica encendida y avisa si la llave se cae o vuelve.
      - **Buzón de Telegram**: atiende órdenes, borra mensajes viejos, responde `/estado` y `/captura`.
@@ -105,6 +107,13 @@ Ejemplo: «música en Spotify» → la Hija necesita saber abrir enlaces `open.s
 
 ## Estilo
 - Textos de la interfaz en español, tuteo rioplatense como hasta ahora («tocá», «elegí»).
+- **Mismo nombre para lo mismo** en Mochi TV, el bot de la tele y las notificaciones: «activado/desactivado» para
+  ajustes, «en pausa» para el automático detenido, «Tele en uso / Tele libre» y «Tele compartida» (nunca «Modo pieza»).
+  Textos profesionales y cortos; sin plurales rotos («Cerré 0 apps»): si no hay nada que contar, se dice otra cosa.
+- **Consistencia del estado:** la verdad la tiene la Hija (`state`). Mamá muestra lo que devuelve cada orden; mientras la
+  tele confirma, un interruptor queda en lo que tocaste (`AppState.cfg`) y vuelve atrás si la tele lo rechaza. Los `set`
+  salen de a uno, en orden y fijos a la tele elegida al tocar (`setCfg`). Ninguna función puede contradecir a otra
+  (p. ej. con Tele compartida nada despierta el aparato sin antes asegurar One Touch Play apagado).
 - Mochi TV sigue el diseño de Cajita (Material 3 Expressive, tarjetas de vidrio sobre fondo de pantalla, animaciones con muelle).
 - Si falla una compilación, el registro queda en la release `fallo-mochi-tv` o `fallo-mochi-hija`.
 
