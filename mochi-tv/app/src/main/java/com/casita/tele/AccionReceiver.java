@@ -22,7 +22,7 @@ public class AccionReceiver extends BroadcastReceiver {
                 String slot = intent.getStringExtra("slot");
                 if (slot == null) slot = Transport.MAIN;
                 t.callOn(slot, "set", new JSONObject().put(what.equals("auto") ? "auto_enabled" : "pluto_alarm_enabled", false));
-                msg = (what.equals("auto") ? "Automático apagado" : "Despertador apagado") + (t.devices().size() > 1 ? " en " + t.deviceName(slot) : "");
+                msg = (what.equals("auto") ? "Automático desactivado" : "Despertador desactivado") + (t.devices().size() > 1 ? " en " + t.deviceName(slot) : "");
             } catch (Exception e) {
                 msg = "No pude hablar con la tele: " + e.getMessage();
             }

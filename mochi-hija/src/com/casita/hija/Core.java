@@ -14,7 +14,7 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "2.15";
+    static final String VERSION = "2.16";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
     static final int PROTO = 10;
     final Store store;
@@ -116,10 +116,10 @@ final class Core {
         long conflict = store.st.optLong("tg_conflict");
         return "📺 Mochi Hija " + VERSION + " · " + label() + "\n"
                 + "Viendo: " + (watching.isEmpty() ? "nada confirmado" : watching) + "\n"
-                + "Automático (Twitch + Kick): " + (!auto ? "apagado" : pieza.blocksAuto() ? "en pausa (tele en uso)" : autoPaused() ? "en pausa por uso manual" : "encendido") + "\n"
+                + "Automático (Twitch + Kick): " + (!auto ? "desactivado" : pieza.blocksAuto() ? "en pausa (tele en uso)" : autoPaused() ? "en pausa por uso manual" : "activado") + "\n"
                 + "Listas: " + store.channels().length + " de Twitch · " + store.kickChannels().length + " de Kick" + (kick.lastError.isEmpty() ? "" : " (⚠️ " + kick.lastError + ")") + "\n"
                 + (pieza.enabled() ? "📺 Tele compartida: " + pieza.stateText() + "\n"
-                        : "Despertador: " + (store.cfg.optBoolean("pluto_alarm_enabled") ? store.cfg.optString("pluto_alarm_time") : "apagado") + "\n")
+                        : "Despertador: " + (store.cfg.optBoolean("pluto_alarm_enabled") ? store.cfg.optString("pluto_alarm_time") : "desactivado") + "\n")
                 + (guard.enabled() ? "🧹 Memoria: máximo " + guard.max() + " apps · " + (guard.lastText.isEmpty() ? "revisando…" : guard.lastText) + "\n" : "")
                 + "🔀 Reparto entre teles: " + peers.text() + "\n"
                 + "🌡 Chip: " + temp + "\n"

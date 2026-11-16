@@ -79,7 +79,7 @@ final class Pieza {
         if (busy) return "tele en uso (" + why + ") · automático en pausa";
         if (core.store.st.optBoolean("pieza_waiting")) return "tele apagada · el automático espera a que lo reanudes";
         if (System.currentTimeMillis() < resumeAt) return "tele apagada · el automático se reanuda en un minuto";
-        return "tele apagada · automático activo";
+        return "tele apagada · automático activado";
     }
 
     JSONObject json() throws Exception {
