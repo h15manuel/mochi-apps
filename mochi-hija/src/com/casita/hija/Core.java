@@ -14,7 +14,7 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "2.13";
+    static final String VERSION = "2.14";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
     static final int PROTO = 10;
     final Store store;
@@ -1204,11 +1204,16 @@ final class Core {
         }
         // hasta 3 intentos, cada uno con otra forma de abrir (empezando por la que funcionó la última vez)
         int method = kickMethod(), first = method, n = Device.KICK_METHODS.length;
+        long openedAt = System.currentTimeMillis() - 1500;
         for (int attempt = 1; attempt <= n; attempt++) {
+            String other = null;
             for (int i = 0; i < 5; i++) {
                 sleep(3000);
                 if (!slug.equals(store.st.optString("kick_last_channel"))) return;   // otra orden tomó la tele
                 if (pkg.equals(device.foreground()) && device.playing(pkg)) {
+                    // Kick suena, pero ¿es el canal pedido? (su inicio reproduce otros directos solo)
+                    String shown = KickShot.channelSince(pkg, openedAt);
+                    if (shown != null && !shown.equalsIgnoreCase(slug)) { other = shown; continue; }
                     store.setState("kick_confirmed", slug);
                     store.setState("kick_open_tries", 0);
                     if (method != store.st.optInt("kick_method", 0)) {
@@ -1223,7 +1228,9 @@ final class Core {
             if (attempt < n) {
                 if (source.equals("auto") && pieza.blocksAuto()) return;
                 method = (first + attempt) % n;
-                Log.i("APERTURA", "Kick sin video (en pantalla: " + fgName() + "); pruebo con «" + Device.KICK_METHODS[method] + "»");
+                Log.i("APERTURA", (other != null ? "Kick muestra " + other + " y no " + slug : "Kick sin video (en pantalla: " + fgName() + ")")
+                        + "; pruebo con «" + Device.KICK_METHODS[method] + "»");
+                openedAt = System.currentTimeMillis() - 500;
                 synchronized (device.lock) { device.openKick(slug, method); }
             }
         }

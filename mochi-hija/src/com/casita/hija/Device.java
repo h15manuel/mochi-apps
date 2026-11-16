@@ -62,7 +62,7 @@ final class Device {
     }
 
     /** Formas de abrir un canal en la app de Kick (cada aparato recuerda la que le funcionó). */
-    static final String[] KICK_METHODS = {"enlace directo", "actividad del enlace", "app abierta y después el enlace"};
+    static final String[] KICK_METHODS = {"enlace directo", "actividad del enlace", "app abierta y después el enlace", "Kick reiniciado con el enlace"};
 
     /**
      * Abre un canal de Kick. method: 0 = enlace kick.com/<canal> con el paquete de Kick (lo de siempre);
@@ -90,6 +90,11 @@ final class Device {
                 if (comp.isEmpty()) return false;
             }
             r = Shell.run(view + " -n " + Shell.q(comp) + " -f 0x10000000", 10);
+        } else if (method == 3) {
+            // Kick cerrado del todo y abierto de cero con el enlace (si ya estaba abierta, algunas apps ignoran el enlace nuevo)
+            Shell.run("am force-stop " + Shell.q(pkg), 8);
+            Core.sleep(800);
+            r = Shell.run(view + " -p " + pkg + " -f 0x10000000", 10);
         } else if (method == 2) {
             if (!pkg.equals(foreground())) {
                 if (!launch(pkg)) return false;
