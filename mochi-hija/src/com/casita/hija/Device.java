@@ -76,11 +76,20 @@ final class Device {
         String view = "am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d " + url;
         Shell.Result r;
         if (method == 1) {
+            // todas las actividades que dicen abrir este enlace (con y sin «BROWSABLE»); nos quedamos con la de Kick
             String comp = "";
-            for (String l : Shell.run("cmd package resolve-activity --brief -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d "
-                    + url + " " + pkg, 8).text().split("\n")) if (l.trim().matches("[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+")) comp = l.trim();
-            if (comp.isEmpty()) { Log.i("KICK", "Android no encontró una actividad de Kick para el enlace"); return false; }
-            r = Shell.run(view + " -n " + comp + " -f 0x10000000", 10);
+            String q = Shell.run("cmd package query-activities --brief -a android.intent.action.VIEW -d " + url + "; "
+                    + "cmd package query-activities --brief -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d " + url, 10).text();
+            for (String l : q.split("\n")) if (l.trim().startsWith(pkg + "/")) { comp = l.trim(); break; }
+            if (comp.isEmpty()) {
+                // Kick no declara el enlace: su actividad principal, con el enlace como dato
+                for (String l : Shell.run("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER " + pkg
+                        + "; cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER " + pkg, 10).text().split("\n"))
+                    if (l.trim().startsWith(pkg + "/")) { comp = l.trim(); break; }
+                Log.i("KICK", comp.isEmpty() ? "Android no encontró ninguna actividad de Kick" : "Kick no declara el enlace; uso su actividad principal " + comp);
+                if (comp.isEmpty()) return false;
+            }
+            r = Shell.run(view + " -n " + Shell.q(comp) + " -f 0x10000000", 10);
         } else if (method == 2) {
             if (!pkg.equals(foreground())) {
                 if (!launch(pkg)) return false;
@@ -91,7 +100,17 @@ final class Device {
         } else {
             r = Shell.run(view + " -p " + pkg + " -f 0x10000000", 10);
         }
-        return r.code == 0 && !r.text().contains("Error");
+        // qué contestó Android (a qué actividad fue, o si lo entregó a una que ya estaba abierta): sirve para las pruebas
+        String t = r.text().replaceAll("\\s+", " ").trim();
+        Log.i("KICK", KICK_METHODS[method] + " → " + (t.length() > 220 ? t.substring(0, 220) : t));
+        return r.code == 0 && !t.contains("Error");
+    }
+
+    /** Lo que Android anotó sobre Kick hace poco (arranques, cierres, errores): solo para el registro cuando falla. */
+    String kickTrace() {
+        String pkg = kickPkg();
+        String t = Shell.run("logcat -d -t 400 2>/dev/null | grep -E '" + pkg.replace(".", "\\.") + "|FATAL EXCEPTION' | grep -vE 'casita' | tail -n 6", 10).text().trim();
+        return t.isEmpty() ? "(sin rastros de Kick en el registro de Android)" : t.replaceAll("\\s+", " ");
     }
 
     String foreground() {
