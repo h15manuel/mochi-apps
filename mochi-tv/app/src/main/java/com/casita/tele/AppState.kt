@@ -68,7 +68,7 @@ fun org.json.JSONObject.alarmDays(): Set<Int> {
 
 /** Todo lo que la pantalla muestra y las órdenes que manda a la tele. */
 /** Versión del protocolo que entiende esta Mochi TV (ver protocolo/PROTOCOLO.md). */
-const val PROTO = 10
+const val PROTO = 11
 
 class AppState(private val act: MainActivity, private val scope: CoroutineScope) {
     private val t = Transport.get(act)
@@ -551,6 +551,67 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         if (slot == activeSlot) snack(clean(r.optString("message", "Encendiendo la tele…")))
         delay(8000)
         if (slot == activeSlot) { refresh(); loadShot(quiet = true) }   // el estado muestra «Tele en uso» si es compartida
+    }
+
+    /** ¿La Hija entiende «tv_off» y la copia de ajustes? (protocolo 11) */
+    val canTvOff get() = (state?.optInt("proto", 0) ?: 0) >= 11
+    val canBackup get() = canTvOff
+
+    private var tvOffArmed = 0L
+
+    /** Apaga la tele (segundo toque para confirmar, como al desactivar el automático). */
+    fun tvOff() {
+        if (System.currentTimeMillis() - tvOffArmed > 4000) { tvOffArmed = System.currentTimeMillis(); snack("Tocá otra vez para apagar la tele"); return }
+        tvOffArmed = 0
+        once("tv_off") {
+            val slot = activeSlot
+            val r = callOn(slot, "tv_off", JSONObject()) ?: return@once
+            if (slot == activeSlot) snack(clean(r.optString("message", "Apagando la tele…")))
+            delay(9000)
+            if (slot == activeSlot) refresh()
+        }
+    }
+
+    // ── copia de ajustes de cada tele (se guarda en el teléfono; nunca lleva claves) ──
+    class Backup(val slot: String, val name: String, val at: Long)
+
+    private fun backupFile(slot: String) = File(act.filesDir, "copia_ajustes_$slot.json")
+    private var backupsTick by mutableStateOf(0)
+
+    fun backups(): List<Backup> {
+        backupsTick   // se vuelve a leer al guardar una copia
+        return devices.mapNotNull { d -> runCatching { Backup(d.slot, d.name, JSONObject(backupFile(d.slot).readText()).optLong("at")) }.getOrNull() }
+    }
+
+    fun saveBackup() = once("cfg_export") {
+        val slot = activeSlot
+        val r = callOn(slot, "cfg_export", JSONObject()) ?: return@once
+        val cfg = r.optJSONObject("cfg")
+        if (cfg == null) { snack("La tele no mandó sus ajustes"); return@once }
+        withContext(Dispatchers.IO) { backupFile(slot).writeText(JSONObject().put("at", System.currentTimeMillis()).put("cfg", cfg).toString()) }
+        backupsTick++
+        snack("Copia de ajustes guardada")
+    }
+
+    // ajustes propios de cada aparato: no se pasan de una tele a otra
+    private val ownKeys = listOf("device_name", "pieza_mode", "pieza_resume", "memory_guard", "memory_guard_max", "guard_keep", "kick_package")
+    private var restoreArmed = ""
+    private var restoreArmedAt = 0L
+
+    /** Restaura en la tele elegida la copia guardada de [from] (la suya, o las listas y el despertador de otra). */
+    fun restoreBackup(from: String) {
+        val key = "$from>$activeSlot"
+        if (restoreArmed != key || System.currentTimeMillis() - restoreArmedAt > 5000) { restoreArmed = key; restoreArmedAt = System.currentTimeMillis(); snack("Tocá otra vez para reemplazar los ajustes de $activeName"); return }
+        restoreArmed = ""
+        once("cfg_import") {
+            val slot = activeSlot
+            val cfg = withContext(Dispatchers.IO) { runCatching { JSONObject(backupFile(from).readText()).optJSONObject("cfg") }.getOrNull() }
+            if (cfg == null) { snack("No encontré esa copia"); return@once }
+            if (from != slot) ownKeys.forEach { cfg.remove(it) }
+            val r = callOn(slot, "cfg_import", JSONObject().put("cfg", cfg)) ?: return@once
+            applyState(r)
+            if (slot == activeSlot) snack(clean(r.optString("message", "Copia restaurada")))
+        }
     }
 
     fun key(k: String) {

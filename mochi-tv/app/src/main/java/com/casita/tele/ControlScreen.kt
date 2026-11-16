@@ -84,9 +84,15 @@ fun ControlScreen(app: AppState) {
             ) { Text("OK", color = p.onPri, fontFamily = Fonts.display, fontSize = 24.sp) }
         }
         Gap(18.dp)
+        // «Encender» y «Apagar» la tele (Hija 2.12+ y 2.17+; con otro aparato por ADB no aplica)
+        if (app.adbTarget == null && app.canTvOn) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                KeyButton(Ic.power, "Encender la tele", Modifier.weight(1f)) { haptic(true); app.tvOn() }
+                if (app.canTvOff) KeyButton(Ic.stop, "Apagar la tele", Modifier.weight(1f)) { haptic(true); app.tvOff() }
+            }
+            Gap(12.dp)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            // «Encender»: prende la tele en esta entrada (Hija 2.12+; con otro aparato por ADB no aplica)
-            if (app.adbTarget == null && app.canTvOn) KeyButton(Ic.power, "Encender", Modifier.weight(1f)) { haptic(true); app.tvOn() }
             KeyButton(Ic.back, "Atrás", Modifier.weight(1f)) { app.key("back") }
             KeyButton(Ic.home, "Inicio", Modifier.weight(1f)) { app.key("home") }
             KeyButton(Ic.playPause, "Pausa", Modifier.weight(1f)) { app.key("play_pause") }

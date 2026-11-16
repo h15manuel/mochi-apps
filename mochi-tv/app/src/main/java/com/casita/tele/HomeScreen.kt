@@ -161,6 +161,28 @@ fun HomeScreen(app: AppState, actions: Actions) {
     }
     Gap(14.dp)
 
+    // ── Las otras teles (Hija 2.11+): qué muestra cada una; tocá para pasar a manejarla ──
+    s.optJSONObject("peers")?.let { peers ->
+        val shown = peers.optJSONArray("others").objects()
+        app.devices.filter { it.slot != app.activeSlot }.forEach { d ->
+            val o = shown.firstOrNull { it.optString("id") == d.hid }
+            Card(Modifier.fillMaxWidth().enter(2), onClick = { app.switchDevice(d.slot) }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Label("📺 " + d.name)
+                        Gap(4.dp)
+                        Sub(
+                            if (o != null) "Muestra " + o.optString("ch") + (if (o.optString("pf") == "kick") " en Kick" else " en Twitch") else "Sin directo",
+                            color = if (o != null) p.on else p.onVar, maxLines = 1,
+                        )
+                    }
+                    Sub("Manejar ›", maxLines = 1)
+                }
+            }
+            Gap(14.dp)
+        }
+    }
+
     // ── Tele compartida (Hija 2.7+): la tele está en uso o libre ──
     val pz = s.optJSONObject("pieza")
     if (pz != null && pz.optBoolean("enabled")) {

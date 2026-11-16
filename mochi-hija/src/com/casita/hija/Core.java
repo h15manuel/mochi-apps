@@ -14,9 +14,9 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "2.16";
+    static final String VERSION = "2.17";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
-    static final int PROTO = 10;
+    static final int PROTO = 11;
     final Store store;
     final Twitch twitch;
     final Kick kick;
@@ -328,6 +328,76 @@ final class Core {
         } finally { tvOnBusy = false; }
     }
 
+    /**
+     * Apagar la tele a pedido («Apagar» en Mochi TV o /apagar). Duerme el aparato pidiéndole a Android que le mande
+     * «Standby» a la tele por HDMI‑CEC (`power_control_mode = to_tv`), y después deja ese ajuste como estaba.
+     * En el Chromecast activa HDMI‑CEC si hacía falta y lo vuelve a desactivar. El automático sigue igual:
+     * la próxima vez que abra un directo despierta el aparato sin prender la tele.
+     */
+    void tvOff(String why) {
+        if (tvOnBusy || alarmBusy) return;
+        tvOnBusy = true;
+        try {
+            synchronized (device.lock) {
+                boolean cecWasOff = !Shell.run("cmd hdmi_control cec_setting get hdmi_cec_enabled", 8).text().replace(" ", "").contains("=1");
+                if (cecWasOff) {
+                    store.setState("cec_cleanup_pending", true);
+                    if (!setCec(true)) { result("❌ No pude apagar la tele: Android no activó HDMI-CEC"); return; }
+                    sleep(3000);
+                }
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("=\\s*([a-z_]+)")
+                        .matcher(Shell.run("cmd hdmi_control cec_setting get power_control_mode", 8).text());
+                String before = m.find() ? m.group(1) : "";
+                if (!before.equals("to_tv") && !before.equals("broadcast")) Shell.run("cmd hdmi_control cec_setting set power_control_mode to_tv", 8);
+                device.home();                      // que no quede un directo sonando detrás
+                peers.clearMine();
+                synchronized (store) { store.st.remove("confirmed_channel"); store.st.remove("kick_confirmed"); }
+                store.saveState();
+                Device.lastSleepAt = android.os.SystemClock.elapsedRealtime();
+                Shell.run("input keyevent 223", 5);  // KEYCODE_SLEEP: Android manda «Standby» a la tele
+                sleep(3000);
+                if (!before.isEmpty() && !before.equals("to_tv") && !before.equals("broadcast"))
+                    Shell.run("cmd hdmi_control cec_setting set power_control_mode " + Shell.q(before), 8);
+                if (cecWasOff) setCec(false);
+            }
+            // Tele compartida: el automático sigue con la tele apagada (despierta el aparato sin prenderla).
+            // Sin tele compartida, apagar es uso manual: el automático espera, para no volver a prenderla.
+            if (!pieza.enabled()) pauseForManualUse();
+            Log.i("APAGAR", "Le pedí a la tele que se apague (" + why + ")");
+            result("🌙 Le pedí a la tele que se apague (" + why + ")");
+        } finally { tvOnBusy = false; }
+    }
+
+    // ── copia de ajustes (proto 11): solo listas y ajustes, nunca claves ──────
+    private static final String[] BACKUP_KEYS = {"channels", "kick_channels", "auto_enabled", "switch_mode", "manual_hold_minutes",
+            "schedule_enabled", "schedule_start", "schedule_end", "chat_notify", "share_streams", "eventsub_enabled",
+            "pluto_alarm_enabled", "pluto_alarm_time", "alarm_url", "alarm_days", "alarm_volume",
+            "pieza_mode", "pieza_resume", "memory_guard", "memory_guard_max", "guard_keep", "kick_package", "device_name"};
+
+    private volatile boolean importing;   // durante una restauración no se arma el estado completo por cada ajuste
+
+    private JSONObject cfgExport() throws Exception {
+        JSONObject out = new JSONObject();
+        for (String k : BACKUP_KEYS) if (store.cfg.has(k)) out.put(k, store.cfg.get(k));
+        return new JSONObject().put("cfg", out).put("version", VERSION).put("name", label());
+    }
+
+    /** Aplica una copia ajuste por ajuste, con las mismas validaciones de siempre; lo que no vale se saltea y se cuenta. */
+    private JSONObject cfgImport(JSONObject in) throws Exception {
+        if (in == null) throw new IllegalArgumentException("Falta la copia");
+        int ok = 0, bad = 0;
+        importing = true;
+        try {
+            for (String k : BACKUP_KEYS) {
+                if (!in.has(k)) continue;
+                try { setConfig(new JSONObject().put(k, in.get(k))); ok++; }
+                catch (Exception e) { bad++; Log.w("AJUSTES", "copia: no apliqué " + k + " (" + e.getMessage() + ")"); }
+            }
+        } finally { importing = false; }
+        Log.i("AJUSTES", "Copia restaurada: " + ok + " ajustes" + (bad > 0 ? " · " + bad + " sin aplicar" : ""));
+        return state().put("message", bad == 0 ? "Copia restaurada" : "Copia restaurada, salvo " + bad + (bad == 1 ? " ajuste" : " ajustes")).put("restored", ok).put("skipped", bad);
+    }
+
     /** Lo que Android sabe de la fuente activa (para el registro). */
     private String cecInfo() {
         String t = Shell.run("dumpsys hdmi_control | grep -iE 'activesource|active source|powerstatus|power status' | head -6", 8).text();
@@ -620,6 +690,11 @@ final class Core {
             case "tv_on":   // proto 10: botón «Encender la tele» de Mochi TV
                 pool.execute(() -> tvOn("la encendiste desde Mochi TV"));
                 return new JSONObject().put("message", "📺 Encendiendo la tele…");
+            case "tv_off":  // proto 11: botón «Apagar» de Mochi TV
+                pool.execute(() -> tvOff("la apagaste desde Mochi TV"));
+                return new JSONObject().put("message", "🌙 Apagando la tele…");
+            case "cfg_export": return cfgExport();
+            case "cfg_import": return cfgImport(a.optJSONObject("cfg"));
             case "pieza_free":
                 pieza.free();
                 wakeUp();
@@ -817,6 +892,7 @@ final class Core {
         }
         if (channelsChanged) { eventsub.restart(); lastPulse = 0; }
         wakeUp();
+        if (importing) return new JSONObject();
         Log.i("AJUSTES", "Cambiado desde el celular: " + a.names());
         return state();
     }
@@ -953,7 +1029,7 @@ final class Core {
             }
         }
         if (channel.equals(store.st.optString("last_channel"))) peers.clearMine();
-        openFailed("twitch", channel, source);
+        openFailed("twitch", channel, source, "");
     }
 
     private String fgName() { String fg = device.foreground(); return fg == null ? "nada" : fg; }
@@ -963,8 +1039,10 @@ final class Core {
      * (solo queda en el registro) y se avisa una sola vez al rendirse; ese canal queda de lado hasta que termine
      * (o 3 h) y el automático sigue con el resto de la lista.
      */
-    private void openFailed(String pf, String ch, String source) {
+    private void openFailed(String pf, String ch, String source, String why) {
         boolean kick = pf.equals("kick");
+        // Kick se abre pero no entra al canal: si el canal está en vivo, lo más probable es que Kick cambió por dentro
+        String hint = why.equals("kick_nav") ? " Kick se abrió pero no entró al canal: si está en vivo, puede que una actualización de Kick haya cambiado y haya que ajustar Mochi Hija." : "";
         String app = kick ? "Kick" : "Twitch";
         Log.i("APERTURA", "No arrancó " + ch + " en " + app + " · en pantalla quedó: " + fgName());
         if (source.equals("auto")) {
@@ -980,16 +1058,22 @@ final class Core {
             try {
                 JSONObject d = new JSONObject().put("ch", ch).put("auto", true).put("tries", 3);
                 if (kick) d.put("pf", "kick");
+                if (!why.isEmpty()) d.put("why", why);
                 telegram.event("open_failed", d);
             } catch (Exception ignored) { }
             notify("⚠️ " + label() + " · No pude abrir el directo de " + ch + (kick ? " en Kick" : "") + " después de 3 intentos. "
-                    + "El automático lo deja de lado y sigue con el resto de tu lista.");
+                    + "El automático lo deja de lado y sigue con el resto de tu lista." + hint);
             wakeUp();
             return;
         }
         result("⚠️ Pedí " + ch + " dos veces, pero " + app + " no está reproduciendo.");
-        try { telegram.event("open_failed", kick ? new JSONObject().put("ch", ch).put("pf", "kick") : new JSONObject().put("ch", ch)); } catch (Exception ignored) { }
-        notify("⚠️ " + label() + " · Pedí el directo de " + ch + (kick ? " en Kick" : "") + " dos veces, pero no se está reproduciendo.");
+        try {
+            JSONObject d = new JSONObject().put("ch", ch);
+            if (kick) d.put("pf", "kick");
+            if (!why.isEmpty()) d.put("why", why);
+            telegram.event("open_failed", d);
+        } catch (Exception ignored) { }
+        notify("⚠️ " + label() + " · Pedí el directo de " + ch + (kick ? " en Kick" : "") + " dos veces, pero no se está reproduciendo." + hint);
     }
 
     // canales que el automático dejó de lado porque no arrancaron (clave "twitch:canal" → hasta cuándo, en segundos)
@@ -1222,6 +1306,7 @@ final class Core {
         // un intento por cada forma de abrir, empezando por la que funcionó la última vez en este aparato
         int method = kickMethod(), first = method, n = Device.KICK_METHODS.length;
         long openedAt = System.currentTimeMillis() - 1500;
+        boolean kickFront = false;   // Kick llegó a abrirse, pero sin entrar al canal
         for (int attempt = 1; attempt <= n; attempt++) {
             String other = null;
             for (int i = 0; i < 5; i++) {
@@ -1242,6 +1327,7 @@ final class Core {
                     return;
                 }
             }
+            if (pkg.equals(device.foreground())) kickFront = true;
             if (attempt < n) {
                 if (source.equals("auto") && pieza.blocksAuto()) return;
                 method = (first + attempt) % n;
@@ -1251,9 +1337,10 @@ final class Core {
                 synchronized (device.lock) { device.openKick(slug, method); }
             }
         }
-        Log.i("KICK", "Ninguna forma funcionó. Rastro de Android: " + device.kickTrace());
+        Log.i("KICK", "Ninguna forma funcionó · Kick " + device.versionOf(pkg) + (kickFront ? " se abrió sin entrar al canal" : " no quedó en pantalla")
+                + ". Rastro de Android: " + device.kickTrace());
         if (slug.equals(store.st.optString("kick_last_channel"))) peers.clearMine();
-        openFailed("kick", slug, source);
+        openFailed("kick", slug, source, kickFront ? "kick_nav" : "");
     }
 
     // «kick_way» (2.15): forma de abrir que funcionó en este aparato; «kick_method» de antes ya no sirve (otras formas)

@@ -160,6 +160,23 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
                     MSlider("Apps en segundo plano", max, 1..6, "", { max = it }) { app.setCfg("memory_guard_max", max, "Máximo $max apps en segundo plano") }
                     if (g.optString("text").isNotEmpty()) Sub("Ahora: " + g.optString("text"), maxLines = 3)
                 }
+                if (app.canBackup) {
+                    Gap(14.dp)
+                    Label("Copia de ajustes")
+                    Gap(6.dp)
+                    Sub("Guarda en el teléfono las listas y los ajustes de esta tele, para recuperarlos o pasarlos a otra. No incluye claves.",
+                        maxLines = 3, modifier = Modifier.padding(horizontal = 6.dp))
+                    Gap(10.dp)
+                    BigButton("Guardar copia de " + app.activeName, Modifier.fillMaxWidth(), tonal = true) { app.saveBackup() }
+                    app.backups().forEach { b ->
+                        Gap(8.dp)
+                        val date = java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale("es")).format(java.util.Date(b.at))
+                        BigButton(
+                            if (b.slot == app.activeSlot) "Restaurar la copia del $date" else "Traer listas y despertador de ${b.name}",
+                            Modifier.fillMaxWidth(), tonal = true,
+                        ) { app.restoreBackup(b.slot) }
+                    }
+                }
             },
         )
         Gap(16.dp)
