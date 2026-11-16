@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.casita.hija" android:versionCode="25" android:versionName="2.14">
+    package="com.casita.hija" android:versionCode="26" android:versionName="2.15">
     <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="33"/>
     <uses-feature android:name="android.software.leanback" android:required="false"/>
     <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
@@ -26,6 +26,10 @@
             </intent-filter>
         </activity>
         <service android:name=".HijaService" android:exported="false"/>
+        <!-- Puente para abrir canales en Kick TV: sin pantalla; solo el shell (permiso DUMP) puede abrirlo -->
+        <activity android:name=".KickPuente" android:exported="true" android:permission="android.permission.DUMP"
+            android:theme="@android:style/Theme.NoDisplay" android:excludeFromRecents="true"
+            android:noHistory="true" android:taskAffinity=""/>
         <!-- Claves por ADB: solo el shell (permiso DUMP) puede mandarlo -->
         <receiver android:name=".SetupReceiver" android:exported="true" android:permission="android.permission.DUMP"/>
         <receiver android:name=".BootReceiver" android:exported="true">

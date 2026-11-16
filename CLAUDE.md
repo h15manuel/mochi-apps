@@ -30,6 +30,8 @@ sin que él tenga que explicarlo.
 - **Interfaz mínima a propósito:** pide el permiso de Shizuku, muestra el registro y, para vincular, el código de 6 dígitos. No agregarle pantallas,
   menús, diseño, librerías ni dependencias. Java plano, sin Gradle, sin Kotlin ni AndroidX. Única excepción:
   BouncyCastle para el J‑PAKE de la vinculación (SHA‑256 fijado en `build.sh`; R8 deja solo esas clases).
+  `KickPuente` no es una pantalla: es una actividad invisible que abre Kick TV en un canal (Kick no acepta enlaces y
+  `am start` no puede mandar el Bundle de su navegación). Solo el shell puede abrirla (permiso `DUMP`).
 - **Recursos mínimos:** el Chromecast tiene poca RAM y es de 32 bits. Nada de cachés grandes, imágenes en memoria,
   WebView ni hilos o consultas de más. Cada orden nueva debe ser una acción corta por ADB (Shizuku) y terminar.
 - Hace **solo lo que necesita estar en la tele**: abrir apps, canales y enlaces, mandar teclas, capturar la pantalla,
