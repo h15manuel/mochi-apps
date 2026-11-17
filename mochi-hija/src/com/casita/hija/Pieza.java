@@ -179,7 +179,8 @@ final class Pieza {
             String dir = x[1], op = x[5], p = x[6].replace(":", "");
             int src = Integer.parseInt(x[3], 16), dst = Integer.parseInt(x[4], 16);
             if (dir.equals("S")) {
-                if ((op.equals("04") || op.equals("0D")) && dst == 0) {
+                // (si el encendido lo pidió la propia Hija por ENCENDIDO/INICIO/«Encender», es lo esperado: ni aviso ni ajuste)
+                if ((op.equals("04") || op.equals("0D")) && dst == 0 && !core.turningOn()) {
                     otpCheckedAt = 0;   // revisar One Touch Play en esta misma vuelta
                     guardOneTouchPlay();
                     Log.w("COMPARTIDA", "Este aparato mandó «" + x[2] + "» a la tele (eso la prende) · reviso One Touch Play");
@@ -266,7 +267,7 @@ final class Pieza {
     }
 
     /** Estado de encendido de la tele según Android (`dumpsys hdmi_control`, dirección lógica 0): 0 prendida, 1 en espera, -1 no se sabe. */
-    private static int tvPowerStatus() {
+    static int tvPowerStatus() {
         String d = Shell.run("dumpsys hdmi_control 2>/dev/null | grep -iE 'logical_address: *0x0+ .*power_status' | head -n 1", 10).text();
         Matcher m = Pattern.compile("power_status: *(-?\\d)").matcher(d);
         try { return m.find() ? Integer.parseInt(m.group(1)) : -1; } catch (Exception e) { return -1; }
@@ -274,8 +275,10 @@ final class Pieza {
 
     /** Apretaron INICIO en el control (lo avisa [Teclas]). Con el aparato despierto y la tele apagada, la prende. */
     void homeKey() {
-        if (!enabled() || busy || !lastWake.startsWith("Awake")) return;   // dormido: lo resuelve el despertar
-        if (android.os.SystemClock.elapsedRealtime() - lastOnAt < 20_000) return;
+        if (!enabled()) return;
+        if (busy) { Log.i("COMPARTIDA", "INICIO en el control · la tele ya está en uso: no hago nada"); return; }
+        if (!lastWake.startsWith("Awake")) { Log.i("COMPARTIDA", "INICIO en el control · el aparato estaba dormido (" + lastWake + "): lo resuelve el despertar"); return; }
+        if (android.os.SystemClock.elapsedRealtime() - lastOnAt < 20_000 || core.turningOn()) { Log.i("COMPARTIDA", "INICIO en el control · ya hay un encendido en curso"); return; }
         int ps = tvPowerStatus();
         boolean off = tv.equals("off") || ps != 0;   // lo último que dijo la tele manda sobre el dato guardado de Android
         Log.i("COMPARTIDA", "INICIO en el control · tele: " + (ps == 0 ? "prendida" : ps < 0 ? "estado desconocido" : "en espera (power_status " + ps + ")")
@@ -292,14 +295,17 @@ final class Pieza {
         long now = android.os.SystemClock.elapsedRealtime();
         if (now - lastOnAt < 20_000) return;   // ENCENDIDO e INICIO juntos, o la misma tecla vista por dos caminos
         lastOnAt = now;
-        holdUntil = System.currentTimeMillis() + 45_000;   // cubre el pedido a la tele (hasta ~25 s) más su arranque
+        holdFor(75_000);   // tvOn lo vuelve a fijar al empezar; acá cubre la espera en la cola
         core.pool.execute(() -> core.tvOn(why));
     }
 
     /** La tele quedó en uso por una orden explícita (botón de encendido, Inicio, o «Encender la tele» en Mochi TV). */
+    /** No dar la tele por libre durante [ms] (0 = quitar el margen). */
+    void holdFor(long ms) { holdUntil = ms <= 0 ? 0 : System.currentTimeMillis() + ms; }
+
     void inUse(String why) {
         if (!enabled()) return;
-        holdUntil = System.currentTimeMillis() + 15_000;   // margen para que la tele termine de arrancar
+        holdUntil = Math.max(holdUntil, System.currentTimeMillis() + 15_000);   // margen para que la tele termine de arrancar
         if (!busy) setBusy(true, why, true);
     }
 
@@ -333,6 +339,7 @@ final class Pieza {
 
     /** One Touch Play prende la tele al despertar el aparato: con «Tele compartida» tiene que quedar apagado. */
     void guardOneTouchPlay() {
+        if (core.turningOn()) return;   // durante un encendido a pedido el ajuste está en 1 a propósito
         if (System.currentTimeMillis() - otpCheckedAt < 10 * 60_000) return;
         otpCheckedAt = System.currentTimeMillis();
         String v = Shell.run("settings get global hdmi_control_one_touch_play_enabled", 6).text().trim();

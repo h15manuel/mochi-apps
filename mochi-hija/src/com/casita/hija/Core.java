@@ -14,7 +14,7 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "2.18";
+    static final String VERSION = "2.19";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
     static final int PROTO = 11;
     final Store store;
@@ -298,9 +298,29 @@ final class Core {
 
     /** «Una pulsación para reproducir»: prende la TV y le pide que cambie a la entrada del Chromecast. */
     private boolean oneTouchPlay() {
-        Shell.Result r = Shell.run("cmd hdmi_control onetouchplay", 22);
-        String t = r.text().toLowerCase();
-        return r.code == 0 && !t.contains("fail") && !t.contains("timed out");
+        // En algunos equipos (TV-Box Amlogic, Android 14) con el ajuste «one touch play» en 0 Android rechaza también
+        // esta orden manual («oneTouchPlay switch is disabled!») y no sale nada por CEC. Se activa solo mientras dura
+        // la orden y se deja COMO ESTABA: en 0 donde estaba en 0 (Tele compartida), en 1 donde estaba en 1 (Chromecast).
+        // La acción de Android sigue corriendo aunque el ajuste vuelva a 0.
+        final String key = "hdmi_control_one_touch_play_enabled";
+        String before = Shell.run("settings get global " + key, 6).text().trim();
+        boolean flip = before.equals("0");
+        try {
+            if (flip) Shell.run("settings put global " + key + " 1", 6);
+            Shell.Result r = Shell.run("cmd hdmi_control onetouchplay", 22);
+            String t = r.text().toLowerCase();
+            return r.code == 0 && !t.contains("fail") && !t.contains("timed out");
+        } finally {
+            if (flip) Shell.run("settings put global " + key + " 0", 6);
+        }
+    }
+
+    /** Cuándo empezó el último encendido a pedido (elapsedRealtime); 0 = nunca. */
+    private volatile long tvOnAt;
+
+    /** Hay un encendido a pedido en curso (o recién terminó): Tele compartida no debe pisar el ajuste ni avisar. */
+    boolean turningOn() {
+        return tvOnBusy || (tvOnAt > 0 && android.os.SystemClock.elapsedRealtime() - tvOnAt < 75_000);
     }
 
     private volatile boolean tvOnBusy;
@@ -313,8 +333,11 @@ final class Core {
     void tvOn(String why) {
         if (tvOnBusy || alarmBusy) return;
         tvOnBusy = true;
+        tvOnAt = android.os.SystemClock.elapsedRealtime();
+        pieza.holdFor(75_000);   // despertar + orden (hasta ~25 s) + espera (30 s) + arranque de la tele
         try {
-            boolean ok;
+            boolean sent;
+            String tvBefore = pieza.tv;
             synchronized (device.lock) {
                 device.wake();
                 if (!pieza.enabled() && !Shell.run("cmd hdmi_control cec_setting get hdmi_cec_enabled", 8).text().replace(" ", "").contains("=1")) {
@@ -323,12 +346,34 @@ final class Core {
                     sleep(3000);                    // el servicio HDMI tarda en tomar su dirección en el bus
                     cecHoldUntil = android.os.SystemClock.elapsedRealtime() + 120_000;
                 }
-                ok = oneTouchPlay();
-                if (!ok) { sleep(3000); ok = oneTouchPlay(); }
+                // Una sola orden: Android la repite solo cada 2 s. Lo que devuelve el comando no sirve como resultado
+                // («timed out» a los pocos segundos aunque la tele termine prendiendo, que tarda 12–23 s).
+                sent = oneTouchPlay();
             }
-            Log.i("ENCENDER", (ok ? "Le pedí a la tele que se prenda" : "La tele no confirmó el encendido") + " (" + why + ") · " + cecInfo());
-            result(ok ? "📺 Le pedí a la tele que se prenda (" + why + ")" : "⚠️ Le pedí a la tele que se prenda, pero no contestó");
-            pieza.inUse(why);
+            // El resultado lo da la tele: hasta 30 s mirando su estado (0 = prendida, 2 = prendiéndose)
+            int ps = -1;
+            boolean on = false, known = false;
+            for (int i = 0; i < 12 && !on; i++) {
+                ps = Pieza.tvPowerStatus();
+                if (ps >= 0) known = true;
+                on = ps == 0 || ps == 2 || (pieza.enabled() && !tvBefore.equals("on") && pieza.tv.equals("on"));
+                if (!on) sleep(2500);
+            }
+            long took = (android.os.SystemClock.elapsedRealtime() - tvOnAt) / 1000;
+            if (on) {
+                Log.i("ENCENDER", "Tele encendida en " + took + " s (" + why + ") · " + cecInfo());
+                result("📺 Tele encendida (" + why + ")");
+                pieza.inUse(why);
+            } else if (!known) {
+                // este equipo no informa el estado de la tele: solo se sabe si Android aceptó la orden
+                Log.i("ENCENDER", (sent ? "Orden enviada" : "Android no confirmó la orden") + "; este equipo no informa el estado de la tele (" + why + ") · " + cecInfo());
+                result(sent ? "📺 Le pedí a la tele que se prenda (" + why + ")" : "⚠️ Le pedí a la tele que se prenda, pero no contestó");
+                pieza.inUse(why);
+            } else {
+                Log.w("ENCENDER", "La tele sigue en espera después de " + took + " s (power_status " + ps + ") (" + why + ") · " + cecInfo());
+                result("⚠️ Le pedí a la tele que se prenda, pero sigue apagada");
+                pieza.holdFor(0);   // no quedó en uso: el automático sigue como estaba
+            }
         } finally { tvOnBusy = false; }
     }
 
