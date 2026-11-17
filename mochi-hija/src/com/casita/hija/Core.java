@@ -14,7 +14,7 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "2.17";
+    static final String VERSION = "2.18";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
     static final int PROTO = 11;
     final Store store;
@@ -25,6 +25,7 @@ final class Core {
     final ExecutorService pool = Executors.newCachedThreadPool();
     private final Object wake = new Object();
     private volatile boolean running = true;
+    boolean isRunning() { return running; }
     private volatile Boolean playingCache;
     private volatile long playingAt;
     /** Tras un reinicio, el automático espera a que Shizuku y Twitch estén listos antes de retomar. */
@@ -38,6 +39,7 @@ final class Core {
     final Pieza pieza;
     final Guard guard;
     final Peers peers;
+    final Teclas teclas;
     final Context ctx;
 
     Core(Context ctx) {
@@ -58,6 +60,7 @@ final class Core {
         pieza = new Pieza(this);
         guard = new Guard(this);
         peers = new Peers(this);
+        teclas = new Teclas(this);
         if (pieza.enabled() || guard.enabled()) Log.i("ARRANQUE", "Tele compartida: " + (pieza.enabled() ? "sí" : "no") + " · guardián de memoria: " + (guard.enabled() ? "máx. " + guard.max() : "no"));
     }
 
@@ -80,6 +83,7 @@ final class Core {
         thread("alive", this::aliveLoop);
         thread("pulse", this::pulseLoop);
         thread("pieza", pieza::tick);
+        thread1("teclas", teclas::loop);
         thread("guardian", guard::tick);
         pool.execute(this::checkReboot);
         pool.execute(() -> { sleep(15_000); apps.reportSelfUpdate(); });
