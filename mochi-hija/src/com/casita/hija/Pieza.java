@@ -54,11 +54,13 @@ final class Pieza {
     /** Lo último que la tele dijo de sí misma por HDMI‑CEC: "on", "off" o "" (no se sabe). Vale para cualquier entrada. */
     volatile String tv = "";
     // último despertar y última dormida del aparato según Android (dumpsys power): hora (uptime ms) y motivo
-    private long lastWakeTime = -1, lastSleepTime = -1;
-    private static final Pattern P_WAKE_T = Pattern.compile("mLastGlobalWakeTime[:=]\\s*(\\d+)"),
-            P_SLEEP_T = Pattern.compile("mLastGlobalSleepTime[:=]\\s*(\\d+)"),
-            P_WAKE_R = Pattern.compile("mLastGlobalWakeReason[:=]\\s*(\\S+)"),
-            P_SLEEP_R = Pattern.compile("mLastGlobalSleepReason[:=]\\s*(\\S+)");
+    // motivo del último despertar / dormida según Android (el nombre del campo cambia entre versiones)
+    private static final Pattern P_WAKE_R = Pattern.compile("mLast(?:Global)?WakeReason[:=]\\s*(\\S+)"),
+            P_SLEEP_R = Pattern.compile("mLast(?:Global)?SleepReason[:=]\\s*(\\S+)"),
+            P_LOG_R = Pattern.compile("reason=([A-Za-z_]+)(?:, details=([^,)]*))?");
+    /** Hasta cuándo no se da la tele por libre: recién se le pidió que se prenda y todavía está arrancando. */
+    private volatile long holdUntil;
+    private volatile long lastOnAt;
     volatile String diag = "";
 
     Pieza(Core core) {
@@ -101,13 +103,12 @@ final class Pieza {
         guardOneTouchPlay();
         String out = Shell.run("d=$(dumpsys hdmi_control 2>/dev/null); "
                 + "echo \"$d\" | grep -iE 'activesource|mDeviceInfo|physical_?address|hdmi_cec_enabled|mHdmiControlEnabled' | head -12; echo '@@MOCHI@@'; "
-                + "echo \"$d\" | grep -E '\\[[RS]\\] time=' | tail -n 40; echo '@@MOCHI@@'; dumpsys power | grep -E 'mWakefulness=|mLastGlobal(Wake|Sleep)(Time|Reason)' | head -8", 15).text();
+                + "echo \"$d\" | grep -E '\\[[RS]\\] time=' | tail -n 40; echo '@@MOCHI@@'; dumpsys power | grep -E 'mWakefulness=|mLast(Global)?(Wake|Sleep)Reason' | head -6", 15).text();
         String[] parts = out.split("@@MOCHI@@", -1);
         if (parts.length < 3) return;
         String power = parts[2], head = parts[0].trim(), wake = "";
         Matcher wm = Pattern.compile("mWakefulness=(\\S+)").matcher(power);
         if (wm.find()) wake = wm.group(1).trim();
-        long wakeT = num(P_WAKE_T, power), sleepT = num(P_SLEEP_T, power);
         String wakeR = str(P_WAKE_R, power), sleepR = str(P_SLEEP_R, power);
         diag = head.trim() + "\n· " + wake;
         if (head.matches("(?is).*(hdmi_cec_enabled|mHdmiControlEnabled)[:=]\\s*(false|0).*")) {
@@ -143,24 +144,32 @@ final class Pieza {
             from = msgs.size();
             lastActive = active;
             if (!wake.isEmpty()) lastWake = wake;
-            lastWakeTime = wakeT; lastSleepTime = sleepT;
         }
-        // ── botón de encendido: si lo apretaste, querés la tele prendida (control físico o el de Google Home) ──
-        boolean oursWake = android.os.SystemClock.elapsedRealtime() - Device.lastWakeAt < 30_000;
-        if (wakeT > 0 && wakeT != lastWakeTime) {
-            lastWakeTime = wakeT;
-            Log.i("COMPARTIDA", "El aparato se despertó · motivo de Android: " + wakeR + (oursWake ? " (lo despertó Mochi Hija)" : ""));
-            if (isPowerButton(wakeR, "1") && !oursWake) { powerOn("apretaste el botón de encendido"); return; }
+        // ── La tele se prende SOLO si una persona apretó ENCENDIDO o INICIO en el control de este aparato ──
+        // Cualquier otro despertar (Google Home, Cast, una app, HDMI) deja la tele como está.
+        boolean woke = wake.startsWith("Awake") && !lastWake.isEmpty() && !lastWake.startsWith("Awake");
+        boolean slept = wake.startsWith("Asleep") && !lastWake.isEmpty() && !lastWake.startsWith("Asleep");
+        if (woke) {
+            boolean ours = android.os.SystemClock.elapsedRealtime() - Device.lastWakeAt < 30_000;
+            String r = reasonOf(wakeR, "Waking up|Powering on");
+            boolean key = core.teclas.powerWithin(8000) || core.teclas.homeWithin(8000);
+            boolean user = isUserWake(r) || key;
+            Log.i("COMPARTIDA", "El aparato se despertó (antes: " + lastWake + ") · motivo de Android: " + r
+                    + " · tecla del control: " + (core.teclas.powerWithin(8000) ? "ENCENDIDO" : core.teclas.homeWithin(8000) ? "INICIO" : "ninguna")
+                    + (key ? " · prendo la tele" : ours ? " · lo despertó Mochi Hija" : user ? " · prendo la tele" : " · no es el control: no prendo la tele"));
+            if (key || (user && !ours)) powerOn(core.teclas.homeWithin(8000) && !core.teclas.powerWithin(8000) ? "apretaste Inicio en el control" : "apretaste el botón de encendido");
         }
-        if (sleepT > 0 && sleepT != lastSleepTime) {
-            lastSleepTime = sleepT;
-            Log.i("COMPARTIDA", "El aparato se durmió · motivo de Android: " + sleepR);
-            // con la tele libre (apagada), el botón de encendido duerme el aparato en vez de prender la tele: se corrige
-            // Solo si la tele NO está prendida: si está prendida en otra entrada, apretar el botón fue para apagar.
+        if (slept) {
+            String r = reasonOf(sleepR, "Going to sleep|Sleeping");
             boolean oursSleep = android.os.SystemClock.elapsedRealtime() - Device.lastSleepAt < 30_000;
-            if (isPowerButton(sleepR, "4") && !oursSleep && !busy && !lastActive) {
-                if (tv.equals("on")) Log.i("COMPARTIDA", "La tele está prendida en otra entrada: el botón de encendido no la cambia");
-                else { powerOn("apretaste el botón de encendido con la tele apagada"); return; }
+            boolean pwr = r.toLowerCase().contains("power_button") || r.equals("4") || core.teclas.powerWithin(8000);
+            Log.i("COMPARTIDA", "El aparato se durmió · motivo de Android: " + r + (pwr ? " · botón de encendido" : ""));
+            // Aparato despierto con la tele apagada: el botón de encendido lo duerme en vez de prender la tele; se corrige.
+            // Si la tele está prendida (en esta entrada o en otra), apretarlo fue para apagar: no se toca nada.
+            if (pwr && !oursSleep && !busy && !lastActive && !tv.equals("on")) {
+                lastWake = wake;
+                powerOn("apretaste el botón de encendido con la tele apagada");
+                return;
             }
         }
         Boolean verdict = null;
@@ -218,23 +227,60 @@ final class Pieza {
         }
         // el aparato se durmió (la tele mandó Standby) o se despertó sin que lo despertáramos
         if (!wake.isEmpty() && !wake.equals(lastWake)) {
-            boolean ours = android.os.SystemClock.elapsedRealtime() - Device.lastWakeAt < 30_000;
-            if (wake.startsWith("Asleep")) { if (verdict == null) { verdict = false; reason = "la TV-Box se durmió (tele apagada)"; } }
-            else if (wake.startsWith("Awake") && lastWake.startsWith("Asleep") && !ours && verdict == null) {
-                verdict = true; reason = "alguien despertó la TV-Box";
-            }
+            // Dormirse = tele libre. Despertarse ya NO cuenta como «tele en uso»: la abren Google Home o Cast sin que
+            // nadie mire la tele; en uso queda solo si la prendió el botón (arriba) o si la tele lo dice por CEC.
+            if (wake.startsWith("Asleep")) { if (verdict == null || verdict) { verdict = false; reason = "la TV-Box se durmió"; } holdUntil = 0; }
             lastWake = wake;
+        }
+        // recién se le pidió a la tele que se prenda: mientras arranca todavía dice «en espera»; no vale como «libre»
+        if (verdict != null && !verdict && System.currentTimeMillis() < holdUntil) {
+            Log.i("COMPARTIDA", "La tele todavía está arrancando: no la doy por libre (" + reason + ")");
+            verdict = null;
         }
         if (verdict != null && verdict != busy) setBusy(verdict, reason, true);
     }
 
-    private static long num(Pattern p, String s) { Matcher m = p.matcher(s); try { return m.find() ? Long.parseLong(m.group(1)) : 0; } catch (Exception e) { return 0; } }
     private static String str(Pattern p, String s) { Matcher m = p.matcher(s); return m.find() ? m.group(1) : "?"; }
 
-    /** Android lo anota como «WAKE_REASON_POWER_BUTTON» / «power_button» (o con su número: 1 al despertar, 4 al dormir). */
-    private static boolean isPowerButton(String reason, String code) {
+    /**
+     * Motivo del último despertar o dormida. Primero lo que diga `dumpsys power`; si esta versión de Android no lo
+     * muestra ahí, la última línea del registro del sistema («Waking up from Asleep (uid=…, reason=WAKE_REASON_…»).
+     * Solo se consulta cuando el aparato cambia de estado, no en cada vuelta.
+     */
+    private static String reasonOf(String fromDump, String what) {
+        if (!fromDump.equals("?") && !fromDump.isEmpty()) return fromDump;
+        String out = Shell.run("logcat -d -b system,main -t 400 2>/dev/null | grep -E '(" + what + ").*reason=' | tail -n 1", 10).text();
+        Matcher m = P_LOG_R.matcher(out);
+        if (!m.find()) return "?";
+        return m.group(2) == null || m.group(2).isEmpty() ? m.group(1) : m.group(1) + " (" + m.group(2).trim() + ")";
+    }
+
+    /**
+     * ¿Lo despertó una persona con el control? Botón de encendido (WAKE_REASON_POWER_BUTTON, n.º 1) o una tecla que
+     * despierta, como Inicio (WAKE_REASON_WAKE_KEY, n.º 6). Todo lo demás (APPLICATION, HDMI, CAMERA_LAUNCH, UNKNOWN…:
+     * Google Home, Cast, apps) queda afuera a propósito.
+     */
+    private static boolean isUserWake(String reason) {
         String r = reason.toLowerCase();
-        return r.contains("power_button") || r.contains("power-button") || r.equals(code);
+        return r.contains("power_button") || r.contains("wake_key") || r.equals("1") || r.equals("6");
+    }
+
+    /** Estado de encendido de la tele según Android (`dumpsys hdmi_control`, dirección lógica 0): 0 prendida, 1 en espera, -1 no se sabe. */
+    private static int tvPowerStatus() {
+        String d = Shell.run("dumpsys hdmi_control 2>/dev/null | grep -iE 'logical_address: *0x0+ .*power_status' | head -n 1", 10).text();
+        Matcher m = Pattern.compile("power_status: *(-?\\d)").matcher(d);
+        try { return m.find() ? Integer.parseInt(m.group(1)) : -1; } catch (Exception e) { return -1; }
+    }
+
+    /** Apretaron INICIO en el control (lo avisa [Teclas]). Con el aparato despierto y la tele apagada, la prende. */
+    void homeKey() {
+        if (!enabled() || busy || !lastWake.startsWith("Awake")) return;   // dormido: lo resuelve el despertar
+        if (android.os.SystemClock.elapsedRealtime() - lastOnAt < 20_000) return;
+        int ps = tvPowerStatus();
+        boolean off = tv.equals("off") || ps != 0;   // lo último que dijo la tele manda sobre el dato guardado de Android
+        Log.i("COMPARTIDA", "INICIO en el control · tele: " + (ps == 0 ? "prendida" : ps < 0 ? "estado desconocido" : "en espera (power_status " + ps + ")")
+                + (tv.isEmpty() ? "" : " · último aviso de la tele: " + tv) + (off ? " · la prendo" : " · no hago nada"));
+        if (off) powerOn("apretaste Inicio en el control");
     }
 
     /**
@@ -243,11 +289,19 @@ final class Pieza {
      */
     private void powerOn(String why) {
         if (busy) return;
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now - lastOnAt < 20_000) return;   // ENCENDIDO e INICIO juntos, o la misma tecla vista por dos caminos
+        lastOnAt = now;
+        holdUntil = System.currentTimeMillis() + 45_000;   // cubre el pedido a la tele (hasta ~25 s) más su arranque
         core.pool.execute(() -> core.tvOn(why));
     }
 
-    /** La tele quedó en uso por una orden explícita (botón de encendido o «Encender la tele» en Mochi TV). */
-    void inUse(String why) { if (enabled() && !busy) setBusy(true, why, true); }
+    /** La tele quedó en uso por una orden explícita (botón de encendido, Inicio, o «Encender la tele» en Mochi TV). */
+    void inUse(String why) {
+        if (!enabled()) return;
+        holdUntil = System.currentTimeMillis() + 15_000;   // margen para que la tele termine de arrancar
+        if (!busy) setBusy(true, why, true);
+    }
 
     /** Lo pide el dueño (por si la detección se equivocó): marcar la tele como apagada. */
     void free() { setBusy(false, "lo marcaste a mano", true); core.store.setState("pieza_waiting", false); resumeAt = 0; }

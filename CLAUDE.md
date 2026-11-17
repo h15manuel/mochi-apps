@@ -11,7 +11,9 @@ Apps personales de entretenimiento de Nacho (Android TV y celular). Cada app viv
 (`pieza_mode`, `memory_guard`, `device_name`…; ver `protocolo/PROTOCOLO.md` sección 6), nunca otra APK ni otro paquete.
 Cada aparato tiene **su propio bot de Telegram** y su propia `mailbox_key` (se cargan con `SetupReceiver`). En la TV-Box,
 con `pieza_mode`, la Hija **nunca** prende la tele por su cuenta: solo escucha HDMI‑CEC. Única excepción, porque es una
-orden explícita: el **botón de encendido** (control o Google Home) y «Encender» en Mochi TV (`tv_on`) sí la prenden. Desde la 4.5, Mochi TV (Mamá) maneja
+orden explícita: **ENCENDIDO o INICIO en el control del aparato** y «Encender» en Mochi TV (`tv_on`) sí la prenden.
+Despertar por Google Home, Cast o una app **no** la prende (One Touch Play queda en 0; la Hija manda `onetouchplay` solo
+si el motivo del despertar es `POWER_BUTTON`/`WAKE_KEY` o si `Teclas` vio la tecla en el control real). Desde la 4.5, Mochi TV (Mamá) maneja
 **varias teles** (elegís cuál arriba; ver protocolo sección 7); cada tele además entiende órdenes en su bot (`/ayuda`).
 Cuando una función nueva depende del aparato, va como ajuste por aparato en la Hija y Mamá lo muestra para la tele elegida.
 
@@ -57,6 +59,8 @@ sin que él tenga que explicarlo.
        en esta entrada, sale del directo, cierra las apps y pone el automático en pausa hasta que quede libre.
      - **Reparto entre teles** (`Peers`, `share_streams`, desde 2.11): anuncia en el canal qué directo muestra y salta
        los que ya muestra otra tele (protocolo sección 8). Nunca dos teles con el mismo directo.
+     - **Teclas del control** (`Teclas`, solo con `pieza_mode`, desde 2.18): un `getevent` por Shizuku que avisa cuando
+       aprietan ENCENDIDO o INICIO en el control real (no ve `input keyevent`, Google Home ni Cast).
      - **Guardián de memoria** (`Guard`, solo si `memory_guard`): máximo N apps en segundo plano.
      - **Shizuku**: mantiene la depuración inalámbrica encendida y avisa si la llave se cae o vuelve.
      - **Buzón de Telegram**: atiende órdenes, borra mensajes viejos, responde `/estado` y `/captura`.

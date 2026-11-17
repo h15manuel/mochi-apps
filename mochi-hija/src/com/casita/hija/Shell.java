@@ -101,6 +101,25 @@ final class Shell {
 
     static Result run(String command) { return run(command, 15); }
 
+    interface Lines { /** false = cortar. */ boolean line(String l); }
+
+    /**
+     * Proceso que queda abierto y entrega su salida línea por línea (p. ej. `getevent`). Vuelve cuando el proceso
+     * termina o cuando el receptor devuelve false. Sin límite de tiempo: usar solo en un hilo propio.
+     */
+    static void stream(String command, Lines sink) throws Exception {
+        if (!ready()) return;
+        Process p = (Process) method().invoke(null, new String[]{"sh", "-c", command}, null, null);
+        try {
+            p.getOutputStream().close();
+            java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream(), "UTF-8"), 512);
+            String l;
+            while ((l = r.readLine()) != null) if (!sink.line(l)) break;
+        } finally {
+            try { p.destroy(); } catch (Throwable ignored) { }
+        }
+    }
+
     private static void copy(InputStream in, ByteArrayOutputStream out) {
         byte[] buf = new byte[65536];
         int n;
