@@ -15,10 +15,12 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Captura con Kick en pantalla: la app de Kick protege su video y «screencap» lo deja como un hueco gris oscuro
- * (píxeles exactamente 16,16,16). Se rellena ese hueco con la miniatura del directo que publica Kick (se renueva
- * cada ~1 min) y se pone un cartel «Vista previa». Lo que está encima del video (controles, chat) se respeta.
- * Si algo falla, se usa la captura normal.
+ * Captura con Kick en pantalla: el video de Kick va por la capa de video del chip (decodificador de hardware) y
+ * «screencap» lo deja como un hueco gris oscuro (píxeles exactamente 16,16,16). Ese hueco se rellena con un
+ * **fotograma real del directo** (desde 2.21): se baja el último trozo de ~2 s del mismo directo (HLS, hasta 720p) y
+ * se decodifica su primera imagen, así la captura muestra lo que se ve en ese momento, como con Twitch.
+ * Si eso falla, se usa la miniatura que publica Kick (se renueva cada ~1 min) con el cartel «Vista previa».
+ * Lo que está encima del video (controles, chat) se respeta. Si todo falla, se usa la captura normal.
  */
 final class KickShot {
     private static final int HOLE = 0xFF101010;     // 16,16,16
@@ -36,8 +38,6 @@ final class KickShot {
             String pkg = d.kickPkg();
             String slug = channel(pkg, store);
             if (slug == null) return null;
-            byte[] tb = thumbnail(slug, kick);
-            if (tb == null) return null;
             shot = BitmapFactory.decodeByteArray(screen, 0, screen.length);
             if (shot == null) return null;
             // se trabaja a ≤ maxW de ancho, sin suavizar (así el gris del hueco queda exacto)
@@ -65,17 +65,22 @@ final class KickShot {
             masked = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888);
             px = null;
             work.recycle(); work = null;
-            BitmapFactory.Options o = new BitmapFactory.Options();
-            o.inSampleSize = 1;
-            prev = BitmapFactory.decodeByteArray(tb, 0, tb.length, o);
-            if (prev == null) return null;
+            prev = frame(slug);
+            boolean real = prev != null;
+            if (!real) {
+                byte[] tb = thumbnail(slug, kick);
+                if (tb == null) return null;
+                prev = BitmapFactory.decodeByteArray(tb, 0, tb.length);
+                if (prev == null) return null;
+            }
             out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
             Canvas c = new Canvas(out);
             c.drawColor(Color.BLACK);
             Paint smooth = new Paint(Paint.FILTER_BITMAP_FLAG);
             c.drawBitmap(prev, null, fitCenter(prev.getWidth(), prev.getHeight(), l, t, r + 1, b + 1), smooth);
             c.drawBitmap(masked, 0, 0, null);
-            // cartel
+            // cartel (solo si es la miniatura: el fotograma del directo no lo necesita)
+            if (!real) {
             boolean sound = d.playing(pkg);
             String label = "Vista previa (~1 min) · " + (sound ? "🔊" : "🔇");
             Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -88,9 +93,10 @@ final class KickShot {
             bg.setColor(0xB3000000);
             c.drawRoundRect(box, box.height() / 2, box.height() / 2, bg);
             c.drawText(label, box.left + pad, box.bottom - pad * 1.05f, tp);
+            }
             ByteArrayOutputStream bo = new ByteArrayOutputStream(256 * 1024);
             out.compress(Bitmap.CompressFormat.JPEG, 85, bo);
-            Log.i("CAPTURA", "Kick: vista previa de " + slug);
+            Log.i("CAPTURA", "Kick: " + (real ? "fotograma del directo de " : "vista previa de ") + slug);
             return bo.toByteArray();
         } catch (Throwable e) {
             Log.w("CAPTURA", "Kick: " + e);
@@ -98,6 +104,94 @@ final class KickShot {
         } finally {
             for (Bitmap x : new Bitmap[]{shot, work, prev, out, masked}) if (x != null) x.recycle();
         }
+    }
+
+    // ── fotograma real del directo ──
+    private static final String HLS_HOST = "https://[a-z0-9.-]+\\.live-video\\.net/.*";
+
+    /**
+     * Una imagen del directo tal como sale ahora: último trozo del HLS (hasta 720p, ~1 MB) y su primer fotograma.
+     * Todo en memoria y se suelta al terminar. null si algo no sale (se usa la miniatura).
+     */
+    private static Bitmap frame(String slug) {
+        long t0 = android.os.SystemClock.elapsedRealtime();
+        android.media.MediaMetadataRetriever mr = null;
+        try {
+            Map<String, String> h = new HashMap<>();
+            h.put("Accept", "application/json");
+            h.put("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36");
+            JSONObject data = Net.json("GET", "https://kick.com/api/v2/channels/" + slug + "/livestream", h, null, null, 10000).optJSONObject("data");
+            String master = data == null ? "" : data.optString("playback_url");
+            if (!master.matches(HLS_HOST)) return null;
+            String variant = variant(new String(Net.raw("GET", master, null, null, null, 10000), "UTF-8"), master);
+            if (variant == null) return null;
+            String seg = lastSegment(new String(Net.raw("GET", variant, null, null, null, 10000), "UTF-8"), variant);
+            if (seg == null) return null;
+            byte[] ts = Net.raw("GET", seg, null, null, null, 15000);
+            if (ts.length < 20_000 || ts.length > 6_000_000) { Log.w("CAPTURA", "Kick directo: trozo de " + ts.length + " bytes"); return null; }
+            mr = new android.media.MediaMetadataRetriever();
+            mr.setDataSource(new Mem(ts));
+            Bitmap b = mr.getFrameAtTime();
+            String how = "predeterminado";
+            if (b == null) { b = mr.getFrameAtTime(0, android.media.MediaMetadataRetriever.OPTION_NEXT_SYNC); how = "primer fotograma clave"; }
+            if (b == null) { Log.w("CAPTURA", "Kick directo: no pude decodificar el trozo (" + (ts.length >> 10) + " kB)"); return null; }
+            Log.i("CAPTURA", "Kick directo: " + b.getWidth() + "x" + b.getHeight() + " de un trozo de " + (ts.length >> 10) + " kB en "
+                    + (android.os.SystemClock.elapsedRealtime() - t0) + " ms (" + how + ")");
+            return b;
+        } catch (Throwable e) {
+            Log.w("CAPTURA", "Kick directo: " + e);
+            return null;
+        } finally {
+            if (mr != null) try { mr.release(); } catch (Throwable ignored) { }
+        }
+    }
+
+    /** De la lista maestra, la calidad más alta que no pase de 720 de alto (o la más chica si todas pasan). */
+    private static String variant(String m3u8, String base) throws Exception {
+        String best = null, small = null;
+        int bestH = -1, smallH = Integer.MAX_VALUE, h = 0;
+        boolean inf = false;
+        for (String line : m3u8.split("\n")) {
+            line = line.trim();
+            if (line.startsWith("#EXT-X-STREAM-INF")) {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("RESOLUTION=\\d+x(\\d+)").matcher(line);
+                h = m.find() ? Integer.parseInt(m.group(1)) : 0;
+                inf = true;
+            } else if (inf && !line.isEmpty() && !line.startsWith("#")) {
+                inf = false;
+                String u = new java.net.URL(new java.net.URL(base), line).toString();
+                if (!u.matches(HLS_HOST)) continue;
+                if (h <= 720 && h > bestH) { bestH = h; best = u; }
+                if (h < smallH) { smallH = h; small = u; }
+            }
+        }
+        return best != null ? best : small;
+    }
+
+    /** El último trozo completo de la lista (los «PREFETCH» todavía no terminaron). */
+    private static String lastSegment(String m3u8, String base) throws Exception {
+        String last = null;
+        for (String line : m3u8.split("\n")) {
+            line = line.trim();
+            if (!line.isEmpty() && !line.startsWith("#")) last = line;
+        }
+        if (last == null) return null;
+        String u = new java.net.URL(new java.net.URL(base), last).toString();
+        return u.matches(HLS_HOST) ? u : null;
+    }
+
+    /** El trozo en memoria, para el decodificador (sin archivos). */
+    private static final class Mem extends android.media.MediaDataSource {
+        private final byte[] d;
+        Mem(byte[] d) { this.d = d; }
+        @Override public int readAt(long pos, byte[] buf, int off, int size) {
+            if (pos >= d.length) return -1;
+            int n = (int) Math.min(size, d.length - pos);
+            System.arraycopy(d, (int) pos, buf, off, n);
+            return n;
+        }
+        @Override public long getSize() { return d.length; }
+        @Override public void close() { }
     }
 
     private static Rect fitCenter(int sw, int sh, int l, int t, int r, int b) {
