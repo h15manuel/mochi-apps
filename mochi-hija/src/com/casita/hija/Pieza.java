@@ -162,11 +162,11 @@ final class Pieza {
         if (slept) {
             String r = reasonOf(sleepR, "Going to sleep|Sleeping");
             boolean oursSleep = android.os.SystemClock.elapsedRealtime() - Device.lastSleepAt < 30_000;
-            boolean power = r.toLowerCase().contains("power_button") || r.equals("4") || core.teclas.powerWithin(8000);
-            Log.i("COMPARTIDA", "El aparato se durmió · motivo de Android: " + r + (power ? " · botón de encendido" : ""));
+            boolean pwr = r.toLowerCase().contains("power_button") || r.equals("4") || core.teclas.powerWithin(8000);
+            Log.i("COMPARTIDA", "El aparato se durmió · motivo de Android: " + r + (pwr ? " · botón de encendido" : ""));
             // Aparato despierto con la tele apagada: el botón de encendido lo duerme en vez de prender la tele; se corrige.
             // Si la tele está prendida (en esta entrada o en otra), apretarlo fue para apagar: no se toca nada.
-            if (power && !oursSleep && !busy && !lastActive && !tv.equals("on")) {
+            if (pwr && !oursSleep && !busy && !lastActive && !tv.equals("on")) {
                 lastWake = wake;
                 powerOn("apretaste el botón de encendido con la tele apagada");
                 return;
