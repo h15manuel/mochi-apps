@@ -37,7 +37,7 @@ final class KickShot {
         try {
             String pkg = d.kickPkg();
             String slug = channel(pkg, store);
-            if (slug == null) return null;
+            if (slug == null) { Log.i("CAPTURA", "Kick: no sé qué canal está abierto; captura normal"); return null; }
             shot = BitmapFactory.decodeByteArray(screen, 0, screen.length);
             if (shot == null) return null;
             // se trabaja a ≤ maxW de ancho, sin suavizar (así el gris del hueco queda exacto)
@@ -49,19 +49,35 @@ final class KickShot {
             w = work.getWidth(); h = work.getHeight();
             int[] px = new int[w * h];
             work.getPixels(px, 0, w, 0, 0, w, h);
+            // El hueco es el color oscuro que más se repite: 16,16,16 cuando el decodificador entrega imágenes vacías,
+            // o el fondo de la app (p. ej. 7,8,9) cuando el video va entero por la capa del chip y no deja nada.
+            int hole = HOLE;
+            {
+                HashMap<Integer, int[]> count = new HashMap<>();
+                int top = 0, topC = 0;
+                for (int y = 0; y < h; y += 4) {
+                    int row = y * w;
+                    for (int x = 0; x < w; x += 4) {
+                        int[] k = count.get(px[row + x]);
+                        if (k == null) { k = new int[1]; count.put(px[row + x], k); }
+                        if (++k[0] > topC) { topC = k[0]; top = px[row + x]; }
+                    }
+                }
+                if (topC > 0 && Color.red(top) <= 24 && Color.green(top) <= 24 && Color.blue(top) <= 24) hole = top;
+            }
             int l = w, t = h, r = -1, b = -1, n = 0;
             for (int y = 0; y < h; y++) {
                 int row = y * w;
                 for (int x = 0; x < w; x++) {
-                    if (px[row + x] == HOLE) { n++; if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y; }
+                    if (px[row + x] == hole) { n++; if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y; }
                 }
             }
             long area = (long) (r - l + 1) * (b - t + 1);
             if (r < 0 || n < w * h / 12 || area < (long) w * h / 6 || n < area * 6 / 10) {
-                Log.i("CAPTURA", "Kick: no encontré el hueco del video");
+                Log.i("CAPTURA", "Kick: no encontré el hueco del video (color " + Color.red(hole) + "," + Color.green(hole) + "," + Color.blue(hole) + ", " + (n * 100L / (w * h)) + "% de la pantalla)");
                 return null;
             }
-            for (int i = 0; i < px.length; i++) if (px[i] == HOLE) px[i] = 0;   // el hueco, transparente
+            for (int i = 0; i < px.length; i++) if (px[i] == hole) px[i] = 0;   // el hueco, transparente
             masked = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888);
             px = null;
             work.recycle(); work = null;
