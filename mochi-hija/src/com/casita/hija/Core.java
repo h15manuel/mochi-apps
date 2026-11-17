@@ -14,7 +14,7 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "2.19";
+    static final String VERSION = "2.20";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
     static final int PROTO = 11;
     final Store store;

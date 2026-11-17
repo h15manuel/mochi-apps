@@ -277,8 +277,14 @@ final class Pieza {
     void homeKey() {
         if (!enabled()) return;
         if (busy) { Log.i("COMPARTIDA", "INICIO en el control · la tele ya está en uso: no hago nada"); return; }
-        if (!lastWake.startsWith("Awake")) { Log.i("COMPARTIDA", "INICIO en el control · el aparato estaba dormido (" + lastWake + "): lo resuelve el despertar"); return; }
         if (android.os.SystemClock.elapsedRealtime() - lastOnAt < 20_000 || core.turningOn()) { Log.i("COMPARTIDA", "INICIO en el control · ya hay un encendido en curso"); return; }
+        if (!lastWake.startsWith("Awake")) {
+            // En la TV-Box, INICIO no despierta el aparato dormido (solo ENCENDIDO lo hace): no hay despertar que esperar.
+            // tvOn() lo despierta (despertar propio, con One Touch Play en 0) y le pide a la tele que se prenda.
+            Log.i("COMPARTIDA", "INICIO en el control · el aparato estaba dormido (" + lastWake + "): lo despierto y prendo la tele");
+            powerOn("apretaste Inicio en el control");
+            return;
+        }
         int ps = tvPowerStatus();
         boolean off = tv.equals("off") || ps != 0;   // lo último que dijo la tele manda sobre el dato guardado de Android
         Log.i("COMPARTIDA", "INICIO en el control · tele: " + (ps == 0 ? "prendida" : ps < 0 ? "estado desconocido" : "en espera (power_status " + ps + ")")
