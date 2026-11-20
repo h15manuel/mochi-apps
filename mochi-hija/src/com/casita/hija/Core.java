@@ -14,7 +14,7 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "2.21";
+    static final String VERSION = "2.22";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
     static final int PROTO = 11;
     final Store store;
@@ -40,6 +40,7 @@ final class Core {
     final Guard guard;
     final Peers peers;
     final Teclas teclas;
+    final Llave llave;
     final Context ctx;
 
     Core(Context ctx) {
@@ -61,6 +62,7 @@ final class Core {
         guard = new Guard(this);
         peers = new Peers(this);
         teclas = new Teclas(this);
+        llave = new Llave(this);
         if (pieza.enabled() || guard.enabled()) Log.i("ARRANQUE", "Tele compartida: " + (pieza.enabled() ? "sí" : "no") + " · guardián de memoria: " + (guard.enabled() ? "máx. " + guard.max() : "no"));
     }
 
@@ -127,7 +129,7 @@ final class Core {
                 + (guard.enabled() ? "🧹 Memoria: máximo " + guard.max() + " apps · " + (guard.lastText.isEmpty() ? "revisando…" : guard.lastText) + "\n" : "")
                 + "🔀 Reparto entre teles: " + peers.text() + "\n"
                 + "🌡 Chip: " + temp + "\n"
-                + "Shizuku: " + (Shell.ready() ? "listo" : "no responde")
+                + "Shizuku: " + (Shell.ready() ? "listo" : "no responde" + (llave.normal() ? " · tele normal (el control y Google Home la prenden)" : ""))
                 + (System.currentTimeMillis() / 1000 - conflict < 3600 ? "\n⚠️ Otro aparato está usando este mismo bot de Telegram" : "");
     }
 
@@ -144,8 +146,11 @@ final class Core {
             if (!ok && !warned && System.currentTimeMillis() - downSince > 90_000) {
                 warned = true;
                 try { telegram.event("shizuku", new JSONObject().put("ok", false)); } catch (Exception ignored) { }
-                notify("⚠️ Shizuku no responde: la tele no se puede controlar. En la tele abrí Shizuku y tocá «Iniciar».");
+                notify("⚠️ Shizuku no responde: la tele no se puede controlar."
+                        + (store.secrets.optString("shizuku_auth", "").isEmpty() ? "" : " Intento iniciarlo solo;")
+                        + " si no vuelve, en la tele abrí Shizuku y tocá «Iniciar».");
             }
+            try { llave.tick(ok, ok ? 0 : System.currentTimeMillis() - downSince); } catch (Exception e) { Log.w("SHIZUKU", "llave: " + e); }
             if (ok) {
                 if (warned) {
                     try { telegram.event("shizuku", new JSONObject().put("ok", true)); } catch (Exception ignored) { }

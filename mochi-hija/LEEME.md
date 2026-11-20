@@ -1,5 +1,14 @@
 # Mochi Hija 2.7 — una sola app para el Chromecast y la TV-Box de la pieza
 
+> **2.22 (versionCode 33): si Shizuku se cae, la tele funciona normal y la Hija intenta revivirlo.**
+> Una sola vez por aparato, por ADB:
+> ```
+> adb shell pm grant com.casita.hija android.permission.WRITE_SECURE_SETTINGS
+> adb shell am broadcast -n com.casita.hija/.SetupReceiver --es shizuku_auth <código de Shizuku → Automatización>
+> ```
+> Con Tele compartida y Shizuku caído >90 s: One Touch Play en 1 (el control y Google Home prenden la tele); al volver
+> Shizuku, otra vez en 0. Reintentos de inicio a los 2, 4, 8 y cada 15 min (registro `SHIZUKU`).
+>
 > **2.9 (versionCode 20):** capturas con Kick en pantalla. Kick protege su video y la captura lo deja como un
 > recuadro gris; ahora ese recuadro se rellena con la miniatura del directo que publica Kick (se renueva cada ~1 min), con el
 > cartel «Vista previa (~1 min) · 🔊/🔇». Se respetan los controles y el chat que están encima, y si algo falla sale la

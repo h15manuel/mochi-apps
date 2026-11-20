@@ -343,6 +343,12 @@ final class Pieza {
         }
     }
 
+    /** Shizuku volvió tras dejar la tele normal (Llave): One Touch Play vuelve a 0 ya, sin esperar los 10 minutos. */
+    void recheckOneTouchPlay() {
+        otpCheckedAt = 0;
+        guardOneTouchPlay();
+    }
+
     /** One Touch Play prende la tele al despertar el aparato: con «Tele compartida» tiene que quedar apagado. */
     void guardOneTouchPlay() {
         if (core.turningOn()) return;   // durante un encendido a pedido el ajuste está en 1 a propósito

@@ -9,12 +9,12 @@ import android.os.Bundle;
  * Carga o cambia las claves por ADB (solo el shell puede mandarlo: está protegido con el permiso DUMP).
  * adb shell am broadcast -n com.casita.hija/.SetupReceiver --es telegram_token … --es mailbox_key … \
  *     --el mailbox_channel … --el owner_chat … --es twitch_client_id … --es twitch_client_secret …
- *     [--es kick_client_id … --es kick_client_secret …] [--ez pieza_mode true --ez memory_guard true --es device_name "TV-Box pieza"]
+ *     [--es kick_client_id … --es kick_client_secret …] [--es shizuku_auth … (código de automatización de Shizuku)] [--ez pieza_mode true --ez memory_guard true --es device_name "TV-Box pieza"]
  * Solo se cambia lo que venga; lo demás queda igual.
  */
 public class SetupReceiver extends BroadcastReceiver {
     private static final String[] TEXT = {"telegram_token", "mailbox_key", "twitch_client_id", "twitch_client_secret", "eventsub_refresh_token",
-            "kick_client_id", "kick_client_secret"};
+            "kick_client_id", "kick_client_secret", "shizuku_auth"};
     /** Ajustes del aparato (no son claves) que conviene dejar listos al instalar: --ez pieza_mode true, --es device_name … */
     private static final String[] CFG_BOOL = {"pieza_mode", "memory_guard", "share_streams"};
     private static final String[] CFG_TEXT = {"device_name"};
