@@ -40,13 +40,18 @@ final class Llave {
         return core.ctx.checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") == PackageManager.PERMISSION_GRANTED;
     }
 
-    private boolean put(String key, int value) {
+    boolean put(String key, int value) {
         try {
             return android.provider.Settings.Global.putInt(core.ctx.getContentResolver(), key, value);
         } catch (Throwable t) {
             Log.w("SHIZUKU", "no pude cambiar " + key + ": " + t.getClass().getSimpleName());
             return false;
         }
+    }
+
+    /** Lee un ajuste global sin Shizuku; null si Android no lo deja leer. */
+    String get(String key) {
+        try { return android.provider.Settings.Global.getString(core.ctx.getContentResolver(), key); } catch (Throwable t) { return null; }
     }
 
     private static boolean binderAlive() {

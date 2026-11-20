@@ -174,6 +174,7 @@ final class Pieza {
         }
         Boolean verdict = null;
         String reason = null;
+        boolean tvAsks = false;   // la tele preguntó «¿quién transmite?» (se acaba de prender o cambió de entrada)
         for (int i = from; i < msgs.size(); i++) {
             String[] x = msgs.get(i);
             String dir = x[1], op = x[5], p = x[6].replace(":", "");
@@ -212,10 +213,18 @@ final class Pieza {
                     if (addr.equals(myPa)) { verdict = true; reason = "la tele muestra esta entrada"; }
                 } break;
                 case "82": if (myPa != null && !addr.isEmpty() && !addr.equals(myPa)) { verdict = false; reason = "otro aparato pasó a la pantalla"; } break;
-                case "85": if (src == 0 && active) { verdict = true; reason = "la tele se prendió en esta entrada"; } break;
+                case "85": if (src == 0 && active) { verdict = true; reason = "la tele se prendió en esta entrada"; }
+                    if (src == 0) tvAsks = true;
+                    break;
                 case "44": if (myLa >= 0 && dst == myLa) { verdict = true; reason = "usaron el control de la tele"; } break;
                 default: break;
             }
+        }
+        // La prendieron con SU control y este aparato duerme: si la tele quedó en esta entrada mostraría «sin señal».
+        // Se despierta el aparato SIN pedir nada a la tele (One Touch Play en 0: no le cambia la entrada).
+        if (tvAsks && wake.startsWith("Asleep") && !core.turningOn()) {
+            Log.i("COMPARTIDA", "La tele se prendió y este aparato dormía: lo despierto (sin cambiarle la entrada a la tele)");
+            core.pool.execute(core.device::wake);
         }
         // ¿Android dice que somos la fuente activa? (solo el cambio de no → sí cuenta)
         if (active && !lastActive && verdict == null && lastWake.length() > 0) { verdict = true; reason = "la TV-Box pasó a ser la fuente activa"; }
@@ -271,6 +280,17 @@ final class Pieza {
         String d = Shell.run("dumpsys hdmi_control 2>/dev/null | grep -iE 'logical_address: *0x0+ .*power_status' | head -n 1", 10).text();
         Matcher m = Pattern.compile("power_status: *(-?\\d)").matcher(d);
         try { return m.find() ? Integer.parseInt(m.group(1)) : -1; } catch (Exception e) { return -1; }
+    }
+
+    /**
+     * Apretaron ENCENDIDO en el control (lo avisa [Teclas], al instante). Si el aparato estaba dormido, el botón lo
+     * despierta: se pide el encendido ya, sin esperar a la próxima vuelta (que tardaba hasta ~3 s en notar el despertar).
+     * Con el aparato despierto no se hace nada acá: el botón lo duerme y eso lo resuelve la vuelta normal.
+     */
+    void powerKey() {
+        if (!enabled() || busy || tv.equals("on") || !lastWake.startsWith("Asleep")) return;
+        Log.i("COMPARTIDA", "ENCENDIDO en el control con el aparato dormido · prendo la tele ya");
+        powerOn("apretaste el botón de encendido");
     }
 
     /** Apretaron INICIO en el control (lo avisa [Teclas]). Con el aparato despierto y la tele apagada, la prende. */

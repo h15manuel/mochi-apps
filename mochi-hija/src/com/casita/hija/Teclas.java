@@ -42,6 +42,7 @@ final class Teclas {
                         String k = m.group(1);
                         if (k.equals("KEY_POWER") || k.equals("0074")) {
                             powerAt = android.os.SystemClock.elapsedRealtime();
+                            core.pool.execute(core.pieza::powerKey);
                         } else if (k.equals("KEY_HOMEPAGE") || k.equals("KEY_HOME") || k.equals("00ac") || k.equals("0066")) {
                             homeAt = android.os.SystemClock.elapsedRealtime();
                             core.pool.execute(core.pieza::homeKey);

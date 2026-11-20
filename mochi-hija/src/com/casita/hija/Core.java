@@ -14,7 +14,7 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "2.22";
+    static final String VERSION = "2.23";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
     static final int PROTO = 11;
     final Store store;
@@ -302,21 +302,30 @@ final class Core {
     }
 
     /** «Una pulsación para reproducir»: prende la TV y le pide que cambie a la entrada del Chromecast. */
-    private boolean oneTouchPlay() {
+    private boolean oneTouchPlay() { return oneTouchPlay(false); }
+
+    /**
+     * Igual, pero lo más rápido posible (encendido a pedido): el ajuste se cambia sin Shizuku si la Hija tiene
+     * WRITE_SECURE_SETTINGS, y despertar + orden van en un solo proceso (antes: dumpsys, tecla, 1,2 s de espera y
+     * tres procesos más; ~2,8 s hasta que salía «Text View On»).
+     */
+    private boolean oneTouchPlay(boolean wakeFirst) {
         // En algunos equipos (TV-Box Amlogic, Android 14) con el ajuste «one touch play» en 0 Android rechaza también
         // esta orden manual («oneTouchPlay switch is disabled!») y no sale nada por CEC. Se activa solo mientras dura
         // la orden y se deja COMO ESTABA: en 0 donde estaba en 0 (Tele compartida), en 1 donde estaba en 1 (Chromecast).
         // La acción de Android sigue corriendo aunque el ajuste vuelva a 0.
         final String key = "hdmi_control_one_touch_play_enabled";
-        String before = Shell.run("settings get global " + key, 6).text().trim();
-        boolean flip = before.equals("0");
+        boolean api = llave.canWrite();
+        String before = api ? llave.get(key) : null;
+        if (before == null) { api = false; before = Shell.run("settings get global " + key, 6).text(); }
+        boolean flip = before.trim().equals("0");
         try {
-            if (flip) Shell.run("settings put global " + key + " 1", 6);
-            Shell.Result r = Shell.run("cmd hdmi_control onetouchplay", 22);
+            if (flip && !(api && llave.put(key, 1))) Shell.run("settings put global " + key + " 1", 6);
+            Shell.Result r = Shell.run((wakeFirst ? "input keyevent 224; " : "") + "cmd hdmi_control onetouchplay", 22);
             String t = r.text().toLowerCase();
             return r.code == 0 && !t.contains("fail") && !t.contains("timed out");
         } finally {
-            if (flip) Shell.run("settings put global " + key + " 0", 6);
+            if (flip && !(api && llave.put(key, 0))) Shell.run("settings put global " + key + " 0", 6);
         }
     }
 
@@ -344,7 +353,12 @@ final class Core {
             boolean sent;
             String tvBefore = pieza.tv;
             synchronized (device.lock) {
-                device.wake();
+                if (pieza.enabled()) {
+                    // camino rápido: despertar y orden en un solo paso (One Touch Play sigue en 0 fuera de la orden)
+                    Device.lastWakeAt = android.os.SystemClock.elapsedRealtime();
+                    sent = oneTouchPlay(true);
+                } else sent = false;
+                if (!pieza.enabled()) device.wake();
                 if (!pieza.enabled() && !Shell.run("cmd hdmi_control cec_setting get hdmi_cec_enabled", 8).text().replace(" ", "").contains("=1")) {
                     store.setState("cec_cleanup_pending", true);
                     if (!setCec(true)) { result("❌ No pude prender la tele: Android no activó HDMI-CEC"); return; }
@@ -353,7 +367,7 @@ final class Core {
                 }
                 // Una sola orden: Android la repite solo cada 2 s. Lo que devuelve el comando no sirve como resultado
                 // («timed out» a los pocos segundos aunque la tele termine prendiendo, que tarda 12–23 s).
-                sent = oneTouchPlay();
+                if (!pieza.enabled()) sent = oneTouchPlay();
             }
             // El resultado lo da la tele: hasta 30 s mirando su estado (0 = prendida, 2 = prendiéndose)
             int ps = -1;
