@@ -63,7 +63,7 @@ final class HomeFeed {
                 muvixError = null;
             } catch (Exception e) {
                 if (muvix == null) muvix = Muvix.cached();
-                muvixError = "No pude leer la cartelera de Muvix";
+                muvixError = "No pude leer la cartelera de Muvix" + (e.getMessage() == null ? "" : " (" + e.getMessage() + ")");
                 changed = true;
             }
             // TMDB

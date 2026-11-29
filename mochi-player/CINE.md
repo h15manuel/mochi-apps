@@ -21,7 +21,8 @@ elegir asientos y pagar en el teléfono. Atrás cierra el QR y después vuelve a
 
 ## Cómo se lee Muvix (MuvixParse / Muvix)
 Muvix no tiene API: se leen sus páginas públicas, del mismo sistema de boletería de su web.
-- `https://muvix.cl/Browsing`: `#home-now-showing` → `div.movie-container[data-cinema]` (Talca = `02`, La Fábrica = `01`),
+- `https://muvix.cl/Browsing` (la lista la arma su JavaScript: se carga en un WebView invisible, sin imágenes y solo
+  en muvix.cl, se espera a que aparezcan las películas y se lee el HTML armado — `MuvixRender`): `#home-now-showing` → `div.movie-container[data-cinema]` (Talca = `02`, La Fábrica = `01`),
   `div.pre-buy` = preventa, `.experiences-view` = AERA/MX4D. `#home-coming-soon` → fecha en el `h2`.
 - `https://muvix.cl/Browsing/Movies/Details/{código}`: datos de la película y `#show-times` →
   `film-item[data-cinema=02]` → `div.session[data-date]` → `session-group` (sala por su imagen, `span.format`) →

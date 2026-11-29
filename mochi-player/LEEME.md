@@ -1,6 +1,11 @@
 # Mochi Player — reproductor de streams para la tele (com.casita.player)
 
-## Versión actual: 2.0 (versionCode 8) — 29/11/2026
+## Versión actual: 2.0.1 (versionCode 9) — 29/11/2026
+- Arreglo: la portada de muvix.cl arma la lista de películas con JavaScript (el servidor la manda vacía). Ahora se lee
+  ya armada con un WebView invisible (`MuvixRender`); las fichas con horarios se siguen leyendo directo. El aviso de
+  error ahora dice el motivo.
+
+## Versión 2.0 (versionCode 8) — 29/11/2026
 - **Inicio nuevo** (Material 3 Expressive, para la tele): destacado con fondo de TMDB, accesos rápidos (abrir enlace,
   pegar y ver), cartelera de **Muvix Go Florida Talca** con preventas y próximos estrenos, estrenos y tendencias de TMDB.
 - **Ficha de cine** con todas las funciones por día, sala y formato, y **QR para comprar** en el teléfono. Ver `CINE.md`.

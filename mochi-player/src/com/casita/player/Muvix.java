@@ -44,7 +44,8 @@ final class Muvix {
             }
             if (!force && home != null && System.currentTimeMillis() - home.time < HOME_TTL) return home;
         }
-        String html = get(MuvixParse.BASE + "/Browsing");
+        // la lista la arma el JavaScript de la página: se lee ya armada (las fichas sí vienen completas del servidor)
+        String html = MuvixRender.homeHtml(c, 45000);
         Home h = parseHome(html, System.currentTimeMillis());
         if (h.now.isEmpty() && h.soon.isEmpty()) throw new Exception("La página de Muvix no trajo películas");
         writeCache(c, "home", html);
