@@ -1,6 +1,10 @@
 # Mochi Player — reproductor de streams para la tele (com.casita.player)
 
-## Versión actual: 2.4 (versionCode 15) — 29/11/2026
+## Versión actual: 2.4.1 (versionCode 16) — 29/11/2026
+- Arreglo: las flechas ←/→ quedaban atrapadas en las grillas y listas (capítulos ↔ temporadas, canales ↔ grupos de IPTV)
+  por el freno de filas de la 2.2. Ahora las grillas y listas manejan sus propias flechas y en su borde pasan al lado.
+
+## Versión 2.4 (versionCode 15) — 29/11/2026
 - **Series:** la ficha deja la información compacta arriba; abajo, ocupando todo el espacio, las **temporadas en una
   columna lateral** (con su número de capítulos) y los **capítulos en una grilla de 3 columnas** con su imagen de TMDB,
   número, nombre y duración. Al recorrer las temporadas se carga la que queda quieta. Airi cuenta el resumen de cada

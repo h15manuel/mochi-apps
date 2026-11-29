@@ -3199,7 +3199,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
         int k = e.getKeyCode();
         if (k != KeyEvent.KEYCODE_DPAD_LEFT && k != KeyEvent.KEYCODE_DPAD_RIGHT) return false;
         View f = getCurrentFocus();
-        if (f == null || f == bar || f instanceof EditText || !(f.getParent() instanceof LinearLayout)) return false;   // la barra adelanta; en un texto, ←/→ mueven el cursor
+        // la barra adelanta; en un texto, ←/→ mueven el cursor; las grillas y listas (capítulos, canales, temporadas)
+        // manejan sus propias flechas y, en su borde, el foco pasa a lo que está al lado
+        if (f == null || f == bar || f instanceof EditText || f instanceof android.widget.AbsListView || !(f.getParent() instanceof LinearLayout)) return false;
         LinearLayout row = (LinearLayout) f.getParent();
         if (row.getOrientation() != LinearLayout.HORIZONTAL) return false;
         if (e.getAction() != KeyEvent.ACTION_DOWN) return true;
@@ -3207,6 +3209,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         for (int j = i + d; j >= 0 && j < row.getChildCount(); j += d) {
             View v = row.getChildAt(j);
             if (v.getVisibility() == View.VISIBLE && v.isFocusable()) { v.requestFocus(); return true; }
+            if (v.getVisibility() == View.VISIBLE && v instanceof ViewGroup && v.requestFocus(d < 0 ? View.FOCUS_LEFT : View.FOCUS_RIGHT)) return true;
         }
         return true;   // punta de la fila: se queda ahí
     }
