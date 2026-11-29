@@ -1,6 +1,13 @@
 # Mochi Player — reproductor de streams para la tele (com.casita.player)
 
-## Versión actual: 1.2 (versionCode 3) — 10/11/2026
+## Versión actual: 1.3 (versionCode 4) — 28/11/2026
+- **Películas y series** (nuevo): buscar con Enter, resultados con imagen, nombre, año y tipo; en las series, temporada y
+  episodio; subtítulos en español y servidor preferido (opcional). Se ve el **embed público de BingeAPI** en un WebView a
+  pantalla completa (`EmbedActivity`, proceso `:web`), con puntero manejable con la cruceta y PiP. Metadatos de TMDB si hay
+  clave cargada en la tele; si no, búsqueda por ID de IMDb/TMDB. Detalle, control y dónde va la clave: `CATALOGO.md`.
+  El reproductor de siempre no cambió.
+
+## Versión 1.2 (versionCode 3) — 10/11/2026
 - **Portada con pestañas: Inicio · IPTV · Videos.** Atrás: de las tarjetas a las pestañas, de ahí a Inicio, y recién ahí sale.
 - **Recientes separados:** canales (`chrecents`, con logotipo) y videos (`recents`, con miniatura, duración y dónde quedaste).
 - **IPTV:** varias listas a la vez (Añadir lista); cada lista muestra Buscar, Todos, sus Favoritos y sus **grupos**.

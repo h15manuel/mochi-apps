@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.casita.player" android:versionCode="3" android:versionName="1.2">
+    package="com.casita.player" android:versionCode="4" android:versionName="1.3">
     <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="34"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -51,6 +51,13 @@
                 <data android:mimeType="text/plain"/>
             </intent-filter>
         </activity>
+        <!-- Embed de BingeAPI en un WebView, en su propio proceso para no quitarle memoria al reproductor -->
+        <activity android:name=".EmbedActivity" android:exported="false" android:process=":web"
+            android:screenOrientation="sensorLandscape" android:supportsPictureInPicture="true" android:resizeableActivity="true"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
+            android:hardwareAccelerated="true"/>
+        <!-- Clave de TMDB por ADB: solo el shell (permiso DUMP) puede mandarla -->
+        <receiver android:name=".SetupReceiver" android:exported="true" android:permission="android.permission.DUMP"/>
         <provider android:name=".ListsProvider" android:authorities="com.casita.player.lists" android:exported="true"/>
     </application>
 </manifest>
