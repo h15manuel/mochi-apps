@@ -1829,6 +1829,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
     // ---------------------------------------------------------------- teclas
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        if (e.getAction() == KeyEvent.ACTION_UP && e.getKeyCode() >= KeyEvent.KEYCODE_DPAD_UP && e.getKeyCode() <= KeyEvent.KEYCODE_DPAD_RIGHT) {
+            h.removeCallbacks(airiTrack); h.postDelayed(airiTrack, 220);
+        }
         if (sheetBox.getVisibility() == View.VISIBLE) {
             if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) { if (e.getAction() == KeyEvent.ACTION_UP) closeSheet(); return true; }
             return super.dispatchKeyEvent(e);
@@ -2148,16 +2151,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
         airi = new Airi(this, mono);
         // Airi mira lo seleccionado y se aparta si lo tapa (después de que la lista termina de desplazarse)
-        root.getViewTreeObserver().addOnGlobalFocusChangeListener((o, n) -> {
-            if (n == null) return;
-            h.postDelayed(() -> {
-                if (!n.isFocused() || !n.isShown() || !airi.browse) return;
-                int[] p1 = new int[2], p2 = new int[2];
-                n.getLocationOnScreen(p1); airi.getLocationOnScreen(p2);
-                float l = p1[0] - p2[0], t = p1[1] - p2[1];
-                airi.setFocus(new android.graphics.RectF(l, t, l + n.getWidth() * n.getScaleX(), t + n.getHeight() * n.getScaleY()));
-            }, 180);
-        });
+        root.getViewTreeObserver().addOnGlobalFocusChangeListener((o, n) -> { h.removeCallbacks(airiTrack); h.postDelayed(airiTrack, 180); });
         airi.setVisibility(View.INVISIBLE);
         airi.ideas = this::airiTip;
         root.addView(airi, new FrameLayout.LayoutParams(-1, -1));
@@ -3112,6 +3106,17 @@ public class PlayerActivity extends Activity implements Player.Listener {
         heroDots.setText(d.toString().trim());
         heroPlay.setContentDescription("Ver ahora " + t.name);
     }
+
+    /** Le dice a Airi qué está seleccionado (en una grilla o lista, la tarjeta elegida, no la grilla entera). */
+    final Runnable airiTrack = () -> {
+        View n = getCurrentFocus();
+        if (n == null || !n.isShown() || airi == null || !airi.browse) return;
+        if (n instanceof android.widget.AbsListView) { View sel = ((android.widget.AbsListView) n).getSelectedView(); if (sel != null) n = sel; }
+        int[] p1 = new int[2], p2 = new int[2];
+        n.getLocationOnScreen(p1); airi.getLocationOnScreen(p2);
+        float l = p1[0] - p2[0], t = p1[1] - p2[1];
+        airi.setFocus(new android.graphics.RectF(l, t, l + n.getWidth() * n.getScaleX(), t + n.getHeight() * n.getScaleY()));
+    };
 
     final java.util.Random tipRnd = new java.util.Random();
     String lastTip;
