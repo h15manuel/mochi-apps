@@ -51,8 +51,12 @@ final class CatalogScreen {
     private View seasonScroll;
     private ImageView dPoster;
     private TextView dName, dMeta, dOverview, dState, dRetry;
-    private ListView episodes;
-    private PlayerActivity.Rows epRows;
+    private GridView episodes;
+    private EpAdapter epAdapter;
+    private ListView seasonsLv;
+    private PlayerActivity.Rows seasonRows;
+    private LinearLayout seriesArea;
+    private View detailCol;
     private final List<Catalog.Season> seasons = new ArrayList<>();
     private final List<Catalog.Episode> eps = new ArrayList<>();
     private Catalog.Title current;
@@ -187,37 +191,44 @@ final class CatalogScreen {
         root.setVisibility(View.GONE);
     }
 
+    /**
+     * Ficha: arriba la información (carátula, nombre, datos, resumen, opciones); en las series, abajo y ocupando todo
+     * el espacio, las temporadas en una columna lateral y los capítulos en una grilla con su imagen.
+     */
     private void buildDetail() {
         detail = new LinearLayout(a);
+        detail.setOrientation(LinearLayout.VERTICAL);
         detail.setClipChildren(false);
         detail.setPadding(a.dp(4), a.dp(4), a.dp(4), 0);
+
+        LinearLayout head = new LinearLayout(a);
+        head.setClipChildren(false);
         dPoster = new ImageView(a);
         dPoster.setScaleType(ImageView.ScaleType.CENTER_CROP);
         dPoster.setBackground(a.box(PlayerActivity.SURFACE, 16));
         dPoster.setClipToOutline(true);
         dPoster.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(a.dp(190), a.dp(285));
-        pp.rightMargin = a.dp(28);
-        detail.addView(dPoster, pp);
+        head.addView(dPoster, new LinearLayout.LayoutParams(a.dp(190), a.dp(285)));
 
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setClipChildren(false);
+        col.setPadding(a.dp(24), 0, 0, 0);
         dName = a.label("", 26, PlayerActivity.TEXT);
         dName.setTypeface(a.monoB);
         dName.setMaxLines(2); dName.setEllipsize(TextUtils.TruncateAt.END);
         col.addView(dName);
         dMeta = a.label("", 14, PlayerActivity.ACCENT);
-        dMeta.setPadding(0, a.dp(4), 0, a.dp(8));
+        dMeta.setPadding(0, a.dp(2), 0, a.dp(6));
         col.addView(dMeta);
         dOverview = a.label("", 13, PlayerActivity.SUB);
-        dOverview.setMaxLines(4); dOverview.setEllipsize(TextUtils.TruncateAt.END);
+        dOverview.setMaxLines(6); dOverview.setEllipsize(TextUtils.TruncateAt.END);
         dOverview.setLineSpacing(a.dp(2), 1f);
         col.addView(dOverview);
 
         movieActions = new LinearLayout(a);
         movieActions.setClipChildren(false);
-        movieActions.setPadding(0, a.dp(18), 0, 0);
+        movieActions.setPadding(0, a.dp(12), 0, 0);
         watchBtn = a.button("▶  Ver", () -> { if (current != null) watch(current, null); });
         movieActions.addView(watchBtn);
         subsBtn = a.button("", this::toggleSubs);
@@ -229,39 +240,129 @@ final class CatalogScreen {
         refreshOpts();
         col.addView(movieActions);
 
-        HorizontalScrollView hs = new HorizontalScrollView(a);
-        hs.setHorizontalScrollBarEnabled(false); hs.setClipChildren(false); hs.setClipToPadding(false);
-        hs.setPadding(0, a.dp(16), a.dp(40), a.dp(8));
-        seasonRow = new LinearLayout(a);
-        seasonRow.setClipChildren(false);
-        hs.addView(seasonRow);
-        seasonScroll = hs;
-        col.addView(hs, new LinearLayout.LayoutParams(-1, -2));
-
         dState = a.label("", 14, PlayerActivity.SUB);
-        dState.setPadding(0, a.dp(10), 0, a.dp(6));
+        dState.setPadding(0, a.dp(8), 0, a.dp(4));
         dState.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         col.addView(dState);
         dRetry = a.button("Reintentar", () -> { if (lastDetailTry != null) lastDetailTry.run(); });
         LinearLayout r = new LinearLayout(a);
         r.addView(dRetry);
         col.addView(r);
+        head.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
+        detailCol = col;
+        detail.addView(head, new LinearLayout.LayoutParams(-1, -2));
 
-        episodes = a.listView();
-        epRows = a.new Rows();
-        episodes.setAdapter(epRows);
+        // series: temporadas al costado + grilla de capítulos
+        seriesArea = new LinearLayout(a);
+        seriesArea.setClipChildren(false);
+        seriesArea.setPadding(0, a.dp(14), 0, a.dp(6));
+        seasonsLv = a.listView();
+        seasonRows = a.new Rows();
+        seasonsLv.setAdapter(seasonRows);
+        FrameLayout sf = new FrameLayout(a);
+        sf.setBackground(a.surface(22));
+        sf.setPadding(a.dp(6), a.dp(8), a.dp(6), a.dp(8));
+        sf.addView(seasonsLv);
+        LinearLayout.LayoutParams sfl = new LinearLayout.LayoutParams(a.dp(230), -1);
+        sfl.rightMargin = a.dp(14);
+        seriesArea.addView(sf, sfl);
+        seasonsLv.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> p, View v, int i, long id) {
+                if (!seasonsLv.hasFocus() || i == seasonSel) return;
+                pendingSeason = i;
+                a.h.removeCallbacks(seasonDelay);
+                a.h.postDelayed(seasonDelay, 380);   // al recorrer temporadas, carga la que quede quieta
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> p) { }
+        });
+        seasonsLv.setOnItemClickListener((p, v, i, id) -> { if (i == seasonSel && !eps.isEmpty()) episodes.requestFocus(); else pickSeason(i, true); });
+
+        episodes = new GridView(a);
+        episodes.setNumColumns(3);
+        episodes.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+        episodes.setHorizontalSpacing(a.dp(10)); episodes.setVerticalSpacing(a.dp(12));
+        episodes.setVerticalScrollBarEnabled(false);
+        episodes.setClipToPadding(false);
+        episodes.setPadding(a.dp(4), a.dp(4), a.dp(4), a.dp(30));
+        GradientDrawable ring = new GradientDrawable();
+        ring.setColor(0x22FFFFFF); ring.setCornerRadius(a.dp(16)); ring.setStroke(a.dp(2), PlayerActivity.FOCUS);
+        episodes.setSelector(ring);
+        episodes.setDrawSelectorOnTop(true);
+        epAdapter = new EpAdapter();
+        episodes.setAdapter(epAdapter);
         episodes.setOnItemClickListener((p, v, i, id) -> { if (current != null && i >= 0 && i < eps.size()) watch(current, eps.get(i)); });
-        FrameLayout ef = new FrameLayout(a);
-        ef.setBackground(a.surface(22));
-        ef.setPadding(a.dp(6), a.dp(8), a.dp(6), a.dp(8));
-        ef.addView(episodes);
-        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(-1, 0, 1);
-        elp.topMargin = a.dp(6); elp.bottomMargin = a.dp(10);
-        col.addView(ef, elp);
-        episodes.setTag(ef);
-
-        detail.addView(col, new LinearLayout.LayoutParams(0, -1, 1));
+        episodes.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> p, View v, int i, long id) {
+                if (episodes.hasFocus() && i >= 0 && i < eps.size()) a.airiNote(episodeNote(eps.get(i)));
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> p) { }
+        });
+        episodes.setOnFocusChangeListener((v, has) -> { int i = episodes.getSelectedItemPosition(); if (has && i >= 0 && i < eps.size()) a.airiNote(episodeNote(eps.get(i))); });
+        seriesArea.addView(episodes, new LinearLayout.LayoutParams(0, -1, 1));
+        detail.addView(seriesArea, new LinearLayout.LayoutParams(-1, 0, 1));
         detail.setVisibility(View.GONE);
+    }
+
+    private int pendingSeason = -1;
+    private final Runnable seasonDelay = () -> { if (pendingSeason >= 0 && seasonsLv.hasFocus()) pickSeason(pendingSeason, false); };
+
+    /** Lo que Airi cuenta de un capítulo. */
+    static String episodeNote(Catalog.Episode e) {
+        String head = "E" + (e.number < 10 ? "0" : "") + e.number + (e.name != null && !e.name.isEmpty() ? " · " + e.name : "")
+                + (e.durationMs > 0 ? " · " + Math.max(1, Math.round(e.durationMs / 60000f)) + " min" : "");
+        String ov = e.overview == null ? "" : e.overview.trim();
+        if (ov.length() > 120) ov = ov.substring(0, ov.lastIndexOf(' ', 118) > 60 ? ov.lastIndexOf(' ', 118) : 118) + "…";
+        return ov.isEmpty() ? head + "\nOK para verlo" : head + "\n" + ov;
+    }
+
+    /** Capítulo: imagen (TMDB) con su número encima, nombre y duración. */
+    private final class EpAdapter extends android.widget.BaseAdapter {
+        @Override public int getCount() { return eps.size(); }
+        @Override public Object getItem(int i) { return eps.get(i); }
+        @Override public long getItemId(int i) { return i; }
+        @Override public View getView(int i, View v, ViewGroup parent) {
+            Object[] t;
+            if (v == null) {
+                LinearLayout c = new LinearLayout(a);
+                c.setOrientation(LinearLayout.VERTICAL);
+                c.setPadding(a.dp(6), a.dp(6), a.dp(6), a.dp(8));
+                c.setBackground(a.box(PlayerActivity.CARD, 16));
+                FrameLayout pic = new FrameLayout(a);
+                pic.setBackground(a.box(PlayerActivity.SURFACE, 12));
+                pic.setClipToOutline(true);
+                ImageView iv = new ImageView(a);
+                iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                iv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                pic.addView(iv, new FrameLayout.LayoutParams(-1, -1));
+                TextView num = a.label("", 13, PlayerActivity.TEXT);
+                num.setTypeface(a.monoB); num.setIncludeFontPadding(false);
+                num.setPadding(a.dp(8), a.dp(4), a.dp(8), a.dp(4));
+                num.setBackground(a.box(0xCC1B1A1E, 10));
+                FrameLayout.LayoutParams np = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
+                np.setMargins(a.dp(8), 0, 0, a.dp(8));
+                pic.addView(num, np);
+                c.addView(pic, new LinearLayout.LayoutParams(-1, a.dp(112)));
+                TextView name = a.label("", 13, PlayerActivity.TEXT);
+                name.setTypeface(a.monoB); name.setSingleLine(true); name.setEllipsize(TextUtils.TruncateAt.END);
+                name.setPadding(a.dp(2), a.dp(6), 0, 0);
+                c.addView(name);
+                TextView sub = a.label("", 11, PlayerActivity.SUB);
+                sub.setSingleLine(true); sub.setPadding(a.dp(2), a.dp(2), 0, 0);
+                c.addView(sub);
+                c.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1, -2));
+                t = new Object[] { iv, num, name, sub };
+                c.setTag(t);
+                v = c;
+            } else t = (Object[]) v.getTag();
+            Catalog.Episode e = eps.get(i);
+            Images.into((ImageView) t[0], e.still, Images.POSTER);
+            String n = "E" + (e.number < 10 ? "0" : "") + e.number;
+            ((TextView) t[1]).setText(n);
+            ((TextView) t[2]).setText(e.name != null && !e.name.isEmpty() ? e.name : "Episodio " + e.number);
+            ((TextView) t[3]).setText(e.durationMs > 0 ? Math.max(1, Math.round(e.durationMs / 60000f)) + " min" : "Temporada " + e.season);
+            v.setContentDescription(n + ", " + ((TextView) t[2]).getText());
+            return v;
+        }
     }
 
     /** Tarjeta de resultado: imagen, nombre, año y tipo. */
@@ -476,19 +577,23 @@ final class CatalogScreen {
         stateBox.setVisibility(View.GONE);
         grid.setVisibility(View.GONE);
         detail.setVisibility(View.VISIBLE);
-        Logos.into(dPoster, t.imageUrl);
+        boolean series = t.kind == Catalog.Kind.SERIES;
+        // en las series la información queda compacta arriba para darle el espacio a los capítulos
+        LinearLayout.LayoutParams pp = (LinearLayout.LayoutParams) dPoster.getLayoutParams();
+        pp.width = a.dp(series ? 104 : 190); pp.height = a.dp(series ? 156 : 285);
+        dPoster.setLayoutParams(pp);
+        dOverview.setMaxLines(series ? 2 : 6);
+        Images.into(dPoster, t.imageUrl, Images.POSTER);
         dName.setText(t.name);
         dMeta.setText(metaLine(t) + " · " + idLine(t));
         dOverview.setText(t.overview == null ? "" : t.overview);
         dOverview.setVisibility(t.overview == null || t.overview.isEmpty() ? View.GONE : View.VISIBLE);
         seasons.clear(); eps.clear(); seasonSel = -1;
-        seasonRow.removeAllViews();
-        epRows.items.clear(); epRows.marked = -1; epRows.notifyDataSetChanged();
-        boolean series = t.kind == Catalog.Kind.SERIES;
+        seasonRows.items.clear(); seasonRows.marked = -1; seasonRows.notifyDataSetChanged();
+        epAdapter.notifyDataSetChanged();
         watchBtn.setVisibility(series ? View.GONE : View.VISIBLE);
         refreshOpts();
-        seasonScroll.setVisibility(series ? View.VISIBLE : View.GONE);
-        ((View) episodes.getTag()).setVisibility(View.GONE);
+        seriesArea.setVisibility(series ? View.VISIBLE : View.GONE);
         detailState(null, false);
         if (series) loadSeasons(t);
         else watchBtn.requestFocus();
@@ -498,7 +603,7 @@ final class CatalogScreen {
         if (current == null) return;
         if (current.kind != Catalog.Kind.SERIES) { watchBtn.requestFocus(); return; }
         if (!eps.isEmpty()) { episodes.requestFocus(); return; }
-        if (seasonRow.getChildCount() > 0) { seasonRow.getChildAt(Math.max(0, seasonSel)).requestFocus(); return; }
+        if (!seasons.isEmpty()) { seasonsLv.requestFocus(); return; }
         if (dRetry.getVisibility() == View.VISIBLE) dRetry.requestFocus(); else back.requestFocus();
     }
 
@@ -519,6 +624,11 @@ final class CatalogScreen {
         dRetry.setVisibility(canRetry ? View.VISIBLE : View.GONE);
     }
 
+    static String seasonName(Catalog.Season s) {
+        String name = s.name != null && !s.name.isEmpty() ? s.name : "Temporada " + s.number;
+        return s.episodes > 0 ? name + "  ·  " + s.episodes + " ep." : name;
+    }
+
     private void loadSeasons(final Catalog.Title t) {
         lastDetailTry = () -> loadSeasons(t);
         final int g = ++gen;
@@ -536,20 +646,14 @@ final class CatalogScreen {
                 if (r != null) for (Catalog.Season s : r) if (s != null) seasons.add(s);
                 if (seasons.isEmpty()) { detailState("Esta serie no tiene temporadas disponibles.", false); back.requestFocus(); return; }
                 detailState(null, false);
-                for (int i = 0; i < seasons.size(); i++) {
-                    final int ix = i;
-                    Catalog.Season s = seasons.get(i);
-                    String name = s.name != null && !s.name.isEmpty() ? s.name : "Temporada " + s.number;
-                    TextView chip = a.button(name, () -> pickSeason(ix, true));
-                    chip.setContentDescription(name);
-                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-                    lp.rightMargin = a.dp(8);
-                    seasonRow.addView(chip, lp);
-                }
+                seasonRows.items.clear();
+                for (Catalog.Season s : seasons) seasonRows.items.add(seasonName(s));
+                seasonRows.notifyDataSetChanged();
                 int first = 0;
                 if (wantSE != null) for (int i = 0; i < seasons.size(); i++) if (seasons.get(i).number == wantSE[0]) first = i;
-                pickSeason(first, wantSE != null);
-                if (wantSE == null) seasonRow.getChildAt(first).requestFocus();
+                seasonsLv.setSelection(first);
+                pickSeason(first, true);
+                a.airiNote(t.name + "\n" + (seasons.size() == 1 ? "1 temporada" : seasons.size() + " temporadas") + ". Elige un capítulo 🍿");
             });
         });
     }
@@ -557,19 +661,13 @@ final class CatalogScreen {
     private void pickSeason(final int ix, final boolean focusList) {
         if (current == null || ix < 0 || ix >= seasons.size()) return;
         seasonSel = ix;
-        for (int i = 0; i < seasonRow.getChildCount(); i++) {
-            TextView c = (TextView) seasonRow.getChildAt(i);
-            Catalog.Season s = seasons.get(i);
-            String name = s.name != null && !s.name.isEmpty() ? s.name : "Temporada " + s.number;
-            c.setText(i == ix ? "● " + name : name);
-        }
+        seasonRows.marked = ix; seasonRows.notifyDataSetChanged();
         final Catalog.Title t = current;
         final Catalog.Season s = seasons.get(ix);
         lastDetailTry = () -> pickSeason(ix, focusList);
         final int g = ++gen;
-        eps.clear(); epRows.items.clear(); epRows.marked = -1; epRows.notifyDataSetChanged();
-        ((View) episodes.getTag()).setVisibility(View.GONE);
-        detailState("⏳  Cargando episodios…", false);
+        eps.clear(); epAdapter.notifyDataSetChanged();
+        detailState("⏳  Cargando capítulos de " + (s.name != null && !s.name.isEmpty() ? s.name : "la temporada " + s.number) + "…", false);
         io.execute(() -> {
             List<Catalog.Episode> got = null;
             Catalog.CatalogException err = null;
@@ -582,12 +680,11 @@ final class CatalogScreen {
                 if (r != null) for (Catalog.Episode e : r) if (e != null) eps.add(e);
                 if (eps.isEmpty()) { detailState("Esta temporada no tiene episodios disponibles.", false); return; }
                 detailState(null, false);
-                for (Catalog.Episode e : eps) epRows.items.add(episodeLine(e));
-                epRows.notifyDataSetChanged();
-                ((View) episodes.getTag()).setVisibility(View.VISIBLE);
+                epAdapter.notifyDataSetChanged();
                 int sel = 0;
                 if (wantSE != null) { for (int i = 0; i < eps.size(); i++) if (eps.get(i).number == wantSE[1]) sel = i; wantSE = null; }
-                if (focusList) { episodes.requestFocus(); episodes.setSelection(sel); }
+                episodes.setSelection(sel);
+                if (focusList) episodes.requestFocus();
             });
         });
     }

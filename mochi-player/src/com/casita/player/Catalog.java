@@ -74,6 +74,7 @@ final class Catalog {
         final int season, number;
         final String name;
         final long durationMs;   // 0 = no se sabe
+        String still, overview;  // imagen del capítulo y su resumen (TMDB), si hay
         Episode(int season, int number, String name, long durationMs) { this.season = season; this.number = number; this.name = name; this.durationMs = durationMs; }
     }
 
@@ -290,7 +291,11 @@ final class Catalog {
                 if (e == null) continue;
                 int n = e.optInt("episode_number", 0);
                 if (n <= 0) continue;
-                out.add(new Episode(x.number, n, e.optString("name", null), e.optInt("runtime", 0) * 60000L));
+                Episode ep = new Episode(x.number, n, e.optString("name", null), e.optInt("runtime", 0) * 60000L);
+                String st = e.optString("still_path", "");
+                ep.still = st.isEmpty() || st.equals("null") ? null : "https://image.tmdb.org/t/p/w300" + st;
+                ep.overview = e.optString("overview", "");
+                out.add(ep);
             }
             return out;
         }

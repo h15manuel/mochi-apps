@@ -1,6 +1,12 @@
 # Mochi Player — reproductor de streams para la tele (com.casita.player)
 
-## Versión actual: 2.3.1 (versionCode 14) — 29/11/2026
+## Versión actual: 2.4 (versionCode 15) — 29/11/2026
+- **Series:** la ficha deja la información compacta arriba; abajo, ocupando todo el espacio, las **temporadas en una
+  columna lateral** (con su número de capítulos) y los **capítulos en una grilla de 3 columnas** con su imagen de TMDB,
+  número, nombre y duración. Al recorrer las temporadas se carga la que queda quieta. Airi cuenta el resumen de cada
+  capítulo al pararse en él.
+
+## Versión 2.3.1 (versionCode 14) — 29/11/2026
 - Arreglo: las funciones no aparecían porque la ficha que manda el servidor viene envuelta distinto de la guardada por el
   navegador. Ahora, si no se encuentra el bloque, se leen los **enlaces de compra** (`cinemacode=02`, con su hora) y la
   sala/formato que los preceden (`MuvixParse.sessionsByLinks`). Si aun así no hay, la ficha muestra qué trajo la página.
