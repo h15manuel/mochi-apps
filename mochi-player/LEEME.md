@@ -27,7 +27,7 @@ Se compila sola con GitHub Actions (`.github/workflows/mochi-player.yml`) en cad
 y queda en Releases como `mochi-player-<versión>-b<n>`. Si falla, el registro queda en la release `fallo-mochi-player`.
 **Cada cambio debe subir `versionName` y `versionCode`** en `AndroidManifest.xml`.
 
-A mano: `SDK=<android-34.jar> BT=<build-tools/34.0.0> sh build.sh` → `out/Player.apk`.
+A mano: `SDK=<android-34.jar> BT=<build-tools/36.0.0> sh build.sh` → `out/Player.apk`.
 
 **Firma:** llave propia `firma/player.keystore` (alias `app`, SHA-256 `B6:B1:11:BD:13:3B:82:B8:3C:DC:48:DE:E7:C7:14:33:A7:22:41:0B:D4:B7:03:35:FA:F7:82:7F:2D:3B:14:7D`),
 la misma del Panel Casita. **No regenerar ni cambiar a `casita`**: obligaría a desinstalar y perder listas, favoritos e historial.

@@ -33,9 +33,9 @@ jobs:
 
       - name: SDK de Android
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;36.0.0" > /dev/null
           echo "SDK=$ANDROID_HOME/platforms/android-34/android.jar" >> "$GITHUB_ENV"
-          echo "BT=$ANDROID_HOME/build-tools/34.0.0" >> "$GITHUB_ENV"
+          echo "BT=$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_ENV"
 
       # Mochi Player tiene su PROPIA llave (alias «app», SHA-256 B6:B1:11:BD:…:3B:14:7D), la misma del Panel Casita.
       # No se firma con «casita»: cambiar de llave obligaría a desinstalar y perder listas, favoritos e historial.
