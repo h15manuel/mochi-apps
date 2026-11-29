@@ -1,0 +1,108 @@
+name: Mochi Player (APK)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "mochi-player/**"
+      - ".github/workflows/mochi-player.yml"
+  pull_request:
+    paths:
+      - "mochi-player/**"
+      - ".github/workflows/mochi-player.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mochi-player
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: SDK de Android
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+          echo "SDK=$ANDROID_HOME/platforms/android-34/android.jar" >> "$GITHUB_ENV"
+          echo "BT=$ANDROID_HOME/build-tools/34.0.0" >> "$GITHUB_ENV"
+
+      # Mochi Player tiene su PROPIA llave (alias «app», SHA-256 B6:B1:11:BD:…:3B:14:7D), la misma del Panel Casita.
+      # No se firma con «casita»: cambiar de llave obligaría a desinstalar y perder listas, favoritos e historial.
+      # Secretos MOCHI_PLAYER_* si existen; si no, la llave temporal de mochi-player/firma/.
+      - name: Preparar firma
+        env:
+          KS_B64: ${{ secrets.MOCHI_PLAYER_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.MOCHI_PLAYER_KS_PASS }}
+          KEY_ALIAS: ${{ secrets.MOCHI_PLAYER_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.MOCHI_PLAYER_KEY_PASS }}
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            # PR: llave de depuración creada aquí y descartada. No se publica nada.
+            keytool -genkeypair -keystore "$RUNNER_TEMP/debug.keystore" -alias debug -keyalg RSA -keysize 2048 -validity 30 \
+              -storepass android -keypass android -dname "CN=Mochi debug PR" >/dev/null 2>&1
+            echo "KS=$RUNNER_TEMP/debug.keystore" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=debug" >> "$GITHUB_ENV"
+            echo "::notice::PR: firmado con llave de DEPURACIÓN (no se instala encima de la versión de la tele)"
+            exit 0
+          elif [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/player.keystore"
+            echo "KS=$RUNNER_TEMP/player.keystore" >> "$GITHUB_ENV"
+          else
+            echo "KS=$GITHUB_WORKSPACE/mochi-player/firma/player.keystore" >> "$GITHUB_ENV"
+            echo "::warning::Firma: usando la llave temporal de mochi-player/firma/ (faltan los secretos MOCHI_PLAYER_*)"
+          fi
+          [ -n "$KS_PASS" ] && echo "KS_PASS=$KS_PASS" >> "$GITHUB_ENV"
+          [ -n "$KEY_ALIAS" ] && echo "KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          [ -n "$KEY_PASS" ] && echo "KEY_PASS=$KEY_PASS" >> "$GITHUB_ENV"
+          true
+
+      - name: Compilar
+        run: |
+          set -o pipefail
+          sh mochi-player/build.sh 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - name: Publicar APK
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(grep -oP 'versionName="\K[^"]+' mochi-player/AndroidManifest.xml)
+          N="MochiPlayer-$V-b${{ github.run_number }}.apk"
+          cp mochi-player/out/Player.apk "$RUNNER_TEMP/$N"
+          if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            gh release create "mochi-player-$V-b${{ github.run_number }}" "$RUNNER_TEMP/$N" \
+              --title "Mochi Player $V (compilación ${{ github.run_number }})" \
+              --notes "Commit ${{ github.sha }}. Instalala en la tele desde Mochi TV → Apps → Instalar APK." \
+              --latest=false
+          else
+            gh release create "prueba-mochi-player-$V-b${{ github.run_number }}" "$RUNNER_TEMP/$N" \
+              --title "PRUEBA Mochi Player $V (rama ${{ github.ref_name }}, compilación ${{ github.run_number }})" \
+              --notes "Commit ${{ github.sha }} de la rama ${{ github.ref_name }}. Para probar a mano." \
+              --prerelease --target "${{ github.sha }}"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MochiPlayer-${{ github.event_name == 'pull_request' && 'debug-PR' || 'apk' }}-${{ github.run_number }}
+          path: mochi-player/out/Player.apk
+
+      - name: Guardar registro del error
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -f "$RUNNER_TEMP/build.log" ] || echo "Falló antes de compilar" > "$RUNNER_TEMP/build.log"
+          gh release delete fallo-mochi-player --yes --cleanup-tag 2>/dev/null || true
+          gh release create fallo-mochi-player "$RUNNER_TEMP/build.log" \
+            --title "Último fallo de Mochi Player (run ${{ github.run_number }})" --notes "Commit ${{ github.sha }}" --prerelease

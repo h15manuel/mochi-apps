@@ -1,0 +1,70 @@
+# Mochi Player — reproductor de streams para la tele (com.casita.player)
+
+## Versión actual: 1.2 (versionCode 3) — 10/11/2026
+- **Portada con pestañas: Inicio · IPTV · Videos.** Atrás: de las tarjetas a las pestañas, de ahí a Inicio, y recién ahí sale.
+- **Recientes separados:** canales (`chrecents`, con logotipo) y videos (`recents`, con miniatura, duración y dónde quedaste).
+- **IPTV:** varias listas a la vez (Añadir lista); cada lista muestra Buscar, Todos, sus Favoritos y sus **grupos**.
+  Si la lista no trae grupos, se ordena sola por el nombre del canal (`Iptv.autoGroup`: Deportes, Noticias, Radios, Música…).
+  - **Favoritos** (★): por lista y todos juntos. **Grupos propios** («Mis grupos») con canales de cualquier lista.
+    Todo con *mantener OK* sobre un canal (añadir/quitar, «poner primero»). Guardado en prefs `cols`.
+  - Opciones de la lista (⚙ o mantener OK en «Todos»): revisar señal, actualizar, renombrar, borrar (con confirmación).
+- **Videos:** «Seguir viendo» (6) + Historial (hasta 30). Mantener OK: desde el principio, averiguar qué anime es,
+  ponerle nombre, quitar del historial.
+  - **Nombre de serie y capítulo:** del nombre del archivo («Serie - 05.mp4»), del título que traiga el video, o
+    reconociendo la miniatura en **trace.moe** (solo anime; se envía solo la foto, hasta 3 intentos). Guardado en prefs `meta`.
+- **Airi:** se para sobre la pestaña elegida; al cambiar de pestaña corre hasta ella, «busca» el contenido y cuenta
+  lo que encontró; comenta la búsqueda, los grupos, los favoritos y cuando reconoce una serie.
+- Probado en la tele: portada, pestañas, grilla con grupos. **Sin probar todavía** (la tele estaba en uso): ventanas de
+  favoritos/grupos, pestaña Videos y el reconocimiento de anime.
+- Pendiente conocido: el orden automático a veces se equivoca (p. ej. «VClassicTV Tropical» cae en Cine y series,
+  «EnerGeek Radio» en Infantil) y «Variados» queda muy grande.
+
+### Historial corto
+- 1.1: primera portada (Seguir viendo / Canales / Listas), grilla con logotipos, buscador, revisión de señal.
+
+## Compilar y firmar
+Se compila sola con GitHub Actions (`.github/workflows/mochi-player.yml`) en cada cambio dentro de `mochi-player/`
+y queda en Releases como `mochi-player-<versión>-b<n>`. Si falla, el registro queda en la release `fallo-mochi-player`.
+**Cada cambio debe subir `versionName` y `versionCode`** en `AndroidManifest.xml`.
+
+A mano: `SDK=<android-34.jar> BT=<build-tools/34.0.0> sh build.sh` → `out/Player.apk`.
+
+**Firma:** llave propia `firma/player.keystore` (alias `app`, SHA-256 `B6:B1:11:BD:13:3B:82:B8:3C:DC:48:DE:E7:C7:14:33:A7:22:41:0B:D4:B7:03:35:FA:F7:82:7F:2D:3B:14:7D`),
+la misma del Panel Casita. **No regenerar ni cambiar a `casita`**: obligaría a desinstalar y perder listas, favoritos e historial.
+El workflow prefiere los secretos `MOCHI_PLAYER_KEYSTORE_B64`, `MOCHI_PLAYER_KS_PASS`, `MOCHI_PLAYER_KEY_ALIAS`, `MOCHI_PLAYER_KEY_PASS`.
+
+---
+
+## Notas de la versión 1.0
+Última actualización: 9 de noviembre de 2026 · versión 1.0
+
+- **Dónde vive:** TV TCL (Android 11, 32 bits), `adb connect 192.168.1.8:5555`.
+- **Código:** `/root/player` · compilar con `sh build.sh` → `out/Player.apk` (sin Gradle; Media3 1.11.1 en `libs/`, bajado con Maven desde `deps/pom.xml`).
+- **Probar por ADB:** `adb shell am start -a android.intent.action.VIEW -n com.casita.player/.PlayerActivity -d "<url>"`
+  Extras: `title`, `headers` (JSON), `mode` (`auto`/`live`/`vod`), `position_ms`, `enqueue` (true = añadir a la lista).
+
+| Archivo | Qué hace |
+|---|---|
+| `PlayerActivity` | Todo lo que se ve: portada, menú, paneles, teclas, lista de capítulos, navegador IPTV, vigilante de atascos |
+| `Media` | Caché en disco (tope elegible, siempre deja 700 MB libres) y fuentes de datos |
+| `Prefetcher` | Descarga en segundo plano: video entero si cabe, o una ventana por delante; precarga del capítulo siguiente |
+| `FtpDataSource` | `ftp://usuario:clave@servidor/ruta` |
+| `Iptv` | Listas M3U de canales: leer y guardar varias |
+| `Airi` | La compañera del Panel Casita (misma hoja de animaciones, `assets/airi.webp`) |
+
+Diseño: el mismo del Panel Casita (`com.casita.atajo`): superficies oscuras con degradado, Google Sans, foco expresivo.
+
+**Panel Casita:** su «Buscar» abre los enlaces de video directo aquí. Código v6.2 y llave de firma en `/root/atajo-src`; en la tele corre la v6.3 parchada (`/root/atajo-src/v63`: reconstruir con `apktool b` y firmar con `codigo/debug.keystore`).
+
+Pendiente: SMB, mostrar los canales IPTV dentro del Panel Casita, audio AC3/DTS si aparece.
+
+## Canales en el Panel Casita
+- `ListsProvider` (`content://com.casita.player.lists/lists|groups|channels`) entrega las listas IPTV guardadas; el panel (v6.4, página «Canales» dentro de Aplicaciones) las muestra y abre el canal aquí con los extras `iptv_list` e `iptv_group`.
+- **TCL bloquea el arranque en segundo plano:** sin `adb shell appops set com.casita.player APP_AUTO_START allow` el panel no puede leer los canales si el reproductor está cerrado.
+- El panel ahora se compila desde `/root/atajo` (`sh build.sh` → `out/Panel.apk`, misma llave `debug.keystore`).
+
+## Panel Casita v6.5 (`/root/atajo`)
+- Páginas: Inicio, Cámara, Aplicaciones, Tiempo, Clima, Sistema. Entradas y Avisos son secciones de Sistema.
+- Mantener OK: en una app abre la hoja de opciones (`appSheet`); en Internet y Memoria despliega detalles (`toggleDetails`); en un aviso lo descarta; en Apagar cancela el temporizador; en Noche lo apaga; en Protector abre sus ajustes.
+- No se puede abrir por ADB: hay que mantener Home en el control.
+- v6.7: la cámara del panel usa Media3 y se conecta apenas se abre el panel (`preloadCamera`); el `build.sh` del panel toma `libs/` y `build/libdex/` de este proyecto, así que hay que compilar primero el reproductor. Tiempos en `adb logcat -s atajo.cam`.

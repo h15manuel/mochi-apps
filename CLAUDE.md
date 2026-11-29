@@ -6,6 +6,7 @@ Apps personales de entretenimiento de Nacho (Android TV y celular). Cada app viv
 |---|---|---|---|---|
 | `mochi-tv/` | Mochi TV («Mamá») | `com.casita.tele` | Celular (Samsung A55, Android 16) | Gradle + Compose, `.github/workflows/mochi-tv.yml` |
 | `mochi-hija/` | Mochi Hija | `com.casita.hija` | Chromecast con Google TV (Android 14) **y** TV-Box MundoGoTV de la pieza (Amlogic, Android 14, 2 GB) | `build.sh` sin Gradle, `.github/workflows/mochi-hija.yml` |
+| `mochi-player/` | Mochi Player | `com.casita.player` | TCL (Android TV 11, 32 bits) | `build.sh` sin Gradle (Media3 en `libs/`), `.github/workflows/mochi-player.yml`; **llave propia** (ver `mochi-player/LEEME.md`) |
 
 **Una sola Mochi Hija para todos los aparatos.** Lo que cambia entre aparatos son ajustes guardados en cada uno
 (`pieza_mode`, `memory_guard`, `device_name`…; ver `protocolo/PROTOCOLO.md` sección 6), nunca otra APK ni otro paquete.
@@ -17,8 +18,7 @@ si el motivo del despertar es `POWER_BUTTON`/`WAKE_KEY` o si `Teclas` vio la tec
 **varias teles** (elegís cuál arriba; ver protocolo sección 7); cada tele además entiende órdenes en su bot (`/ayuda`).
 Cuando una función nueva depende del aparato, va como ajuste por aparato en la Hija y Mamá lo muestra para la tele elegida.
 
-Próximas: `mochi-home/` (menú de atajos en la tele), `mochi-player/` (reproductor de streams). Cada una con su
-carpeta, su workflow con filtro `paths:` y su prefijo de release (`mochi-home-…`).
+Próxima: `mochi-home/` (menú de atajos en la tele), con su carpeta, su workflow con filtro `paths:` y su prefijo de release (`mochi-home-…`).
 
 ## Aislamiento
 - Un cambio dentro de una carpeta solo compila y publica esa app. No compartir código entre carpetas.
@@ -108,7 +108,8 @@ Ejemplo: «música en Spotify» → la Hija necesita saber abrir enlaces `open.s
   vinculación con código (J‑PAKE + AES‑GCM, solo Wi‑Fi, ver protocolo sección 5), con la copia cifrada con contraseña
   de Mochi TV, o por ADB con `SetupReceiver` (permiso `DUMP`) como respaldo. Mochi Hija no es depurable.
   No agregar otra forma de cargar claves. Nunca registrar códigos ni claves.
-- Todas las APK se firman con la llave `casita` (SHA‑256 `F6:54:AD:D9:…:50:4E`). Nunca generar otra: obligaría a desinstalar.
+- Mochi TV y Mochi Hija se firman con la llave `casita` (SHA‑256 `F6:54:AD:D9:…:50:4E`). Mochi Player conserva su llave propia
+  (`mochi-player/firma/player.keystore`, la del Panel Casita). Nunca generar otra: obligaría a desinstalar.
 - Temporal en `firma/casita.keystore`; los workflows prefieren los secretos `MOCHI_KEYSTORE_B64`, `MOCHI_KS_PASS`, `MOCHI_KEY_ALIAS`, `MOCHI_KEY_PASS`.
 - Tokens de Telegram/Twitch y la clave del buzón NO van al repo: viven dentro de cada app en su dispositivo.
 
@@ -122,7 +123,7 @@ Ejemplo: «música en Spotify» → la Hija necesita saber abrir enlaces `open.s
   salen de a uno, en orden y fijos a la tele elegida al tocar (`setCfg`). Ninguna función puede contradecir a otra
   (p. ej. con Tele compartida nada despierta el aparato sin antes asegurar One Touch Play apagado).
 - Mochi TV sigue el diseño de Cajita (Material 3 Expressive, tarjetas de vidrio sobre fondo de pantalla, animaciones con muelle).
-- Si falla una compilación, el registro queda en la release `fallo-mochi-tv` o `fallo-mochi-hija`.
+- Si falla una compilación, el registro queda en la release `fallo-mochi-tv` `fallo-mochi-hija` o `fallo-mochi-player`.
 
 ## Actualizaciones automáticas
 - Mochi TV busca las APK nuevas en Releases (`Updater.kt`, token de GitHub de solo lectura) y verifica firma y paquete.

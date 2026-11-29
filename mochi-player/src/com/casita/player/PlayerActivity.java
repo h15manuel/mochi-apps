@@ -1,0 +1,3108 @@
+package com.casita.player;
+
+import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.media.AudioManager;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.InputType;
+import android.text.TextUtils;
+import android.util.Log;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.SurfaceView;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.view.TextureView;
+import android.view.inputmethod.InputMethodManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import java.io.File;
+import java.io.FileOutputStream;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import androidx.media3.common.C;
+import androidx.media3.common.Format;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.MimeTypes;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.PlaybackParameters;
+import androidx.media3.common.Player;
+import androidx.media3.common.Timeline;
+import androidx.media3.common.TrackSelectionOverride;
+import androidx.media3.common.Tracks;
+import androidx.media3.common.VideoSize;
+import androidx.media3.common.text.CueGroup;
+import androidx.media3.datasource.DataSource;
+import androidx.media3.datasource.HttpDataSource;
+import androidx.media3.exoplayer.DefaultLoadControl;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.hls.HlsManifest;
+import androidx.media3.exoplayer.hls.playlist.HlsMultivariantPlaylist;
+import androidx.media3.exoplayer.rtsp.RtspMediaSource;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.exoplayer.source.MediaSource;
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy;
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy;
+import androidx.media3.ui.SubtitleView;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** Mochi Player: reproductor de streams web para la tele (HLS, HTTP, DASH, RTSP). */
+public class PlayerActivity extends Activity implements Player.Listener {
+    static final String TAG = "MochiPlayer";
+    static final int PROG = 0, HLS = 1, DASH = 2, RTSP = 3, IPTV = 4;
+    static final int ACCENT = 0xFFD0BCFF, PINK = 0xFFEFB8C8, BASE = 0xFF1B1A1E, CRUST = 0xFF1D1B20, SURFACE = 0xFF36343B,
+            OVER = 0xFF938F99, TEXT = 0xFFE6E1E5, SUB = 0xFFC4BFCB, GREEN = 0xFFB7E4C0, RED = 0xFFF2B8B5, PEACH = 0xFFFFD9B8, BLUE = 0xFFB4CCFA;
+    static final int SURFACE_A = 0xEC27262B, SURFACE_B = 0xE81B1A1E, OUTLINE = 0x1AFFFFFF, CARD = 0x17FFFFFF, FOCUS = 0xFFECE6F0;
+    static final android.animation.TimeInterpolator SPRING = x -> (float) (1 - Math.exp(-7.5 * x) * Math.cos(7.0 * x));
+    static final android.animation.TimeInterpolator EMPHASIZED = new android.view.animation.PathInterpolator(0.05f, 0.7f, 0.1f, 1f);
+    Airi airi;
+    long airiHold;
+    boolean airiBusy, greeted, dlCheered;
+    Typeface mono, monoB;
+    static final long[] CAPS = { 256 * Media.MB, 512 * Media.MB, 1024 * Media.MB, 2048 * Media.MB, 4096 * Media.MB };
+    static final String[] FIT_NAMES = { "Ajustar", "Rellenar", "Estirar" };
+
+    final Handler h = new Handler(Looper.getMainLooper());
+    SharedPreferences prefs;
+
+    // Lo que se está reproduciendo
+    String url, title, mode = "auto";
+    Map<String, String> headers = new LinkedHashMap<>();
+    int kind;
+    boolean live, rtspTcp, triedHls, triedList;
+
+    // Listas IPTV
+    View browser;
+    TextView browserTitle, bChan;
+
+    String listUrl, loadedUrl;
+    List<Iptv.Ch> chAll = new ArrayList<>(), chShown = new ArrayList<>(), chPlaying;
+    final List<String> groupNames = new ArrayList<>();
+    int chIdx = -1;
+    boolean viaIptv;
+    /** Pedidos por el Panel Casita para la cámara: RTSP por TCP de entrada y sin dejar rastro en recientes. */
+    boolean nextTcp, nextPrivate, privateNow, nextExternal, external;
+    long resumePos;
+    int session;
+
+    ExoPlayer player;
+    Prefetcher pf, nextPf;
+
+    // Lista de capítulos
+    final ArrayList<JSONObject> queue = new ArrayList<>();
+    int qi;
+    boolean fromQueue;
+    ExoPlayer thumbPlayer;
+    TextureView thumbView;
+    View addBox;
+    EditText addInput;
+    boolean qualityLocked, userQuality;
+
+    // Recuperación
+    int attempts, bufSecs, stableSecs, stuckSecs;
+    long lastPos = -1;
+    boolean recovering, failed;
+
+    // Vistas
+    FrameLayout root;
+    SurfaceView surface;
+    SubtitleView subs;
+    View overlay, panel, home;
+    LinearLayout panelList, buttons;
+    TextView titleView, timeView, infoView, panelTitle, toast, liveBadge, homeInfo;
+    Bar bar;
+    TextView bFirst, bLive, bSpeed, bCache, lastBtn, mState, mRes, mBuf, mDl, mClock;
+    EditText urlBox;
+    int vw, vh; float par = 1f;
+    int fit;
+    boolean infoOn;
+    long hideAt;
+
+    // ---------------------------------------------------------------- ciclo de vida
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        prefs = getSharedPreferences("p", 0);
+        fit = prefs.getInt("fit", 0);
+        mono = font("Google_Sans-400-100_0-0_0.ttf", Typeface.NORMAL);
+        monoB = font("Google_Sans-500-100_0-0_0.ttf", Typeface.BOLD);
+        Media.init(this);
+        buildUi();
+        handleIntent(getIntent());
+        h.post(tick);
+    }
+
+    @Override protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+        handleIntent(i);
+    }
+
+    @Override protected void onStop() {
+        super.onStop();
+        if (url != null) { stopPlayback(); showHome(); }
+    }
+
+    @Override protected void onDestroy() {
+        h.removeCallbacksAndMessages(null);
+        stopPlayback();
+        super.onDestroy();
+    }
+
+    void handleIntent(Intent i) {
+        String u = null;
+        if (Intent.ACTION_SEND.equals(i.getAction())) u = firstUrl(i.getStringExtra(Intent.EXTRA_TEXT));
+        else if (i.getData() != null) u = i.getDataString();
+        else if (i.hasExtra("url")) u = i.getStringExtra("url");
+        if (u == null || u.trim().isEmpty()) { if (url == null) showHome(); return; }
+        if (url != null && (i.getBooleanExtra("enqueue", false) || "1".equals(i.getStringExtra("enqueue")))) {
+            int n = addLinks(u);
+            toast(n > 0 ? "Añadido a la lista" : "Eso no parece un enlace");
+            return;
+        }
+        Map<String, String> hd = new LinkedHashMap<>();
+        try {
+            String js = i.getStringExtra("headers");
+            if (js != null && !js.isEmpty()) {
+                JSONObject o = new JSONObject(js);
+                for (Iterator<String> it = o.keys(); it.hasNext();) { String k = it.next(); hd.put(k, o.getString(k)); }
+            }
+        } catch (Exception e) { Log.w(TAG, "headers", e); }
+        String m = i.getStringExtra("mode");
+        long pos = i.getLongExtra("position_ms", i.getIntExtra("position_ms", 0));
+        String hint = i.getType();
+        nextExternal = true;
+        nextTcp = i.getBooleanExtra("rtsp_tcp", false);
+        nextPrivate = i.getBooleanExtra("no_history", false);
+        // Canal elegido desde el Panel Casita: se carga su lista para poder cambiar de canal con CH+ / CH−
+        final String il = i.getStringExtra("iptv_list");
+        if (il != null) {
+            final String ig = i.getStringExtra("iptv_group"), fu = u.trim(), ft = i.getStringExtra("title");
+            final Map<String, String> fhd = hd;
+            new Thread(() -> {
+                final List<Iptv.Ch> all = Iptv.load(this, il);
+                h.post(() -> {
+                    List<Iptv.Ch> sel = new ArrayList<>();
+                    int ix = -1;
+                    Iptv.Ch me = null;
+                    for (Iptv.Ch c : all) if (ig == null || ig.isEmpty() || ig.equals(c.group)) { if (ix < 0 && fu.equals(c.url)) { ix = sel.size(); me = c; } sel.add(c); }
+                    if (me != null && me.headers != null) fhd.putAll(me.headers);
+                    if (ix >= 0) { listUrl = il; loadedUrl = null; chAll = all; chPlaying = sel; chIdx = ix; viaIptv = true; markSeen(fu); }
+                    open(fu, ft, fhd, "auto", 0, null);
+                });
+            }, "iptv-panel").start();
+            return;
+        }
+        open(u.trim(), i.getStringExtra("title"), hd, m == null ? "auto" : m, pos, hint);
+    }
+
+    static String firstUrl(String text) {
+        if (text == null) return null;
+        Matcher m = Pattern.compile("(?i)\\b(https?|rtsp|ftp)://\\S+").matcher(text);
+        return m.find() ? m.group() : null;
+    }
+
+    // ---------------------------------------------------------------- abrir un video
+
+    /** Abre un enlace. Acepta también "url|Header=valor&Otro=valor". */
+    void open(String u, String t, Map<String, String> hd, String m, long pos, String mimeHint) {
+        final boolean inQueue = fromQueue; fromQueue = false;
+        stopPlayback(!inQueue);
+        int bar = u.indexOf('|');
+        if (bar > 0 && u.startsWith("http")) {
+            for (String kv : u.substring(bar + 1).split("&")) {
+                int eq = kv.indexOf('=');
+                if (eq > 0) hd.put(Uri.decode(kv.substring(0, eq)), Uri.decode(kv.substring(eq + 1)));
+            }
+            u = u.substring(0, bar);
+        }
+        if (u.toLowerCase().startsWith("www.")) u = "http://" + u;
+        url = u; headers = hd; mode = m;
+        title = t != null && !t.isEmpty() ? t : niceName(u);
+        live = "live".equals(m);
+        rtspTcp = nextTcp; nextTcp = false; privateNow = nextPrivate; nextPrivate = false;
+        external = nextExternal; nextExternal = false;
+        triedHls = false; triedList = false; failed = false; recovering = false;
+        if (!viaIptv) chPlaying = null;
+        viaIptv = false;
+        attempts = 0; bufSecs = 0; stableSecs = 0; stuckSecs = 0; lastPos = -1;
+        qualityLocked = false; userQuality = false; vw = vh = 0;
+        JSONObject rec = recent(u);
+        resumePos = pos > 0 ? pos : (rec == null ? 0 : rec.optLong("p", 0));
+        if (!inQueue && !prefs.getBoolean("keep", false) && !u.equals(prefs.getString("cached_url", ""))) Media.clear();
+        if (!inQueue && privateNow) { queue.clear(); qi = 0; saveQueue(); }
+        else if (!inQueue) {
+            queue.clear(); qi = 0;
+            try { JSONObject e = new JSONObject().put("u", u); if (t != null && !t.isEmpty()) e.put("t", t); if (!hd.isEmpty()) e.put("h", new JSONObject(hd)); queue.add(e); } catch (Exception ignored) {}
+            saveQueue();
+        }
+        if (t == null || t.isEmpty()) title = entryTitle(qi);
+        prefs.edit().putString("cached_url", privateNow ? "" : u).apply();
+        final int s = ++session;
+        home.setVisibility(View.GONE);
+        hideOverlay();
+        greeted = false; dlCheered = false; airiHold = 0;
+        if (chPlaying == null && !privateNow) {
+            try {
+                JSONObject m0 = meta(u);
+                if (m0.optString("s", "").isEmpty()) {
+                    JSONObject g0 = Ident.fromName(u);
+                    if (g0 != null) { m0.put("s", g0.optString("s")).put("e", g0.optInt("e")).put("src", "nombre"); putMeta(u, m0); }
+                }
+            } catch (Exception ignored) { }
+            if (t == null || t.isEmpty()) title = videoName(u, title);
+        }
+        titleView.setText(title);
+        status("Abriendo…", true);
+        final String u0 = u, hint = mimeHint;
+        final Map<String, String> h0 = new HashMap<>(hd);
+        new Thread(() -> {
+            final int k = detect(u0, hint, h0);
+            if (k == IPTV) { loadList(u0, h0, s); return; }
+            h.post(() -> { if (s == session) { kind = k; startPlayer(); } });
+        }, "detect").start();
+    }
+
+    static String niceName(String u) {
+        try {
+            Uri x = Uri.parse(u);
+            String seg = x.getLastPathSegment();
+            if (seg != null && seg.length() > 2 && !seg.toLowerCase().matches("(index|master|playlist|chunklist|manifest)\\..*")) return seg;
+            return x.getHost() == null ? u : x.getHost();
+        } catch (Exception e) { return u; }
+    }
+
+    /** HLS por extensión o Content-Type; RTSP por esquema; el resto, progresivo. */
+    static int detect(String u, String hint, Map<String, String> hd) {
+        String l = u.toLowerCase();
+        if (l.startsWith("rtsp:")) return RTSP;
+        String path = l.split("[?#]")[0];
+        if (l.startsWith("ftp:") || l.startsWith("smb:")) return path.endsWith(".m3u8") ? HLS : PROG;
+        if (path.endsWith(".m3u8")) return HLS;
+        if (path.endsWith(".mpd")) return DASH;
+        if (path.matches(".*\\.(mp4|mkv|webm|mov|m4v|avi|flv|mp3|aac|m4a|ogg|flac|wav)$")) return PROG;
+        if (hint != null) {
+            String t = hint.toLowerCase();
+            if (t.contains("mpegurl")) return HLS;
+            if (t.contains("dash")) return DASH;
+        }
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(u).openConnection();
+            c.setConnectTimeout(7000); c.setReadTimeout(7000);
+            c.setInstanceFollowRedirects(true);
+            c.setRequestProperty("User-Agent", Media.UA);
+            for (Map.Entry<String, String> e : hd.entrySet()) c.setRequestProperty(e.getKey(), e.getValue());
+            String ct = String.valueOf(c.getContentType()).toLowerCase();
+            String fin = c.getURL().getPath().toLowerCase();
+            if (ct.contains("dash+xml") || fin.endsWith(".mpd")) return DASH;
+            if (ct.contains("mpegurl") || ct.startsWith("text/") || ct.contains("octet-stream") || ct.equals("null") || fin.endsWith(".m3u") || fin.endsWith(".m3u8")) {
+                byte[] buf = new byte[8192];
+                int n = 0, r;
+                java.io.InputStream in = c.getInputStream();
+                while (n < buf.length && (r = in.read(buf, n, buf.length - n)) > 0) n += r;
+                String head = new String(buf, 0, n, "ISO-8859-1");
+                if (head.replace("\uFEFF", "").trim().startsWith("#EXTM3U") || head.contains("#EXTINF"))
+                    return Iptv.looksLikeList(head) ? IPTV : HLS;
+            }
+            if (ct.contains("mpegurl") || fin.endsWith(".m3u8")) return HLS;
+        } catch (Exception e) {
+            Log.w(TAG, "detect " + e);
+        } finally {
+            if (c != null) c.disconnect();
+        }
+        return l.contains("m3u8") ? HLS : PROG;
+    }
+
+    void startPlayer() {
+        if (player == null) {
+            DefaultLoadControl lc = new DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(30000, 90000, 2000, 4000)
+                    .setTargetBufferBytes(56 * 1024 * 1024)
+                    .setPrioritizeTimeOverSizeThresholds(false)
+                    .build();
+            DefaultRenderersFactory rf = new DefaultRenderersFactory(this).setEnableDecoderFallback(true);
+            player = new ExoPlayer.Builder(this, rf).setLoadControl(lc)
+                    .setSeekBackIncrementMs(10000).setSeekForwardIncrementMs(10000).build();
+            player.setVideoSurfaceView(surface);
+            player.addListener(this);
+        }
+        Media.noCache = live || kind == RTSP;
+        player.setPlaybackParameters(PlaybackParameters.DEFAULT);
+        player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                .clearOverrides().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build());
+        setSource();
+        player.setPlayWhenReady(true);
+        player.prepare();
+    }
+
+    void setSource() {
+        MediaItem.Builder mb = new MediaItem.Builder().setUri(url);
+        if (kind == HLS) mb.setMimeType(MimeTypes.APPLICATION_M3U8);
+        else if (kind == DASH) mb.setMimeType(MimeTypes.APPLICATION_MPD);
+        // En vivo: un poco más atrás del borde para absorber cortes.
+        mb.setLiveConfiguration(new MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(20000).build());
+        MediaItem item = mb.build();
+        MediaSource src;
+        if (kind == RTSP) {
+            src = new RtspMediaSource.Factory().setForceUseRtpTcp(rtspTcp).setTimeoutMs(8000).createMediaSource(item);
+        } else {
+            DataSource.Factory f = Media.routing(this, headers);
+            src = new DefaultMediaSourceFactory(this).setDataSourceFactory(f)
+                    .setLoadErrorHandlingPolicy(policy).createMediaSource(item);
+        }
+        player.setMediaSource(src, true);
+    }
+
+    /** Reintentos con espera creciente; los 4xx se rinden pronto. */
+    final LoadErrorHandlingPolicy policy = new DefaultLoadErrorHandlingPolicy() {
+        @Override public long getRetryDelayMsFor(LoadErrorInfo i) {
+            if (super.getRetryDelayMsFor(i) == C.TIME_UNSET) return C.TIME_UNSET;
+            if (i.exception instanceof HttpDataSource.InvalidResponseCodeException) {
+                int c = ((HttpDataSource.InvalidResponseCodeException) i.exception).responseCode;
+                if (c >= 400 && c < 500 && c != 408 && c != 429 && i.errorCount > 2) return C.TIME_UNSET;
+            }
+            return Math.min(1000L << Math.min(i.errorCount - 1, 3), 8000);
+        }
+        @Override public int getMinimumLoadableRetryCount(int dataType) { return 6; }
+    };
+
+    void stopPlayback() { stopPlayback(true); }
+
+    void stopPlayback(boolean clear) {
+        session++;
+        if (nextPf != null) { nextPf.shutdown(); nextPf = null; }
+        h.removeCallbacks(recoverRun);
+        if (pf != null) { pf.shutdown(); pf = null; }
+        if (player != null) {
+            savePosition();
+            player.removeListener(this);
+            player.release();
+            player = null;
+        }
+        if (clear && url != null && !prefs.getBoolean("keep", false)) Media.clear();
+        url = null;
+        subs.setCues(new ArrayList<>());
+    }
+
+    /** Guarda lo que se estaba viendo: los videos en «recents» (con dónde quedaste) y los canales en «chrecents». */
+    void savePosition() {
+        if (player == null || url == null || privateNow) return;
+        long pos = 0;
+        long dur = player.getDuration();
+        if (!live && dur != C.TIME_UNSET && dur > 120000) {
+            pos = player.getCurrentPosition();
+            if (pos < 30000 || pos > dur - 30000 || player.getPlaybackState() == Player.STATE_ENDED) pos = 0;
+        }
+        try {
+            Iptv.Ch ch = chPlaying != null && chIdx >= 0 && chIdx < chPlaying.size() && url.equals(chPlaying.get(chIdx).url) ? chPlaying.get(chIdx) : null;
+            boolean channel = ch != null || live;
+            String key = channel ? "chrecents" : "recents";
+            JSONObject me = new JSONObject().put("u", url).put("t", title);
+            if (!headers.isEmpty()) me.put("h", new JSONObject(headers));
+            if (channel) { me.put("lv", true); if (ch != null) { me.put("ch", ch.logo); if (ch.list != null) me.put("l", ch.list); } }
+            else { me.put("p", pos); if (dur != C.TIME_UNSET && dur > 0) me.put("d", dur); me.put("w", System.currentTimeMillis()); }
+            JSONArray old = new JSONArray(prefs.getString(key, "[]")), neu = new JSONArray();
+            neu.put(me);
+            for (int i = 0; i < old.length() && neu.length() < 30; i++)
+                if (!url.equals(old.getJSONObject(i).optString("u"))) neu.put(old.getJSONObject(i));
+            prefs.edit().putString(key, neu.toString()).apply();
+        } catch (Exception e) { Log.w(TAG, "recents", e); }
+    }
+
+    JSONObject recent(String u) {
+        try {
+            JSONArray a = new JSONArray(prefs.getString("recents", "[]"));
+            for (int i = 0; i < a.length(); i++) if (u.equals(a.getJSONObject(i).optString("u"))) return a.getJSONObject(i);
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    // ---------------------------------------------------------------- eventos del reproductor
+
+    @Override public void onPlaybackStateChanged(int st) {
+        if (st == Player.STATE_READY) {
+            if (resumePos > 0) {
+                long p = resumePos; resumePos = 0;
+                if (!live && player.isCurrentMediaItemSeekable()) player.seekTo(p);
+            }
+            if (!recovering) status(null, false);
+            if (!greeted) { greeted = true; airiSay(Airi.WAVE, live ? "¡Estamos en vivo!" : "¡Listo! Que lo disfrutes", 2600); }
+        } else if (st == Player.STATE_BUFFERING) {
+            if (!recovering && !failed) status(null, true);
+        } else if (st == Player.STATE_ENDED) {
+            status(null, false);
+            if (live || kind == RTSP) recover("terminó el directo");
+            else if (qi + 1 < queue.size()) { toast("Siguiente: " + entryTitle(qi + 1)); playIndex(qi + 1); }
+            else { toast("Fin del video"); h.postDelayed(() -> { if (player != null && player.getPlaybackState() == Player.STATE_ENDED) { stopPlayback(); showHome(); } }, 2500); }
+        }
+        refreshButtons();
+    }
+
+    @Override public void onIsPlayingChanged(boolean p) { refreshButtons(); }
+
+    /** Si el propio video trae su título (mp4/mkv con metadatos), se guarda para el historial. */
+    @Override public void onMediaMetadataChanged(androidx.media3.common.MediaMetadata md) {
+        if (md.title == null || url == null || live || chPlaying != null || privateNow) return;
+        String t = md.title.toString().trim();
+        if (t.length() < 3 || t.equalsIgnoreCase(niceName(url))) return;
+        try { JSONObject m = meta(url); if (!t.equals(m.optString("t"))) { m.put("t", t); putMeta(url, m); } } catch (Exception ignored) { }
+    }
+
+    @Override public void onTimelineChanged(Timeline t, int reason) {
+        if (player == null || t.isEmpty()) return;
+        boolean was = live;
+        if ("live".equals(mode)) live = true;
+        else if ("vod".equals(mode)) live = false;
+        else live = player.isCurrentMediaItemLive() || (kind == RTSP);
+        if (live != was) Log.i(TAG, "en vivo = " + live);
+        Media.noCache = live || kind == RTSP;
+        refreshButtons();
+    }
+
+    @Override public void onVideoSizeChanged(VideoSize v) {
+        if (v.width == 0 || v.height == 0) return;
+        vw = v.width; vh = v.height; par = v.pixelWidthHeightRatio <= 0 ? 1f : v.pixelWidthHeightRatio;
+        applyFit();
+    }
+
+    @Override public void onCues(CueGroup g) { subs.setCues(g.cues); }
+
+    @Override public void onPlayerError(PlaybackException e) {
+        Log.w(TAG, "error " + e.getErrorCodeName(), e);
+        int c = e.errorCode;
+        // Un .m3u8 que no era un video sino una lista de canales
+        if (kind == HLS && !triedList && c >= 3000 && c < 4000) {
+            triedList = true;
+            final String u0 = url; final Map<String, String> h0 = new HashMap<>(headers); final int s0 = session;
+            status("Revisando si es una lista de canales…", true);
+            new Thread(() -> loadList(u0, h0, s0), "iptv").start();
+            return;
+        }
+        // Enlace sin extensión que resultó ser una lista HLS
+        if (kind == PROG && !triedHls && (c == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
+                || c == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED)) {
+            triedHls = true; kind = HLS; setSource(); player.prepare(); return;
+        }
+        boolean net = c == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW || (c >= 2000 && c < 3000) || c == PlaybackException.ERROR_CODE_TIMEOUT
+                || kind == RTSP || live;
+        boolean http4 = c == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS || c == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND;
+        int limit = http4 ? 3 : (net ? 40 : 2);
+        if (attempts >= limit) { fail(describe(e)); return; }
+        recover(describe(e));
+    }
+
+    static String describe(PlaybackException e) {
+        Throwable t = e.getCause();
+        if (t instanceof HttpDataSource.InvalidResponseCodeException)
+            return "El servidor respondió " + ((HttpDataSource.InvalidResponseCodeException) t).responseCode;
+        switch (e.errorCode) {
+            case PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW: return "Se quedó atrás del directo";
+            case PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED: return "Sin conexión";
+            case PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT: return "La red no responde";
+            case PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND: return "No se encontró el video";
+            case PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED: return "Formato no reconocido";
+            case PlaybackException.ERROR_CODE_DECODER_INIT_FAILED:
+            case PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED: return "La tele no puede decodificar este video";
+            default: return e.getErrorCodeName().replace("ERROR_CODE_", "").replace('_', ' ').toLowerCase();
+        }
+    }
+
+    // ---------------------------------------------------------------- recuperación y vigilante
+
+    void recover(String why) {
+        if (player == null || recovering) return;
+        recovering = true;
+        attempts++;
+        long delay = Math.min(1000L << Math.min(attempts - 1, 4), 15000);
+        Log.i(TAG, "recuperar #" + attempts + " en " + delay + " ms: " + why);
+        status(why + "\nReconectando… (intento " + attempts + ")", true);
+        h.removeCallbacks(recoverRun);
+        h.postDelayed(recoverRun, delay);
+    }
+
+    final Runnable recoverRun = new Runnable() {
+        @Override public void run() {
+            recovering = false;
+            if (player == null) return;
+            bufSecs = 0; stuckSecs = 0;
+            long pos = player.getCurrentPosition();
+            player.stop();
+            if (kind == RTSP) { rtspTcp = true; setSource(); }
+            else if (live) player.seekToDefaultPosition();
+            else if (pos > 0) player.seekTo(pos);
+            player.setPlayWhenReady(true);
+            player.prepare();
+        }
+    };
+
+    void fail(String msg) {
+        failed = true;
+        status(msg + "\n\nOK para reintentar · Atrás para salir", false);
+    }
+
+    void retryNow() {
+        failed = false; attempts = 0; recovering = false;
+        status("Reintentando…", true);
+        h.post(recoverRun);
+    }
+
+    /** Cada segundo: vigila atascos, alimenta la precarga y refresca la pantalla. */
+    final Runnable tick = new Runnable() {
+        @Override public void run() {
+            h.postDelayed(this, 1000);
+            if (player == null) { if (home.getVisibility() == View.VISIBLE && System.currentTimeMillis() / 1000 % 30 == 0) clockView.setText(new java.text.SimpleDateFormat("EEEE d · HH:mm", new Locale("es")).format(new java.util.Date())); return; }
+            int st = player.getPlaybackState();
+            boolean want = player.getPlayWhenReady() && !failed && !recovering;
+            long pos = player.getCurrentPosition();
+            if (want && st == Player.STATE_BUFFERING) {
+                bufSecs++;
+                if (bufSecs >= (live || kind == RTSP ? 15 : 35)) { bufSecs = 0; recover("Se quedó cargando"); }
+            } else bufSecs = 0;
+            if (want && st == Player.STATE_READY) {
+                if (pos == lastPos) { if (++stuckSecs >= 12) { stuckSecs = 0; recover("La imagen se congeló"); } }
+                else {
+                    stuckSecs = 0;
+                    if (++stableSecs >= 20) attempts = 0;
+                    if (stableSecs == 10 || stableSecs % 90 == 0) grabShot();
+                }
+            } else { stableSecs = 0; stuckSecs = 0; }
+            lastPos = pos;
+            feedPrefetch(st, pos);
+            feedNext();
+            if (overlay.getVisibility() == View.VISIBLE) {
+                refreshProgress();
+                if (System.currentTimeMillis() > hideAt && panel.getVisibility() != View.VISIBLE && player.isPlaying()) hideOverlay();
+            }
+            if (infoOn) infoView.setText(infoText());
+            if (pf != null && pf.complete && !dlCheered) { dlCheered = true; if (pf.fullActive) airiSay(Airi.JUMP, "¡Ya lo tengo guardado entero!\nAhora no se corta aunque falle el internet.", 4000); }
+            if (!airiBusy && airi.getVisibility() == View.VISIBLE && System.currentTimeMillis() > airiHold && overlay.getVisibility() != View.VISIBLE) updateAiri();
+        }
+    };
+
+    void feedPrefetch(int st, long pos) {
+        boolean vod = !live && (kind == PROG || kind == HLS) && player.getDuration() != C.TIME_UNSET && player.getDuration() > 0;
+        if (!vod) { if (pf != null) { pf.shutdown(); pf = null; } return; }
+        if (pf == null) {
+            if (stableSecs < 6) return;
+            pf = new Prefetcher(Media.cache, Media.cached(this, headers), Media.direct(this, headers), Uri.parse(url), kind == HLS);
+            pf.wantFull = prefs.getBoolean("full", true);
+            pf.start();
+        }
+        pf.posMs = pos; pf.durMs = player.getDuration();
+        long ahead = player.getTotalBufferedDuration();
+        pf.gate = st == Player.STATE_READY && (kind == HLS ? ahead > 12000 : !player.isLoading());
+        if (kind == HLS) {
+            Object man = player.getCurrentManifest();
+            if (man instanceof HlsManifest) {
+                HlsMultivariantPlaylist mv = ((HlsManifest) man).multivariantPlaylist;
+                pf.mv = mv;
+                Format vf = player.getVideoFormat(), af = player.getAudioFormat();
+                int idx = mv.variants.size() == 1 ? 0 : -1;
+                // La variante que se está viendo: se reconoce por bitrate y tamaño.
+                for (int i = 0; idx < 0 && vf != null && i < mv.variants.size(); i++) {
+                    Format f = mv.variants.get(i).format;
+                    if (f.bitrate == vf.bitrate && (f.height == vf.height || f.height <= 0 || vf.height <= 0)) idx = i;
+                }
+                for (int i = 0; idx < 0 && vf != null && vf.bitrate <= 0 && i < mv.variants.size(); i++)
+                    if (mv.variants.get(i).format.height == vf.height) idx = i;
+                if (idx < 0 && stableSecs == 8) Log.i(TAG, "variante sin identificar: " + vf);
+                if (idx >= 0 && idx < mv.variants.size()) {
+                    HlsMultivariantPlaylist.Variant v = mv.variants.get(idx);
+                    pf.variantUrl = v.url.toString();
+                    long br = v.format.averageBitrate > 0 ? v.format.averageBitrate : v.format.bitrate;
+                    pf.bitrate = br > 0 ? br : 0;
+                    String a = null;
+                    if (af != null && af.id != null) for (HlsMultivariantPlaylist.Rendition r : mv.audios)
+                        if (r.url != null && af.id.equals(r.format.id)) { a = r.url.toString(); break; }
+                    pf.audioUrl = a;
+                }
+            }
+            // Mientras se descarga entero, la calidad queda fija para no bajar dos versiones.
+            if (pf.wantFull && !pf.complete && !qualityLocked && !userQuality) lockCurrentVideo();
+        }
+    }
+
+    /** Fija la mejor calidad que quepa entera en la caché (la precarga hace que la red no sea problema). */
+    void lockCurrentVideo() {
+        qualityLocked = true;
+        long durS = Math.max(1, player.getDuration() / 1000), max = Media.evictor.max();
+        for (Tracks.Group g : player.getCurrentTracks().getGroups()) {
+            if (g.getType() != C.TRACK_TYPE_VIDEO || g.length < 2) continue;
+            int best = -1, low = -1;
+            for (int i = 0; i < g.length; i++) {
+                if (!g.isTrackSupported(i)) continue;
+                Format f = g.getTrackFormat(i);
+                if (low < 0 || f.bitrate < g.getTrackFormat(low).bitrate) low = i;
+                if (f.bitrate > 0 && f.bitrate / 8L * durS > max * 9 / 10) continue;
+                if (best < 0 || f.bitrate > g.getTrackFormat(best).bitrate
+                        || (f.bitrate == g.getTrackFormat(best).bitrate && f.height > g.getTrackFormat(best).height)) best = i;
+            }
+            if (best < 0) best = low;
+            if (best < 0) continue;
+            Log.i(TAG, "calidad fijada: " + g.getTrackFormat(best).height + "p");
+            player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                    .setOverrideForType(new TrackSelectionOverride(g.getMediaTrackGroup(), best)).build());
+            return;
+        }
+    }
+
+    // ---------------------------------------------------------------- acciones
+
+    void togglePlay() {
+        if (player == null) return;
+        if (failed) { retryNow(); return; }
+        if (!airiBusy) airiSay(player.getPlayWhenReady() ? Airi.WAITING : Airi.WAVE, player.getPlayWhenReady() ? "En pausa. Te espero aquí." : "¡Seguimos!", 2500);
+        if (player.getPlaybackState() == Player.STATE_ENDED) player.seekTo(0);
+        player.setPlayWhenReady(!player.getPlayWhenReady());
+    }
+
+    void seekBy(long ms) {
+        if (player == null || !player.isCurrentMediaItemSeekable()) { toast(live ? "En vivo: no se puede mover" : "Este video no permite moverse"); return; }
+        long dur = player.getDuration();
+        long p = Math.max(0, player.getCurrentPosition() + ms);
+        if (dur != C.TIME_UNSET) p = Math.min(p, Math.max(0, dur - 1000));
+        player.seekTo(p);
+        refreshProgress();
+    }
+
+    void goLive() {
+        if (player == null) return;
+        player.seekToDefaultPosition();
+        player.setPlayWhenReady(true);
+        if (player.getPlaybackState() == Player.STATE_IDLE) player.prepare();
+        toast("En el directo");
+    }
+
+    void volume(int dir) {
+        AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        am.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, AudioManager.FLAG_SHOW_UI);
+    }
+
+    void applyFit() {
+        int W = root.getWidth(), H = root.getHeight();
+        if (W == 0 || H == 0) return;
+        int w = W, hh = H;
+        if (vw > 0 && vh > 0 && fit != 2) {
+            float va = vw * par / vh, sa = W / (float) H;
+            if (fit == 0) { if (va > sa) hh = Math.round(W / va); else w = Math.round(H * va); }
+            else { if (va > sa) w = Math.round(H * va); else hh = Math.round(W / va); }
+        }
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) surface.getLayoutParams();
+        if (lp.width != w || lp.height != hh) { lp.width = w; lp.height = hh; lp.gravity = Gravity.CENTER; surface.setLayoutParams(lp); }
+    }
+
+    // ---------------------------------------------------------------- menús
+
+    static final class Item {
+        final String label; final boolean on; final Runnable run;
+        Item(String l, boolean on, Runnable r) { label = l; this.on = on; run = r; }
+    }
+
+    void menuQuality() {
+        List<Item> it = new ArrayList<>();
+        boolean auto = true;
+        final List<Object[]> rows = new ArrayList<>();
+        for (final Tracks.Group g : player.getCurrentTracks().getGroups()) {
+            if (g.getType() != C.TRACK_TYPE_VIDEO) continue;
+            if (player.getTrackSelectionParameters().overrides.containsKey(g.getMediaTrackGroup())) auto = false;
+            for (int i = 0; i < g.length; i++) if (g.isTrackSupported(i)) rows.add(new Object[] { g, i, g.getTrackFormat(i) });
+        }
+        rows.sort((a, b) -> ((Format) b[2]).height * 10000 + ((Format) b[2]).bitrate / 1000 - ((Format) a[2]).height * 10000 - ((Format) a[2]).bitrate / 1000);
+        final boolean isAuto = auto;
+        it.add(new Item("Automática", isAuto, () -> {
+            userQuality = true;
+            player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).build());
+            closePanel();
+        }));
+        for (final Object[] r : rows) {
+            final Tracks.Group g = (Tracks.Group) r[0]; final int i = (Integer) r[1]; Format f = (Format) r[2];
+            String l = (f.height > 0 ? f.height + "p" : "Video") + (f.frameRate > 30.5 ? Math.round(f.frameRate) : "")
+                    + (f.bitrate > 0 ? String.format(Locale.US, " · %.1f Mbps", f.bitrate / 1e6) : "");
+            it.add(new Item(l, !isAuto && g.isTrackSelected(i), () -> {
+                userQuality = true;
+                player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                        .setOverrideForType(new TrackSelectionOverride(g.getMediaTrackGroup(), i)).build());
+                closePanel();
+            }));
+        }
+        if (rows.size() <= 1) it.add(new Item("Este video trae una sola calidad", false, null));
+        showPanel("Calidad", it);
+    }
+
+    /** Audio y subtítulos en un solo panel. */
+    void menuLang() {
+        List<Item> it = new ArrayList<>();
+        it.add(new Item("AUDIO", false, null));
+        int n0 = it.size();
+        addTracks(it, C.TRACK_TYPE_AUDIO);
+        if (it.size() == n0) it.add(new Item("  una sola pista", false, null));
+        it.add(new Item("SUBTÍTULOS", false, null));
+        int n1 = it.size();
+        addTracks(it, C.TRACK_TYPE_TEXT);
+        if (it.size() == n1 + 1) { it.remove(n1); it.add(new Item("  este video no trae", false, null)); }
+        showPanel("Idioma", it);
+    }
+
+    void addTracks(List<Item> it, final int type) {
+        final boolean text = type == C.TRACK_TYPE_TEXT;
+        boolean anySel = false;
+        int at = it.size(), num = 0;
+        for (final Tracks.Group g : player.getCurrentTracks().getGroups()) {
+            if (g.getType() != type) continue;
+            for (int i = 0; i < g.length; i++) {
+                if (!g.isTrackSupported(i) && !text) continue;
+                final int ix = i; Format f = g.getTrackFormat(i);
+                String l = f.label != null ? f.label : "";
+                if (f.language != null && !"und".equals(f.language)) {
+                    String ln = new Locale(f.language).getDisplayLanguage(new Locale("es"));
+                    l = l.isEmpty() ? ln : l + " (" + ln + ")";
+                }
+                num++;
+                if (l.isEmpty()) l = (text ? "Subtítulo " : "Audio ") + num;
+                if (!text && f.channelCount > 0) l += f.channelCount >= 6 ? " · 5.1" : f.channelCount == 2 ? " · estéreo" : "";
+                boolean sel = g.isTrackSelected(i);
+                anySel |= sel;
+                it.add(new Item(l, sel, () -> {
+                    player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                            .setTrackTypeDisabled(type, false)
+                            .setOverrideForType(new TrackSelectionOverride(g.getMediaTrackGroup(), ix)).build());
+                    h.postDelayed(() -> { if (panel.getVisibility() == View.VISIBLE) menuLang(); }, 400);
+                }));
+            }
+        }
+        if (!text && num < 2) { while (it.size() > at) it.remove(it.size() - 1); return; }
+        if (text) it.add(at, new Item("Desactivados", !anySel, () -> {
+            player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                    .clearOverridesOfType(type).setTrackTypeDisabled(type, true).build());
+            subs.setCues(new ArrayList<>());
+            h.postDelayed(() -> { if (panel.getVisibility() == View.VISIBLE) menuLang(); }, 400);
+        }));
+    }
+
+    void menuSpeed() {
+        List<Item> it = new ArrayList<>();
+        float cur = player.getPlaybackParameters().speed;
+        for (final float s : new float[] { 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f })
+            it.add(new Item(s == 1f ? "Normal" : (s + "x").replace(".0x", "x"), Math.abs(cur - s) < 0.01f, () -> {
+                player.setPlaybackParameters(new PlaybackParameters(s)); refreshButtons(); closePanel();
+            }));
+        showPanel("Velocidad", it);
+    }
+
+    void menuFit() {
+        List<Item> it = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            final int m = i;
+            it.add(new Item(FIT_NAMES[i], fit == i, () -> { fit = m; prefs.edit().putInt("fit", m).apply(); applyFit(); closePanel(); }));
+        }
+        showPanel("Imagen", it);
+    }
+
+    void menuCache() {
+        List<Item> it = new ArrayList<>();
+        final boolean vod = pf != null || (!live && player != null && (kind == PROG || kind == HLS));
+        final boolean full = prefs.getBoolean("full", true), keep = prefs.getBoolean("keep", false);
+        if (vod) {
+            String st = pf == null ? "" : pf.complete ? " · listo" : pf.percent >= 0 ? " · " + pf.percent + " %" : "";
+            it.add(new Item("Descargar completo" + st, full, () -> {
+                prefs.edit().putBoolean("full", !full).apply();
+                if (pf != null) pf.wantFull = !full;
+                if (full && qualityLocked && !userQuality) {
+                    qualityLocked = false;
+                    player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).build());
+                }
+                menuCache();
+            }));
+        } else it.add(new Item(live ? "En vivo: no se descarga" : "Descargar completo: no disponible", false, null));
+        it.add(new Item("Conservar lo descargado al salir", keep, () -> { prefs.edit().putBoolean("keep", !keep).apply(); menuCache(); }));
+        long cap = Media.evictor.cap;
+        int ci = 0;
+        for (int i = 0; i < CAPS.length; i++) if (CAPS[i] == cap) ci = i;
+        final int next = (ci + 1) % CAPS.length;
+        it.add(new Item("Tope de caché: " + size(cap), false, () -> {
+            Media.evictor.cap = CAPS[next]; prefs.edit().putLong("cap", CAPS[next]).apply(); menuCache();
+        }));
+        it.add(new Item("Borrar caché ahora", false, () -> { Media.clear(); toast("Caché borrada"); h.postDelayed(this::menuCache, 600); }));
+        it.add(new Item(cacheLine(), false, null));
+        showPanel("Caché y descarga", it);
+    }
+
+    String cacheLine() {
+        long max = Media.evictor.max();
+        return "Caché: " + size(Media.used()) + " de " + size(max) + " · Libre en la tele: " + size(Media.free());
+    }
+
+    String infoText() {
+        if (player == null) return "";
+        StringBuilder s = new StringBuilder();
+        Format v = player.getVideoFormat(), a = player.getAudioFormat();
+        String[] kinds = { url != null && url.toLowerCase().startsWith("ftp") ? "Archivo FTP" : "Archivo HTTP", "HLS", "DASH", "RTSP" + (rtspTcp ? " (TCP)" : ""), "Lista" };
+        s.append(kinds[kind]).append(live ? " · en vivo" : " · bajo demanda").append('\n');
+        if (v != null) {
+            s.append(v.width).append('×').append(v.height);
+            if (v.frameRate > 0) s.append(String.format(Locale.US, " · %.0f fps", v.frameRate));
+            if (v.bitrate > 0) s.append(String.format(Locale.US, " · %.1f Mbps", v.bitrate / 1e6));
+            s.append(" · ").append(codec(v)).append('\n');
+        }
+        if (a != null) {
+            s.append("Audio ").append(codec(a));
+            if (a.channelCount > 0) s.append(" · ").append(a.channelCount).append(" canales");
+            if (a.bitrate > 0) s.append(" · ").append(a.bitrate / 1000).append(" kbps");
+            s.append('\n');
+        }
+        s.append("En buffer: ").append(player.getTotalBufferedDuration() / 1000).append(" s\n");
+        if (live) {
+            long off = player.getCurrentLiveOffset();
+            if (off != C.TIME_UNSET) s.append("Retraso del directo: ").append(off / 1000).append(" s\n");
+        }
+        if (pf != null) {
+            s.append(pf.fullActive ? "Descarga completa: " : "Precarga por delante: ");
+            s.append(pf.complete ? "lista" : pf.percent >= 0 ? pf.percent + " %" : "esperando");
+            if (pf.error != null) s.append(" (reintentando)");
+            s.append('\n');
+        }
+        s.append(cacheLine().replace(" · ", "\n"));
+        if (attempts > 0) s.append("\nReconexiones: ").append(attempts);
+        return s.toString();
+    }
+
+    static String codec(Format f) {
+        String m = f.codecs != null ? f.codecs : f.sampleMimeType;
+        if (m == null) return "?";
+        m = m.replace("video/", "").replace("audio/", "");
+        if (m.startsWith("avc")) return "H.264";
+        if (m.startsWith("hvc") || m.startsWith("hev")) return "H.265";
+        if (m.startsWith("mp4a")) return "AAC";
+        return m;
+    }
+
+    static String size(long b) {
+        if (b >= 1000 * Media.MB) return String.format(Locale.US, "%.1f GB", b / (1024.0 * Media.MB));
+        return (b / Media.MB) + " MB";
+    }
+
+    static String time(long ms) {
+        if (ms < 0) ms = 0;
+        long s = ms / 1000;
+        return s >= 3600 ? String.format(Locale.US, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String.format(Locale.US, "%d:%02d", s / 60, s % 60);
+    }
+
+    // ---------------------------------------------------------------- listas IPTV
+
+    /** Baja una lista M3U de canales, la guarda y abre el navegador de canales. Corre fuera del hilo principal. */
+    void loadList(final String u, Map<String, String> hd, final int s) {
+        String err = null;
+        int count = 0;
+        try {
+            String text = Iptv.download(u, hd);
+            List<Iptv.Ch> chs = Iptv.parse(text);
+            count = chs.size();
+            if (count == 0) err = "Ese enlace no trae canales ni video";
+            else {
+                Uri x = Uri.parse(u);
+                String name = x.getLastPathSegment() != null && x.getLastPathSegment().toLowerCase().contains(".m3u") ? x.getLastPathSegment().replaceAll("(?i)\\.m3u8?$", "") : String.valueOf(x.getHost());
+                Iptv.save(this, prefs, u, name, text, count);
+            }
+        } catch (Exception e) { err = "No pude bajar la lista: " + e.getMessage(); }
+        final String ferr = err; final int n = count;
+        h.post(() -> {
+            if (s != session) return;
+            stopPlayback(false);
+            queue.clear(); saveQueue();
+            if (ferr != null) { showHome(); toast(ferr); return; }
+            listUrl = null; loadedUrl = null;
+            showBrowser(u);
+            toast("Lista guardada: " + n + " canales");
+        });
+    }
+
+    // ---------------------------------------------------------------- datos de canales: listas, señal, favoritos y grupos propios
+
+    static final String FAV = "★";
+    final Map<String, List<Iptv.Ch>> listCache = new HashMap<>();
+    final Map<String, Long> listStamp = new HashMap<>();
+    final Map<String, Map<String, Iptv.Ch>> listIndex = new HashMap<>();
+    final Map<String, Checker.Result> chkCache = new HashMap<>();
+    final Map<String, Long> chkStamp = new HashMap<>();
+
+    List<String> listUrls() {
+        List<String> out = new ArrayList<>();
+        JSONArray a = Iptv.saved(prefs);
+        for (int i = 0; i < a.length(); i++) { JSONObject o = a.optJSONObject(i); if (o != null) out.add(o.optString("u")); }
+        return out;
+    }
+
+    void putList(String u, List<Iptv.Ch> l, long st) {
+        Map<String, Iptv.Ch> ix = new HashMap<>();
+        for (Iptv.Ch c : l) ix.put(c.url, c);
+        listCache.put(u, l); listStamp.put(u, st); listIndex.put(u, ix);
+    }
+
+    /** La lista leída del disco; queda en memoria mientras el archivo no cambie. */
+    List<Iptv.Ch> cachedList(String u) {
+        long st = Iptv.file(this, u).lastModified();
+        Long had = listStamp.get(u);
+        if (had == null || had != st) putList(u, Iptv.load(this, u), st);
+        return listCache.get(u);
+    }
+
+    /** Lee (fuera del hilo principal) las listas que falten y después sigue. */
+    void ensureLists(final Runnable then) {
+        final List<String> need = new ArrayList<>();
+        for (String u : listUrls()) { Long had = listStamp.get(u); if (had == null || had != Iptv.file(this, u).lastModified()) need.add(u); }
+        if (need.isEmpty()) { then.run(); return; }
+        new Thread(() -> {
+            final List<List<Iptv.Ch>> got = new ArrayList<>();
+            final List<Long> st = new ArrayList<>();
+            for (String u : need) { st.add(Iptv.file(this, u).lastModified()); got.add(Iptv.load(this, u)); }
+            h.post(() -> { for (int i = 0; i < need.size(); i++) putList(need.get(i), got.get(i), st.get(i)); then.run(); });
+        }, "iptv-lists").start();
+    }
+
+    Checker.Result chkOf(String u) {
+        long st = Checker.file(this, u).lastModified();
+        Long had = chkStamp.get(u);
+        if (had == null || had != st) { chkCache.put(u, Checker.load(this, u)); chkStamp.put(u, st); }
+        return chkCache.get(u);
+    }
+
+    boolean dead(Iptv.Ch c) { return c.list != null && chkOf(c.list).dead(c.url); }
+
+    int alive(List<Iptv.Ch> l) { int n = 0; for (Iptv.Ch c : l) if (!dead(c)) n++; return n; }
+
+    String listName(String u) {
+        try { JSONArray a = Iptv.saved(prefs); for (int i = 0; i < a.length(); i++) if (u.equals(a.getJSONObject(i).optString("u"))) return a.getJSONObject(i).optString("n", u); } catch (Exception ignored) { }
+        return niceName(u);
+    }
+
+    // Colecciones: "★" (favoritos) y los grupos que arma el usuario. prefs "cols" = {nombre: [{l: lista, u: canal}]}
+
+    JSONObject cols() { try { return new JSONObject(prefs.getString("cols", "{}")); } catch (Exception e) { return new JSONObject(); } }
+
+    void saveCols(JSONObject o) { prefs.edit().putString("cols", o.toString()).apply(); }
+
+    List<String> myGroups() {
+        List<String> out = new ArrayList<>();
+        for (Iterator<String> it = cols().keys(); it.hasNext();) { String k = it.next(); if (!FAV.equals(k)) out.add(k); }
+        return out;
+    }
+
+    int colIndex(JSONArray a, Iptv.Ch c) {
+        for (int i = 0; i < a.length(); i++) { JSONObject e = a.optJSONObject(i); if (e != null && c.url.equals(e.optString("u")) && String.valueOf(c.list).equals(e.optString("l"))) return i; }
+        return -1;
+    }
+
+    boolean inCol(String name, Iptv.Ch c) { JSONArray a = cols().optJSONArray(name); return a != null && colIndex(a, c) >= 0; }
+
+    /** Pone o quita el canal de la colección. Devuelve true si quedó dentro. */
+    boolean toggleCol(String name, Iptv.Ch c) {
+        try {
+            JSONObject o = cols();
+            JSONArray a = o.optJSONArray(name);
+            if (a == null) a = new JSONArray();
+            int i = colIndex(a, c);
+            if (i >= 0) a.remove(i); else a.put(new JSONObject().put("l", c.list).put("u", c.url));
+            o.put(name, a);
+            saveCols(o);
+            return i < 0;
+        } catch (Exception e) { return false; }
+    }
+
+    void colToFront(String name, Iptv.Ch c) {
+        try {
+            JSONObject o = cols();
+            JSONArray a = o.optJSONArray(name), n = new JSONArray();
+            if (a == null) return;
+            int i = colIndex(a, c);
+            if (i < 0) return;
+            n.put(a.get(i));
+            for (int k = 0; k < a.length(); k++) if (k != i) n.put(a.get(k));
+            o.put(name, n);
+            saveCols(o);
+        } catch (Exception ignored) { }
+    }
+
+    /** Canales de una colección (solo de una lista si onlyList no es null). Necesita las listas ya leídas. */
+    List<Iptv.Ch> colList(String name, String onlyList) {
+        List<Iptv.Ch> out = new ArrayList<>();
+        JSONArray a = cols().optJSONArray(name);
+        if (a == null) return out;
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject e = a.optJSONObject(i);
+            if (e == null) continue;
+            String l = e.optString("l");
+            if (onlyList != null && !onlyList.equals(l)) continue;
+            Map<String, Iptv.Ch> ix = listIndex.get(l);
+            Iptv.Ch c = ix == null ? null : ix.get(e.optString("u"));
+            if (c != null) out.add(c);
+        }
+        return out;
+    }
+
+    // ---------------------------------------------------------------- navegador de canales
+
+    /** Lista de grupos (columna izquierda del navegador de canales). */
+    final class Rows extends android.widget.BaseAdapter {
+        final List<String> items = new ArrayList<>();
+        int marked = -1;
+        @Override public int getCount() { return items.size(); }
+        @Override public Object getItem(int i) { return items.get(i); }
+        @Override public long getItemId(int i) { return i; }
+        @Override public View getView(int i, View v, ViewGroup parent) {
+            TextView t = v instanceof TextView ? (TextView) v : null;
+            if (t == null) {
+                t = label("", 13, TEXT);
+                t.setSingleLine(true); t.setEllipsize(TextUtils.TruncateAt.END); t.setIncludeFontPadding(false);
+                t.setPadding(dp(14), dp(11), dp(14), dp(11));
+            }
+            t.setText(items.get(i));
+            t.setTextColor(i == marked ? ACCENT : TEXT);
+            t.setTypeface(i == marked ? monoB : mono);
+            return t;
+        }
+    }
+
+    Rows groupRows;
+    View groupsPane;
+    android.widget.ListView groupsLv;
+    android.widget.GridView grid;
+    ChanAdapter chanAdapter;
+    EditText searchBox;
+    TextView browserSub, deadBtn;
+    boolean showDead, fromBrowser;
+    /** Qué muestra el navegador: una lista guardada (bList) o una colección (bCol: favoritos o un grupo propio). */
+    String bList, bCol;
+    java.util.HashSet<String> favNow = new java.util.HashSet<>();
+
+    android.widget.ListView listView() {
+        android.widget.ListView lv = new android.widget.ListView(this);
+        lv.setDivider(null); lv.setVerticalScrollBarEnabled(false);
+        lv.setSelector(box(0x30FFFFFF, 14));
+        lv.setItemsCanFocus(false);
+        return lv;
+    }
+
+    /** Nombre limpio para mostrar: sin estrellitas ni el «| CL» del final. */
+    static String cleanName(String n) {
+        String s = n.replaceAll("[✪★☆✦✧]", " ").replaceAll("\\s*\\|\\s*[A-Z]{2,3}\\s*$", "").replaceAll("\\s+", " ").trim();
+        return s.isEmpty() ? n : s;
+    }
+
+    static String norm(String s) {
+        return java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT);
+    }
+
+    static String groupIcon(String g) {
+        String n = norm(g);
+        return n.contains("deport") || n.contains("sport") ? "⚽" : n.contains("notic") || n.contains("news") ? "📰" : n.contains("infantil") || n.contains("kids") || n.contains("anime") ? "🧸"
+                : n.contains("cine") || n.contains("serie") || n.contains("movie") || n.contains("pelicul") ? "🎬" : n.contains("relig") ? "⛪" : n.contains("radio") ? "📻"
+                : n.contains("music") ? "🎵" : n.contains("cultur") || n.contains("document") ? "🎓" : "📺";
+    }
+
+    static final class Tile { ImageView iv; TextView name, sub; }
+
+    /** Grilla de canales con su logotipo. */
+    final class ChanAdapter extends android.widget.BaseAdapter {
+        @Override public int getCount() { return chShown.size(); }
+        @Override public Object getItem(int i) { return chShown.get(i); }
+        @Override public long getItemId(int i) { return i; }
+        @Override public View getView(int i, View v, ViewGroup parent) {
+            Tile t;
+            if (v == null) {
+                LinearLayout c = new LinearLayout(PlayerActivity.this);
+                c.setOrientation(LinearLayout.VERTICAL);
+                c.setGravity(Gravity.CENTER_HORIZONTAL);
+                c.setPadding(dp(6), dp(8), dp(6), dp(6));
+                c.setBackground(box(CARD, 16));
+                t = new Tile();
+                t.iv = new ImageView(PlayerActivity.this);
+                t.iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                c.addView(t.iv, new LinearLayout.LayoutParams(-1, dp(40)));
+                t.name = label("", 12, TEXT);
+                t.name.setTypeface(monoB);
+                t.name.setSingleLine(true); t.name.setEllipsize(TextUtils.TruncateAt.END); t.name.setGravity(Gravity.CENTER);
+                t.name.setPadding(0, dp(5), 0, 0);
+                c.addView(t.name, new LinearLayout.LayoutParams(-1, -2));
+                t.sub = label("", 10, SUB);
+                t.sub.setSingleLine(true); t.sub.setEllipsize(TextUtils.TruncateAt.END); t.sub.setGravity(Gravity.CENTER);
+                c.addView(t.sub, new LinearLayout.LayoutParams(-1, -2));
+                c.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1, dp(88)));
+                c.setTag(t);
+                v = c;
+            } else t = (Tile) v.getTag();
+            Iptv.Ch ch = chShown.get(i);
+            Logos.into(t.iv, ch.logo);
+            boolean fav = favNow.contains(ch.list + "\n" + ch.url);
+            t.name.setText((fav ? "★ " : "") + cleanName(ch.name));
+            boolean dd = dead(ch), now = url != null && url.equals(ch.url);
+            String ago = seenAgo(ch.url);
+            t.sub.setText(now ? "▶ viendo ahora" : dd ? "sin señal" : !ago.isEmpty() ? "visto " + ago : bCol != null && ch.list != null ? listName(ch.list) : ch.group);
+            t.sub.setTextColor(now || !ago.isEmpty() ? ACCENT : dd ? RED : OVER);
+            v.setAlpha(dd ? 0.45f : 1f);
+            return v;
+        }
+    }
+
+    void buildBrowser() {
+        FrameLayout b = new FrameLayout(this);
+        b.setBackgroundColor(0xF71B1A1E);
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.VERTICAL);
+        head.setGravity(Gravity.END);
+        browserTitle = label("", 22, TEXT);
+        browserTitle.setTypeface(monoB);
+        head.addView(browserTitle);
+        browserSub = label("", 12, SUB);
+        head.addView(browserSub);
+        FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+        hp.setMargins(0, dp(18), dp(36), 0);
+        b.addView(head, hp);
+
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(36), dp(86), dp(36), dp(14));
+        body.setClipChildren(false); body.setClipToPadding(false);
+        LinearLayout tools = new LinearLayout(this);
+        tools.setGravity(Gravity.CENTER_VERTICAL);
+        tools.setPadding(dp(150), 0, 0, 0);
+        tools.setClipChildren(false);
+        searchBox = new EditText(this);
+        searchBox.setSingleLine(true); searchBox.setTextColor(TEXT); searchBox.setHintTextColor(OVER);
+        searchBox.setHint("🔍  Buscar canal…"); searchBox.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14); searchBox.setTypeface(mono);
+        searchBox.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        searchBox.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        final GradientDrawable sbg = box(CARD, 22);
+        searchBox.setBackground(sbg);
+        searchBox.setPadding(dp(14), dp(8), dp(14), dp(8));
+        searchBox.setOnFocusChangeListener((v, has) -> {
+            sbg.setStroke(has ? dp(2) : 0, FOCUS);
+            if (has && !adminBusy()) { airi.play(Airi.REVIEW, false, Airi.IDLE); airiNote("Dime parte del nombre\ny te lo encuentro"); }
+        });
+        searchBox.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int c, int d) { }
+            @Override public void onTextChanged(CharSequence s, int a, int c, int d) { }
+            @Override public void afterTextChanged(android.text.Editable s) {
+                applyFilter();
+                if (s.length() > 0 && !adminBusy()) { airi.play(Airi.REVIEW, false, Airi.IDLE); airiNote(chShown.isEmpty() ? "No encuentro ninguno con «" + s + "»…" : "Encontré " + chShown.size() + " con «" + s + "»"); }
+            }
+        });
+        searchBox.setOnEditorActionListener((v, a, e) -> {
+            ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(searchBox.getWindowToken(), 0);
+            if (!chShown.isEmpty()) { grid.requestFocus(); grid.setSelection(0); }
+            return true;
+        });
+        tools.addView(searchBox, new LinearLayout.LayoutParams(0, -2, 1));
+        deadBtn = button("", () -> { showDead = !showDead; applyFilter(); });
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-2, -2);
+        dlp.leftMargin = dp(12);
+        tools.addView(deadBtn, dlp);
+        body.addView(tools, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout cols = new LinearLayout(this);
+        cols.setClipChildren(false);
+        groupsLv = listView();
+        groupRows = new Rows();
+        groupsLv.setAdapter(groupRows);
+        FrameLayout g = new FrameLayout(this); g.setBackground(surface(22)); g.setPadding(dp(6), dp(8), dp(6), dp(8)); g.addView(groupsLv);
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(dp(190), -1);
+        glp.rightMargin = dp(12);
+        cols.addView(g, glp);
+        groupsPane = g;
+        grid = new android.widget.GridView(this);
+        grid.setColumnWidth(dp(112));
+        grid.setNumColumns(android.widget.GridView.AUTO_FIT);
+        grid.setStretchMode(android.widget.GridView.STRETCH_COLUMN_WIDTH);
+        grid.setHorizontalSpacing(dp(8)); grid.setVerticalSpacing(dp(8));
+        grid.setVerticalScrollBarEnabled(false);
+        grid.setClipToPadding(false);
+        grid.setPadding(dp(4), dp(6), dp(4), dp(40));
+        GradientDrawable ring = new GradientDrawable();
+        ring.setColor(0x22FFFFFF); ring.setCornerRadius(dp(16)); ring.setStroke(dp(2), FOCUS);
+        grid.setSelector(ring);
+        grid.setDrawSelectorOnTop(true);
+        chanAdapter = new ChanAdapter();
+        grid.setAdapter(chanAdapter);
+        grid.setOnItemClickListener((p, v, i, id) -> playChannel(i));
+        grid.setOnItemLongClickListener((p, v, i, id) -> { if (i >= 0 && i < chShown.size()) channelSheet(chShown.get(i)); return true; });
+        grid.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> p, View v, int i, long id) {
+                if (i < 0 || i >= chShown.size() || adminBusy() || !grid.hasFocus()) return;
+                Iptv.Ch c = chShown.get(i);
+                String ago = seenAgo(c.url);
+                airiNote(cleanName(c.name) + (dead(c) ? "\nLa última vez no tenía señal" : !ago.isEmpty() ? "\nLo viste " + ago : "\nMantén OK: favorito o grupo"));
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> p) { }
+        });
+        cols.addView(grid, new LinearLayout.LayoutParams(0, -1, 1));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, 0, 1);
+        clp.topMargin = dp(46);
+        body.addView(cols, clp);
+        b.addView(body, new FrameLayout.LayoutParams(-1, -1));
+
+        groupsLv.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> p, View v, int i, long id) { if (groupsLv.hasFocus()) pickGroup(i); }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> p) { }
+        });
+        groupsLv.setOnItemClickListener((p, v, i, id) -> { pickGroup(i); if (!chShown.isEmpty()) grid.requestFocus(); });
+        browser = b;
+        b.setVisibility(View.GONE);
+        root.addView(b, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    int groupSel = 0;
+
+    void pickGroup(int i) {
+        if (i == groupSel || i < 0 || i >= groupNames.size()) return;
+        groupSel = i;
+        groupRows.marked = i; groupRows.notifyDataSetChanged();
+        applyFilter();
+        if (!adminBusy()) { airi.play(Airi.JUMP, true, Airi.IDLE); airiNote((i == 0 ? "Todos los canales" : i == 1 ? "Tus favoritos de esta lista" : groupNames.get(i)) + "\n" + chShown.size() + " canales"); }
+    }
+
+    /** Aplica grupo, búsqueda y «esconder sin señal». */
+    void applyFilter() {
+        if (chanAdapter == null) return;
+        favNow.clear();
+        JSONArray fa = cols().optJSONArray(FAV);
+        if (fa != null) for (int i = 0; i < fa.length(); i++) { JSONObject e = fa.optJSONObject(i); if (e != null) favNow.add(e.optString("l") + "\n" + e.optString("u")); }
+        String q = norm(searchBox.getText().toString().trim());
+        String g = bList != null && groupSel > 1 && groupSel < groupNames.size() ? groupNames.get(groupSel) : null;
+        boolean onlyFav = bList != null && groupSel == 1;
+        List<Iptv.Ch> out = new ArrayList<>();
+        int deadAll = 0, total = 0;
+        for (Iptv.Ch c : chAll) {
+            if (g != null && !g.equals(c.group)) continue;
+            if (onlyFav && !favNow.contains(c.list + "\n" + c.url)) continue;
+            total++;
+            boolean dd = dead(c);
+            if (dd) deadAll++;
+            if (!q.isEmpty()) {
+                if (c.key == null) c.key = norm(cleanName(c.name));
+                if (!c.key.contains(q)) continue;
+            }
+            if (dd && !showDead) continue;
+            out.add(c);
+        }
+        chShown = out;
+        chanAdapter.notifyDataSetChanged();
+        boolean unchecked = bList != null && chkOf(bList).time == 0;
+        String checking = Checker.running != null ? " · revisando señal…" : unchecked ? " · señal sin revisar" : "";
+        browserSub.setText((q.isEmpty() ? "" : out.size() + " encontrados · ") + (total - deadAll) + " de " + total + " canales con señal" + checking);
+        deadBtn.setText(showDead ? "Esconder sin señal" : "Ver sin señal (" + deadAll + ")");
+        deadBtn.setVisibility(deadAll > 0 ? View.VISIBLE : View.GONE);
+    }
+
+    void showBrowser(String u) { openList(u, null, false); }
+
+    /** Abre una lista guardada; group: nombre de un grupo, FAV para sus favoritos, o null para todos. */
+    void openList(String u, String group, boolean search) {
+        if (u == null) return;
+        bList = u; bCol = null; listUrl = u;
+        openBrowser(group, search);
+    }
+
+    /** Abre los favoritos (FAV) o un grupo propio, con canales de todas las listas. */
+    void openCol(String name) { bCol = name; bList = null; openBrowser(null, false); }
+
+    /** Vuelve a lo último que se estaba mirando en el navegador. */
+    void reopenBrowser() {
+        if (bList == null && bCol == null) { if (listUrl != null) bList = listUrl; else { showHome(); return; } }
+        openBrowser(groupSel > 0 && groupSel < groupNames.size() ? (groupSel == 1 ? FAV : groupNames.get(groupSel)) : null, false);
+    }
+
+    void openBrowser(final String group, final boolean search) {
+        hideOverlay();
+        home.setVisibility(View.GONE);
+        closeAsk(); closeSheet();
+        browserTitle.setText(bCol != null ? (FAV.equals(bCol) ? "★ Favoritos" : "📁 " + bCol) : listName(bList));
+        browserSub.setText("Cargando canales…");
+        browser.setVisibility(View.VISIBLE);
+        airiBusy = false; airiHold = Long.MAX_VALUE / 2; updateAiri();
+        final String wantL = bList, wantC = bCol;
+        ensureLists(() -> {
+            if (browser.getVisibility() != View.VISIBLE || !String.valueOf(wantL).equals(String.valueOf(bList)) || !String.valueOf(wantC).equals(String.valueOf(bCol))) return;
+            groupNames.clear(); groupRows.items.clear();
+            if (bCol != null) {
+                chAll = colList(bCol, null);
+                groupsPane.setVisibility(View.GONE);
+                groupNames.add("");
+                groupSel = 0;
+            } else {
+                chAll = cachedList(bList);
+                Map<String, Integer> gc = new LinkedHashMap<>();
+                for (Iptv.Ch c : chAll) { Integer n = gc.get(c.group); gc.put(c.group, n == null ? 1 : n + 1); }
+                groupNames.add(""); groupRows.items.add("☰  Todos · " + chAll.size());
+                groupNames.add(FAV); groupRows.items.add("★  Favoritos · " + colList(FAV, bList).size());
+                for (Map.Entry<String, Integer> e : gc.entrySet()) { groupNames.add(e.getKey()); groupRows.items.add(groupIcon(e.getKey()) + "  " + e.getKey() + " · " + e.getValue()); }
+                groupsPane.setVisibility(View.VISIBLE);
+                groupSel = 0;
+                if (group != null) for (int i = 1; i < groupNames.size(); i++) if (group.equals(groupNames.get(i))) groupSel = i;
+            }
+            groupRows.marked = groupSel; groupRows.notifyDataSetChanged();
+            if (groupsLv.getCount() > groupSel) groupsLv.setSelection(groupSel);
+            if (searchBox.length() > 0) searchBox.setText("");
+            applyFilter();
+            focusBrowser(search);
+            adminAll();
+            if (!adminBusy()) { airi.play(Airi.WAVE, true, Airi.IDLE); airiNote(adminSummary()); }
+        });
+    }
+
+    void focusBrowser(boolean search) {
+        if (search || chShown.isEmpty()) {
+            if (!search && bList != null) { groupsLv.requestFocus(); return; }
+            searchBox.requestFocus();
+            if (search) ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE)).showSoftInput(searchBox, 0);
+            return;
+        }
+        int sel = 0;
+        for (int k = 0; k < chShown.size(); k++) if (url != null && url.equals(chShown.get(k).url)) sel = k;
+        grid.requestFocus();
+        grid.setSelection(sel);
+    }
+
+    void closeBrowser() {
+        ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(searchBox.getWindowToken(), 0);
+        browser.setVisibility(View.GONE);
+        if (url == null) showHome(); else updateAiri();
+    }
+
+    void playChannel(int i) {
+        if (i < 0 || i >= chShown.size()) return;
+        chPlaying = new ArrayList<>(chShown); chIdx = i;
+        fromBrowser = true;
+        tune();
+    }
+
+    /** Abre un canal desde la portada; CH+ / CH− recorren su mismo conjunto (favoritos, recientes, su lista…). */
+    void playSet(List<Iptv.Ch> set, Iptv.Ch c) {
+        List<Iptv.Ch> sel = new ArrayList<>();
+        int ix = -1;
+        for (Iptv.Ch x : set) { if (x == c) ix = sel.size(); if (x == c || !dead(x)) sel.add(x); }
+        if (ix < 0) { sel.add(0, c); ix = 0; }
+        chPlaying = sel; chIdx = ix;
+        fromBrowser = false;
+        tune();
+    }
+
+    void zap(int d) {
+        if (chPlaying == null || chPlaying.isEmpty()) return;
+        chIdx = ((chIdx + d) % chPlaying.size() + chPlaying.size()) % chPlaying.size();
+        tune();
+    }
+
+    void tune() {
+        Iptv.Ch c = chPlaying.get(chIdx);
+        browser.setVisibility(View.GONE);
+        viaIptv = true;
+        if (c.list != null) listUrl = c.list;
+        markSeen(c.url);
+        Map<String, String> hd = new LinkedHashMap<>();
+        if (c.headers != null) hd.putAll(c.headers);
+        open(c.url, cleanName(c.name), hd, "auto", 0, null);
+        toast((chIdx + 1) + " · " + cleanName(c.name));
+    }
+
+    /** Opciones de un canal (mantener OK): favorito y grupos propios. */
+    void channelSheet(final Iptv.Ch c) {
+        List<Item> it = new ArrayList<>();
+        final boolean fav = inCol(FAV, c);
+        it.add(new Item(fav ? "★  Quitar de favoritos" : "☆  Añadir a favoritos", fav, () -> {
+            boolean in = toggleCol(FAV, c);
+            airiSay(in ? Airi.JUMP : Airi.IDLE, in ? "¡Guardado! «" + cleanName(c.name) + "»\nya está en tus favoritos ★" : "Listo, lo saqué de favoritos.", 3500);
+            refreshChannels();
+        }));
+        if (fav && FAV.equals(bCol)) it.add(new Item("⬆  Poner primero", false, () -> { colToFront(FAV, c); refreshChannels(); }));
+        for (final String g : myGroups()) {
+            final boolean in = inCol(g, c);
+            it.add(new Item((in ? "✓  Quitar de «" : "＋  Añadir a «") + g + "»", in, () -> {
+                boolean now = toggleCol(g, c);
+                airiSay(Airi.JUMP, now ? "«" + cleanName(c.name) + "» ahora está\nen tu grupo " + g + "." : "Lo saqué de " + g + ".", 3500);
+                refreshChannels();
+            }));
+            if (in && g.equals(bCol)) it.add(new Item("⬆  Poner primero en «" + g + "»", false, () -> { colToFront(g, c); refreshChannels(); }));
+        }
+        it.add(new Item("📁  Nuevo grupo con este canal…", false, () -> ask("Nuevo grupo", "Ponle un nombre: Deportes, Noticias, Para la noche…", "Nombre del grupo", false, name -> {
+            if (FAV.equals(name) || cols().has(name)) { toast("Ya existe un grupo con ese nombre"); return; }
+            toggleCol(name, c);
+            airiSay(Airi.JUMP, "¡Grupo «" + name + "» creado!\nLo encuentras en la pestaña IPTV.", 4500);
+            refreshChannels();
+        })));
+        sheet(cleanName(c.name), it);
+    }
+
+    /** Después de cambiar favoritos o grupos: refresca lo que esté a la vista. */
+    void refreshChannels() {
+        if (browser.getVisibility() == View.VISIBLE) {
+            if (bCol != null) chAll = colList(bCol, null);
+            else if (groupRows.items.size() > 1) { groupRows.items.set(1, "★  Favoritos · " + colList(FAV, bList).size()); groupRows.notifyDataSetChanged(); }
+            int keep = grid.getSelectedItemPosition();
+            applyFilter();
+            if (!chShown.isEmpty()) { grid.requestFocus(); grid.setSelection(Math.max(0, Math.min(keep, chShown.size() - 1))); }
+        } else if (home.getVisibility() == View.VISIBLE) fillHome(false);
+    }
+
+    // ---------------------------------------------------------------- canales vistos
+
+    void markSeen(String u) {
+        try { JSONObject o = new JSONObject(prefs.getString("seen", "{}")); o.put(u, System.currentTimeMillis()); prefs.edit().putString("seen", o.toString()).apply(); } catch (Exception ignored) { }
+    }
+
+    String seenAgo(String u) {
+        try {
+            long t = new JSONObject(prefs.getString("seen", "{}")).optLong(u, 0);
+            if (t == 0) return "";
+            long m = (System.currentTimeMillis() - t) / 60000;
+            if (m < 1) return "recién";
+            if (m < 60) return "hace " + m + " min";
+            if (m < 24 * 60) return "hace " + (m / 60) + " h";
+            if (m < 48 * 60) return "ayer";
+            return "hace " + (m / 1440) + " días";
+        } catch (Exception e) { return ""; }
+    }
+
+    // ---------------------------------------------------------------- Airi administra: señal y logotipos
+
+    int chkDone, chkTotal, chkAlive, logoDone, logoTotal;
+    boolean logosRunning;
+    final java.util.HashSet<String> logosDone = new java.util.HashSet<>();
+
+    boolean adminBusy() { return Checker.running != null || logosRunning; }
+
+    /** Revisa, lista por lista, lo que falte: señal de los canales y logotipos guardados. */
+    void adminAll() {
+        for (String u : listUrls()) {
+            List<Iptv.Ch> chs = listCache.get(u);
+            if (chs != null) adminWork(u, chs);
+        }
+    }
+
+    void adminWork(final String u, final List<Iptv.Ch> chs) {
+        if (chs.isEmpty()) return;
+        if (!logosRunning && !logosDone.contains(u)) {
+            List<String> logos = new ArrayList<>();
+            for (Iptv.Ch c : chs) if (!dead(c) && logos.size() < 2000) logos.add(c.logo);
+            boolean missing = false;
+            for (String l : logos) if (!Logos.has(this, l)) { missing = true; break; }
+            if (!missing) logosDone.add(u);
+            else {
+                logosRunning = true; logoDone = 0; logoTotal = 0;
+                Logos.preload(this, logos, (d, t, bad) -> {
+                    logoDone = d; logoTotal = t;
+                    if (d >= t) {
+                        logosRunning = false; logosDone.add(u);
+                        if (browser.getVisibility() == View.VISIBLE) chanAdapter.notifyDataSetChanged();
+                        if (!adminBusy()) adminDone("¡Guardé los logotipos de «" + listName(u) + "»!\nAhora aparecen al instante.");
+                        adminAll();
+                    } else adminProgress();
+                });
+            }
+        }
+        if (Checker.running == null && Checker.stale(this, u)) {
+            chkDone = 0; chkTotal = chs.size(); chkAlive = 0;
+            final String name = listName(u);
+            Checker.run(this, u, chs, new Checker.Listener() {
+                @Override public void progress(int d, int t, int a) { chkDone = d; chkTotal = t; chkAlive = a; adminProgress(); }
+                @Override public void finished(Checker.Result r) {
+                    chkStamp.remove(u);
+                    int dd = 0;
+                    for (Iptv.Ch c : chs) if (r.dead(c.url)) dd++;
+                    adminDone("¡Listo con «" + name + "»! " + (chs.size() - dd) + " de " + chs.size() + " canales tienen señal."
+                            + (dd > 0 ? "\nEscondí los " + dd + " que no responden." : ""));
+                    if (browser.getVisibility() == View.VISIBLE) applyFilter();
+                    else if (home.getVisibility() == View.VISIBLE) fillHome(false);
+                    adminAll();
+                }
+            });
+        }
+        adminProgress();
+    }
+
+    void adminProgress() {
+        if (!adminBusy()) return;
+        StringBuilder sb = new StringBuilder();
+        if (Checker.running != null) sb.append("Revisando la señal de «").append(listName(Checker.running)).append("»… ").append(chkDone).append("/").append(chkTotal);
+        if (logosRunning && logoTotal > 0) { if (sb.length() > 0) sb.append("\n"); sb.append("Guardando logotipos… ").append(logoDone).append("/").append(logoTotal); }
+        if (sb.length() == 0) sb.append("Ordenando tus canales…");
+        if (browser.getVisibility() == View.VISIBLE && Checker.running != null && chkDone % 40 == 0) applyFilter();
+        if (home.getVisibility() != View.VISIBLE && browser.getVisibility() != View.VISIBLE) return;
+        if (airi.moving() || System.currentTimeMillis() < airiQuiet) return;
+        airi.play(Checker.running != null ? Airi.WORK : Airi.REVIEW, false, Airi.IDLE);
+        airi.say(sb.toString(), 0);
+        airiHold = Long.MAX_VALUE / 2;
+        updateAiri();
+    }
+
+    void adminDone(String msg) {
+        if (home.getVisibility() != View.VISIBLE && browser.getVisibility() != View.VISIBLE) { toast(msg.replace("\n", " ")); return; }
+        airiSay(Airi.JUMP, msg, 7000);
+        airiHold = Long.MAX_VALUE / 2;
+    }
+
+    /** Lo que Airi cuenta de lo que hay a la vista en el navegador. */
+    String adminSummary() {
+        if (chAll.isEmpty()) return bCol != null ? "Este grupo está vacío.\nMantén OK sobre un canal para añadirlo." : "Esta lista no trae canales.";
+        int dd = 0, seen = 0;
+        try {
+            JSONObject s = new JSONObject(prefs.getString("seen", "{}"));
+            for (Iptv.Ch c : chAll) { if (dead(c)) dd++; if (s.has(c.url)) seen++; }
+        } catch (Exception ignored) { }
+        long t = bList != null ? chkOf(bList).time : 0;
+        return (chAll.size() - dd) + " canales con señal" + (dd > 0 ? " (escondí " + dd + ")" : "") + "."
+                + (seen > 0 ? "\nYa viste " + seen + "." : "") + (t == 0 ? "" : "\nRevisé la señal " + agoText(t) + ".");
+    }
+
+    static String agoText(long t) {
+        long m = (System.currentTimeMillis() - t) / 60000;
+        return m < 1 ? "recién" : m < 60 ? "hace " + m + " min" : m < 1440 ? "hace " + (m / 60) + " h" : "hace " + (m / 1440) + " días";
+    }
+
+    long airiQuiet;
+
+    /** Comentario corto de Airi (no interrumpe cuando está contando algo importante). */
+    void airiNote(String s) {
+        if (airi == null || s == null || System.currentTimeMillis() < airiQuiet) return;
+        airi.say(s, 4000);
+    }
+
+    // ---------------------------------------------------------------- lista de capítulos
+
+    String entryTitle(int i) {
+        if (i < 0 || i >= queue.size()) return "";
+        JSONObject e = queue.get(i);
+        String t = e.optString("t", "");
+        if (!t.isEmpty()) return t;
+        String n = niceName(e.optString("u"));
+        return queue.size() > 1 || !n.contains(".") || n.matches("[a-z0-9.-]+\\.[a-z]{2,}") ? "Capítulo " + (i + 1) : n;
+    }
+
+    File thumbFile(String u) {
+        File d = new File(getCacheDir(), "thumbs");
+        d.mkdirs();
+        return new File(d, Integer.toHexString(u.hashCode()) + ".jpg");
+    }
+
+    void saveQueue() {
+        JSONArray a = new JSONArray();
+        for (JSONObject e : queue) a.put(e);
+        prefs.edit().putString("queue", a.toString()).putInt("qi", qi).apply();
+    }
+
+    void loadQueue() {
+        try {
+            JSONArray a = new JSONArray(prefs.getString("queue", "[]"));
+            for (int i = 0; i < a.length(); i++) queue.add(a.getJSONObject(i));
+            qi = Math.max(0, Math.min(prefs.getInt("qi", 0), queue.size() - 1));
+        } catch (Exception ignored) {}
+    }
+
+    /** Añade todos los enlaces que haya en el texto. Devuelve cuántos. */
+    int addLinks(String text) {
+        int n = 0;
+        Matcher m = Pattern.compile("(?i)\\b(https?|rtsp|ftp)://\\S+").matcher(text == null ? "" : text);
+        while (m.find()) {
+            String u = m.group();
+            boolean dup = false;
+            for (JSONObject e : queue) if (u.equals(e.optString("u"))) dup = true;
+            if (dup) continue;
+            try { queue.add(new JSONObject().put("u", u)); n++; } catch (Exception ignored) {}
+        }
+        if (n > 0) { saveQueue(); nextThumb(); if (panel.getVisibility() == View.VISIBLE) menuQueue(); }
+        return n;
+    }
+
+    void playIndex(int i) {
+        if (i < 0 || i >= queue.size()) return;
+        qi = i;
+        saveQueue();
+        JSONObject e = queue.get(i);
+        Map<String, String> hd = new LinkedHashMap<>();
+        JSONObject hj = e.optJSONObject("h");
+        if (hj != null) for (Iterator<String> it = hj.keys(); it.hasNext();) { String k = it.next(); hd.put(k, hj.optString(k)); }
+        fromQueue = true;
+        open(e.optString("u"), entryTitle(i), hd, "auto", 0, null);
+    }
+
+    void removeIndex(int i) {
+        if (i < 0 || i >= queue.size()) return;
+        if (i == qi && url != null) { toast("Ese es el que estás viendo"); return; }
+        thumbFile(queue.get(i).optString("u")).delete();
+        queue.remove(i);
+        if (i < qi) qi--;
+        if (nextPf != null) { nextPf.shutdown(); nextPf = null; }
+        saveQueue();
+        toast("Quitado de la lista");
+        menuQueue();
+    }
+
+    void openAdd() {
+        addInput.setText("");
+        addBox.setVisibility(View.VISIBLE);
+        addInput.requestFocus();
+        ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE)).showSoftInput(addInput, 0);
+    }
+
+    void closeAdd() {
+        ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(addInput.getWindowToken(), 0);
+        addBox.setVisibility(View.GONE);
+        if (url != null) { if (overlay.getVisibility() != View.VISIBLE) showOverlay(false); menuQueue(); }
+        else showHome();
+    }
+
+    void menuQueue() {
+        List<Item> it = new ArrayList<>();
+        it.add(new Item("+ añadir enlace", false, this::openAdd));
+        it.add(new Item("+ pegar del portapapeles", false, () -> {
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            ClipData d = cm.getPrimaryClip();
+            String s = d != null && d.getItemCount() > 0 ? String.valueOf(d.getItemAt(0).coerceToText(this)) : "";
+            int n = addLinks(s);
+            toast(n == 0 ? "No hay enlaces nuevos en el portapapeles" : n + (n == 1 ? " enlace añadido" : " enlaces añadidos"));
+        }));
+        it.add(new Item("OK: ver  ·  mantener OK: quitar", false, null));
+        boolean fresh = panel.getVisibility() != View.VISIBLE || !"Lista".contentEquals(panelTitle.getText());
+        int keepIx = fresh ? -1 : panelList.indexOfChild(panelList.getFocusedChild());
+        showPanel("Lista", it);
+        View cur = null;
+        for (int i = 0; i < queue.size(); i++) {
+            final int ix = i;
+            JSONObject e = queue.get(i);
+            final LinearLayout r = new LinearLayout(this);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setPadding(dp(8), dp(8), dp(8), dp(8));
+            final GradientDrawable rbg = box(CARD, 18);
+            r.setBackground(rbg);
+            ImageView iv = new ImageView(this);
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            iv.setBackground(box(SURFACE, 12)); iv.setClipToOutline(true);
+            File tf = thumbFile(e.optString("u"));
+            if (tf.exists()) { Bitmap b = BitmapFactory.decodeFile(tf.getPath()); if (b != null) iv.setImageBitmap(b); }
+            r.addView(iv, new LinearLayout.LayoutParams(dp(120), dp(68)));
+            LinearLayout col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
+            col.setPadding(dp(12), 0, 0, 0);
+            final boolean now = i == qi && url != null;
+            final TextView t1 = label((now ? "▶ " : "") + entryTitle(i), 14, now ? ACCENT : TEXT);
+            t1.setTypeface(monoB); t1.setSingleLine(true); t1.setEllipsize(TextUtils.TruncateAt.END);
+            long d = e.optLong("d", 0);
+            int th = e.optInt("th", 0);
+            final TextView t2 = label((d > 0 ? time(d) + " · " : "") + (now ? "viendo ahora" : th == 0 && !tf.exists() ? "preparando miniatura…" : niceName(e.optString("u"))), 12, SUB);
+            t2.setSingleLine(true); t2.setEllipsize(TextUtils.TruncateAt.END);
+            col.addView(t1); col.addView(t2);
+            r.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
+            expressive(r, rbg, CARD, 18, 12, 1.03f, new TextView[] { t1, t2 }, new int[] { now ? ACCENT : TEXT, SUB });
+            r.setOnClickListener(v -> { bump(); if (ix == qi && url != null) closePanel(); else playIndex(ix); });
+            r.setOnLongClickListener(v -> { bump(); removeIndex(ix); return true; });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.setMargins(0, dp(3), 0, dp(3));
+            panelList.addView(r, lp);
+            if (i == qi) cur = r;
+        }
+        if (fresh && cur != null && queue.size() > 1) cur.requestFocus();
+        else if (keepIx >= 0) panelList.getChildAt(Math.min(keepIx, panelList.getChildCount() - 1)).requestFocus();
+        nextThumb();
+    }
+
+    /** Saca la miniatura del primer capítulo que todavía no tenga. */
+    void nextThumb() {
+        if (thumbPlayer != null) return;
+        JSONObject pick = null;
+        for (JSONObject e : queue) if (e.optInt("th", 0) == 0 && !thumbFile(e.optString("u")).exists()) { pick = e; break; }
+        if (pick == null) return;
+        final JSONObject e = pick;
+        final String u = e.optString("u");
+        Map<String, String> hd = new LinkedHashMap<>();
+        JSONObject hj = e.optJSONObject("h");
+        if (hj != null) for (Iterator<String> it = hj.keys(); it.hasNext();) { String k = it.next(); hd.put(k, hj.optString(k)); }
+        final ExoPlayer tp = new ExoPlayer.Builder(this, new DefaultRenderersFactory(this).setEnableDecoderFallback(true)).build();
+        thumbPlayer = tp;
+        tp.setVolume(0f);
+        tp.setTrackSelectionParameters(tp.getTrackSelectionParameters().buildUpon().setForceLowestBitrate(true)
+                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build());
+        tp.setVideoTextureView(thumbView);
+        final boolean[] st = new boolean[2]; // [0] ya saltó, [1] terminado
+        final Runnable done = () -> {
+            if (st[1]) return;
+            st[1] = true;
+            tp.release();
+            if (thumbPlayer == tp) thumbPlayer = null;
+            try { if (!thumbFile(u).exists()) e.put("th", -1); } catch (Exception ignored) {}
+            saveQueue();
+            if (panel.getVisibility() == View.VISIBLE && "Lista".contentEquals(panelTitle.getText())) menuQueue(); else nextThumb();
+        };
+        tp.addListener(new Player.Listener() {
+            @Override public void onPlaybackStateChanged(int s) {
+                if (s != Player.STATE_READY || st[0]) return;
+                st[0] = true;
+                long d = tp.getDuration();
+                try { if (d != C.TIME_UNSET && d > 0 && !tp.isCurrentMediaItemLive()) e.put("d", d); } catch (Exception ignored) {}
+                if (d != C.TIME_UNSET && d > 60000 && tp.isCurrentMediaItemSeekable() && !tp.isCurrentMediaItemLive()) tp.seekTo(Math.min(d / 8, 120000));
+                tp.setPlayWhenReady(true);
+                h.postDelayed(() -> {
+                    if (st[1]) return;
+                    try {
+                        Bitmap b = thumbView.getBitmap(320, 180);
+                        if (b != null) { try (FileOutputStream o = new FileOutputStream(thumbFile(u))) { b.compress(Bitmap.CompressFormat.JPEG, 82, o); } e.put("th", 1); }
+                    } catch (Exception x) { Log.w(TAG, "miniatura", x); }
+                    done.run();
+                }, 2500);
+            }
+            @Override public void onPlayerError(PlaybackException x) { Log.w(TAG, "miniatura: " + x.getErrorCodeName()); done.run(); }
+        });
+        h.postDelayed(done, 25000);
+        final Map<String, String> h0 = hd;
+        new Thread(() -> {
+            final int k = detect(u, null, h0);
+            h.post(() -> {
+                if (st[1]) return;
+                MediaItem.Builder mb = new MediaItem.Builder().setUri(u);
+                if (k == HLS) mb.setMimeType(MimeTypes.APPLICATION_M3U8); else if (k == DASH) mb.setMimeType(MimeTypes.APPLICATION_MPD);
+                MediaSource src = k == RTSP ? new RtspMediaSource.Factory().setForceUseRtpTcp(true).createMediaSource(mb.build())
+                        : new DefaultMediaSourceFactory(this).setDataSourceFactory(Media.direct(this, h0)).createMediaSource(mb.build());
+                tp.setMediaSource(src);
+                tp.prepare();
+            });
+        }, "thumb-detect").start();
+    }
+
+    /** Cuando el capítulo actual ya está descargado, adelanta el comienzo del siguiente. */
+    void feedNext() {
+        if (nextPf != null || qi + 1 >= queue.size() || player == null) return;
+        boolean ready = pf != null ? pf.complete : (live && stableSecs >= 15);
+        if (!ready || live) return;
+        JSONObject e = queue.get(qi + 1);
+        String u = e.optString("u");
+        if (!u.toLowerCase().split("[?#]")[0].endsWith(".m3u8")) return;
+        Map<String, String> hd = new LinkedHashMap<>();
+        JSONObject hj = e.optJSONObject("h");
+        if (hj != null) for (Iterator<String> it = hj.keys(); it.hasNext();) { String k = it.next(); hd.put(k, hj.optString(k)); }
+        nextPf = new Prefetcher(Media.cache, Media.cached(this, hd), Media.direct(this, hd), Uri.parse(u), true);
+        nextPf.resolve = true; nextPf.wantFull = false; nextPf.gate = true; nextPf.windowUs = 180_000_000L;
+        nextPf.start();
+        Log.i(TAG, "precargando el siguiente capítulo");
+    }
+
+    // ---------------------------------------------------------------- teclas
+
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        if (sheetBox.getVisibility() == View.VISIBLE) {
+            if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) { if (e.getAction() == KeyEvent.ACTION_UP) closeSheet(); return true; }
+            return super.dispatchKeyEvent(e);
+        }
+        if (askBox.getVisibility() == View.VISIBLE) {
+            if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) { if (e.getAction() == KeyEvent.ACTION_UP) closeAsk(); return true; }
+            return super.dispatchKeyEvent(e);
+        }
+        if (browser.getVisibility() == View.VISIBLE) {
+            if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+                if (e.getAction() == KeyEvent.ACTION_UP) {
+                    if (searchBox.length() > 0) { searchBox.setText(""); grid.requestFocus(); }
+                    else closeBrowser();
+                }
+                return true;
+            }
+            if ((e.getKeyCode() == KeyEvent.KEYCODE_CHANNEL_UP || e.getKeyCode() == KeyEvent.KEYCODE_PAGE_UP) && e.getAction() == KeyEvent.ACTION_DOWN && grid.hasFocus()) {
+                grid.setSelection(Math.max(0, grid.getSelectedItemPosition() - 18)); return true;
+            }
+            if ((e.getKeyCode() == KeyEvent.KEYCODE_CHANNEL_DOWN || e.getKeyCode() == KeyEvent.KEYCODE_PAGE_DOWN) && e.getAction() == KeyEvent.ACTION_DOWN && grid.hasFocus()) {
+                grid.setSelection(Math.min(chShown.size() - 1, grid.getSelectedItemPosition() + 18)); return true;
+            }
+            return super.dispatchKeyEvent(e);
+        }
+        if (addBox.getVisibility() == View.VISIBLE) {
+            if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) { if (e.getAction() == KeyEvent.ACTION_UP) closeAdd(); return true; }
+            return super.dispatchKeyEvent(e);
+        }
+        if (home.getVisibility() == View.VISIBLE && e.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+            // Atrás en la portada: primero a las pestañas, después a Inicio, y recién ahí se sale
+            if (e.getAction() == KeyEvent.ACTION_UP) {
+                View f = getCurrentFocus();
+                if (f == null || f.getParent() != tabBar) tabChips[tab].requestFocus();
+                else if (tab != 0) tabChips[0].requestFocus();
+                else finish();
+            }
+            return true;
+        }
+        if (home.getVisibility() == View.VISIBLE || player == null) return super.dispatchKeyEvent(e);
+        int k = e.getKeyCode();
+        boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
+        switch (k) {
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE: case KeyEvent.KEYCODE_HEADSETHOOK: if (down && e.getRepeatCount() == 0) { togglePlay(); peek(); } return true;
+            case KeyEvent.KEYCODE_MEDIA_PLAY: if (down) { if (failed) retryNow(); else player.setPlayWhenReady(true); peek(); } return true;
+            case KeyEvent.KEYCODE_MEDIA_PAUSE: if (down) { player.setPlayWhenReady(false); peek(); } return true;
+            case KeyEvent.KEYCODE_MEDIA_STOP: if (down) { stopPlayback(); finish(); } return true;
+            case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD: if (down) { seekBy(30000); peek(); } return true;
+            case KeyEvent.KEYCODE_MEDIA_REWIND: if (down) { seekBy(-30000); peek(); } return true;
+            case KeyEvent.KEYCODE_MEDIA_NEXT: if (down) { if (chPlaying != null) zap(1); else if (qi + 1 < queue.size()) playIndex(qi + 1); else if (live) goLive(); else seekBy(60000); peek(); } return true;
+            case KeyEvent.KEYCODE_MEDIA_PREVIOUS: if (down) { if (chPlaying != null) zap(-1); else if (qi > 0 && player.getCurrentPosition() < 5000) playIndex(qi - 1); else seekBy(-60000); peek(); } return true;
+            case KeyEvent.KEYCODE_INFO: if (down) toggleInfo(); return true;
+            case KeyEvent.KEYCODE_CHANNEL_UP: case KeyEvent.KEYCODE_PAGE_UP: if (chPlaying != null) { if (down) zap(1); return true; } break;
+            case KeyEvent.KEYCODE_CHANNEL_DOWN: case KeyEvent.KEYCODE_PAGE_DOWN: if (chPlaying != null) { if (down) zap(-1); return true; } break;
+            default: break;
+        }
+        boolean ok = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER;
+        if (panel.getVisibility() == View.VISIBLE) {
+            bump();
+            if (k == KeyEvent.KEYCODE_BACK) { if (!down) closePanel(); return true; }
+            return super.dispatchKeyEvent(e);
+        }
+        if (overlay.getVisibility() != View.VISIBLE) {
+            if (k == KeyEvent.KEYCODE_BACK) {
+                if (!down) {
+                    // abierto desde la portada o los canales: Atrás vuelve ahí; desde afuera, se cierra
+                    boolean ch = chPlaying != null && listUrl != null;
+                    String lu = listUrl;
+                    grabShot();
+                    stopPlayback();
+                    if (external) finish(); else if (ch && fromBrowser) reopenBrowser(); else showHome();
+                }
+                return true;
+            }
+            if (failed && ok) { if (down) retryNow(); return true; }
+            if (ok) { if (down && e.getRepeatCount() == 0) { togglePlay(); showOverlay(false); bar.requestFocus(); } return true; }
+            if (k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_MENU) {
+                if (down && e.getRepeatCount() == 0) showOverlay(true);
+                return true;
+            }
+            if (k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                if (down) { seekBy(step(e) * (k == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1)); showOverlay(false); bar.requestFocus(); }
+                return true;
+            }
+            return super.dispatchKeyEvent(e);
+        }
+        bump();
+        if (k == KeyEvent.KEYCODE_BACK) { if (!down) hideOverlay(); return true; }
+        if (bar.isFocused() && (k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+            if (down) seekBy(step(e) * (k == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1));
+            return true;
+        }
+        if (bar.isFocused() && ok) { if (down && e.getRepeatCount() == 0) togglePlay(); return true; }
+        return super.dispatchKeyEvent(e);
+    }
+
+    /** Mientras más tiempo se mantiene la tecla, más grande el salto. */
+    static long step(KeyEvent e) {
+        int r = e.getRepeatCount();
+        return r < 5 ? 10000 : r < 15 ? 30000 : r < 40 ? 60000 : 180000;
+    }
+
+    // ---------------------------------------------------------------- interfaz
+
+    int dp(float v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics())); }
+
+    GradientDrawable box(int color, float radius) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color); g.setCornerRadius(dp(radius));
+        return g;
+    }
+
+    Typeface font(String file, int style) {
+        try { File f = new File("/system/fonts/" + file); if (f.canRead()) return Typeface.createFromFile(f); } catch (Exception ignored) {}
+        return Typeface.create("sans-serif", style);
+    }
+
+    /** Superficie del panel: degradado oscuro con borde fino, como el Panel Casita. */
+    GradientDrawable surface(float radius) {
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] { SURFACE_A, SURFACE_B });
+        g.setCornerRadius(dp(radius)); g.setStroke(dp(1), OUTLINE);
+        return g;
+    }
+
+    /** Foco expresivo: rebote, inversión de color y cambio de forma (radio r1 -> r2). */
+    void expressive(final View v, final GradientDrawable bg, final int normal, final float r1, final float r2, final float scale,
+                    final TextView[] texts, final int[] colors) {
+        v.setFocusable(true); v.setClickable(true);
+        final int[] cur = { normal };
+        final float[] curR = { dp(r1) };
+        final android.animation.ValueAnimator[] an = { null };
+        final android.animation.ArgbEvaluator ev = new android.animation.ArgbEvaluator();
+        v.setOnFocusChangeListener((view, has) -> {
+            view.animate().scaleX(has ? scale : 1f).scaleY(has ? scale : 1f).setDuration(has ? 420 : 260).setInterpolator(has ? SPRING : EMPHASIZED).start();
+            if (an[0] != null) an[0].cancel();
+            final int from = cur[0], to = has ? FOCUS : normal;
+            final float fr = curR[0], tr = has ? dp(r2) : dp(r1);
+            an[0] = android.animation.ValueAnimator.ofFloat(0, 1);
+            an[0].setDuration(240); an[0].setInterpolator(EMPHASIZED);
+            an[0].addUpdateListener(a -> {
+                float f = (float) a.getAnimatedValue();
+                cur[0] = (int) ev.evaluate(f, from, to);
+                curR[0] = fr + (tr - fr) * f;
+                bg.setColor(cur[0]); bg.setCornerRadius(curR[0]);
+                if (texts != null) for (int i = 0; i < texts.length; i++)
+                    texts[i].setTextColor((int) ev.evaluate(f, has ? colors[i] : CRUST, has ? CRUST : colors[i]));
+            });
+            an[0].start();
+        });
+    }
+
+    /** Chip de estado de la barra superior. */
+    TextView module(int color) {
+        TextView t = label("", 13, CRUST);
+        t.setTypeface(monoB); t.setSingleLine(true); t.setIncludeFontPadding(false);
+        t.setPadding(dp(12), dp(7), dp(12), dp(7));
+        t.setBackground(box(color, 14));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.setMargins(dp(4), 0, dp(4), 0);
+        t.setLayoutParams(lp);
+        return t;
+    }
+
+    TextView label(String s, float sp, int color) {
+        TextView t = new TextView(this);
+        t.setText(s); t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp); t.setTextColor(color); t.setTypeface(mono);
+        return t;
+    }
+
+    /** Botón que se nota bien al enfocarlo con la cruceta. */
+    TextView button(String s, final Runnable r) {
+        final TextView t = label(s, 14, TEXT);
+        t.setTypeface(monoB); t.setIncludeFontPadding(false);
+        t.setPadding(dp(20), dp(12), dp(20), dp(12));
+        t.setSingleLine(true);
+        GradientDrawable bg = box(CARD, 22);
+        t.setBackground(bg);
+        expressive(t, bg, CARD, 22, 14, 1.07f, new TextView[] { t }, new int[] { TEXT });
+        t.setOnClickListener(v -> { bump(); lastBtn = t; if (r != null) r.run(); });
+        return t;
+    }
+
+    void buildUi() {
+        root = new FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+        surface = new SurfaceView(this);
+        root.addView(surface, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+        subs = new SubtitleView(this);
+        root.addView(subs, new FrameLayout.LayoutParams(-1, -1));
+        root.addOnLayoutChangeListener((v, a, b, c, d, e, f, g, i) -> applyFit());
+
+        // Estado: lo cuenta Airi con su globo (ver status())
+        // Controles
+        FrameLayout ov = new FrameLayout(this);
+        GradientDrawable shade = new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[] { 0xE6000000, 0x00000000 });
+        View sh = new View(this); sh.setBackground(shade);
+        ov.addView(sh, new FrameLayout.LayoutParams(-1, dp(260), Gravity.BOTTOM));
+        GradientDrawable shadeTop = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] { 0xB0000000, 0x00000000 });
+        View st = new View(this); st.setBackground(shadeTop);
+        ov.addView(st, new FrameLayout.LayoutParams(-1, dp(110), Gravity.TOP));
+
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout tcard = new LinearLayout(this);
+        tcard.setGravity(Gravity.CENTER_VERTICAL);
+        tcard.setPadding(dp(8), dp(8), dp(18), dp(8));
+        tcard.setBackground(surface(26));
+        mState = module(GREEN); tcard.addView(mState);
+        liveBadge = mState;
+        titleView = label("", 16, TEXT);
+        titleView.setTypeface(monoB); titleView.setIncludeFontPadding(false);
+        titleView.setSingleLine(true); titleView.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        titleView.setPadding(dp(8), 0, 0, 0); titleView.setMaxWidth(dp(520));
+        tcard.addView(titleView);
+        top.addView(tcard);
+        top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        LinearLayout chips = new LinearLayout(this);
+        chips.setGravity(Gravity.CENTER_VERTICAL);
+        chips.setPadding(dp(6), dp(8), dp(6), dp(8));
+        chips.setBackground(surface(26));
+        mRes = module(BLUE); chips.addView(mRes);
+        mBuf = module(PEACH); chips.addView(mBuf);
+        mDl = module(PINK); chips.addView(mDl);
+        mClock = module(0x00000000); mClock.setTextColor(TEXT); chips.addView(mClock);
+        top.addView(chips);
+        FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
+        tlp.setMargins(dp(28), dp(22), dp(28), 0);
+        ov.addView(top, tlp);
+
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setOrientation(LinearLayout.VERTICAL);
+        bottom.setPadding(dp(22), dp(12), dp(22), dp(12));
+        bottom.setBackground(surface(32));
+        bottom.setClipChildren(false); bottom.setClipToPadding(false);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        bar = new Bar(this);
+        row.addView(bar, new LinearLayout.LayoutParams(0, dp(34), 1));
+        timeView = label("", 14, TEXT);
+        timeView.setPadding(dp(16), 0, 0, 0);
+        row.addView(timeView);
+        bottom.addView(row);
+
+        buttons = new LinearLayout(this);
+        buttons.setGravity(Gravity.CENTER_VERTICAL);
+        buttons.setPadding(dp(6), dp(10), dp(6), dp(8));
+        bFirst = button("Calidad", this::menuQuality); addBtn(bFirst);
+        addBtn(button("Idioma", this::menuLang));
+        bSpeed = button("Velocidad", this::menuSpeed); addBtn(bSpeed);
+        addBtn(button("Imagen", this::menuFit));
+        bCache = button("Caché", this::menuCache); addBtn(bCache);
+        addBtn(button("Lista", this::menuQueue));
+        addBtn(button("Info", this::toggleInfo));
+        bLive = button("Ir al directo", this::goLive); addBtn(bLive);
+        bChan = button("Canales", this::reopenBrowser); addBtn(bChan);
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false); hs.setClipChildren(false); hs.setClipToPadding(false);
+        hs.addView(buttons);
+        bottom.addView(hs);
+        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+        blp.setMargins(dp(28), 0, dp(28), dp(24));
+        ov.addView(bottom, blp);
+        overlay = ov;
+        ov.setVisibility(View.GONE);
+        root.addView(ov, new FrameLayout.LayoutParams(-1, -1));
+
+        // Información
+        infoView = label("", 13, TEXT);
+        infoView.setBackground(surface(24));
+        infoView.setPadding(dp(20), dp(16), dp(20), dp(16));
+        infoView.setLineSpacing(dp(3), 1f);
+        infoView.setVisibility(View.GONE);
+        FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+        ip.setMargins(0, dp(96), dp(28), 0);
+        root.addView(infoView, ip);
+
+        // Panel lateral de opciones
+        LinearLayout pn = new LinearLayout(this);
+        pn.setOrientation(LinearLayout.VERTICAL);
+        pn.setBackground(surface(32));
+        pn.setPadding(dp(16), dp(20), dp(16), dp(16));
+        pn.setClipChildren(false);
+        panelTitle = label("", 20, TEXT);
+        panelTitle.setTypeface(monoB);
+        panelTitle.setPadding(dp(10), 0, 0, dp(14));
+        pn.addView(panelTitle);
+        ScrollView sv = new ScrollView(this);
+        panelList = new LinearLayout(this);
+        panelList.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(panelList);
+        pn.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+        panel = pn;
+        pn.setVisibility(View.GONE);
+        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(dp(400), -1, Gravity.END);
+        plp.setMargins(0, dp(96), dp(28), dp(168));
+        root.addView(pn, plp);
+
+        // Aviso breve
+        toast = label("", 15, TEXT);
+        toast.setBackground(box(0xF02B2930, 22));
+        toast.setPadding(dp(20), dp(10), dp(20), dp(10));
+        toast.setVisibility(View.GONE);
+        FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        tp.topMargin = dp(90);
+        root.addView(toast, tp);
+
+        airi = new Airi(this, mono);
+        airi.setVisibility(View.INVISIBLE);
+        FrameLayout.LayoutParams aip = new FrameLayout.LayoutParams(-1, dp(330), Gravity.BOTTOM | Gravity.START);
+        aip.setMargins(0, 0, 0, dp(6));
+        root.addView(airi, aip);
+
+        // Miniaturas: un segundo reproductor mudo dibuja aquí y se le saca una foto
+        thumbView = new TextureView(this);
+        thumbView.setAlpha(0.02f);
+        root.addView(thumbView, 0, new FrameLayout.LayoutParams(32, 18, Gravity.TOP | Gravity.START));
+
+        // Ventana para añadir enlaces a la lista
+        LinearLayout ab = new LinearLayout(this);
+        ab.setOrientation(LinearLayout.VERTICAL);
+        ab.setBackground(surface(32));
+        ab.setPadding(dp(22), dp(18), dp(22), dp(18));
+        TextView at = label("Añadir a la lista", 20, TEXT); at.setTypeface(monoB);
+        ab.addView(at);
+        ab.addView(label("Pega uno o varios enlaces y pulsa Enter.", 13, SUB));
+        addInput = new EditText(this);
+        addInput.setSingleLine(true); addInput.setTextColor(TEXT); addInput.setHintTextColor(OVER); addInput.setHint("https://…");
+        addInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16); addInput.setTypeface(mono);
+        addInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        addInput.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        addInput.setBackground(box(CARD, 18));
+        addInput.setPadding(dp(14), dp(12), dp(14), dp(12));
+        addInput.setOnEditorActionListener((v, a, e) -> {
+            if (e != null && e.getAction() != KeyEvent.ACTION_DOWN) return true;
+            int n = addLinks(addInput.getText().toString());
+            closeAdd();
+            toast(n == 0 ? "Eso no parece un enlace" : n == 1 ? "Añadido a la lista" : n + " enlaces añadidos");
+            return true;
+        });
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-1, -2);
+        alp.topMargin = dp(12);
+        ab.addView(addInput, alp);
+        addBox = ab;
+        ab.setVisibility(View.GONE);
+        root.addView(ab, new FrameLayout.LayoutParams(dp(640), -2, Gravity.CENTER));
+
+        buildHome();
+        buildBrowser();
+        airi.bringToFront();
+        loadQueue();
+        setContentView(root);
+    }
+
+    void addBtn(View v) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.setMargins(dp(3), 0, dp(3), 0);
+        buttons.addView(v, lp);
+    }
+
+    // ---------------------------------------------------------------- portada con pestañas: Inicio · IPTV · Videos
+
+    static final String[] TABS = { "Inicio", "IPTV", "Videos" };
+    LinearLayout homeRows, tabBar;
+    ScrollView homeScroll;
+    TextView clockView;
+    final TextView[] tabChips = new TextView[TABS.length];
+    final int[][] tabColors = new int[TABS.length][1];
+    int tab;
+    boolean homeGreeted;
+
+    void buildHome() {
+        FrameLayout hr = new FrameLayout(this);
+        hr.setBackgroundColor(BASE);
+        homeScroll = new ScrollView(this);
+        homeScroll.setFillViewport(true);
+        homeScroll.setVerticalScrollBarEnabled(false);
+        homeScroll.setClipChildren(false);
+        homeRows = new LinearLayout(this);
+        homeRows.setOrientation(LinearLayout.VERTICAL);
+        homeRows.setPadding(dp(36), dp(170), dp(36), dp(30));
+        homeRows.setClipChildren(false); homeRows.setClipToPadding(false);
+        homeScroll.addView(homeRows);
+        hr.addView(homeScroll, new FrameLayout.LayoutParams(-1, -1));
+
+        // las filas se esconden bajo la cabecera al bajar
+        View fade = new View(this);
+        fade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] { BASE, BASE, BASE, BASE, BASE, 0x001B1A1E }));
+        hr.addView(fade, new FrameLayout.LayoutParams(-1, dp(176), Gravity.TOP));
+
+        // pestañas: Airi se para encima de la que está elegida
+        tabBar = new LinearLayout(this);
+        tabBar.setGravity(Gravity.CENTER_VERTICAL);
+        tabBar.setClipChildren(false);
+        for (int i = 0; i < TABS.length; i++) {
+            final int ix = i;
+            final TextView t = label(TABS[i], 14, TEXT);
+            t.setTypeface(monoB); t.setIncludeFontPadding(false); t.setGravity(Gravity.CENTER);
+            t.setPadding(dp(22), dp(10), dp(22), dp(10));
+            t.setMinWidth(dp(104));
+            GradientDrawable bg = box(CARD, 20);
+            t.setBackground(bg);
+            tabColors[i][0] = TEXT;
+            expressive(t, bg, CARD, 20, 14, 1.06f, new TextView[] { t }, tabColors[i]);
+            final View.OnFocusChangeListener base = t.getOnFocusChangeListener();
+            t.setOnFocusChangeListener((v, has) -> { base.onFocusChange(v, has); if (has) selectTab(ix, true); });
+            t.setOnClickListener(v -> { View f = firstCard(); if (f != null) f.requestFocus(); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.rightMargin = dp(8);
+            tabBar.addView(t, lp);
+            tabChips[i] = t;
+        }
+        FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
+        tp.setMargins(dp(36), dp(122), 0, 0);
+        hr.addView(tabBar, tp);
+
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        clockView = label("", 13, SUB);
+        clockView.setPadding(0, 0, dp(14), 0);
+        head.addView(clockView);
+        TextView t = label("Mochi Player", 18, TEXT);
+        t.setTypeface(monoB);
+        head.addView(t);
+        FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+        hp.setMargins(0, dp(128), dp(36), 0);
+        hr.addView(head, hp);
+
+        homeInfo = label("", 12, 0xFF8D8694);
+        buildDialogs();
+
+        home = hr;
+        hr.setVisibility(View.GONE);
+        root.addView(hr, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    float tabX(int i) { return tabBar.getLeft() + tabChips[i].getLeft() + tabChips[i].getWidth() / 2f; }
+
+    void markTabs() {
+        for (int i = 0; i < TABS.length; i++) {
+            tabColors[i][0] = i == tab ? ACCENT : TEXT;
+            if (!tabChips[i].isFocused()) tabChips[i].setTextColor(tabColors[i][0]);
+        }
+    }
+
+    /** Cambia de pestaña: Airi corre hasta ella, busca el contenido y cuenta lo que encontró. */
+    void selectTab(int i, boolean animate) {
+        if (i == tab && homeRows.getChildCount() > 0) return;
+        tab = i;
+        markTabs();
+        fillHome(false);
+        if (!animate) { airi.placeAt(tabX(i)); return; }
+        airi.moveTo(tabX(i));
+        airi.play(Airi.WORK, false, Airi.IDLE);
+        airi.say(i == 0 ? "A ver qué tenemos hoy…" : i == 1 ? "Voy por tus canales…" : "Busco lo que estabas viendo…", 0);
+        airiQuiet = System.currentTimeMillis() + 1000;
+        airiHold = Long.MAX_VALUE / 2;
+        updateAiri();
+        final int want = i;
+        h.removeCallbacks(tabReport);
+        tabReport = () -> { if (tab == want && home.getVisibility() == View.VISIBLE && !isSheetOpen()) { if (adminBusy()) { airiQuiet = 0; adminProgress(); } else airiSay(Airi.JUMP, tabSummary(want), 6000); } };
+        h.postDelayed(tabReport, 950);
+    }
+
+    Runnable tabReport = () -> { };
+
+    View firstCard() {
+        for (int i = 0; i < homeRows.getChildCount(); i++) {
+            View v = homeRows.getChildAt(i);
+            if (v instanceof HorizontalScrollView) { ViewGroup r = (ViewGroup) ((ViewGroup) v).getChildAt(0); if (r.getChildCount() > 0) return r.getChildAt(0); }
+        }
+        return null;
+    }
+
+    static boolean inside(View v, View parent) {
+        for (android.view.ViewParent p = v == null ? null : v.getParent(); p != null; p = p.getParent()) if (p == parent) return true;
+        return false;
+    }
+
+    // ---------- ventanas: escribir un texto y elegir una opción
+
+    interface TextCb { void got(String s); }
+
+    View askBox, sheetBox, sheetReturn;
+    TextView askTitle, askSub, sheetTitle;
+    LinearLayout sheetList;
+    TextCb askCb;
+    boolean askUrl;
+
+    void buildDialogs() {
+        LinearLayout ub = new LinearLayout(this);
+        ub.setOrientation(LinearLayout.VERTICAL);
+        ub.setBackground(surface(28));
+        ub.setPadding(dp(22), dp(18), dp(22), dp(18));
+        askTitle = label("", 20, TEXT); askTitle.setTypeface(monoB);
+        ub.addView(askTitle);
+        askSub = label("", 13, SUB);
+        ub.addView(askSub);
+        urlBox = new EditText(this);
+        urlBox.setSingleLine(true); urlBox.setTextColor(Color.WHITE); urlBox.setHintTextColor(0xFF7E7786);
+        urlBox.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        urlBox.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        urlBox.setBackground(box(CARD, 18)); urlBox.setTypeface(mono);
+        urlBox.setPadding(dp(16), dp(12), dp(16), dp(12));
+        urlBox.setOnEditorActionListener((v, a, e) -> { askDone(); return true; });
+        LinearLayout.LayoutParams up = new LinearLayout.LayoutParams(-1, -2);
+        up.setMargins(0, dp(14), 0, dp(12));
+        ub.addView(urlBox, up);
+        LinearLayout r = new LinearLayout(this);
+        r.addView(button("Aceptar", this::askDone));
+        TextView paste = button("Pegar del portapapeles", () -> {
+            String s = clip();
+            if (s == null || s.trim().isEmpty()) toast("El portapapeles está vacío"); else urlBox.setText(s.trim());
+        });
+        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-2, -2);
+        pp.leftMargin = dp(12);
+        r.addView(paste, pp);
+        ub.addView(r);
+        askBox = ub;
+        ub.setVisibility(View.GONE);
+        root.addView(ub, new FrameLayout.LayoutParams(dp(620), -2, Gravity.CENTER));
+
+        LinearLayout sb = new LinearLayout(this);
+        sb.setOrientation(LinearLayout.VERTICAL);
+        sb.setBackground(surface(28));
+        sb.setPadding(dp(14), dp(16), dp(14), dp(12));
+        sb.setClipChildren(false);
+        sheetTitle = label("", 18, TEXT); sheetTitle.setTypeface(monoB);
+        sheetTitle.setPadding(dp(10), 0, dp(10), dp(10));
+        sheetTitle.setSingleLine(true); sheetTitle.setEllipsize(TextUtils.TruncateAt.END);
+        sb.addView(sheetTitle);
+        ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
+        sheetList = new LinearLayout(this);
+        sheetList.setOrientation(LinearLayout.VERTICAL);
+        sheetList.setPadding(dp(4), dp(2), dp(4), dp(2));
+        sv.addView(sheetList);
+        sb.addView(sv, new LinearLayout.LayoutParams(-1, -2));
+        sheetBox = sb;
+        sb.setVisibility(View.GONE);
+        FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(dp(420), -2, Gravity.CENTER);
+        sp.setMargins(0, dp(40), 0, dp(40));
+        root.addView(sb, sp);
+    }
+
+    String clip() {
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        ClipData d = cm.getPrimaryClip();
+        return d != null && d.getItemCount() > 0 ? String.valueOf(d.getItemAt(0).coerceToText(this)) : null;
+    }
+
+    /** Mientras hay una ventana abierta, la cruceta no puede escaparse a lo de atrás. */
+    void modal(boolean on) {
+        int m = on ? ViewGroup.FOCUS_BLOCK_DESCENDANTS : ViewGroup.FOCUS_AFTER_DESCENDANTS;
+        ((ViewGroup) home).setDescendantFocusability(m);
+        ((ViewGroup) browser).setDescendantFocusability(m);
+    }
+
+    void ask(String title, String sub, String hint, boolean isUrl, TextCb cb) {
+        closeSheet();
+        sheetReturn = getCurrentFocus();
+        askCb = cb; askUrl = isUrl;
+        askTitle.setText(title); askSub.setText(sub);
+        urlBox.setHint(hint); urlBox.setText("");
+        urlBox.setInputType(InputType.TYPE_CLASS_TEXT | (isUrl ? InputType.TYPE_TEXT_VARIATION_URI : InputType.TYPE_TEXT_FLAG_CAP_SENTENCES));
+        askBox.bringToFront();
+        askBox.setVisibility(View.VISIBLE);
+        urlBox.requestFocus();
+        modal(true);
+        ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE)).showSoftInput(urlBox, 0);
+    }
+
+    void askDone() {
+        String s = urlBox.getText().toString().trim();
+        if (askUrl) {
+            String u = firstUrl(s);
+            if (u == null && s.toLowerCase().startsWith("www.")) u = s;
+            if (u == null) { toast("Eso no parece un enlace"); return; }
+            s = u;
+        } else if (s.isEmpty()) { toast("Escribe un nombre"); return; }
+        TextCb cb = askCb;
+        closeAsk();
+        if (cb != null) cb.got(s);
+    }
+
+    void closeAsk() {
+        if (askBox == null || askBox.getVisibility() != View.VISIBLE) return;
+        ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(urlBox.getWindowToken(), 0);
+        askBox.setVisibility(View.GONE);
+        modal(false);
+        if (sheetReturn != null && sheetReturn.isShown()) sheetReturn.requestFocus();
+    }
+
+    boolean isSheetOpen() { return (sheetBox != null && sheetBox.getVisibility() == View.VISIBLE) || (askBox != null && askBox.getVisibility() == View.VISIBLE); }
+
+    /** Ventanita de opciones (mantener OK sobre algo). */
+    void sheet(String title, List<Item> items) {
+        sheetReturn = getCurrentFocus();
+        sheetTitle.setText(title);
+        sheetList.removeAllViews();
+        View first = null;
+        for (final Item it : items) {
+            final TextView r = label(it.label, 14, it.on ? ACCENT : TEXT);
+            r.setIncludeFontPadding(false); r.setSingleLine(true); r.setEllipsize(TextUtils.TruncateAt.END);
+            r.setPadding(dp(16), dp(12), dp(16), dp(12));
+            r.setTypeface(monoB);
+            GradientDrawable bg = box(CARD, 18);
+            r.setBackground(bg);
+            expressive(r, bg, CARD, 18, 12, 1.03f, new TextView[] { r }, new int[] { it.on ? ACCENT : TEXT });
+            r.setOnClickListener(v -> { closeSheet(); if (it.run != null) it.run.run(); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.setMargins(0, dp(3), 0, dp(3));
+            sheetList.addView(r, lp);
+            if (first == null) first = r;
+        }
+        sheetBox.bringToFront();
+        sheetBox.setVisibility(View.VISIBLE);
+        if (first != null) first.requestFocus();
+        modal(true);
+    }
+
+    void closeSheet() {
+        if (sheetBox == null || sheetBox.getVisibility() != View.VISIBLE) return;
+        sheetBox.setVisibility(View.GONE);
+        modal(false);
+        if (sheetReturn != null && sheetReturn.isShown()) sheetReturn.requestFocus();
+    }
+
+    // ---------- piezas de la portada
+
+    /** Fila con título y desplazamiento horizontal. */
+    LinearLayout section(String title, String hint) {
+        LinearLayout tl = new LinearLayout(this);
+        tl.setGravity(Gravity.BOTTOM);
+        tl.setPadding(dp(4), dp(8), 0, dp(2));
+        TextView t = label(title, 16, TEXT);
+        t.setTypeface(monoB);
+        tl.addView(t);
+        if (hint != null) tl.addView(label("   " + hint, 11, OVER));
+        homeRows.addView(tl);
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.setClipChildren(false); hs.setClipToPadding(false);
+        hs.setPadding(dp(4), dp(8), dp(40), dp(10));
+        LinearLayout row = new LinearLayout(this);
+        row.setClipChildren(false);
+        row.setGravity(Gravity.TOP);
+        hs.addView(row);
+        homeRows.addView(hs, new LinearLayout.LayoutParams(-1, -2));
+        return row;
+    }
+
+    /**
+     * Tarjeta de la portada. img: miniatura (llena el recuadro); logo: logotipo (centrado);
+     * sym: símbolo si no hay imagen. progress 0..1 dibuja la barrita de «seguir viendo».
+     */
+    View card(LinearLayout row, int w, int ih, Bitmap img, String logo, String sym, String t1, String t2, int t2color,
+              float progress, final Runnable click, final Runnable longClick, final String note) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(dp(6), dp(6), dp(6), dp(8));
+        GradientDrawable bg = box(CARD, 18);
+        c.setBackground(bg);
+        FrameLayout pic = new FrameLayout(this);
+        pic.setBackground(box(SURFACE, 14));
+        pic.setClipToOutline(true);
+        if (img != null) {
+            ImageView iv = new ImageView(this);
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            iv.setImageBitmap(img);
+            pic.addView(iv, new FrameLayout.LayoutParams(-1, -1));
+        } else if (logo != null && !logo.isEmpty()) {
+            ImageView iv = new ImageView(this);
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            iv.setPadding(dp(10), dp(8), dp(10), dp(8));
+            Logos.into(iv, logo);
+            pic.addView(iv, new FrameLayout.LayoutParams(-1, -1));
+        } else if (sym != null) {
+            TextView s = label(sym, 22, ACCENT);
+            s.setGravity(Gravity.CENTER);
+            pic.addView(s, new FrameLayout.LayoutParams(-1, -1));
+        }
+        if (progress > 0) {
+            View track = new View(this); track.setBackgroundColor(0x66000000);
+            pic.addView(track, new FrameLayout.LayoutParams(-1, dp(4), Gravity.BOTTOM));
+            View fill = new View(this); fill.setBackgroundColor(ACCENT);
+            pic.addView(fill, new FrameLayout.LayoutParams(Math.max(dp(6), Math.round((w - dp(12)) * Math.min(1f, progress))), dp(4), Gravity.BOTTOM | Gravity.START));
+        }
+        c.addView(pic, new LinearLayout.LayoutParams(w - dp(12), ih));
+        TextView a = label(t1, 13, TEXT);
+        a.setTypeface(monoB); a.setSingleLine(true); a.setEllipsize(TextUtils.TruncateAt.END);
+        a.setPadding(dp(2), dp(6), 0, 0);
+        c.addView(a, new LinearLayout.LayoutParams(w - dp(12), -2));
+        TextView b = label(t2 == null ? "" : t2, 11, t2color);
+        b.setSingleLine(true); b.setEllipsize(TextUtils.TruncateAt.END);
+        b.setPadding(dp(2), dp(2), 0, 0);
+        c.addView(b, new LinearLayout.LayoutParams(w - dp(12), -2));
+        expressive(c, bg, CARD, 18, 14, 1.06f, new TextView[] { a, b }, new int[] { TEXT, t2color });
+        final View.OnFocusChangeListener base = c.getOnFocusChangeListener();
+        c.setOnFocusChangeListener((v, has) -> {
+            base.onFocusChange(v, has);
+            if (has && note != null && !adminBusy()) airiNote(note);
+        });
+        c.setOnClickListener(v -> click.run());
+        if (longClick != null) c.setOnLongClickListener(v -> { longClick.run(); return true; });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(w, -2);
+        lp.rightMargin = dp(10);
+        row.addView(c, lp);
+        return c;
+    }
+
+    View action(LinearLayout row, String sym, String t1, String t2, Runnable click, Runnable longClick, String note) {
+        return card(row, dp(140), dp(58), null, null, sym, t1, t2, SUB, 0, click, longClick, note);
+    }
+
+    /** Tarjeta de un canal (logotipo). set: el conjunto que recorren CH+ / CH−. */
+    View chCard(LinearLayout row, final Iptv.Ch c, final List<Iptv.Ch> set, String sub, int subColor) {
+        final String name = cleanName(c.name);
+        String ago = seenAgo(c.url);
+        return card(row, dp(112), dp(58), null, c.logo, "📺", (inCol(FAV, c) ? "★ " : "") + name, sub, subColor, 0,
+                () -> playSet(set, c), () -> channelSheet(c),
+                name + (dead(c) ? "\nLa última vez no tenía señal" : ago.isEmpty() ? "\nTodavía no lo ves" : "\nLo viste " + ago));
+    }
+
+    // ---------- videos: historial, miniaturas y qué serie es
+
+    File shotFile(String u) {
+        File d = new File(getFilesDir(), "shots");
+        d.mkdirs();
+        return new File(d, Integer.toHexString(u.hashCode()) + ".jpg");
+    }
+
+    Bitmap shot(String u) {
+        File f = shotFile(u);
+        if (!f.exists()) f = thumbFile(u);
+        if (!f.exists()) return null;
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inPreferredConfig = Bitmap.Config.RGB_565;
+        return BitmapFactory.decodeFile(f.getPath(), o);
+    }
+
+    JSONObject metaAll() { try { return new JSONObject(prefs.getString("meta", "{}")); } catch (Exception e) { return new JSONObject(); } }
+
+    JSONObject meta(String u) { JSONObject m = metaAll().optJSONObject(u); return m == null ? new JSONObject() : m; }
+
+    void putMeta(String u, JSONObject m) {
+        try { JSONObject all = metaAll(); all.put(u, m); prefs.edit().putString("meta", all.toString()).apply(); } catch (Exception ignored) { }
+    }
+
+    /** Nombre para mostrar de un video: serie y capítulo si se sabe; si no, su título. */
+    String videoName(String u, String fallback) {
+        JSONObject m = meta(u);
+        String s = m.optString("s", "");
+        if (!s.isEmpty()) return s + (m.optInt("e", 0) > 0 ? " · Cap. " + m.optInt("e") : "");
+        String t = m.optString("t", "");
+        if (!t.isEmpty()) return t;
+        return fallback == null || fallback.isEmpty() ? niceName(u) : fallback;
+    }
+
+    /** Saca una foto del video que se está viendo: es su miniatura y sirve para reconocer la serie. */
+    void grabShot() {
+        if (player == null || url == null || privateNow || live || kind == RTSP || vw == 0 || vh == 0 || android.os.Build.VERSION.SDK_INT < 24) return;
+        if (chPlaying != null || !surface.getHolder().getSurface().isValid()) return;
+        final String u = url;
+        final Bitmap b = Bitmap.createBitmap(384, 216, Bitmap.Config.ARGB_8888);
+        try {
+            android.view.PixelCopy.request(surface, b, res -> {
+                if (res != android.view.PixelCopy.SUCCESS) return;
+                new Thread(() -> {
+                    File f = shotFile(u);
+                    try (FileOutputStream o = new FileOutputStream(f)) { b.compress(Bitmap.CompressFormat.JPEG, 82, o); } catch (Exception e) { return; }
+                    identify(u, f, false);
+                }, "shot").start();
+            }, h);
+        } catch (Throwable ignored) { }
+    }
+
+    /** Pregunta a trace.moe qué anime es (hasta 3 intentos por video). Corre fuera del hilo principal. */
+    void identify(final String u, File f, final boolean asked) {
+        JSONObject m = meta(u);
+        if (!asked && (!m.optString("s", "").isEmpty() || m.optInt("tries", 0) >= 3)) return;
+        final JSONObject r = Ident.fromShot(f);
+        h.post(() -> {
+            try {
+                JSONObject mm = meta(u);
+                mm.put("tries", mm.optInt("tries", 0) + 1);
+                if (r != null) { mm.put("s", r.optString("s")).put("src", "trace.moe"); if (r.has("e")) mm.put("e", r.optInt("e")); else mm.remove("e"); }
+                putMeta(u, mm);
+            } catch (Exception ignored) { }
+            if (r != null) {
+                String name = videoName(u, null);
+                Log.i(TAG, "reconocido: " + name);
+                if (u.equals(url)) { title = name; titleView.setText(name); airiSay(Airi.JUMP, "¡Lo reconocí!\n" + name, 4500); }
+                else if (home.getVisibility() == View.VISIBLE) { fillHome(false); airiSay(Airi.JUMP, "¡Lo reconocí!\n" + name, 4500); }
+            } else if (asked) airiSay(Airi.FAILED, "No logré reconocerlo…\nSolo me sé los anime.", 4500);
+        });
+    }
+
+    List<JSONObject> recentsOf(String key) {
+        List<JSONObject> out = new ArrayList<>();
+        try { JSONArray a = new JSONArray(prefs.getString(key, "[]")); for (int i = 0; i < a.length(); i++) out.add(a.getJSONObject(i)); } catch (Exception ignored) { }
+        return out;
+    }
+
+    void saveRecents(String key, List<JSONObject> l) {
+        JSONArray a = new JSONArray();
+        for (JSONObject o : l) a.put(o);
+        prefs.edit().putString(key, a.toString()).apply();
+    }
+
+    /** Una vez: lo que antes estaba todo junto en «recientes» se reparte entre videos y canales. */
+    void migrateRecents() {
+        if (prefs.getBoolean("mig2", false)) return;
+        List<JSONObject> vids = new ArrayList<>(), chs = recentsOf("chrecents");
+        for (JSONObject o : recentsOf("recents")) {
+            Iptv.Ch kc = null;
+            for (Map<String, Iptv.Ch> ix : listIndex.values()) if (kc == null) kc = ix.get(o.optString("u"));
+            try {
+                if (kc != null) chs.add(new JSONObject().put("u", kc.url).put("l", kc.list).put("t", cleanName(kc.name)).put("ch", kc.logo));
+                else if (o.optBoolean("lv")) chs.add(o);
+                else vids.add(o);
+            } catch (Exception ignored) { }
+        }
+        saveRecents("recents", vids); saveRecents("chrecents", chs);
+        prefs.edit().putBoolean("mig2", true).apply();
+    }
+
+    View videoCard(LinearLayout row, final JSONObject o) {
+        final String u = o.optString("u");
+        long p = o.optLong("p", 0), d = o.optLong("d", 0);
+        final String name = videoName(u, o.optString("t", ""));
+        String sub = p > 0 ? "Seguir desde " + time(p) + (d > 0 ? " de " + time(d) : "") : d > 0 ? "Completo · " + time(d) : "Ver otra vez";
+        return card(row, dp(176), dp(98), shot(u), null, "▶", name, sub, p > 0 ? ACCENT : SUB, d > 0 && p > 0 ? p / (float) d : 0,
+                () -> openRecent(o), () -> videoSheet(o),
+                name + (p > 0 ? "\nTe quedaste en " + time(p) + ". OK para seguir." : "\nMantén OK para más opciones"));
+    }
+
+    void videoSheet(final JSONObject o) {
+        final String u = o.optString("u");
+        List<Item> it = new ArrayList<>();
+        it.add(new Item("▶  Seguir viendo", false, () -> openRecent(o)));
+        if (o.optLong("p", 0) > 0) it.add(new Item("⏮  Ver desde el principio", false, () -> {
+            List<JSONObject> l = recentsOf("recents");
+            for (JSONObject x : l) if (u.equals(x.optString("u"))) { try { x.put("p", 0); } catch (Exception ignored) { } }
+            saveRecents("recents", l);
+            try { o.put("p", 0); } catch (Exception ignored) { }
+            openRecent(o);
+        }));
+        it.add(new Item("🔎  Averiguar qué anime es", false, () -> {
+            final File f = shotFile(u);
+            if (!f.exists()) { airiSay(Airi.FAILED, "Todavía no tengo una foto de ese video.\nMíralo un ratito y lo intento.", 4500); return; }
+            airi.play(Airi.REVIEW, false, Airi.IDLE); airi.say("Déjame mirar bien esa imagen…", 0);
+            new Thread(() -> identify(u, f, true), "ident").start();
+        }));
+        it.add(new Item("✏  Ponerle nombre", false, () -> ask("Nombre del video", "Así aparecerá en tu historial", "Serie · capítulo", false, name -> {
+            try { JSONObject m = meta(u); m.put("s", name).remove("e"); m.put("src", "tú"); putMeta(u, m); } catch (Exception ignored) { }
+            fillHome(false);
+        })));
+        it.add(new Item("🗑  Quitar del historial", false, () -> {
+            List<JSONObject> l = recentsOf("recents"), n = new ArrayList<>();
+            for (JSONObject x : l) if (!u.equals(x.optString("u"))) n.add(x);
+            saveRecents("recents", n);
+            shotFile(u).delete();
+            fillHome(false);
+        }));
+        sheet(videoName(u, o.optString("t", "")), it);
+    }
+
+    void openRecent(JSONObject o) {
+        String u = o.optString("u");
+        Map<String, String> hd = new LinkedHashMap<>();
+        JSONObject hj = o.optJSONObject("h");
+        if (hj != null) for (Iterator<String> it = hj.keys(); it.hasNext();) { String k = it.next(); hd.put(k, hj.optString(k)); }
+        open(u, o.optString("t", null), hd, "auto", 0, null);
+    }
+
+    // ---------- llenar la portada
+
+    void showHome() {
+        hideOverlay();
+        panel.setVisibility(View.GONE);
+        infoView.setVisibility(View.GONE); infoOn = false;
+        status(null, false);
+        browser.setVisibility(View.GONE);
+        home.setVisibility(View.VISIBLE);
+        airiBusy = false;
+        airiHold = Long.MAX_VALUE / 2;
+        updateAiri();
+        markTabs();
+        tabBar.post(() -> airi.placeAt(tabX(tab)));
+        homeGreeted = false;
+        fillHome(true);
+    }
+
+    void fillHome(final boolean focus) {
+        ensureLists(() -> { if (home.getVisibility() == View.VISIBLE) fillHomeNow(focus); });
+    }
+
+    void fillHomeNow(boolean focus) {
+        migrateRecents();
+        View had = getCurrentFocus();
+        boolean inRows = had != null && inside(had, homeRows);
+        int keepRow = -1, keepIx = -1, keepScroll = homeScroll.getScrollY();
+        if (inRows && !focus) {
+            ViewGroup r = (ViewGroup) had.getParent();
+            keepIx = r.indexOfChild(had);
+            keepRow = homeRows.indexOfChild((View) r.getParent());
+        }
+        homeRows.removeAllViews();
+        clockView.setText(new java.text.SimpleDateFormat("EEEE d · HH:mm", new Locale("es")).format(new java.util.Date()));
+
+        final List<JSONObject> vids = recentsOf("recents"), chrec = recentsOf("chrecents");
+        final List<String> lists = listUrls();
+        final List<Iptv.Ch> favs = colList(FAV, null);
+        final List<Iptv.Ch> recCh = new ArrayList<>();
+        for (JSONObject o : chrec) {
+            Map<String, Iptv.Ch> ix = listIndex.get(o.optString("l"));
+            Iptv.Ch c = ix == null ? null : ix.get(o.optString("u"));
+            if (c != null && !recCh.contains(c)) recCh.add(c);
+        }
+
+        if (tab == 0) {
+            if (!vids.isEmpty()) {
+                LinearLayout row = section("Seguir viendo", "tus videos y capítulos");
+                for (int i = 0; i < vids.size() && i < 6; i++) videoCard(row, vids.get(i));
+            }
+            List<Iptv.Ch> mine = new ArrayList<>(favs);
+            for (Iptv.Ch c : recCh) if (!mine.contains(c)) mine.add(c);
+            if (!mine.isEmpty()) {
+                LinearLayout row = section("Tus canales", "favoritos y los últimos que viste");
+                for (int i = 0; i < mine.size() && i < 16; i++) {
+                    Iptv.Ch c = mine.get(i);
+                    String ago = seenAgo(c.url);
+                    chCard(row, c, mine, dead(c) ? "sin señal" : ago.isEmpty() ? "En vivo" : "visto " + ago, dead(c) ? RED : ACCENT);
+                }
+            } else if (!lists.isEmpty()) {
+                final List<Iptv.Ch> all = cachedList(lists.get(0));
+                LinearLayout row = section("Para empezar", "canales con señal de «" + listName(lists.get(0)) + "»");
+                int n = 0;
+                for (Iptv.Ch c : all) { if (n >= 12) break; if (dead(c)) continue; n++; chCard(row, c, all, c.group, SUB); }
+            }
+            LinearLayout row = section("Accesos", null);
+            action(row, "🔗", "Abrir enlace", "video o lista IPTV", this::askLink, null, "Pega o escribe un enlace\ny yo veo qué es");
+            action(row, "📋", "Pegar y ver", "lo del portapapeles", this::pasteAndPlay, null, "Abro el enlace que tengas copiado");
+            if (!lists.isEmpty()) action(row, "📡", "Todos los canales", listName(lists.get(0)), () -> openList(lists.get(0), null, false), null, "La lista completa, con buscador");
+            action(row, "🧹", "Borrar caché", cacheLine().replace("\n", " "), () -> { Media.clear(); toast("Caché borrada"); fillHome(false); }, null, "Borro lo que guardé de los videos");
+        } else if (tab == 1) {
+            if (!favs.isEmpty()) {
+                LinearLayout row = section("★ Favoritos", "de todas tus listas · mantén OK para quitar u ordenar");
+                action(row, "★", "Ver todos", favs.size() + " favoritos", () -> openCol(FAV), null, "Todos tus favoritos juntos");
+                for (int i = 0; i < favs.size() && i < 20; i++) { Iptv.Ch c = favs.get(i); chCard(row, c, favs, dead(c) ? "sin señal" : listName(c.list), dead(c) ? RED : SUB); }
+            }
+            if (!recCh.isEmpty()) {
+                LinearLayout row = section("Recientes", "los últimos canales que viste");
+                for (int i = 0; i < recCh.size() && i < 14; i++) { Iptv.Ch c = recCh.get(i); String ago = seenAgo(c.url); chCard(row, c, recCh, ago.isEmpty() ? "En vivo" : "visto " + ago, ACCENT); }
+            }
+            if (!lists.isEmpty()) {
+                LinearLayout row = section("Mis grupos", "arma los tuyos: mantén OK sobre cualquier canal");
+                for (final String g : myGroups()) {
+                    final int n = colList(g, null).size();
+                    action(row, groupIcon(g).equals("📺") ? "📁" : groupIcon(g), g, n + (n == 1 ? " canal" : " canales"), () -> openCol(g), () -> groupSheet(g), "Tu grupo «" + g + "»\nMantén OK para renombrar o borrar");
+                }
+                action(row, "＋", "Nuevo grupo", "Deportes, Noticias…", () -> ask("Nuevo grupo", "Después mantén OK sobre un canal para añadirlo", "Nombre del grupo", false, name -> {
+                    if (FAV.equals(name) || cols().has(name)) { toast("Ya existe un grupo con ese nombre"); return; }
+                    try { JSONObject o = cols(); o.put(name, new JSONArray()); saveCols(o); } catch (Exception ignored) { }
+                    airiSay(Airi.JUMP, "¡Grupo «" + name + "» creado!\nAhora mantén OK sobre un canal para añadirlo.", 5000);
+                    fillHome(false);
+                }), null, "Un grupo tuyo, con canales\nde cualquier lista");
+            }
+            for (final String u : lists) {
+                final List<Iptv.Ch> all = cachedList(u);
+                Checker.Result r = chkOf(u);
+                LinearLayout row = section("📡 " + listName(u), r.time == 0 ? all.size() + " canales · señal sin revisar" : alive(all) + " de " + all.size() + " con señal · revisada " + agoText(r.time));
+                action(row, "🔍", "Buscar", "por nombre", () -> openList(u, null, true), null, "Escribe parte del nombre\ny te lo encuentro");
+                action(row, "☰", "Todos", alive(all) + " canales", () -> openList(u, null, false), () -> listSheet(u), "Toda la lista «" + listName(u) + "»");
+                final int nf = colList(FAV, u).size();
+                if (nf > 0) action(row, "★", "Favoritos", nf + " de esta lista", () -> openList(u, FAV, false), null, "Tus favoritos de «" + listName(u) + "»");
+                Map<String, Integer> gc = new LinkedHashMap<>();
+                for (Iptv.Ch c : all) if (!dead(c)) { Integer n = gc.get(c.group); gc.put(c.group, n == null ? 1 : n + 1); }
+                int shown = 0;
+                for (final Map.Entry<String, Integer> e : gc.entrySet()) {
+                    if (++shown > 40) break;
+                    action(row, groupIcon(e.getKey()), e.getKey(), e.getValue() + " canales", () -> openList(u, e.getKey(), false), null, e.getKey() + "\n" + e.getValue() + " canales con señal");
+                }
+                action(row, "⚙", "Opciones", "señal, nombre, borrar", () -> listSheet(u), null, "Revisar señal, actualizar,\nrenombrar o borrar la lista");
+            }
+            LinearLayout row = section(lists.isEmpty() ? "Empieza aquí" : "Más listas", null);
+            action(row, "＋", "Añadir lista", "enlace .m3u", () -> ask("Añadir lista IPTV", "Pega el enlace de la lista (.m3u). Puedes tener varias.", "https://…", true, u -> open(u, null, new LinkedHashMap<>(), "auto", 0, null)),
+                    null, "Puedes tener varias listas:\nChile, internacional, deportes…");
+        } else {
+            if (!vids.isEmpty()) {
+                LinearLayout row = section("Seguir viendo", "mantén OK para más opciones");
+                for (int i = 0; i < vids.size() && i < 6; i++) videoCard(row, vids.get(i));
+                if (vids.size() > 6) {
+                    LinearLayout row2 = section("Historial", "lo que viste antes");
+                    for (int i = 6; i < vids.size() && i < 30; i++) videoCard(row2, vids.get(i));
+                }
+            } else {
+                TextView e = label("Todavía no has visto ningún video.\nAbre un enlace y aquí quedará con su miniatura, su nombre y dónde te quedaste.", 14, SUB);
+                e.setPadding(dp(4), dp(10), 0, dp(10));
+                homeRows.addView(e);
+            }
+            if (queue.size() > 1) {
+                LinearLayout row = section("Tu lista de capítulos", queue.size() + " en cola");
+                for (int i = 0; i < queue.size(); i++) {
+                    final int ix = i;
+                    String qu = queue.get(i).optString("u");
+                    card(row, dp(176), dp(98), shot(qu), null, "▶", videoName(qu, entryTitle(i)), "Capítulo " + (i + 1) + " de la cola", SUB, 0, () -> playIndex(ix), null, "Capítulo " + (ix + 1) + " de tu cola");
+                }
+            }
+            LinearLayout row = section("Abrir", null);
+            action(row, "🔗", "Abrir enlace", "m3u8, mp4, mkv…", this::askLink, null, "Pega o escribe el enlace del video");
+            action(row, "📋", "Pegar y ver", "lo del portapapeles", this::pasteAndPlay, null, "Abro el enlace que tengas copiado");
+            action(row, "🧹", "Borrar caché", cacheLine().replace("\n", " "), () -> { Media.clear(); toast("Caché borrada"); fillHome(false); }, null, "Borro lo que guardé de los videos");
+        }
+
+        // foco: lo primero al llegar; si se refrescó, donde estaba
+        View target = null;
+        if (focus) target = firstCard();
+        else if (inRows) {
+            View rv = keepRow >= 0 && keepRow < homeRows.getChildCount() ? homeRows.getChildAt(keepRow) : null;
+            if (rv instanceof HorizontalScrollView) { ViewGroup r = (ViewGroup) ((ViewGroup) rv).getChildAt(0); if (r.getChildCount() > 0) target = r.getChildAt(Math.max(0, Math.min(keepIx, r.getChildCount() - 1))); }
+            if (target == null) target = firstCard();
+        }
+        if (target != null) { final View f = target; f.post(f::requestFocus); }
+        else if (focus || inRows) tabChips[tab].requestFocus();
+        final int ks = focus ? 0 : keepScroll;
+        homeScroll.post(() -> homeScroll.scrollTo(0, ks));
+
+        adminAll();
+        if (focus && !homeGreeted) {
+            homeGreeted = true;
+            if (adminBusy()) adminProgress(); else airiSay(Airi.WAVE, "¡Hola! " + tabSummary(tab), 6500);
+            airiHold = Long.MAX_VALUE / 2;
+        }
+    }
+
+    /** Lo que Airi cuenta al llegar a cada pestaña. */
+    String tabSummary(int t) {
+        List<JSONObject> vids = recentsOf("recents");
+        List<String> lists = listUrls();
+        int favs = colList(FAV, null).size();
+        if (t == 1) {
+            if (lists.isEmpty()) return "Todavía no tienes listas.\nAñade una y yo la ordeno.";
+            int total = 0, ok = 0;
+            for (String u : lists) { List<Iptv.Ch> l = listCache.get(u); if (l != null) { total += l.size(); ok += alive(l); } }
+            int g = myGroups().size();
+            return (lists.size() == 1 ? "1 lista" : lists.size() + " listas") + ": " + ok + " de " + total + " canales con señal."
+                    + "\n" + (favs == 0 ? "Aún sin favoritos: mantén OK sobre un canal." : favs + " favoritos" + (g > 0 ? " y " + g + (g == 1 ? " grupo tuyo." : " grupos tuyos.") : "."));
+        }
+        if (t == 2) {
+            if (vids.isEmpty()) return "Aquí guardo lo que vas viendo:\nminiatura, nombre y dónde quedaste.";
+            JSONObject o = vids.get(0);
+            long p = o.optLong("p", 0);
+            return (vids.size() == 1 ? "1 video" : vids.size() + " videos") + " en tu historial.\nLo último: «" + videoName(o.optString("u"), o.optString("t", "")) + "»" + (p > 0 ? " (" + time(p) + ")" : "");
+        }
+        int half = 0;
+        for (JSONObject o : vids) if (o.optLong("p", 0) > 0) half++;
+        if (vids.isEmpty() && lists.isEmpty()) return "Abre un enlace o añade una lista IPTV\ny yo me encargo del resto.";
+        return (half > 0 ? "Tienes " + half + (half == 1 ? " video a medias." : " videos a medias.") : vids.isEmpty() ? "Sin videos pendientes." : "Nada a medias por ahora.")
+                + "\n" + (favs > 0 ? favs + " canales favoritos listos." : lists.isEmpty() ? "Añade una lista en IPTV." : "Tus canales están en IPTV.");
+    }
+
+    void askLink() {
+        ask("Abrir un enlace", "Video (m3u8, mp4, rtsp…) o una lista IPTV (.m3u)", "https://…", true, u -> open(u, null, new LinkedHashMap<>(), "auto", 0, null));
+    }
+
+    void pasteAndPlay() {
+        String s = clip();
+        String u = s == null ? null : firstUrl(s);
+        if (u == null) toast("No hay un enlace en el portapapeles"); else open(u, null, new LinkedHashMap<>(), "auto", 0, null);
+    }
+
+    void listSheet(final String u) {
+        List<Item> it = new ArrayList<>();
+        it.add(new Item("🩺  Revisar la señal ahora", false, () -> {
+            if (Checker.running != null) { toast("Ya estoy revisando una lista"); return; }
+            Checker.file(this, u).delete(); chkStamp.remove(u);
+            adminAll();
+        }));
+        it.add(new Item("🔄  Actualizar la lista", false, () -> open(u, null, new LinkedHashMap<>(), "auto", 0, null)));
+        it.add(new Item("✏  Cambiarle el nombre", false, () -> ask("Nombre de la lista", "Por ejemplo: Chile, Internacional, Deportes…", listName(u), false, name -> { Iptv.rename(prefs, u, name); fillHome(false); })));
+        it.add(new Item("🗑  Borrar la lista", false, () -> {
+            List<Item> c = new ArrayList<>();
+            c.add(new Item("No, dejarla", false, null));
+            c.add(new Item("Sí, borrar «" + listName(u) + "»", false, () -> {
+                Iptv.remove(this, prefs, u);
+                Checker.file(this, u).delete();
+                listCache.remove(u); listStamp.remove(u); listIndex.remove(u);
+                if (u.equals(listUrl)) { listUrl = null; chAll = new ArrayList<>(); }
+                if (u.equals(bList)) bList = null;
+                airiSay(Airi.IDLE, "Lista borrada.", 3000);
+                fillHome(true);
+            }));
+            sheet("¿Borrar la lista?", c);
+        }));
+        sheet("📡 " + listName(u), it);
+    }
+
+    void groupSheet(final String g) {
+        List<Item> it = new ArrayList<>();
+        it.add(new Item("✏  Cambiarle el nombre", false, () -> ask("Nombre del grupo", "", g, false, name -> {
+            if (FAV.equals(name) || cols().has(name)) { toast("Ya existe un grupo con ese nombre"); return; }
+            try { JSONObject o = cols(); o.put(name, o.optJSONArray(g)); o.remove(g); saveCols(o); } catch (Exception ignored) { }
+            fillHome(false);
+        })));
+        it.add(new Item("🗑  Borrar el grupo (los canales no se borran)", false, () -> {
+            JSONObject o = cols(); o.remove(g); saveCols(o);
+            airiSay(Airi.IDLE, "Grupo «" + g + "» borrado.", 3000);
+            fillHome(false);
+        }));
+        sheet("📁 " + g, it);
+    }
+
+    final Runnable airiWait = () -> { airiBusy = true; airi.play(Airi.WAITING, false, Airi.IDLE); airi.say("Cargando…", 0); updateAiri(); };
+
+    /** Lo que antes era la ruedita de carga: ahora lo dice Airi. */
+    void status(String msg, boolean spin) {
+        h.removeCallbacks(airiWait);
+        if (msg == null && !spin) {
+            if (airiBusy) { airiBusy = false; airi.hush(); airi.play(Airi.IDLE, false, Airi.IDLE); airiHold = System.currentTimeMillis() + 600; }
+        } else if (msg == null) {
+            if (!airiBusy) h.postDelayed(airiWait, 900);
+        } else {
+            airiBusy = true;
+            airi.play(spin ? Airi.WAITING : Airi.FAILED, !spin, Airi.WAITING);
+            airi.say(msg, 0);
+        }
+        updateAiri();
+    }
+
+    void airiSay(int anim, String text, long ms) {
+        airi.play(anim, anim != Airi.IDLE && anim != Airi.WAITING, Airi.IDLE);
+        airi.say(text, ms);
+        airiQuiet = System.currentTimeMillis() + Math.min(ms, 3000);
+        airiHold = System.currentTimeMillis() + ms + 400;
+        updateAiri();
+    }
+
+    /** Airi aparece con el menú, en la portada o cuando tiene algo que decir; si no, deja ver el video. */
+    void updateAiri() {
+        if (airi == null) return;
+        boolean menu = overlay.getVisibility() == View.VISIBLE, hm = home.getVisibility() == View.VISIBLE, top = hm || browser.getVisibility() == View.VISIBLE;
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) airi.getLayoutParams();
+        int g = top ? Gravity.TOP | Gravity.START : Gravity.BOTTOM | Gravity.START;
+        if (lp.gravity != g) {
+            lp.gravity = g;
+            lp.height = top ? dp(132) : dp(330);
+            lp.setMargins(0, 0, 0, top ? 0 : dp(6));
+            airi.setLayoutParams(lp);
+        }
+        if (!hm) airi.moveTo(-1); // fuera de la portada vuelve a su rincón
+        boolean show = airiBusy || menu || top || System.currentTimeMillis() < airiHold;
+        airi.animate().translationY(menu && !top ? -dp(168) : 0).setDuration(260).setInterpolator(EMPHASIZED).start();
+        if (show && airi.getVisibility() != View.VISIBLE) { airi.setAlpha(0f); airi.setVisibility(View.VISIBLE); airi.animate().alpha(1f).setDuration(200).start(); }
+        else if (!show && airi.getVisibility() == View.VISIBLE) airi.setVisibility(View.INVISIBLE);
+    }
+
+    final Runnable hideToast = () -> toast.setVisibility(View.GONE);
+    void toast(String s) {
+        toast.setText(s); toast.setVisibility(View.VISIBLE);
+        h.removeCallbacks(hideToast); h.postDelayed(hideToast, 2500);
+    }
+
+    void bump() { hideAt = System.currentTimeMillis() + 6000; }
+
+    void showOverlay(boolean focusPlay) {
+        refreshButtons(); refreshProgress();
+        overlay.setVisibility(View.VISIBLE);
+        overlay.setAlpha(0f); overlay.animate().alpha(1f).setDuration(150).start();
+        if (focusPlay) bFirst.requestFocus();
+        bump();
+        updateAiri();
+    }
+
+    /** Muestra los controles un momento sin robar el foco (teclas multimedia). */
+    void peek() { if (overlay.getVisibility() != View.VISIBLE) { showOverlay(false); bar.requestFocus(); } else bump(); refreshButtons(); }
+
+    void hideOverlay() { overlay.setVisibility(View.GONE); panel.setVisibility(View.GONE); updateAiri(); }
+
+    void toggleInfo() {
+        infoOn = !infoOn;
+        infoView.setText(infoText());
+        infoView.setVisibility(infoOn ? View.VISIBLE : View.GONE);
+    }
+
+    void refreshButtons() {
+        if (player == null || bFirst == null) return;
+        boolean playing = player.getPlayWhenReady() && player.getPlaybackState() != Player.STATE_ENDED;
+        mState.setText(failed ? "Error" : !playing ? "En pausa" : live ? "En vivo" : "Reproduciendo");
+        mState.setBackground(box(failed || (live && playing) ? RED : playing ? GREEN : PEACH, 14));
+        bLive.setVisibility(live ? View.VISIBLE : View.GONE);
+        bChan.setVisibility(chPlaying != null ? View.VISIBLE : View.GONE);
+        bSpeed.setVisibility(live ? View.GONE : View.VISIBLE);
+        bar.setVisibility(player.isCurrentMediaItemSeekable() || !live ? View.VISIBLE : View.INVISIBLE);
+        float sp = player.getPlaybackParameters().speed;
+        bSpeed.setText(Math.abs(sp - 1f) < 0.01f ? "Velocidad" : ("Velocidad " + sp + "x").replace(".0x", "x"));
+    }
+
+    void refreshProgress() {
+        if (player == null) return;
+        Format vf = player.getVideoFormat();
+        mRes.setText(vf == null ? "audio" : vf.height + "p");
+        mBuf.setText("Buffer " + player.getTotalBufferedDuration() / 1000 + " s");
+        mDl.setVisibility(pf != null && pf.percent >= 0 ? View.VISIBLE : View.GONE);
+        if (pf != null) mDl.setText(pf.complete ? "Descargado" : "Descarga " + pf.percent + " %");
+        mClock.setText(new java.text.SimpleDateFormat("HH:mm", Locale.US).format(new java.util.Date()));
+        long dur = player.getDuration(), pos = player.getCurrentPosition(), buf = player.getBufferedPosition();
+        if (dur == C.TIME_UNSET || dur <= 0) { bar.set(0, 0, 0, -1); timeView.setText(live ? "En vivo" : time(pos)); return; }
+        float cached = pf != null && pf.percent >= 0 ? pf.percent / 100f : -1;
+        bar.set(pos / (float) dur, buf / (float) dur, 1, cached);
+        if (live) {
+            long off = player.getCurrentLiveOffset();
+            timeView.setText(off == C.TIME_UNSET ? "En vivo" : off < 30000 ? "En vivo" : "−" + time(off));
+        } else {
+            timeView.setText(time(pos) + " / " + time(dur));
+        }
+    }
+
+    void showPanel(String t, List<Item> items) {
+        int keep = -1;
+        if (panel.getVisibility() == View.VISIBLE && t.contentEquals(panelTitle.getText())) {
+            View f = panelList.getFocusedChild();
+            if (f != null) keep = panelList.indexOfChild(f);
+        }
+        panelTitle.setText(t);
+        panelList.removeAllViews();
+        View first = null, sel = null;
+        int n = 0;
+        for (final Item it : items) {
+            final TextView r = label((it.on ? "●  " : "") + it.label, it.run == null ? 12 : 14, it.run == null ? SUB : it.on ? ACCENT : TEXT);
+            r.setIncludeFontPadding(false);
+            r.setPadding(dp(16), dp(it.run == null ? 10 : 13), dp(16), dp(it.run == null ? 4 : 13));
+            if (it.run != null) {
+                r.setTypeface(monoB);
+                GradientDrawable bg = box(CARD, 18);
+                r.setBackground(bg);
+                expressive(r, bg, CARD, 18, 12, 1.03f, new TextView[] { r }, new int[] { it.on ? ACCENT : TEXT });
+                r.setOnClickListener(v -> { bump(); it.run.run(); });
+                if (first == null) first = r;
+                if (it.on && sel == null) sel = r;
+                if (n == keep) sel = r;
+            }
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.setMargins(0, dp(3), 0, dp(3));
+            panelList.addView(r, lp);
+            n++;
+        }
+        panel.setVisibility(View.VISIBLE);
+        View f = sel != null ? sel : first;
+        if (f != null) f.requestFocus();
+        bump();
+    }
+
+    void closePanel() {
+        panel.setVisibility(View.GONE);
+        if (overlay.getVisibility() == View.VISIBLE) (lastBtn != null && lastBtn.getVisibility() == View.VISIBLE ? lastBtn : bFirst).requestFocus();
+        bump();
+    }
+
+    /** Barra de progreso: reproducido, en buffer y descargado. */
+    final class Bar extends View {
+        float pos, buf, dur, cached = -1;
+        final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final RectF r = new RectF();
+        Bar(Context c) {
+            super(c);
+            setFocusable(true);
+            setOnFocusChangeListener((v, f) -> invalidate());
+        }
+        void set(float pos, float buf, float dur, float cached) {
+            this.pos = Math.max(0, Math.min(1, pos)); this.buf = Math.max(0, Math.min(1, buf)); this.dur = dur; this.cached = cached;
+            invalidate();
+        }
+        @Override protected void onDraw(Canvas c) {
+            float w = getWidth(), cy = getHeight() / 2f, t = dp(isFocused() ? 4 : 2.5f), pad = dp(10);
+            float x0 = pad, x1 = w - pad, len = x1 - x0;
+            p.setColor(0x55FFFFFF); r.set(x0, cy - t, x1, cy + t); c.drawRoundRect(r, t, t, p);
+            if (dur <= 0) return;
+            if (cached > 0) { p.setColor(0x66D0BCFF); r.set(x0, cy - t, x0 + len * Math.min(1, cached), cy + t); c.drawRoundRect(r, t, t, p); }
+            p.setColor(0x99FFFFFF); r.set(x0, cy - t, x0 + len * buf, cy + t); c.drawRoundRect(r, t, t, p);
+            p.setColor(ACCENT); r.set(x0, cy - t, x0 + len * pos, cy + t); c.drawRoundRect(r, t, t, p);
+            p.setColor(isFocused() ? FOCUS : ACCENT);
+            c.drawCircle(x0 + len * pos, cy, dp(isFocused() ? 9 : 6), p);
+        }
+    }
+}
