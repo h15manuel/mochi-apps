@@ -59,7 +59,7 @@ final class Muvix {
 
     /** Ficha con horarios de Talca. Si no hay internet, devuelve la última leída (si hay). */
     static MuvixParse.Detail detail(Context c, MuvixParse.Film f) throws Exception {
-        String key = "d_" + f.code.replaceAll("[^A-Za-z0-9-]", "");
+        String key = "d2_" + f.code.replaceAll("[^A-Za-z0-9-]", "");
         synchronized (Muvix.class) {
             Long t = detailTime.get(f.code);
             if (t != null && System.currentTimeMillis() - t < DETAIL_TTL) return details.get(f.code);

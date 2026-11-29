@@ -285,7 +285,8 @@ final class CineScreen {
         trailerBtn.setVisibility(d.trailer != null ? View.VISIBLE : View.GONE);
         dayRow.removeAllViews(); timeRow.removeAllViews();
         if (days.isEmpty()) {
-            state.setText(movie.date != null || movie.presale ? "Todavía no hay funciones en Talca." : "No quedan funciones en Talca para esta película.");
+            String why = d.diag == null ? "" : "\n(muvix.cl: " + d.diag + ")";
+            state.setText((d.days.isEmpty() ? "Muvix todavía no publica funciones en Talca para esta película." : "Ya pasaron todas las funciones publicadas en Talca.") + why);
             (trailerBtn.getVisibility() == View.VISIBLE ? trailerBtn : actions.getChildAt(1)).requestFocus();
             return;
         }

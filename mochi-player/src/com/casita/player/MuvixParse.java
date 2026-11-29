@@ -50,6 +50,7 @@ final class MuvixParse {
 
     static final class Detail {
         String code, title, poster, backdrop, genre, rating, director, actors, release, synopsis, trailer;
+        String diag;   // si no se encontraron funciones: qué traía la página (para avisar)
         int minutes;
         final List<Day> days = new ArrayList<>();
     }
@@ -176,7 +177,62 @@ final class MuvixParse {
                 if (!day.groups.isEmpty()) d.days.add(day);
             }
         }
+        if (d.days.isEmpty()) d.days.addAll(sessionsByLinks(html, cinema, labels));
+        if (d.days.isEmpty()) {
+            Map<String, Integer> n = linkCount(html);
+            d.diag = n.isEmpty() ? "la página no trajo enlaces de compra" : "enlaces de compra por cine: " + n;
+        }
         return d;
+    }
+
+    /**
+     * Respaldo que no depende de cómo esté envuelta la página: cada función es un enlace de compra
+     * «visSelectTickets.aspx?cinemacode=02&txtSessionId=…» con su «time datetime». La sala y el formato son la última
+     * imagen de sala y el último «span.format» que aparecen antes del enlace; el día sale de la fecha de la función.
+     */
+    static List<Day> sessionsByLinks(String html, String cinema, Map<String, String> labels) {
+        Pattern link = Pattern.compile("<a[^>]+href=\"([^\"]*visSelectTickets\\.aspx\\?[^\"]*)\"[^>]*>\\s*<time datetime=\"([^\"]+)\"[^>]*>([^<]*)</time>");
+        Pattern room = Pattern.compile("Images/muvix/([A-Za-z0-9]+)-Color");
+        Pattern fmt = Pattern.compile("<span class=\"format\">([^<]*)</span>");
+        Map<String, Day> byDate = new java.util.TreeMap<>();
+        Matcher m = link.matcher(html);
+        int lastEnd = 0;
+        String curRoom = null, curFmt = null;
+        while (m.find()) {
+            // lo que hay entre el enlace anterior y este: si cambió la sala o el formato, aparece aquí
+            String between = html.substring(lastEnd, m.start());
+            Matcher r = room.matcher(between); while (r.find()) curRoom = r.group(1);
+            Matcher f = fmt.matcher(between); while (f.find()) curFmt = text(f.group(1));
+            lastEnd = m.end();
+            String url = unescape(m.group(1));
+            String code = group(url, "[?&]cinemacode=([^&]+)");
+            if (code == null || !code.equals(cinema)) continue;
+            Show sh = new Show();
+            sh.buyUrl = url.startsWith("http") ? url : abs(url);
+            sh.iso = m.group(2);
+            sh.time = sh.iso.length() >= 16 ? sh.iso.substring(11, 16) : text(m.group(3));
+            if (sh.iso.length() < 10) continue;
+            String date = sh.iso.substring(8, 10) + "-" + sh.iso.substring(5, 7) + "-" + sh.iso.substring(0, 4);
+            String key = sortKey(date);
+            Day day = byDate.get(key);
+            if (day == null) { day = new Day(); day.date = date; day.label = labels != null && labels.containsKey(date) ? labels.get(date) : date; byDate.put(key, day); }
+            String rn = roomName(curRoom), fm = curFmt == null ? "" : curFmt;
+            Group g = null;
+            for (Group x : day.groups) if (x.room.equals(rn) && String.valueOf(x.format).equals(fm)) g = x;
+            if (g == null) { g = new Group(); g.room = rn; g.format = fm; day.groups.add(g); }
+            boolean dup = false;
+            for (Show x : g.shows) dup |= x.buyUrl.equals(sh.buyUrl);
+            if (!dup) g.shows.add(sh);
+        }
+        return new ArrayList<>(byDate.values());
+    }
+
+    /** Cuántos enlaces de compra hay en la página, por cine (para avisar qué pasó si no aparece Talca). */
+    static Map<String, Integer> linkCount(String html) {
+        Map<String, Integer> out = new java.util.TreeMap<>();
+        Matcher m = Pattern.compile("visSelectTickets\\.aspx\\?[^\"]*?cinemacode=([^&\"]+)").matcher(html);
+        while (m.find()) { Integer n = out.get(m.group(1)); out.put(m.group(1), n == null ? 1 : n + 1); }
+        return out;
     }
 
     static String roomName(String img) {
@@ -267,6 +323,7 @@ final class MuvixParse {
                 out.rating = d.rating; out.director = d.director; out.actors = d.actors; out.release = d.release;
                 out.synopsis = d.synopsis; out.trailer = d.trailer; out.minutes = d.minutes;
             }
+            if (d.diag != null && out.diag == null) out.diag = d.diag;
             String tag = variantTag(m.variants.get(i).title);
             for (Day day : d.days) {
                 String k = sortKey(day.date);

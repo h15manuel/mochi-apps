@@ -1,6 +1,11 @@
 # Mochi Player — reproductor de streams para la tele (com.casita.player)
 
-## Versión actual: 2.3 (versionCode 13) — 29/11/2026
+## Versión actual: 2.3.1 (versionCode 14) — 29/11/2026
+- Arreglo: las funciones no aparecían porque la ficha que manda el servidor viene envuelta distinto de la guardada por el
+  navegador. Ahora, si no se encuentra el bloque, se leen los **enlaces de compra** (`cinemacode=02`, con su hora) y la
+  sala/formato que los preceden (`MuvixParse.sessionsByLinks`). Si aun así no hay, la ficha muestra qué trajo la página.
+
+## Versión 2.3 (versionCode 13) — 29/11/2026
 - **Cartelera unificada:** cada película aparece una vez con todas sus versiones (2D, 3D, Aera, Infinity Vision…).
   La carátula dice cuándo hay funciones («Hoy 16:00 · 19:40 · 22:00», «Mañana 11:00», «Desde jue 17 dic 12:20»).
 - **Ficha:** venta de entradas (preventa abierta / a la venta, con las fechas), días como «Hoy · 20», «Mañana · 17»,
