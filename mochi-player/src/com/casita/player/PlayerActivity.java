@@ -2296,6 +2296,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
         FrameLayout.LayoutParams pt = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
         pt.setMargins(dp(Ui.XL + 4), dp(Ui.SAFE_V), 0, 0);
         content.addView(pageTitle, pt);
+        // sin título de sección: la barra lateral ya marca dónde estás
+        pageTitle.setVisibility(View.GONE);
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setBackground(Ui.panel(Ui.R_FULL));

@@ -27,8 +27,8 @@ final class Backdrop extends View {
     private Bitmap sharp, glow, oldSharp, oldGlow;
     /** Alto de la imagen nítida respecto de la pantalla (el resto es brillo). */
     static final float TALL = 0.8f;
-    /** Fuerza del brillo de fondo: tenue, para que el fondo siga casi negro. */
-    static final float GLOW = 0.28f;
+    /** Fuerza del brillo de fondo: bien notorio, que la pantalla tome el color de la película. */
+    static final float GLOW = 0.8f;
     private float mix = 1f, sink;
     private String want;
     private ValueAnimator fade;

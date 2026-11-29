@@ -1,10 +1,13 @@
 # Mochi Player — reproductor de streams para la tele (com.casita.player)
 
-## Versión actual: 3.2.1 (versionCode 23) — 29/11/2026
+## Versión actual: 3.2.2 (versionCode 24) — 29/11/2026
+- Sin el título de la sección arriba a la izquierda («Inicio», «IPTV»…): la barra lateral ya marca dónde estás.
+- Brillo de fondo mucho más fuerte: la pantalla toma el color de la película elegida (antes casi negro).
+
+## Versión 3.2.1 (versionCode 23) — 29/11/2026
 - Arreglo: al bajar por las filas, el destacado («Ver ahora») se dibujaba encima del título «Inicio». Ahora las filas
   se recortan bajo la cabecera.
 - Arreglo: el nombre del destino de la barra salía encima del ícono; ahora aparece a la derecha de la barra.
-- El brillo desenfocado del fondo es más tenue (el fondo se veía gris en vez de casi negro).
 
 ## Versión 3.2 (versionCode 22) — 29/11/2026
 Nuevo aspecto con el lenguaje visual de la tele de **Mochy Music** (github.com/realidkroo/mochy-music, de realidkroo,
