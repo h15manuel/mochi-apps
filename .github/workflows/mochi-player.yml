@@ -37,7 +37,7 @@ jobs:
           echo "SDK=$ANDROID_HOME/platforms/android-34/android.jar" >> "$GITHUB_ENV"
           echo "BT=$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_ENV"
 
-      # Mochi Player tiene su PROPIA llave (alias «app», SHA-256 B6:B1:11:BD:…:3B:14:7D), la misma del Panel Casita.
+      # Mochi Player tiene su PROPIA llave (alias «app», SHA-256 B6:B1:11:BD:…:3B:14:7D).
       # No se firma con «casita»: cambiar de llave obligaría a desinstalar y perder listas, favoritos e historial.
       # Secretos MOCHI_PLAYER_* si existen; si no, la llave temporal de mochi-player/firma/.
       - name: Preparar firma

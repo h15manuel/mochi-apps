@@ -62,7 +62,7 @@ y queda en Releases como `mochi-player-<versión>-b<n>`. Si falla, el registro q
 A mano: `SDK=<android-34.jar> BT=<build-tools/36.0.0> sh build.sh` → `out/Player.apk`.
 
 **Firma:** llave propia `firma/player.keystore` (alias `app`, SHA-256 `B6:B1:11:BD:13:3B:82:B8:3C:DC:48:DE:E7:C7:14:33:A7:22:41:0B:D4:B7:03:35:FA:F7:82:7F:2D:3B:14:7D`),
-la misma del Panel Casita. **No regenerar ni cambiar a `casita`**: obligaría a desinstalar y perder listas, favoritos e historial.
+distinta de la de Mochi Home (que usa `casita`). **No regenerar ni cambiar a `casita`**: obligaría a desinstalar y perder listas, favoritos e historial.
 El workflow prefiere los secretos `MOCHI_PLAYER_KEYSTORE_B64`, `MOCHI_PLAYER_KS_PASS`, `MOCHI_PLAYER_KEY_ALIAS`, `MOCHI_PLAYER_KEY_PASS`.
 
 ---
