@@ -1,6 +1,12 @@
 # Mochi Player — reproductor de streams para la tele (com.casita.player)
 
-## Versión actual: 3.2 (versionCode 22) — 29/11/2026
+## Versión actual: 3.2.1 (versionCode 23) — 29/11/2026
+- Arreglo: al bajar por las filas, el destacado («Ver ahora») se dibujaba encima del título «Inicio». Ahora las filas
+  se recortan bajo la cabecera.
+- Arreglo: el nombre del destino de la barra salía encima del ícono; ahora aparece a la derecha de la barra.
+- El brillo desenfocado del fondo es más tenue (el fondo se veía gris en vez de casi negro).
+
+## Versión 3.2 (versionCode 22) — 29/11/2026
 Nuevo aspecto con el lenguaje visual de la tele de **Mochy Music** (github.com/realidkroo/mochy-music, de realidkroo,
 GPL‑3.0). Se tomó solo la idea visual (colores, foco, movimientos, desenfoque); el código es propio, en Java sin
 Compose, y **no cambia ninguna función ni tecla**.

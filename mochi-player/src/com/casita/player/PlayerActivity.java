@@ -2273,7 +2273,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
         homeScroll = new AlignScroll(this);
         homeScroll.setFillViewport(true);
         homeScroll.setVerticalScrollBarEnabled(false);
-        homeScroll.setClipChildren(false);
+        // recorta lo que sube: nada de las filas se dibuja sobre la cabecera (título, hora)
+        homeScroll.setClipChildren(true);
         homeScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         // las filas se desvanecen al pasar bajo la cabecera (borde transparente: el fondo sigue viéndose)
         homeScroll.setVerticalFadingEdgeEnabled(true);
@@ -2386,12 +2387,16 @@ public class PlayerActivity extends Activity implements Player.Listener {
         View it = railItems[i];
         railTip.setText(RAIL_NAME[i]);
         railTip.measure(0, 0);
-        float y = rail.getTop() + rail.getPaddingTop() + it.getTop() + (it.getHeight() - railTip.getMeasuredHeight()) / 2f;
+        // a la derecha de la píldora (margen fijo) y a la altura del destino (solo se anima el desplazamiento)
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) railTip.getLayoutParams();
+        int left = rail.getRight() + dp(10);
+        if (lp.leftMargin != left) { lp.leftMargin = left; railTip.setLayoutParams(lp); }
+        float y = rail.getTop() + it.getTop() + (it.getHeight() - railTip.getMeasuredHeight()) / 2f;
         boolean was = railTip.getAlpha() > 0.5f;
-        railTip.setX(rail.getRight() + dp(10));
-        if (was) railTip.animate().y(y).alpha(1f).translationX(0).setDuration(Ui.MEDIUM).setInterpolator(Ui.EASE).start();
+        railTip.animate().cancel();
+        if (was) railTip.animate().translationY(y).alpha(1f).translationX(0).setDuration(Ui.MEDIUM).setInterpolator(Ui.EASE).start();
         else {
-            railTip.setY(y); railTip.setTranslationX(-dp(8));
+            railTip.setTranslationY(y); railTip.setTranslationX(-dp(8));
             railTip.animate().alpha(1f).translationX(0).setDuration(Ui.MEDIUM).setInterpolator(Ui.EASE).start();
         }
     }

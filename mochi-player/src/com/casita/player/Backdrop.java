@@ -27,6 +27,8 @@ final class Backdrop extends View {
     private Bitmap sharp, glow, oldSharp, oldGlow;
     /** Alto de la imagen nítida respecto de la pantalla (el resto es brillo). */
     static final float TALL = 0.8f;
+    /** Fuerza del brillo de fondo: tenue, para que el fondo siga casi negro. */
+    static final float GLOW = 0.28f;
     private float mix = 1f, sink;
     private String want;
     private ValueAnimator fade;
@@ -116,8 +118,8 @@ final class Backdrop extends View {
     @Override protected void onDraw(Canvas c) {
         int w = getWidth(), hh = getHeight();
         // brillo de fondo (toda la pantalla, tenue)
-        drawGlow(c, oldGlow, (1f - mix) * 0.55f, w, hh);
-        drawGlow(c, glow, mix * 0.55f, w, hh);
+        drawGlow(c, oldGlow, (1f - mix) * GLOW, w, hh);
+        drawGlow(c, glow, mix * GLOW, w, hh);
         // imagen nítida anclada arriba a la derecha; se hunde al bajar
         float a = Math.max(0f, 1f - sink * 1.4f);
         if (a > 0.01f) {
