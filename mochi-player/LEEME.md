@@ -1,6 +1,13 @@
 # Mochi Player — reproductor de streams para la tele (com.casita.player)
 
-## Versión actual: 2.2.1 (versionCode 12) — 29/11/2026
+## Versión actual: 2.3 (versionCode 13) — 29/11/2026
+- **Cartelera unificada:** cada película aparece una vez con todas sus versiones (2D, 3D, Aera, Infinity Vision…).
+  La carátula dice cuándo hay funciones («Hoy 16:00 · 19:40 · 22:00», «Mañana 11:00», «Desde jue 17 dic 12:20»).
+- **Ficha:** venta de entradas (preventa abierta / a la venta, con las fechas), días como «Hoy · 20», «Mañana · 17»,
+  y para el día elegido una fila por sala y formato con sus horarios (en «Hoy» sin las que ya pasaron). QR al elegir.
+- Si la ficha de muvix.cl no trae las funciones en el HTML, se lee ya armada (WebView invisible), como la portada.
+
+## Versión 2.2.1 (versionCode 12) — 29/11/2026
 - En grillas y listas (canales, resultados), Airi sigue la tarjeta elegida, no la grilla entera.
 
 ## Versión 2.2 (versionCode 11) — 29/11/2026

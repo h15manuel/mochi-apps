@@ -21,7 +21,7 @@ final class Muvix {
     private Muvix() { }
 
     static final String CINEMA = "02", CINEMA_NAME = "Muvix Go Florida Talca";
-    static final long HOME_TTL = 30 * 60_000L, DETAIL_TTL = 15 * 60_000L;
+    static final long HOME_TTL = 30 * 60_000L, DETAIL_TTL = 30 * 60_000L;
 
     static final class Home {
         final List<MuvixParse.Film> now, soon;
@@ -67,6 +67,14 @@ final class Muvix {
         try {
             String html = get(f.url);
             MuvixParse.Detail d = MuvixParse.detail(html, f.code, CINEMA);
+            if (d.days.isEmpty() && f.date == null) {
+                // en cartelera pero sin funciones en el HTML: puede que las arme el JavaScript → se lee armada
+                try {
+                    String r = MuvixRender.html(c, f.url, MuvixRender.DETAIL_COUNT, 20000);
+                    MuvixParse.Detail d2 = MuvixParse.detail(r, f.code, CINEMA);
+                    if (!d2.days.isEmpty() || d.title == null) { d = d2; html = r; }
+                } catch (Exception ignored) { }
+            }
             if (d.title == null) throw new Exception("La ficha de Muvix vino vacía");
             writeCache(c, key, html);
             synchronized (Muvix.class) { details.put(f.code, d); detailTime.put(f.code, System.currentTimeMillis()); }

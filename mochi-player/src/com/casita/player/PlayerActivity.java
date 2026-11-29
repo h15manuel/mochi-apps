@@ -2197,6 +2197,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         cine = new CineScreen(this);
         root.addView(cine.view(), new FrameLayout.LayoutParams(-1, -1));
         feed = new HomeFeed(this);
+        feed.onSummary = this::refreshSummaries;
         airi.bringToFront();
         loadQueue();
         setContentView(root);
@@ -2886,6 +2887,26 @@ public class PlayerActivity extends Activity implements Player.Listener {
     int heroIx;
     View heroBox;
 
+    /** Texto de funciones de cada carátula de Muvix (se actualiza solo cuando llegan los horarios). */
+    final Map<String, TextView> movieSubs = new HashMap<>();
+
+    void refreshSummaries() {
+        for (MuvixParse.Movie m : feed.nowMovies) {
+            TextView t = movieSubs.get(m.key);
+            String s = feed.summary(m);
+            if (t == null || s == null || s.contentEquals(t.getText())) continue;
+            t.setText(s);
+            if (!t.isFocused() && !((View) t.getParent()).isFocused()) t.setTextColor(s.startsWith("Hoy") ? GREEN : ACCENT);
+        }
+    }
+
+    /** Lo que Airi dice al pararse en una película de la cartelera. */
+    String movieNote(MuvixParse.Movie m) {
+        String s = feed.summary(m);
+        if (s == null) return m.title + (m.presale ? "\nEn preventa: ya puedes comprar" : "\nBusco los horarios…");
+        return m.title + "\n" + s + (m.presale ? "\nPreventa abierta 🎟" : "");
+    }
+
     final HomeFeed.Listener onFeed = () -> { if (home.getVisibility() == View.VISIBLE && tab == 0 && !isSheetOpen()) fillHome(false); };
 
     /** El destacado cambia solo cada 9 s, salvo que el foco esté encima. */
@@ -2912,24 +2933,29 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
         // 4. Cartelera de Muvix Talca
         Muvix.Home mh = feed.muvix;
-        if (mh != null && !mh.now.isEmpty()) {
+        movieSubs.clear();
+        if (mh != null && !feed.nowMovies.isEmpty()) {
             int pre = 0;
-            for (MuvixParse.Film f : mh.now) if (f.presale) pre++;
-            row = section("En cartelera · Muvix Talca", mh.now.size() + " películas" + (pre > 0 ? " · " + pre + " en preventa" : "") + " · OK: horarios y compra");
-            for (final MuvixParse.Film f : mh.now) {
-                String t = MuvixParse.title(f.title);
-                posterCard(row, f.poster(), t, f.rooms.isEmpty() ? (f.tRating > 0 ? "★ " + String.format(Locale.ROOT, "%.1f", f.tRating) + " · funciones" : "Ver funciones") : TextUtils.join(" · ", f.rooms), f.rooms.isEmpty() ? SUB : BLUE,
-                        f.presale ? "PREVENTA" : null, PINK, 0, () -> cine.open(f), t + (f.presale ? "\nEn preventa: ya puedes comprar" : "\nOK para ver los horarios"));
+            for (MuvixParse.Movie m : feed.nowMovies) if (m.presale) pre++;
+            row = section("En cartelera · Muvix Talca", feed.nowMovies.size() + " películas" + (pre > 0 ? " · " + pre + " en preventa" : "") + " · OK: funciones y compra");
+            for (final MuvixParse.Movie m : feed.nowMovies) {
+                String sum = feed.summary(m);
+                View card = posterCard(row, m.poster(), m.title, sum != null ? sum : m.presale ? "Preventa · cargando horarios…" : "Cargando horarios…",
+                        sum != null && sum.startsWith("Hoy") ? GREEN : ACCENT, m.presale ? "PREVENTA" : m.rooms.isEmpty() ? null : TextUtils.join(" · ", m.rooms),
+                        m.presale ? PINK : BLUE, 0, () -> cine.open(m, feed.merged.get(m.key)), null);
+                movieSubs.put(m.key, (TextView) ((ViewGroup) card).getChildAt(2));
+                final MuvixParse.Movie fm = m;
+                final View.OnFocusChangeListener base = card.getOnFocusChangeListener();
+                card.setOnFocusChangeListener((v, has) -> { base.onFocusChange(v, has); if (has) airiNote(movieNote(fm)); });
             }
         } else {
             row = section("Cartelera · Muvix Talca", feed.muvixError != null ? feed.muvixError : "cargando…");
             action(row, "↻", "Actualizar", "cartelera de Talca", () -> { toast("Actualizando la cartelera…"); feed.refresh(true, onFeed); }, null, "Vuelvo a leer muvix.cl");
         }
-        if (mh != null && !mh.soon.isEmpty()) {
+        if (mh != null && !feed.soonMovies.isEmpty()) {
             row = section("Próximamente en Muvix", "fecha de estreno en Chile");
-            for (final MuvixParse.Film f : mh.soon) {
-                String t = MuvixParse.title(f.title);
-                posterCard(row, f.poster(), t, "Estreno " + Muvix.shortDate(f.date), PEACH, null, 0, 0, () -> cine.open(f), t + "\nEstreno: " + f.date);
+            for (final MuvixParse.Movie m : feed.soonMovies) {
+                posterCard(row, m.poster(), m.title, "Estreno " + Muvix.shortDate(m.date), PEACH, null, 0, 0, () -> cine.open(m, null), m.title + "\nEstreno: " + m.date);
             }
         }
 
@@ -3138,8 +3164,12 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (tab == 0) {
                 Muvix.Home mh = feed == null ? null : feed.muvix;
                 if (mh != null) {
-                    for (MuvixParse.Film f : mh.now) if (f.presale) t.add("«" + MuvixParse.title(f.title) + "»\nya está en preventa en Muvix 🎟");
-                    for (int i = 0; i < mh.soon.size() && i < 4; i++) { MuvixParse.Film f = mh.soon.get(i); t.add("El " + Muvix.shortDate(f.date) + " se estrena\n«" + MuvixParse.title(f.title) + "» 🎬"); }
+                    for (MuvixParse.Movie m : feed.nowMovies) {
+                        if (m.presale) t.add("«" + m.title + "»\nya está en preventa en Muvix 🎟");
+                        String sum = feed.summary(m);
+                        if (sum != null && sum.startsWith("Hoy")) t.add("«" + m.title + "»\n" + sum + " 🍿");
+                    }
+                    for (int i = 0; i < feed.soonMovies.size() && i < 4; i++) { MuvixParse.Movie m = feed.soonMovies.get(i); t.add("El " + Muvix.shortDate(m.date) + " se estrena\n«" + m.title + "» 🎬"); }
                 }
                 List<Catalog.Title> tr = feed == null ? new ArrayList<>() : feed.list("trend");
                 if (!tr.isEmpty()) t.add("Lo más visto de la semana:\n«" + tr.get(0).name + "» 🔥");

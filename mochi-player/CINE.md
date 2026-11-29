@@ -13,6 +13,11 @@ Airi camina sobre la pantalla, mira lo seleccionado y nunca lo tapa (se corre y 
 
 Datos: se muestra al instante lo último guardado y se refresca en segundo plano (TMDB cada 6 h, Muvix cada 30 min).
 
+## Una película = todas sus versiones
+`MuvixParse.group` junta las versiones de una misma película (mismo título sin «(…)», «3D», etc.: «Avengers: Doomsday» y
+«Avengers: Doomsday (Infinity Vision)»). `merge` une sus funciones por día; la versión va en el formato
+(«2D | DOBLADA | Infinity Vision»). En el inicio, cada carátula muestra el resumen de funciones (`summary`).
+
 ## Ficha de cine (CineScreen)
 Fondo, carátula, duración, género, clasificación, salas, fecha de estreno, sinopsis, dirección y reparto; botón **Tráiler**
 (abre YouTube). **Funciones**: un botón por día y, debajo, todos los horarios ordenados con formato y sala

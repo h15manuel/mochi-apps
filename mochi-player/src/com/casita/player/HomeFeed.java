@@ -30,11 +30,16 @@ final class HomeFeed {
     static final long TMDB_TTL = 6 * 3600_000L;
 
     interface Listener { void changed(); }
+    /** Avisa cuando llegan los horarios de una película (solo cambia el texto de su carátula). */
+    Listener onSummary;
 
     final Context c;
     final Map<String, List<Catalog.Title>> lists = new LinkedHashMap<>();
     long tmdbTime;
     Muvix.Home muvix;
+    /** Cartelera agrupada (una película = todas sus versiones) y sus funciones ya unidas (clave: Movie.key). */
+    List<MuvixParse.Movie> nowMovies = new ArrayList<>(), soonMovies = new ArrayList<>();
+    final Map<String, MuvixParse.Detail> merged = new java.util.concurrent.ConcurrentHashMap<>();
     String muvixError, tmdbError;
     boolean loading;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -45,6 +50,36 @@ final class HomeFeed {
         readCache();
         muvix = Muvix.cached();
         MuvixTmdb.apply(c, muvix);
+        regroup();
+    }
+
+    void regroup() {
+        if (muvix == null) return;
+        nowMovies = MuvixParse.group(muvix.now);
+        soonMovies = MuvixParse.group(muvix.soon);
+    }
+
+    /** Resumen de funciones para la carátula (null si todavía no se cargaron). */
+    String summary(MuvixParse.Movie m) {
+        MuvixParse.Detail d = merged.get(m.key);
+        if (d == null) return null;
+        String s = MuvixParse.summary(d, java.util.Calendar.getInstance());
+        return s != null ? s : m.presale ? "Preventa · sin horarios aún" : "Sin funciones en Talca";
+    }
+
+    /** Ficha unida de una película (todas sus versiones). Fuera del hilo principal. */
+    MuvixParse.Detail load(MuvixParse.Movie m) throws Exception {
+        List<MuvixParse.Detail> ds = new ArrayList<>();
+        Exception last = null;
+        for (MuvixParse.Film f : m.variants) {
+            try { ds.add(Muvix.detail(c, f)); } catch (Exception e) { ds.add(null); last = e; }
+        }
+        boolean any = false;
+        for (MuvixParse.Detail d : ds) any |= d != null;
+        if (!any) throw last != null ? last : new Exception("Sin ficha");
+        MuvixParse.Detail d = MuvixParse.merge(m, ds);
+        merged.put(m.key, d);
+        return d;
     }
 
     List<Catalog.Title> list(String key) { List<Catalog.Title> l = lists.get(key); return l == null ? new ArrayList<>() : l; }
@@ -71,6 +106,15 @@ final class HomeFeed {
             Catalog.CatalogProvider p = Catalog.current(c);
             MuvixTmdb.apply(c, muvix);
             if (p instanceof Catalog.Tmdb && muvix != null && MuvixTmdb.resolve(c, muvix, (Catalog.Tmdb) p)) changed = true;
+            // cartelera agrupada y horarios de cada película (para el resumen de la carátula)
+            if (muvix != null) {
+                final List<MuvixParse.Movie> now = MuvixParse.group(muvix.now), soon = MuvixParse.group(muvix.soon);
+                main.post(() -> { nowMovies = now; soonMovies = soon; });
+                for (MuvixParse.Movie m : now) {
+                    try { load(m); } catch (Exception ignored) { }
+                    if (onSummary != null) main.post(onSummary::changed);   // se van mostrando de a una, sin redibujar todo
+                }
+            }
             if (p instanceof Catalog.Tmdb && (force || System.currentTimeMillis() - tmdbTime > TMDB_TTL || lists.isEmpty())) {
                 Map<String, List<Catalog.Title>> got = new LinkedHashMap<>();
                 try {

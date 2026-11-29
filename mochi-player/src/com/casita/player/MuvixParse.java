@@ -193,6 +193,154 @@ final class MuvixParse {
         return u != null && u.startsWith("https://muvix.cl/Ticketing/visSelectTickets.aspx?");
     }
 
+    // ---------------------------------------------------------------- una película = todas sus versiones
+
+    /** Una película con todas sus versiones de Muvix (2D, 3D, Infinity Vision…), que se muestran juntas. */
+    static final class Movie {
+        String key, title;
+        final List<Film> variants = new ArrayList<>();
+        boolean presale;
+        final List<String> rooms = new ArrayList<>();
+        String date;   // próximos estrenos
+        Film main() { return variants.get(0); }
+        String poster() { for (Film f : variants) if (f.tPoster != null) return f.tPoster; return main().poster; }
+    }
+
+    /** «AVENGERS: DOOMSDAY (INFINITY VISION)» → «AVENGERS: DOOMSDAY»; «DUNA: PARTE 1 (2021)» → [«DUNA: PARTE 1», «2021»]. */
+    static String[] clean(String t) {
+        String year = "";
+        Matcher y = Pattern.compile("\\((\\d{4})\\)").matcher(t);
+        if (y.find()) year = y.group(1);
+        String s = t.replaceAll("\\([^)]*\\)", " ")
+                .replaceAll("(?i)\\b(3D|2D|IMAX|4DX|MX4D|AERA|DOBLADA|SUBTITULADA|PREESTRENO|REESTRENO)\\b", " ")
+                .replaceAll("\\s+", " ").trim();
+        return new String[] { s.isEmpty() ? t : s, year };
+    }
+
+    static String norm(String s) {
+        if (s == null) return "";
+        return java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(java.util.Locale.ROOT)
+                .replaceAll("[^a-z0-9]+", " ").trim();
+    }
+
+    /** Lo que distingue a una versión: «Infinity Vision», «3D»… (null si es la normal). */
+    static String variantTag(String title) {
+        List<String> tags = new ArrayList<>();
+        Matcher m = Pattern.compile("\\(([^)]*)\\)").matcher(title);
+        while (m.find()) if (!m.group(1).matches("\\d{4}")) tags.add(MuvixParse.title(m.group(1).trim()));
+        Matcher w = Pattern.compile("(?i)\\b(3D|IMAX|4DX)\\b").matcher(title.replaceAll("\\([^)]*\\)", " "));
+        while (w.find()) tags.add(w.group(1).toUpperCase(java.util.Locale.ROOT));
+        return tags.isEmpty() ? null : String.join(" ", tags);
+    }
+
+    /** Agrupa las versiones de una misma película (mismo título sin «(…)», «3D», etc.), en el orden en que aparecen. */
+    static List<Movie> group(List<Film> films) {
+        Map<String, Movie> by = new LinkedHashMap<>();
+        for (Film f : films) {
+            String[] c = clean(f.title);
+            String key = norm(c[0]) + (c[1].isEmpty() ? "" : " " + c[1]);
+            Movie m = by.get(key);
+            if (m == null) {
+                m = new Movie();
+                m.key = key;
+                m.title = title(c[0] + (c[1].isEmpty() ? "" : " (" + c[1] + ")"));
+                m.date = f.date;
+                by.put(key, m);
+            }
+            // la versión normal va primero (de ella salen la carátula y los datos)
+            if (variantTag(f.title) == null) m.variants.add(0, f); else m.variants.add(f);
+            m.presale |= f.presale;
+            for (String r : f.rooms) if (!m.rooms.contains(r)) m.rooms.add(r);
+        }
+        return new ArrayList<>(by.values());
+    }
+
+    /** Une las fichas de todas las versiones: mismos días, todas las funciones (con su versión en el formato). */
+    static Detail merge(Movie m, List<Detail> ds) {
+        Detail out = new Detail();
+        java.util.TreeMap<String, Day> days = new java.util.TreeMap<>();
+        for (int i = 0; i < ds.size() && i < m.variants.size(); i++) {
+            Detail d = ds.get(i);
+            if (d == null) continue;
+            if (out.title == null) {
+                out.code = d.code; out.title = d.title; out.poster = d.poster; out.backdrop = d.backdrop; out.genre = d.genre;
+                out.rating = d.rating; out.director = d.director; out.actors = d.actors; out.release = d.release;
+                out.synopsis = d.synopsis; out.trailer = d.trailer; out.minutes = d.minutes;
+            }
+            String tag = variantTag(m.variants.get(i).title);
+            for (Day day : d.days) {
+                String k = sortKey(day.date);
+                Day into = days.get(k);
+                if (into == null) { into = new Day(); into.date = day.date; into.label = day.label; days.put(k, into); }
+                for (Group g : day.groups) {
+                    String fmt = g.format == null ? "" : g.format;
+                    if (tag != null) fmt = fmt.isEmpty() ? tag : fmt + " | " + tag;
+                    Group target = null;
+                    for (Group x : into.groups) if (x.room.equals(g.room) && String.valueOf(x.format).equals(fmt)) target = x;
+                    if (target == null) { target = new Group(); target.room = g.room; target.format = fmt; into.groups.add(target); }
+                    target.shows.addAll(g.shows);
+                }
+            }
+        }
+        if (out.title == null) out.title = m.title;
+        out.days.addAll(days.values());
+        return out;
+    }
+
+    /** «16-12-2026» → «20261216» (para ordenar). */
+    static String sortKey(String d) {
+        String[] p = d.split("-");
+        return p.length == 3 ? p[2] + p[1] + p[0] : d;
+    }
+
+    /** Fecha de hoy y de mañana como «dd-MM-yyyy». */
+    static String dayString(java.util.Calendar c) {
+        return String.format(java.util.Locale.ROOT, "%02d-%02d-%04d", c.get(java.util.Calendar.DAY_OF_MONTH), c.get(java.util.Calendar.MONTH) + 1, c.get(java.util.Calendar.YEAR));
+    }
+
+    /** «Hoy», «Mañana» o «mié 16 dic». */
+    static String dayName(String ddMMyyyy, java.util.Calendar now) {
+        java.util.Calendar t = (java.util.Calendar) now.clone();
+        if (ddMMyyyy.equals(dayString(t))) return "Hoy";
+        t.add(java.util.Calendar.DAY_OF_MONTH, 1);
+        if (ddMMyyyy.equals(dayString(t))) return "Mañana";
+        try {
+            java.util.Date d = new java.text.SimpleDateFormat("dd-MM-yyyy", java.util.Locale.ROOT).parse(ddMMyyyy);
+            return new java.text.SimpleDateFormat("EEE d MMM", new java.util.Locale("es")).format(d).replace(".", "");
+        } catch (Exception e) { return ddMMyyyy; }
+    }
+
+    /** Todas las funciones de un día, ordenadas por hora (cada una con su sala y formato). */
+    static List<Object[]> timeline(Day d) {
+        List<Object[]> out = new ArrayList<>();
+        for (Group g : d.groups) for (Show s : g.shows) out.add(new Object[] { s, g });
+        java.util.Collections.sort(out, (x, y) -> ((Show) x[0]).iso.compareTo(((Show) y[0]).iso));
+        return out;
+    }
+
+    /** Resumen para la carátula: «Hoy 16:00 · 19:40 · 22:00», «Mañana desde 11:00», «Desde jue 17 dic» o null. */
+    static String summary(Detail d, java.util.Calendar now) {
+        if (d == null || d.days.isEmpty()) return null;
+        String nowIso = String.format(java.util.Locale.ROOT, "%04d-%02d-%02dT%02d:%02d", now.get(java.util.Calendar.YEAR), now.get(java.util.Calendar.MONTH) + 1,
+                now.get(java.util.Calendar.DAY_OF_MONTH), now.get(java.util.Calendar.HOUR_OF_DAY), now.get(java.util.Calendar.MINUTE));
+        for (Day day : d.days) {
+            List<String> times = new ArrayList<>();
+            for (Object[] x : timeline(day)) { Show s = (Show) x[0]; if (s.iso.compareTo(nowIso) > 0 && !times.contains(s.time)) times.add(s.time); }
+            if (times.isEmpty()) continue;
+            String name = dayName(day.date, now);
+            if (name.equals("Hoy")) return "Hoy " + String.join(" · ", times.subList(0, Math.min(3, times.size())));
+            return (name.equals("Mañana") ? "Mañana" : "Desde " + name) + " " + times.get(0);
+        }
+        return "Sin más funciones esta semana";
+    }
+
+    /** «del mié 16 al mié 23 dic» con las fechas que tienen funciones. */
+    static String range(Detail d, java.util.Calendar now) {
+        if (d == null || d.days.isEmpty()) return null;
+        String a = dayName(d.days.get(0).date, now).toLowerCase(java.util.Locale.ROOT), b = dayName(d.days.get(d.days.size() - 1).date, now).toLowerCase(java.util.Locale.ROOT);
+        return d.days.size() == 1 ? a : a + " → " + b;
+    }
+
     // ---------------------------------------------------------------- utilidades
 
     private static String field(String html, String label) {
