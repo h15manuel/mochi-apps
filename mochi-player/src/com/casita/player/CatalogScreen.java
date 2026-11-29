@@ -1,0 +1,600 @@
+package com.casita.player;
+
+import android.content.Context;
+import android.graphics.drawable.GradientDrawable;
+import android.text.InputType;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.GridView;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.TextView;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Pantalla «Películas y series»: buscar por título, ver resultados (nombre, año, imagen y tipo) y, en las series,
+ * elegir temporada y episodio. Se maneja entera con la cruceta del control.
+ *
+ * Solo habla con {@link Catalog.CatalogProvider}; no sabe de dónde vienen los datos. Para reproducir le pasa al
+ * reproductor la URL directa que entrega el proveedor (ver {@link PlayerActivity#playFromCatalog}).
+ */
+final class CatalogScreen {
+    private final PlayerActivity a;
+    private final Catalog.CatalogProvider provider;
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
+
+    private FrameLayout root;
+    private EditText search;
+    private TextView sub, stateIcon, stateText, retry, back;
+    private LinearLayout stateBox;
+    private GridView grid;
+    private final List<Catalog.Title> results = new ArrayList<>();
+    private TitleAdapter adapter;
+
+    // ficha de una película o serie
+    private LinearLayout detail, seasonRow, movieActions;
+    private View seasonScroll;
+    private ImageView dPoster;
+    private TextView dName, dMeta, dOverview, dState, dRetry;
+    private ListView episodes;
+    private PlayerActivity.Rows epRows;
+    private final List<Catalog.Season> seasons = new ArrayList<>();
+    private final List<Catalog.Episode> eps = new ArrayList<>();
+    private Catalog.Title current;
+    private int seasonSel = -1;
+
+    private int gen;               // descarta respuestas viejas
+    private Runnable lastTry;      // lo que repite «Reintentar»
+    private Runnable lastDetailTry;
+    private String lastQuery = "";
+    private View lastFocus;
+    private boolean overPlayback, resumeOnClose;
+
+    CatalogScreen(PlayerActivity a) {
+        this.a = a;
+        this.provider = Catalog.current(a);
+        build();
+    }
+
+    View view() { return root; }
+    boolean isOpen() { return root.getVisibility() == View.VISIBLE; }
+
+    // ---------------------------------------------------------------- armar la pantalla
+
+    private void build() {
+        root = new FrameLayout(a);
+        root.setBackgroundColor(0xF71B1A1E);
+
+        LinearLayout head = new LinearLayout(a);
+        head.setOrientation(LinearLayout.VERTICAL);
+        head.setGravity(Gravity.END);
+        TextView title = a.label("Películas y series", 22, PlayerActivity.TEXT);
+        title.setTypeface(a.monoB);
+        head.addView(title);
+        sub = a.label("", 12, PlayerActivity.SUB);
+        head.addView(sub);
+        FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+        hp.setMargins(0, a.dp(18), a.dp(36), 0);
+        root.addView(head, hp);
+
+        LinearLayout body = new LinearLayout(a);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(a.dp(36), a.dp(86), a.dp(36), a.dp(14));
+        body.setClipChildren(false); body.setClipToPadding(false);
+
+        // buscador · Buscar · Volver al reproductor (a la izquierda queda el lugar de Airi)
+        LinearLayout tools = new LinearLayout(a);
+        tools.setGravity(Gravity.CENTER_VERTICAL);
+        tools.setPadding(a.dp(150), 0, 0, 0);
+        tools.setClipChildren(false);
+        search = new EditText(a);
+        search.setSingleLine(true); search.setTextColor(PlayerActivity.TEXT); search.setHintTextColor(PlayerActivity.OVER);
+        search.setHint("🔍  Escribe el título de una película o serie…");
+        search.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15); search.setTypeface(a.mono);
+        search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        search.setContentDescription("Buscar películas y series por título");
+        final GradientDrawable sbg = a.box(PlayerActivity.CARD, 22);
+        search.setBackground(sbg);
+        search.setPadding(a.dp(16), a.dp(10), a.dp(16), a.dp(10));
+        search.setOnFocusChangeListener((v, has) -> sbg.setStroke(has ? a.dp(2) : 0, PlayerActivity.FOCUS));
+        search.setOnEditorActionListener((v, act, e) -> {
+            if (e != null && e.getAction() != KeyEvent.ACTION_DOWN) return true;
+            doSearch();
+            return true;
+        });
+        tools.addView(search, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView go = a.button("Buscar", this::doSearch);
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(-2, -2);
+        glp.leftMargin = a.dp(12);
+        tools.addView(go, glp);
+        back = a.button("Volver al reproductor", this::close);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-2, -2);
+        blp.leftMargin = a.dp(8);
+        tools.addView(back, blp);
+        body.addView(tools, new LinearLayout.LayoutParams(-1, -2));
+
+        FrameLayout content = new FrameLayout(a);
+        content.setClipChildren(false);
+
+        // estados: inicio, cargando, error, sin resultados, sin configurar
+        stateBox = new LinearLayout(a);
+        stateBox.setOrientation(LinearLayout.VERTICAL);
+        stateBox.setGravity(Gravity.CENTER);
+        stateIcon = a.label("", 40, PlayerActivity.ACCENT);
+        stateIcon.setGravity(Gravity.CENTER);
+        stateIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        stateBox.addView(stateIcon);
+        stateText = a.label("", 15, PlayerActivity.SUB);
+        stateText.setGravity(Gravity.CENTER);
+        stateText.setLineSpacing(a.dp(3), 1f);
+        stateText.setPadding(0, a.dp(10), 0, a.dp(16));
+        stateText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        stateBox.addView(stateText);
+        retry = a.button("Reintentar", () -> { if (lastTry != null) lastTry.run(); });
+        stateBox.addView(retry, new LinearLayout.LayoutParams(-2, -2));
+        content.addView(stateBox, new FrameLayout.LayoutParams(-1, -1));
+
+        grid = new GridView(a);
+        grid.setColumnWidth(a.dp(150));
+        grid.setNumColumns(GridView.AUTO_FIT);
+        grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+        grid.setHorizontalSpacing(a.dp(10)); grid.setVerticalSpacing(a.dp(12));
+        grid.setVerticalScrollBarEnabled(false);
+        grid.setClipToPadding(false);
+        grid.setPadding(a.dp(4), a.dp(6), a.dp(4), a.dp(40));
+        GradientDrawable ring = new GradientDrawable();
+        ring.setColor(0x22FFFFFF); ring.setCornerRadius(a.dp(16)); ring.setStroke(a.dp(2), PlayerActivity.FOCUS);
+        grid.setSelector(ring);
+        grid.setDrawSelectorOnTop(true);
+        adapter = new TitleAdapter();
+        grid.setAdapter(adapter);
+        grid.setOnItemClickListener((p, v, i, id) -> { if (i >= 0 && i < results.size()) openTitle(results.get(i)); });
+        grid.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> p, View v, int i, long id) {
+                if (i >= 0 && i < results.size() && grid.hasFocus()) a.airiNote(results.get(i).name + "\n" + metaLine(results.get(i)));
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> p) { }
+        });
+        content.addView(grid, new FrameLayout.LayoutParams(-1, -1));
+
+        buildDetail();
+        content.addView(detail, new FrameLayout.LayoutParams(-1, -1));
+
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, 0, 1);
+        clp.topMargin = a.dp(30);
+        body.addView(content, clp);
+        root.addView(body, new FrameLayout.LayoutParams(-1, -1));
+        root.setVisibility(View.GONE);
+    }
+
+    private void buildDetail() {
+        detail = new LinearLayout(a);
+        detail.setClipChildren(false);
+        detail.setPadding(a.dp(4), a.dp(4), a.dp(4), 0);
+        dPoster = new ImageView(a);
+        dPoster.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        dPoster.setBackground(a.box(PlayerActivity.SURFACE, 16));
+        dPoster.setClipToOutline(true);
+        dPoster.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(a.dp(190), a.dp(285));
+        pp.rightMargin = a.dp(28);
+        detail.addView(dPoster, pp);
+
+        LinearLayout col = new LinearLayout(a);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setClipChildren(false);
+        dName = a.label("", 26, PlayerActivity.TEXT);
+        dName.setTypeface(a.monoB);
+        dName.setMaxLines(2); dName.setEllipsize(TextUtils.TruncateAt.END);
+        col.addView(dName);
+        dMeta = a.label("", 14, PlayerActivity.ACCENT);
+        dMeta.setPadding(0, a.dp(4), 0, a.dp(8));
+        col.addView(dMeta);
+        dOverview = a.label("", 13, PlayerActivity.SUB);
+        dOverview.setMaxLines(4); dOverview.setEllipsize(TextUtils.TruncateAt.END);
+        dOverview.setLineSpacing(a.dp(2), 1f);
+        col.addView(dOverview);
+
+        movieActions = new LinearLayout(a);
+        movieActions.setClipChildren(false);
+        movieActions.setPadding(0, a.dp(18), 0, 0);
+        movieActions.addView(a.button("▶  Ver", () -> { if (current != null) play(current, null); }));
+        col.addView(movieActions);
+
+        HorizontalScrollView hs = new HorizontalScrollView(a);
+        hs.setHorizontalScrollBarEnabled(false); hs.setClipChildren(false); hs.setClipToPadding(false);
+        hs.setPadding(0, a.dp(16), a.dp(40), a.dp(8));
+        seasonRow = new LinearLayout(a);
+        seasonRow.setClipChildren(false);
+        hs.addView(seasonRow);
+        seasonScroll = hs;
+        col.addView(hs, new LinearLayout.LayoutParams(-1, -2));
+
+        dState = a.label("", 14, PlayerActivity.SUB);
+        dState.setPadding(0, a.dp(10), 0, a.dp(6));
+        dState.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        col.addView(dState);
+        dRetry = a.button("Reintentar", () -> { if (lastDetailTry != null) lastDetailTry.run(); });
+        LinearLayout r = new LinearLayout(a);
+        r.addView(dRetry);
+        col.addView(r);
+
+        episodes = a.listView();
+        epRows = a.new Rows();
+        episodes.setAdapter(epRows);
+        episodes.setOnItemClickListener((p, v, i, id) -> { if (current != null && i >= 0 && i < eps.size()) play(current, eps.get(i)); });
+        FrameLayout ef = new FrameLayout(a);
+        ef.setBackground(a.surface(22));
+        ef.setPadding(a.dp(6), a.dp(8), a.dp(6), a.dp(8));
+        ef.addView(episodes);
+        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(-1, 0, 1);
+        elp.topMargin = a.dp(6); elp.bottomMargin = a.dp(10);
+        col.addView(ef, elp);
+        episodes.setTag(ef);
+
+        detail.addView(col, new LinearLayout.LayoutParams(0, -1, 1));
+        detail.setVisibility(View.GONE);
+    }
+
+    /** Tarjeta de resultado: imagen, nombre, año y tipo. */
+    private final class TitleAdapter extends android.widget.BaseAdapter {
+        @Override public int getCount() { return results.size(); }
+        @Override public Object getItem(int i) { return results.get(i); }
+        @Override public long getItemId(int i) { return i; }
+        @Override public View getView(int i, View v, ViewGroup parent) {
+            PlayerActivity.Tile t;
+            if (v == null) {
+                LinearLayout c = new LinearLayout(a);
+                c.setOrientation(LinearLayout.VERTICAL);
+                c.setPadding(a.dp(6), a.dp(6), a.dp(6), a.dp(8));
+                c.setBackground(a.box(PlayerActivity.CARD, 16));
+                t = new PlayerActivity.Tile();
+                t.iv = new ImageView(a);
+                t.iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                t.iv.setBackground(a.box(PlayerActivity.SURFACE, 12));
+                t.iv.setClipToOutline(true);
+                t.iv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                c.addView(t.iv, new LinearLayout.LayoutParams(-1, a.dp(190)));
+                t.name = a.label("", 13, PlayerActivity.TEXT);
+                t.name.setTypeface(a.monoB);
+                t.name.setSingleLine(true); t.name.setEllipsize(TextUtils.TruncateAt.END);
+                t.name.setPadding(a.dp(2), a.dp(6), 0, 0);
+                c.addView(t.name, new LinearLayout.LayoutParams(-1, -2));
+                t.sub = a.label("", 11, PlayerActivity.SUB);
+                t.sub.setSingleLine(true); t.sub.setEllipsize(TextUtils.TruncateAt.END);
+                t.sub.setPadding(a.dp(2), a.dp(2), 0, 0);
+                c.addView(t.sub, new LinearLayout.LayoutParams(-1, -2));
+                c.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1, -2));
+                c.setTag(t);
+                v = c;
+            } else t = (PlayerActivity.Tile) v.getTag();
+            Catalog.Title x = results.get(i);
+            Logos.into(t.iv, x.imageUrl);
+            t.name.setText(x.name);
+            t.sub.setText(metaLine(x));
+            t.sub.setTextColor(x.kind == Catalog.Kind.SERIES ? PlayerActivity.PINK : PlayerActivity.BLUE);
+            v.setContentDescription(x.name + ", " + metaLine(x));
+            return v;
+        }
+    }
+
+    static String kindName(Catalog.Kind k) { return k == Catalog.Kind.SERIES ? "Serie" : "Película"; }
+
+    static String metaLine(Catalog.Title x) { return (x.year > 0 ? x.year + " · " : "") + kindName(x.kind); }
+
+    // ---------------------------------------------------------------- abrir y cerrar
+
+    /** overPlayback: se abrió desde los controles de un video (queda en pausa y «Volver» lo sigue). */
+    void open(boolean overPlayback) {
+        this.overPlayback = overPlayback;
+        resumeOnClose = overPlayback && a.player != null && a.player.getPlayWhenReady();
+        if (overPlayback && a.player != null) a.player.setPlayWhenReady(false);
+        a.hideOverlay();
+        a.home.setVisibility(View.GONE);
+        a.browser.setVisibility(View.GONE);
+        a.closeAsk(); a.closeSheet();
+        sub.setText(provider.isConfigured() ? "Catálogo: " + provider.name() : "Catálogo sin configurar");
+        root.bringToFront();
+        a.airi.bringToFront();
+        root.setVisibility(View.VISIBLE);
+        a.airiBusy = false; a.airiHold = Long.MAX_VALUE / 2; a.updateAiri();
+        if (detail.getVisibility() != View.VISIBLE && results.isEmpty() && lastQuery.isEmpty()) showIdle();
+        restoreFocus();
+    }
+
+    /** Volver desde un video que se abrió aquí: queda todo como estaba. */
+    void reopen() {
+        overPlayback = false; resumeOnClose = false;
+        a.hideOverlay();
+        a.home.setVisibility(View.GONE);
+        root.bringToFront();
+        a.airi.bringToFront();
+        root.setVisibility(View.VISIBLE);
+        a.airiBusy = false; a.airiHold = Long.MAX_VALUE / 2; a.updateAiri();
+        restoreFocus();
+    }
+
+    private void restoreFocus() {
+        if (lastFocus != null && lastFocus.isShown() && inside(lastFocus)) { lastFocus.requestFocus(); return; }
+        if (detail.getVisibility() == View.VISIBLE) { focusDetail(); return; }
+        if (!results.isEmpty()) { grid.requestFocus(); return; }
+        search.requestFocus();
+    }
+
+    private boolean inside(View v) { return PlayerActivity.inside(v, root); }
+
+    /** «Volver al reproductor»: al video que estaba (si se abrió encima) o a la portada del reproductor. */
+    void close() {
+        hideKeyboard();
+        gen++;
+        root.setVisibility(View.GONE);
+        if (overPlayback && a.url != null && a.player != null) {
+            if (resumeOnClose) a.player.setPlayWhenReady(true);
+            a.updateAiri();
+            a.peek();
+        } else a.showHome();
+        overPlayback = false; resumeOnClose = false;
+    }
+
+    /** Se esconde sin tocar el video (al empezar uno nuevo o al salir de la app). */
+    void hide() {
+        hideKeyboard();
+        View f = a.getCurrentFocus();
+        if (f != null && inside(f)) lastFocus = f;
+        root.setVisibility(View.GONE);
+        overPlayback = false; resumeOnClose = false;
+    }
+
+    /** Atrás: de la ficha a los resultados, de los resultados al buscador, y del buscador se vuelve. */
+    void back() {
+        if (detail.getVisibility() == View.VISIBLE) { closeDetail(); return; }
+        View f = a.getCurrentFocus();
+        if (f != null && f != search && !results.isEmpty()) { search.requestFocus(); return; }
+        close();
+    }
+
+    private void hideKeyboard() {
+        ((InputMethodManager) a.getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(search.getWindowToken(), 0);
+    }
+
+    // ---------------------------------------------------------------- estados de la lista
+
+    private void showIdle() {
+        if (provider.isConfigured()) state("🎬", "Busca una película o una serie por su título.", false);
+        else state("🔌", Catalog.Pending.WHY + "\nCuando esté conectado, aquí podrás buscar por título.", false);
+    }
+
+    private void state(String icon, String text, boolean canRetry) {
+        grid.setVisibility(View.GONE);
+        detail.setVisibility(View.GONE);
+        stateBox.setVisibility(View.VISIBLE);
+        stateIcon.setText(icon);
+        stateText.setText(text);
+        retry.setVisibility(canRetry ? View.VISIBLE : View.GONE);
+    }
+
+    private void showResults() {
+        stateBox.setVisibility(View.GONE);
+        detail.setVisibility(View.GONE);
+        grid.setVisibility(View.VISIBLE);
+        adapter.notifyDataSetChanged();
+    }
+
+    // ---------------------------------------------------------------- buscar
+
+    private void doSearch() {
+        final String q = search.getText().toString().trim();
+        if (q.length() < 2) { a.toast("Escribe al menos 2 letras"); search.requestFocus(); return; }
+        hideKeyboard();
+        lastQuery = q;
+        lastTry = this::doSearch;
+        final int g = ++gen;
+        results.clear(); adapter.notifyDataSetChanged();
+        state("⏳", "Buscando «" + q + "»…", false);
+        a.airi.play(Airi.WORK, false, Airi.IDLE); a.airiNote("Busco «" + q + "»…");
+        io.execute(() -> {
+            List<Catalog.Title> got = null;
+            Catalog.CatalogException err = null;
+            try { got = provider.search(q); } catch (Catalog.CatalogException e) { err = e; } catch (Throwable e) { err = new Catalog.CatalogException("No pude buscar: " + e.getClass().getSimpleName(), e); }
+            final List<Catalog.Title> r = got;
+            final Catalog.CatalogException ex = err;
+            a.h.post(() -> {
+                if (g != gen || !isOpen()) return;
+                if (ex != null) {
+                    if (ex.notConfigured) state("🔌", ex.getMessage(), false);
+                    else state("⚠", "No se pudo completar la búsqueda.\n" + ex.getMessage(), true);
+                    (ex.notConfigured ? search : retry).requestFocus();
+                    a.airiSay(Airi.FAILED, ex.notConfigured ? "Falta conectar el catálogo." : "Algo falló al buscar…", 4000);
+                    return;
+                }
+                results.clear();
+                if (r != null) for (Catalog.Title t : r) if (t != null && t.name != null) results.add(t);
+                if (results.isEmpty()) {
+                    state("🔍", "Sin resultados para «" + q + "».\nPrueba con otro título o revisa cómo está escrito.", false);
+                    search.requestFocus();
+                    a.airiSay(Airi.FAILED, "No encontré nada con «" + q + "»", 4000);
+                    return;
+                }
+                showResults();
+                grid.requestFocus(); grid.setSelection(0);
+                a.airiSay(Airi.JUMP, (results.size() == 1 ? "Encontré 1 resultado" : "Encontré " + results.size() + " resultados") + "\ncon «" + q + "»", 4000);
+            });
+        });
+    }
+
+    // ---------------------------------------------------------------- ficha: película o serie
+
+    private void openTitle(Catalog.Title t) {
+        current = t;
+        lastFocus = null;
+        gen++;
+        stateBox.setVisibility(View.GONE);
+        grid.setVisibility(View.GONE);
+        detail.setVisibility(View.VISIBLE);
+        Logos.into(dPoster, t.imageUrl);
+        dName.setText(t.name);
+        dMeta.setText(metaLine(t));
+        dOverview.setText(t.overview == null ? "" : t.overview);
+        dOverview.setVisibility(t.overview == null || t.overview.isEmpty() ? View.GONE : View.VISIBLE);
+        seasons.clear(); eps.clear(); seasonSel = -1;
+        seasonRow.removeAllViews();
+        epRows.items.clear(); epRows.marked = -1; epRows.notifyDataSetChanged();
+        boolean series = t.kind == Catalog.Kind.SERIES;
+        movieActions.setVisibility(series ? View.GONE : View.VISIBLE);
+        seasonScroll.setVisibility(series ? View.VISIBLE : View.GONE);
+        ((View) episodes.getTag()).setVisibility(View.GONE);
+        detailState(null, false);
+        if (series) loadSeasons(t);
+        else movieActions.getChildAt(0).requestFocus();
+    }
+
+    private void focusDetail() {
+        if (current == null) return;
+        if (current.kind != Catalog.Kind.SERIES) { movieActions.getChildAt(0).requestFocus(); return; }
+        if (!eps.isEmpty()) { episodes.requestFocus(); return; }
+        if (seasonRow.getChildCount() > 0) { seasonRow.getChildAt(Math.max(0, seasonSel)).requestFocus(); return; }
+        if (dRetry.getVisibility() == View.VISIBLE) dRetry.requestFocus(); else back.requestFocus();
+    }
+
+    private void closeDetail() {
+        gen++;
+        detail.setVisibility(View.GONE);
+        lastFocus = null;
+        int ix = results.indexOf(current);
+        if (results.isEmpty()) { showIdle(); search.requestFocus(); return; }
+        showResults();
+        grid.requestFocus();
+        if (ix >= 0) grid.setSelection(ix);
+    }
+
+    private void detailState(String text, boolean canRetry) {
+        dState.setVisibility(text == null ? View.GONE : View.VISIBLE);
+        dState.setText(text == null ? "" : text);
+        dRetry.setVisibility(canRetry ? View.VISIBLE : View.GONE);
+    }
+
+    private void loadSeasons(final Catalog.Title t) {
+        lastDetailTry = () -> loadSeasons(t);
+        final int g = ++gen;
+        detailState("⏳  Cargando temporadas…", false);
+        io.execute(() -> {
+            List<Catalog.Season> got = null;
+            Catalog.CatalogException err = null;
+            try { got = provider.seasons(t); } catch (Catalog.CatalogException e) { err = e; } catch (Throwable e) { err = new Catalog.CatalogException("No pude cargar las temporadas.", e); }
+            final List<Catalog.Season> r = got;
+            final Catalog.CatalogException ex = err;
+            a.h.post(() -> {
+                if (g != gen || current != t || !isOpen()) return;
+                if (ex != null) { detailState("⚠  " + ex.getMessage(), !ex.notConfigured); focusDetail(); return; }
+                seasons.clear();
+                if (r != null) for (Catalog.Season s : r) if (s != null) seasons.add(s);
+                if (seasons.isEmpty()) { detailState("Esta serie no tiene temporadas disponibles.", false); back.requestFocus(); return; }
+                detailState(null, false);
+                for (int i = 0; i < seasons.size(); i++) {
+                    final int ix = i;
+                    Catalog.Season s = seasons.get(i);
+                    String name = s.name != null && !s.name.isEmpty() ? s.name : "Temporada " + s.number;
+                    TextView chip = a.button(name, () -> pickSeason(ix, true));
+                    chip.setContentDescription(name);
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+                    lp.rightMargin = a.dp(8);
+                    seasonRow.addView(chip, lp);
+                }
+                pickSeason(0, false);
+                seasonRow.getChildAt(0).requestFocus();
+            });
+        });
+    }
+
+    private void pickSeason(final int ix, final boolean focusList) {
+        if (current == null || ix < 0 || ix >= seasons.size()) return;
+        seasonSel = ix;
+        for (int i = 0; i < seasonRow.getChildCount(); i++) {
+            TextView c = (TextView) seasonRow.getChildAt(i);
+            Catalog.Season s = seasons.get(i);
+            String name = s.name != null && !s.name.isEmpty() ? s.name : "Temporada " + s.number;
+            c.setText(i == ix ? "● " + name : name);
+        }
+        final Catalog.Title t = current;
+        final Catalog.Season s = seasons.get(ix);
+        lastDetailTry = () -> pickSeason(ix, focusList);
+        final int g = ++gen;
+        eps.clear(); epRows.items.clear(); epRows.marked = -1; epRows.notifyDataSetChanged();
+        ((View) episodes.getTag()).setVisibility(View.GONE);
+        detailState("⏳  Cargando episodios…", false);
+        io.execute(() -> {
+            List<Catalog.Episode> got = null;
+            Catalog.CatalogException err = null;
+            try { got = provider.episodes(t, s); } catch (Catalog.CatalogException e) { err = e; } catch (Throwable e) { err = new Catalog.CatalogException("No pude cargar los episodios.", e); }
+            final List<Catalog.Episode> r = got;
+            final Catalog.CatalogException ex = err;
+            a.h.post(() -> {
+                if (g != gen || current != t || seasonSel != ix || !isOpen()) return;
+                if (ex != null) { detailState("⚠  " + ex.getMessage(), !ex.notConfigured); if (focusList) focusDetail(); return; }
+                if (r != null) for (Catalog.Episode e : r) if (e != null) eps.add(e);
+                if (eps.isEmpty()) { detailState("Esta temporada no tiene episodios disponibles.", false); return; }
+                detailState(null, false);
+                for (Catalog.Episode e : eps) epRows.items.add(episodeLine(e));
+                epRows.notifyDataSetChanged();
+                ((View) episodes.getTag()).setVisibility(View.VISIBLE);
+                if (focusList) { episodes.requestFocus(); episodes.setSelection(0); }
+            });
+        });
+    }
+
+    static String episodeLine(Catalog.Episode e) {
+        StringBuilder b = new StringBuilder("E").append(e.number < 10 ? "0" : "").append(e.number);
+        if (e.name != null && !e.name.isEmpty()) b.append("  ·  ").append(e.name);
+        if (e.durationMs > 0) b.append("  ·  ").append(Math.max(1, Math.round(e.durationMs / 60000f))).append(" min");
+        return b.toString();
+    }
+
+    // ---------------------------------------------------------------- reproducir
+
+    /** Pide al proveedor las opciones de reproducción y abre la elegida en el reproductor. */
+    private void play(final Catalog.Title t, final Catalog.Episode ep) {
+        final View from = a.getCurrentFocus();
+        lastDetailTry = () -> play(t, ep);
+        final int g = ++gen;
+        detailState("⏳  Buscando cómo reproducirlo…", false);
+        io.execute(() -> {
+            List<Catalog.Source> got = null;
+            Catalog.CatalogException err = null;
+            try { got = provider.sources(t, ep); } catch (Catalog.CatalogException e) { err = e; } catch (Throwable e) { err = new Catalog.CatalogException("No pude obtener las opciones de reproducción.", e); }
+            final List<Catalog.Source> r = got;
+            final Catalog.CatalogException ex = err;
+            a.h.post(() -> {
+                if (g != gen || current != t || !isOpen()) return;
+                if (ex != null) { detailState("⚠  " + ex.getMessage(), !ex.notConfigured); if (!ex.notConfigured) dRetry.requestFocus(); return; }
+                final List<Catalog.Source> ok = new ArrayList<>();
+                String why = null;
+                if (r != null) for (Catalog.Source s : r) { String w = Catalog.whyNotPlayable(s); if (w == null) ok.add(s); else if (why == null) why = w; }
+                if (ok.isEmpty()) {
+                    detailState(r == null || r.isEmpty() ? "El catálogo no tiene opciones para reproducir esto." : "⚠  " + why, false);
+                    if (from != null && from.isShown()) from.requestFocus();
+                    return;
+                }
+                detailState(null, false);
+                final String name = ep == null ? t.name : t.name + " · T" + ep.season + " E" + ep.number + (ep.name != null && !ep.name.isEmpty() ? " · " + ep.name : "");
+                lastFocus = from;
+                if (ok.size() == 1) { a.playFromCatalog(ok.get(0), name); return; }
+                List<PlayerActivity.Item> items = new ArrayList<>();
+                for (final Catalog.Source s : ok) items.add(new PlayerActivity.Item("▶  " + Catalog.describe(s), false, () -> a.playFromCatalog(s, name)));
+                a.sheet("¿Cómo lo ves?", items);
+            });
+        });
+    }
+}

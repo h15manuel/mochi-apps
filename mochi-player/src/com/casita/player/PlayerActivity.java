@@ -116,6 +116,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
     boolean viaIptv;
     /** Pedidos por el Panel Casita para la cámara: RTSP por TCP de entrada y sin dejar rastro en recientes. */
     boolean nextTcp, nextPrivate, privateNow, nextExternal, external;
+    /** Catálogo de películas y series (CatalogScreen). fromCatalog: Atrás en el video vuelve ahí. */
+    CatalogScreen catalog;
+    boolean nextCatalog, fromCatalog;
     long resumePos;
     int session;
 
@@ -257,6 +260,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         live = "live".equals(m);
         rtspTcp = nextTcp; nextTcp = false; privateNow = nextPrivate; nextPrivate = false;
         external = nextExternal; nextExternal = false;
+        fromCatalog = nextCatalog; nextCatalog = false;
         triedHls = false; triedList = false; failed = false; recovering = false;
         if (!viaIptv) chPlaying = null;
         viaIptv = false;
@@ -275,6 +279,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         prefs.edit().putString("cached_url", privateNow ? "" : u).apply();
         final int s = ++session;
         home.setVisibility(View.GONE);
+        if (catalog != null) catalog.hide();
         hideOverlay();
         greeted = false; dlCheered = false; airiHold = 0;
         if (chPlaying == null && !privateNow) {
@@ -296,6 +301,19 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (k == IPTV) { loadList(u0, h0, s); return; }
             h.post(() -> { if (s == session) { kind = k; startPlayer(); } });
         }, "detect").start();
+    }
+
+    /**
+     * Abre una opción del catálogo con el flujo de siempre (open), sin cambiarlo: solo le pasa la URL directa del
+     * proveedor, su tipo como pista y las cabeceras que la API exige. Si la API pide cabeceras (p. ej. un token de
+     * corta vida), el video no se guarda en el historial, para que el token no quede en las preferencias.
+     */
+    void playFromCatalog(Catalog.Source s, String name) {
+        String why = Catalog.whyNotPlayable(s);
+        if (why != null) { toast(why); return; }
+        nextCatalog = true;
+        nextPrivate = !s.headers.isEmpty();
+        open(s.url.trim(), name, new LinkedHashMap<>(s.headers), "auto", 0, Catalog.mimeOf(Catalog.formatOf(s)));
     }
 
     static String niceName(String u) {
@@ -1829,6 +1847,10 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) { if (e.getAction() == KeyEvent.ACTION_UP) closeAsk(); return true; }
             return super.dispatchKeyEvent(e);
         }
+        if (catalog.isOpen()) {
+            if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) { if (e.getAction() == KeyEvent.ACTION_UP) catalog.back(); return true; }
+            return super.dispatchKeyEvent(e);
+        }
         if (browser.getVisibility() == View.VISIBLE) {
             if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) {
                 if (e.getAction() == KeyEvent.ACTION_UP) {
@@ -1890,7 +1912,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                     String lu = listUrl;
                     grabShot();
                     stopPlayback();
-                    if (external) finish(); else if (ch && fromBrowser) reopenBrowser(); else showHome();
+                    if (external) finish(); else if (fromCatalog) catalog.reopen(); else if (ch && fromBrowser) reopenBrowser(); else showHome();
                 }
                 return true;
             }
@@ -2072,6 +2094,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         addBtn(button("Imagen", this::menuFit));
         bCache = button("Caché", this::menuCache); addBtn(bCache);
         addBtn(button("Lista", this::menuQueue));
+        addBtn(button("Buscar", () -> catalog.open(true)));
         addBtn(button("Info", this::toggleInfo));
         bLive = button("Ir al directo", this::goLive); addBtn(bLive);
         bChan = button("Canales", this::reopenBrowser); addBtn(bChan);
@@ -2168,6 +2191,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
         buildHome();
         buildBrowser();
+        catalog = new CatalogScreen(this);
+        root.addView(catalog.view(), new FrameLayout.LayoutParams(-1, -1));
         airi.bringToFront();
         loadQueue();
         setContentView(root);
@@ -2375,6 +2400,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         int m = on ? ViewGroup.FOCUS_BLOCK_DESCENDANTS : ViewGroup.FOCUS_AFTER_DESCENDANTS;
         ((ViewGroup) home).setDescendantFocusability(m);
         ((ViewGroup) browser).setDescendantFocusability(m);
+        if (catalog != null) ((ViewGroup) catalog.view()).setDescendantFocusability(m);
     }
 
     void ask(String title, String sub, String hint, boolean isUrl, TextCb cb) {
@@ -2703,6 +2729,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         infoView.setVisibility(View.GONE); infoOn = false;
         status(null, false);
         browser.setVisibility(View.GONE);
+        if (catalog != null && catalog.isOpen()) catalog.hide();
         home.setVisibility(View.VISIBLE);
         airiBusy = false;
         airiHold = Long.MAX_VALUE / 2;
@@ -2761,6 +2788,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 for (Iptv.Ch c : all) { if (n >= 12) break; if (dead(c)) continue; n++; chCard(row, c, all, c.group, SUB); }
             }
             LinearLayout row = section("Accesos", null);
+            action(row, "🎬", "Películas y series", "buscar por título", () -> catalog.open(false), null, "Busca una película o serie\npor su título");
             action(row, "🔗", "Abrir enlace", "video o lista IPTV", this::askLink, null, "Pega o escribe un enlace\ny yo veo qué es");
             action(row, "📋", "Pegar y ver", "lo del portapapeles", this::pasteAndPlay, null, "Abro el enlace que tengas copiado");
             if (!lists.isEmpty()) action(row, "📡", "Todos los canales", listName(lists.get(0)), () -> openList(lists.get(0), null, false), null, "La lista completa, con buscador");
@@ -2830,6 +2858,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 }
             }
             LinearLayout row = section("Abrir", null);
+            action(row, "🎬", "Películas y series", "buscar por título", () -> catalog.open(false), null, "Busca una película o serie\npor su título");
             action(row, "🔗", "Abrir enlace", "m3u8, mp4, mkv…", this::askLink, null, "Pega o escribe el enlace del video");
             action(row, "📋", "Pegar y ver", "lo del portapapeles", this::pasteAndPlay, null, "Abro el enlace que tengas copiado");
             action(row, "🧹", "Borrar caché", cacheLine().replace("\n", " "), () -> { Media.clear(); toast("Caché borrada"); fillHome(false); }, null, "Borro lo que guardé de los videos");
@@ -2961,7 +2990,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     /** Airi aparece con el menú, en la portada o cuando tiene algo que decir; si no, deja ver el video. */
     void updateAiri() {
         if (airi == null) return;
-        boolean menu = overlay.getVisibility() == View.VISIBLE, hm = home.getVisibility() == View.VISIBLE, top = hm || browser.getVisibility() == View.VISIBLE;
+        boolean menu = overlay.getVisibility() == View.VISIBLE, hm = home.getVisibility() == View.VISIBLE, top = hm || browser.getVisibility() == View.VISIBLE || (catalog != null && catalog.isOpen());
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) airi.getLayoutParams();
         int g = top ? Gravity.TOP | Gravity.START : Gravity.BOTTOM | Gravity.START;
         if (lp.gravity != g) {

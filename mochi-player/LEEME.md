@@ -1,6 +1,12 @@
 # Mochi Player — reproductor de streams para la tele (com.casita.player)
 
-## Versión actual: 1.2 (versionCode 3) — 10/11/2026
+## Versión actual: 1.3 (versionCode 4) — 28/11/2026
+- **Películas y series** (nuevo): buscar por título, resultados con imagen, nombre, año y tipo; en las series, temporada y
+  episodio. Estados de carga, error, sin resultados y sin configurar; todo con la cruceta. Desde la portada o con el botón
+  **Buscar** de los controles (el video queda en pausa y «Volver al reproductor» lo sigue). Atrás en un video abierto desde
+  aquí vuelve al catálogo. **Integración pendiente:** no hay API conectada todavía; ver `CATALOGO.md`.
+
+## Versión 1.2 (versionCode 3) — 10/11/2026
 - **Portada con pestañas: Inicio · IPTV · Videos.** Atrás: de las tarjetas a las pestañas, de ahí a Inicio, y recién ahí sale.
 - **Recientes separados:** canales (`chrecents`, con logotipo) y videos (`recents`, con miniatura, duración y dónde quedaste).
 - **IPTV:** varias listas a la vez (Añadir lista); cada lista muestra Buscar, Todos, sus Favoritos y sus **grupos**.
