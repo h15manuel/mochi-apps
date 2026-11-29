@@ -2,153 +2,272 @@ package com.casita.player;
 
 import android.content.Context;
 import android.net.Uri;
-import java.util.Collections;
-import java.util.LinkedHashMap;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
- * Catálogo de películas y series: el modelo de datos y la capa {@link CatalogProvider}.
+ * Catálogo de películas y series: modelo de datos y la capa {@link CatalogProvider} (solo METADATOS: buscar,
+ * temporadas y episodios). La reproducción no pasa por aquí: {@link BingeApi} arma el enlace público del embed
+ * y {@link EmbedActivity} lo abre en un WebView. Nada de este paquete extrae ni guarda enlaces de video.
  *
- * La pantalla ({@link CatalogScreen}) solo conoce esta interfaz; no sabe de qué servicio vienen los datos.
- * Un proveedor real debe usar una API que Nacho esté autorizado a usar, con su documentación oficial:
- * nada de raspar páginas web ni sacar enlaces de reproductores incrustados («embed»).
- *
- * Reglas para cualquier proveedor:
- * - {@link CatalogProvider#sources} solo devuelve URL DIRECTAS que la API entrega como reproducibles (HLS, DASH o MP4).
- * - La calidad ({@link Source#height}) se informa solo si la API la declara. Nunca se deduce del nombre o número
- *   de un servidor («Servidor 4» no quiere decir 4K).
- * - Las credenciales de la API NO van en el repositorio: se cargan en el aparato (ver mochi-player/CATALOGO.md).
- * - Todos los métodos de red se llaman fuera del hilo principal (la pantalla ya lo hace).
+ * Proveedores:
+ * - {@link Tmdb}: API oficial de TMDB, si hay una clave cargada en el aparato ({@link Secrets}).
+ * - {@link Manual}: sin clave; acepta IDs IMDb (tt…) o TMDB (números) escritos a mano.
+ * Todos los métodos de red se llaman fuera del hilo principal (CatalogScreen ya lo hace).
  */
 final class Catalog {
     private Catalog() { }
 
     enum Kind { MOVIE, SERIES }
 
-    /** Formatos que el reproductor actual abre bien. */
-    enum Format { HLS, DASH, MP4 }
-
-    /** Un resultado de búsqueda: una película o una serie. */
+    /** Una película o serie. id: el identificador externo tal cual (IMDb «tt…» o TMDB numérico). */
     static final class Title {
-        final String id, name, imageUrl, overview;
-        final int year;      // 0 = la API no lo dice
+        final String id, idSource, name, imageUrl, overview;   // idSource: "imdb" o "tmdb"
+        final int year;      // 0 = no se sabe
         final Kind kind;
-        Title(String id, String name, int year, Kind kind, String imageUrl, String overview) {
-            this.id = id; this.name = name; this.year = year; this.kind = kind; this.imageUrl = imageUrl; this.overview = overview;
+        final boolean manual;
+        Title(String id, String idSource, String name, int year, Kind kind, String imageUrl, String overview, boolean manual) {
+            this.id = id; this.idSource = idSource; this.name = name; this.year = year; this.kind = kind;
+            this.imageUrl = imageUrl; this.overview = overview; this.manual = manual;
         }
     }
 
     static final class Season {
-        final String id, name;
-        final int number;
-        Season(String id, int number, String name) { this.id = id; this.number = number; this.name = name; }
+        final int number, episodes;   // episodes: 0 = no se sabe
+        final String name;
+        Season(int number, String name, int episodes) { this.number = number; this.name = name; this.episodes = episodes; }
     }
 
     static final class Episode {
-        final String id, name, imageUrl;
         final int season, number;
-        final long durationMs;  // 0 = la API no lo dice
-        Episode(String id, int season, int number, String name, long durationMs, String imageUrl) {
-            this.id = id; this.season = season; this.number = number; this.name = name; this.durationMs = durationMs; this.imageUrl = imageUrl;
-        }
+        final String name;
+        final long durationMs;   // 0 = no se sabe
+        Episode(int season, int number, String name, long durationMs) { this.season = season; this.number = number; this.name = name; this.durationMs = durationMs; }
     }
 
-    /** Una opción de reproducción que entrega el proveedor autorizado. */
-    static final class Source {
-        final String label;        // tal como lo nombra la API (idioma, versión…); se muestra sin interpretar
-        final String url;          // URL directa al manifiesto o al archivo
-        final Format format;       // declarado por la API; null = se deduce SOLO por la extensión de la URL
-        final Map<String, String> headers;  // cabeceras que la API exige para reproducir (p. ej. un token de corta vida)
-        final int height;          // alto en píxeles SOLO si la API lo declara; 0 = no se sabe
-        final String language;     // si la API lo declara; null si no
-        Source(String label, String url, Format format, Map<String, String> headers, int height, String language) {
-            this.label = label; this.url = url; this.format = format;
-            this.headers = headers == null ? Collections.<String, String>emptyMap() : Collections.unmodifiableMap(new LinkedHashMap<>(headers));
-            this.height = height; this.language = language;
-        }
-    }
-
-    /** Error para mostrar en pantalla. notConfigured: falta la API o sus credenciales. */
+    /** Error para mostrar en pantalla. */
     static final class CatalogException extends Exception {
-        final boolean notConfigured;
-        CatalogException(String userMessage, boolean notConfigured) { super(userMessage); this.notConfigured = notConfigured; }
-        CatalogException(String userMessage, Throwable cause) { super(userMessage, cause); this.notConfigured = false; }
+        CatalogException(String userMessage) { super(userMessage); }
+        CatalogException(String userMessage, Throwable cause) { super(userMessage, cause); }
     }
 
-    /** Fuente de datos del catálogo. La interfaz no depende de ningún servicio en particular. */
+    /** Fuente de metadatos. La pantalla no sabe cuál es. */
     interface CatalogProvider {
-        /** Nombre para mostrar («Mi servicio»). */
         String name();
-        /** true si tiene todo lo necesario (documentación implementada y credenciales cargadas en el aparato). */
-        boolean isConfigured();
-        /** Busca por título. Lista vacía = sin resultados. */
+        /** Busca por título (o por ID). Lista vacía = sin resultados. */
         List<Title> search(String query) throws CatalogException;
-        /** Temporadas de una serie. */
         List<Season> seasons(Title series) throws CatalogException;
-        /** Episodios de una temporada. */
         List<Episode> episodes(Title series, Season season) throws CatalogException;
-        /** Opciones de reproducción de una película (episode == null) o de un episodio. */
-        List<Source> sources(Title title, Episode episode) throws CatalogException;
     }
 
-    /** El proveedor en uso. Hoy no hay ninguno autorizado configurado: queda la integración pendiente. */
+    /** TMDB si hay clave en el aparato; si no, la búsqueda manual por ID. */
     static CatalogProvider current(Context c) {
-        return new Pending();
+        String key = Secrets.get(c, Secrets.TMDB);
+        return key == null || key.isEmpty() ? new Manual() : new Tmdb(key);
     }
+
+    // ---------------------------------------------------------------- IDs escritos a mano
+
+    static final Pattern IMDB = Pattern.compile("(?i)\\b(tt\\d{5,10})\\b");
+    /** Un número solo (o «tmdb 1396»), con temporada y episodio opcionales detrás. */
+    static final Pattern TMDB_NUM = Pattern.compile("(?i)(?:tmdb[:\\s]*)?(\\d{1,9})(?:\\s.*)?");
+    /** «… 2 5», «… S02E05», «… 2x5»: temporada y episodio al final. */
+    static final Pattern SE = Pattern.compile("(?i)(?:s(\\d{1,3})\\s*e(\\d{1,4})|(\\d{1,3})\\s*x\\s*(\\d{1,4})|\\s(\\d{1,3})\\s+(\\d{1,4}))\\s*$");
+
+    static boolean validId(String id) { return id != null && id.matches("tt\\d{5,10}|\\d{1,9}"); }
+
+    /** Lo que se escribió como ID: [id, fuente] o null si no es un ID. */
+    static String[] parseId(String q) {
+        Matcher m = IMDB.matcher(q);
+        if (m.find()) return new String[] { m.group(1).toLowerCase(Locale.ROOT), "imdb" };
+        m = TMDB_NUM.matcher(q.trim());
+        if (m.matches()) return new String[] { m.group(1), "tmdb" };
+        return null;
+    }
+
+    /** Temporada y episodio al final de lo escrito: [t, e] o null. */
+    static int[] parseSE(String q) {
+        Matcher m = SE.matcher(" " + q.trim());
+        if (!m.find()) return null;
+        for (int g = 1; g <= 5; g += 2) if (m.group(g) != null) return new int[] { Integer.parseInt(m.group(g)), Integer.parseInt(m.group(g + 1)) };
+        return null;
+    }
+
+    /** Sin clave de TMDB: un ID se ofrece como película y como serie (no hay forma de saber cuál es). */
+    static final class Manual implements CatalogProvider {
+        static final int MAX_SEASONS = 30, MAX_EPISODES = 50;
+        @Override public String name() { return "búsqueda por ID (sin TMDB)"; }
+        @Override public List<Title> search(String q) throws CatalogException {
+            String[] id = parseId(q);
+            if (id == null) throw new CatalogException("Sin clave de TMDB solo puedo buscar por ID.\nEscribe un ID de IMDb (tt0903747) o de TMDB (1396).\nPara series puedes sumar temporada y episodio: «tt0903747 2 5».");
+            List<Title> out = new ArrayList<>();
+            String src = id[1].equals("imdb") ? "IMDb " : "TMDB ";
+            out.add(new Title(id[0], id[1], src + id[0], 0, Kind.MOVIE, null, "Película con el ID " + src + id[0] + ".", true));
+            out.add(new Title(id[0], id[1], src + id[0], 0, Kind.SERIES, null, "Serie con el ID " + src + id[0] + ".", true));
+            return out;
+        }
+        @Override public List<Season> seasons(Title s) {
+            List<Season> out = new ArrayList<>();
+            for (int i = 1; i <= MAX_SEASONS; i++) out.add(new Season(i, "Temporada " + i, 0));
+            return out;
+        }
+        @Override public List<Episode> episodes(Title s, Season x) {
+            List<Episode> out = new ArrayList<>();
+            for (int i = 1; i <= MAX_EPISODES; i++) out.add(new Episode(x.number, i, null, 0));
+            return out;
+        }
+    }
+
+    // ---------------------------------------------------------------- TMDB (API oficial v3)
 
     /**
-     * Integración pendiente: no inventa endpoints ni datos. Hace que la pantalla muestre
-     * «Catálogo sin configurar» hasta que se conecte una API autorizada.
+     * Endpoints documentados en developer.themoviedb.org: /search/multi, /find/{imdb_id}, /tv/{id},
+     * /tv/{id}/season/{n} e imágenes en image.tmdb.org. La clave puede ser la «API Key» (v3, va como api_key)
+     * o el «API Read Access Token» (v4, va como Authorization: Bearer). Nunca se registra.
      */
-    static final class Pending implements CatalogProvider {
-        static final String WHY = "Todavía no hay un catálogo conectado.\nFalta la API autorizada y sus credenciales.";
-        @Override public String name() { return "Sin configurar"; }
-        @Override public boolean isConfigured() { return false; }
-        @Override public List<Title> search(String q) throws CatalogException { throw new CatalogException(WHY, true); }
-        @Override public List<Season> seasons(Title s) throws CatalogException { throw new CatalogException(WHY, true); }
-        @Override public List<Episode> episodes(Title s, Season x) throws CatalogException { throw new CatalogException(WHY, true); }
-        @Override public List<Source> sources(Title t, Episode e) throws CatalogException { throw new CatalogException(WHY, true); }
-    }
+    static final class Tmdb implements CatalogProvider {
+        static final String API = "https://api.themoviedb.org/3", IMG = "https://image.tmdb.org/t/p/w342", LANG = "es-MX";
+        private final String key;
+        Tmdb(String key) { this.key = key.trim(); }
+        private boolean bearer() { return key.startsWith("eyJ"); }
 
-    // ---------------------------------------------------------------- validación antes de reproducir
+        @Override public String name() { return "TMDB"; }
 
-    /** Formato efectivo: el que declara la API o, si no declara, el de la extensión. null = no compatible. */
-    static Format formatOf(Source s) {
-        if (s.format != null) return s.format;
-        String path = String.valueOf(Uri.parse(s.url).getPath()).toLowerCase(Locale.ROOT);
-        if (path.endsWith(".m3u8")) return Format.HLS;
-        if (path.endsWith(".mpd")) return Format.DASH;
-        if (path.endsWith(".mp4") || path.endsWith(".m4v")) return Format.MP4;
-        return null;
-    }
-
-    /** null si se puede abrir en el reproductor; si no, el motivo para mostrar. */
-    static String whyNotPlayable(Source s) {
-        if (s == null || s.url == null || s.url.trim().isEmpty()) return "El catálogo no entregó un enlace.";
-        String scheme = String.valueOf(Uri.parse(s.url.trim()).getScheme()).toLowerCase(Locale.ROOT);
-        if (!scheme.equals("https") && !scheme.equals("http")) return "El enlace no es directo (http/https).";
-        if (formatOf(s) == null) return "Formato no compatible: el reproductor abre HLS, DASH o MP4.";
-        return null;
-    }
-
-    /** Tipo MIME para el reproductor (lo usa como pista, igual que un enlace abierto desde otra app). */
-    static String mimeOf(Format f) {
-        switch (f) {
-            case HLS: return "application/x-mpegURL";
-            case DASH: return "application/dash+xml";
-            default: return "video/mp4";
+        @Override public List<Title> search(String q) throws CatalogException {
+            List<Title> out = new ArrayList<>();
+            String[] id = parseId(q);
+            if (id != null && id[1].equals("imdb")) {
+                JSONObject r = get("/find/" + id[0], "external_source", "imdb_id");
+                addAll(out, r.optJSONArray("movie_results"), Kind.MOVIE, id[0], "imdb");
+                addAll(out, r.optJSONArray("tv_results"), Kind.SERIES, id[0], "imdb");
+                return out;
+            }
+            if (id != null) {   // número: puede ser película o serie en TMDB
+                for (Kind k : Kind.values()) {
+                    try { JSONObject o = get((k == Kind.MOVIE ? "/movie/" : "/tv/") + id[0]); Title t = title(o, k, null, null); if (t != null) out.add(t); }
+                    catch (CatalogException notFound) { /* no existe con ese tipo */ }
+                }
+            }
+            JSONObject r = get("/search/multi", "query", q, "include_adult", "false");
+            JSONArray a = r.optJSONArray("results");
+            if (a != null) for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.optJSONObject(i);
+                if (o == null) continue;
+                String mt = o.optString("media_type");
+                Title t = mt.equals("movie") ? title(o, Kind.MOVIE, null, null) : mt.equals("tv") ? title(o, Kind.SERIES, null, null) : null;
+                if (t != null && !has(out, t)) out.add(t);
+            }
+            return out;
         }
-    }
 
-    /** Texto de una opción: la etiqueta de la API y solo los datos que la API declara. */
-    static String describe(Source s) {
-        StringBuilder b = new StringBuilder(s.label == null || s.label.trim().isEmpty() ? "Opción" : s.label.trim());
-        Format f = formatOf(s);
-        if (f != null) b.append(" · ").append(f == Format.MP4 ? "MP4" : f.name());
-        if (s.height > 0) b.append(" · ").append(s.height).append('p');
-        if (s.language != null && !s.language.isEmpty()) b.append(" · ").append(s.language);
-        return b.toString();
+        private static boolean has(List<Title> l, Title t) {
+            for (Title x : l) if (x.kind == t.kind && x.id.equals(t.id)) return true;
+            return false;
+        }
+
+        private void addAll(List<Title> out, JSONArray a, Kind k, String keepId, String keepSrc) {
+            if (a != null) for (int i = 0; i < a.length(); i++) { Title t = title(a.optJSONObject(i), k, keepId, keepSrc); if (t != null) out.add(t); }
+        }
+
+        /** keepId: si se buscó por IMDb, se conserva ese ID externo para el embed. */
+        private static Title title(JSONObject o, Kind k, String keepId, String keepSrc) {
+            if (o == null || !o.has("id")) return null;
+            String name = o.optString(k == Kind.MOVIE ? "title" : "name", "");
+            if (name.isEmpty()) name = o.optString(k == Kind.MOVIE ? "original_title" : "original_name", "");
+            if (name.isEmpty()) return null;
+            String date = o.optString(k == Kind.MOVIE ? "release_date" : "first_air_date", "");
+            int year = 0;
+            if (date.length() >= 4) try { year = Integer.parseInt(date.substring(0, 4)); } catch (NumberFormatException ignored) { }
+            String poster = o.optString("poster_path", "");
+            String id = keepId != null ? keepId : String.valueOf(o.optLong("id"));
+            String src = keepSrc != null ? keepSrc : "tmdb";
+            Title t = new Title(id, src, name, year, k, poster.isEmpty() || poster.equals("null") ? null : IMG + poster, o.optString("overview", ""), false);
+            TMDB_IDS.put(t, o.optLong("id"));
+            return t;
+        }
+
+        /** ID numérico de TMDB de cada resultado (para pedir temporadas aunque el ID externo sea de IMDb). */
+        static final java.util.WeakHashMap<Title, Long> TMDB_IDS = new java.util.WeakHashMap<>();
+
+        private static long tmdbId(Title t) throws CatalogException {
+            Long n = TMDB_IDS.get(t);
+            if (n != null) return n;
+            if (t.id.matches("\\d+")) return Long.parseLong(t.id);
+            throw new CatalogException("No tengo el ID de TMDB de esta serie.");
+        }
+
+        @Override public List<Season> seasons(Title s) throws CatalogException {
+            JSONObject o = get("/tv/" + tmdbId(s));
+            List<Season> out = new ArrayList<>(), specials = new ArrayList<>();
+            JSONArray a = o.optJSONArray("seasons");
+            if (a != null) for (int i = 0; i < a.length(); i++) {
+                JSONObject x = a.optJSONObject(i);
+                if (x == null) continue;
+                int n = x.optInt("season_number", -1);
+                if (n < 0) continue;
+                String name = x.optString("name", "");
+                Season se = new Season(n, name.isEmpty() ? (n == 0 ? "Especiales" : "Temporada " + n) : name, x.optInt("episode_count", 0));
+                (n == 0 ? specials : out).add(se);
+            }
+            out.addAll(specials);   // los especiales al final
+            return out;
+        }
+
+        @Override public List<Episode> episodes(Title s, Season x) throws CatalogException {
+            JSONObject o = get("/tv/" + tmdbId(s) + "/season/" + x.number);
+            List<Episode> out = new ArrayList<>();
+            JSONArray a = o.optJSONArray("episodes");
+            if (a != null) for (int i = 0; i < a.length(); i++) {
+                JSONObject e = a.optJSONObject(i);
+                if (e == null) continue;
+                int n = e.optInt("episode_number", 0);
+                if (n <= 0) continue;
+                out.add(new Episode(x.number, n, e.optString("name", null), e.optInt("runtime", 0) * 60000L));
+            }
+            return out;
+        }
+
+        /** GET con la clave; los pares son parámetros extra. Errores con texto para la pantalla. */
+        private JSONObject get(String path, String... kv) throws CatalogException {
+            Uri.Builder b = Uri.parse(API + path).buildUpon().appendQueryParameter("language", LANG);
+            for (int i = 0; i + 1 < kv.length; i += 2) b.appendQueryParameter(kv[i], kv[i + 1]);
+            if (!bearer()) b.appendQueryParameter("api_key", key);
+            HttpURLConnection c = null;
+            try {
+                c = (HttpURLConnection) new URL(b.build().toString()).openConnection();
+                c.setConnectTimeout(8000); c.setReadTimeout(10000);
+                c.setRequestProperty("Accept", "application/json");
+                if (bearer()) c.setRequestProperty("Authorization", "Bearer " + key);
+                int code = c.getResponseCode();
+                if (code == 401) throw new CatalogException("TMDB rechazó la clave. Revisa la clave cargada en Ajustes.");
+                if (code == 404) throw new CatalogException("TMDB no tiene ese título.");
+                if (code == 429) throw new CatalogException("TMDB pide esperar un poco (demasiadas consultas).");
+                if (code >= 400) throw new CatalogException("TMDB respondió con error " + code + ".");
+                try (InputStream in = c.getInputStream()) {
+                    ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                    byte[] buf = new byte[16384];
+                    int n;
+                    while ((n = in.read(buf)) > 0 && bo.size() < 4 * 1024 * 1024) bo.write(buf, 0, n);
+                    return new JSONObject(bo.toString("UTF-8"));
+                }
+            } catch (CatalogException e) {
+                throw e;
+            } catch (java.net.UnknownHostException | java.net.SocketTimeoutException e) {
+                throw new CatalogException("Sin conexión con TMDB. Revisa el internet de la tele.", e);
+            } catch (Exception e) {
+                throw new CatalogException("No pude leer la respuesta de TMDB.", e);   // sin la URL: lleva la clave
+            } finally {
+                if (c != null) c.disconnect();
+            }
+        }
     }
 }

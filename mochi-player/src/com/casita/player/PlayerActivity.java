@@ -116,9 +116,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
     boolean viaIptv;
     /** Pedidos por el Panel Casita para la cámara: RTSP por TCP de entrada y sin dejar rastro en recientes. */
     boolean nextTcp, nextPrivate, privateNow, nextExternal, external;
-    /** Catálogo de películas y series (CatalogScreen). fromCatalog: Atrás en el video vuelve ahí. */
+    /** Películas y series (CatalogScreen): busca y abre el embed de BingeAPI en EmbedActivity. */
     CatalogScreen catalog;
-    boolean nextCatalog, fromCatalog;
     long resumePos;
     int session;
 
@@ -260,7 +259,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
         live = "live".equals(m);
         rtspTcp = nextTcp; nextTcp = false; privateNow = nextPrivate; nextPrivate = false;
         external = nextExternal; nextExternal = false;
-        fromCatalog = nextCatalog; nextCatalog = false;
         triedHls = false; triedList = false; failed = false; recovering = false;
         if (!viaIptv) chPlaying = null;
         viaIptv = false;
@@ -301,19 +299,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (k == IPTV) { loadList(u0, h0, s); return; }
             h.post(() -> { if (s == session) { kind = k; startPlayer(); } });
         }, "detect").start();
-    }
-
-    /**
-     * Abre una opción del catálogo con el flujo de siempre (open), sin cambiarlo: solo le pasa la URL directa del
-     * proveedor, su tipo como pista y las cabeceras que la API exige. Si la API pide cabeceras (p. ej. un token de
-     * corta vida), el video no se guarda en el historial, para que el token no quede en las preferencias.
-     */
-    void playFromCatalog(Catalog.Source s, String name) {
-        String why = Catalog.whyNotPlayable(s);
-        if (why != null) { toast(why); return; }
-        nextCatalog = true;
-        nextPrivate = !s.headers.isEmpty();
-        open(s.url.trim(), name, new LinkedHashMap<>(s.headers), "auto", 0, Catalog.mimeOf(Catalog.formatOf(s)));
     }
 
     static String niceName(String u) {
@@ -1912,7 +1897,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                     String lu = listUrl;
                     grabShot();
                     stopPlayback();
-                    if (external) finish(); else if (fromCatalog) catalog.reopen(); else if (ch && fromBrowser) reopenBrowser(); else showHome();
+                    if (external) finish(); else if (ch && fromBrowser) reopenBrowser(); else showHome();
                 }
                 return true;
             }

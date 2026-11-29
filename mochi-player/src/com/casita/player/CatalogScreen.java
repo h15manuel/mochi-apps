@@ -27,12 +27,13 @@ import java.util.concurrent.Executors;
  * Pantalla «Películas y series»: buscar por título, ver resultados (nombre, año, imagen y tipo) y, en las series,
  * elegir temporada y episodio. Se maneja entera con la cruceta del control.
  *
- * Solo habla con {@link Catalog.CatalogProvider}; no sabe de dónde vienen los datos. Para reproducir le pasa al
- * reproductor la URL directa que entrega el proveedor (ver {@link PlayerActivity#playFromCatalog}).
+ * Los datos salen de {@link Catalog.CatalogProvider} (TMDB o búsqueda por ID); la pantalla no sabe cuál es.
+ * Para ver algo arma el enlace público del embed con {@link BingeApi} y lo abre en {@link EmbedActivity}.
+ * No toca el flujo de reproducción de Mochi Player.
  */
 final class CatalogScreen {
     private final PlayerActivity a;
-    private final Catalog.CatalogProvider provider;
+    private Catalog.CatalogProvider provider;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
 
     private FrameLayout root;
@@ -45,6 +46,8 @@ final class CatalogScreen {
 
     // ficha de una película o serie
     private LinearLayout detail, seasonRow, movieActions;
+    private TextView watchBtn, subsBtn, serverBtn;
+    private int[] wantSE;          // «tt… 2 5»: temporada y episodio pedidos al buscar
     private View seasonScroll;
     private ImageView dPoster;
     private TextView dName, dMeta, dOverview, dState, dRetry;
@@ -64,7 +67,7 @@ final class CatalogScreen {
 
     CatalogScreen(PlayerActivity a) {
         this.a = a;
-        this.provider = Catalog.current(a);
+        this.provider = new Catalog.Manual();
         build();
     }
 
@@ -101,11 +104,11 @@ final class CatalogScreen {
         tools.setClipChildren(false);
         search = new EditText(a);
         search.setSingleLine(true); search.setTextColor(PlayerActivity.TEXT); search.setHintTextColor(PlayerActivity.OVER);
-        search.setHint("🔍  Escribe el título de una película o serie…");
+        search.setHint("🔍  Título, o ID de IMDb / TMDB…");
         search.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15); search.setTypeface(a.mono);
         search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-        search.setContentDescription("Buscar películas y series por título");
+        search.setContentDescription("Buscar películas y series por título o por ID. Pulsa Enter para buscar");
         final GradientDrawable sbg = a.box(PlayerActivity.CARD, 22);
         search.setBackground(sbg);
         search.setPadding(a.dp(16), a.dp(10), a.dp(16), a.dp(10));
@@ -120,6 +123,10 @@ final class CatalogScreen {
         LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(-2, -2);
         glp.leftMargin = a.dp(12);
         tools.addView(go, glp);
+        TextView opts = a.button("Ajustes", this::settings);
+        LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(-2, -2);
+        olp.leftMargin = a.dp(8);
+        tools.addView(opts, olp);
         back = a.button("Volver al reproductor", this::close);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-2, -2);
         blp.leftMargin = a.dp(8);
@@ -211,7 +218,15 @@ final class CatalogScreen {
         movieActions = new LinearLayout(a);
         movieActions.setClipChildren(false);
         movieActions.setPadding(0, a.dp(18), 0, 0);
-        movieActions.addView(a.button("▶  Ver", () -> { if (current != null) play(current, null); }));
+        watchBtn = a.button("▶  Ver", () -> { if (current != null) watch(current, null); });
+        movieActions.addView(watchBtn);
+        subsBtn = a.button("", this::toggleSubs);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, -2); sl.leftMargin = a.dp(8);
+        movieActions.addView(subsBtn, sl);
+        serverBtn = a.button("", this::pickServer);
+        LinearLayout.LayoutParams vl = new LinearLayout.LayoutParams(-2, -2); vl.leftMargin = a.dp(8);
+        movieActions.addView(serverBtn, vl);
+        refreshOpts();
         col.addView(movieActions);
 
         HorizontalScrollView hs = new HorizontalScrollView(a);
@@ -235,7 +250,7 @@ final class CatalogScreen {
         episodes = a.listView();
         epRows = a.new Rows();
         episodes.setAdapter(epRows);
-        episodes.setOnItemClickListener((p, v, i, id) -> { if (current != null && i >= 0 && i < eps.size()) play(current, eps.get(i)); });
+        episodes.setOnItemClickListener((p, v, i, id) -> { if (current != null && i >= 0 && i < eps.size()) watch(current, eps.get(i)); });
         FrameLayout ef = new FrameLayout(a);
         ef.setBackground(a.surface(22));
         ef.setPadding(a.dp(6), a.dp(8), a.dp(6), a.dp(8));
@@ -295,6 +310,8 @@ final class CatalogScreen {
 
     static String metaLine(Catalog.Title x) { return (x.year > 0 ? x.year + " · " : "") + kindName(x.kind); }
 
+    static String idLine(Catalog.Title x) { return ("imdb".equals(x.idSource) ? "IMDb " : "TMDB ") + x.id; }
+
     // ---------------------------------------------------------------- abrir y cerrar
 
     /** overPlayback: se abrió desde los controles de un video (queda en pausa y «Volver» lo sigue). */
@@ -306,24 +323,16 @@ final class CatalogScreen {
         a.home.setVisibility(View.GONE);
         a.browser.setVisibility(View.GONE);
         a.closeAsk(); a.closeSheet();
-        sub.setText(provider.isConfigured() ? "Catálogo: " + provider.name() : "Catálogo sin configurar");
+        Catalog.CatalogProvider was = provider;
+        provider = Catalog.current(a);
+        if (was.getClass() != provider.getClass()) { results.clear(); lastQuery = ""; current = null; detail.setVisibility(View.GONE); lastFocus = null; }
+        sub.setText("Datos: " + provider.name() + " · se ve con BingeAPI");
+        refreshOpts();
         root.bringToFront();
         a.airi.bringToFront();
         root.setVisibility(View.VISIBLE);
         a.airiBusy = false; a.airiHold = Long.MAX_VALUE / 2; a.updateAiri();
         if (detail.getVisibility() != View.VISIBLE && results.isEmpty() && lastQuery.isEmpty()) showIdle();
-        restoreFocus();
-    }
-
-    /** Volver desde un video que se abrió aquí: queda todo como estaba. */
-    void reopen() {
-        overPlayback = false; resumeOnClose = false;
-        a.hideOverlay();
-        a.home.setVisibility(View.GONE);
-        root.bringToFront();
-        a.airi.bringToFront();
-        root.setVisibility(View.VISIBLE);
-        a.airiBusy = false; a.airiHold = Long.MAX_VALUE / 2; a.updateAiri();
         restoreFocus();
     }
 
@@ -372,9 +381,12 @@ final class CatalogScreen {
 
     // ---------------------------------------------------------------- estados de la lista
 
+    private boolean manual() { return provider instanceof Catalog.Manual; }
+
     private void showIdle() {
-        if (provider.isConfigured()) state("🎬", "Busca una película o una serie por su título.", false);
-        else state("🔌", Catalog.Pending.WHY + "\nCuando esté conectado, aquí podrás buscar por título.", false);
+        if (!manual()) state("🎬", "Escribe el título de una película o serie y pulsa Enter.\nTambién acepta IDs de IMDb (tt…) o TMDB.", false);
+        else state("🔑", "Sin clave de TMDB solo se busca por ID.\nEscribe un ID de IMDb (tt0903747) o de TMDB (1396) y pulsa Enter.\n"
+                + "Para series puedes sumar temporada y episodio: «tt0903747 2 5».\nCarga la clave en Ajustes para buscar por título.", false);
     }
 
     private void state(String icon, String text, boolean canRetry) {
@@ -401,6 +413,9 @@ final class CatalogScreen {
         hideKeyboard();
         lastQuery = q;
         lastTry = this::doSearch;
+        wantSE = Catalog.parseId(q) != null ? Catalog.parseSE(q) : null;
+        final Catalog.CatalogProvider pv = provider;
+        final boolean man = manual();
         final int g = ++gen;
         results.clear(); adapter.notifyDataSetChanged();
         state("⏳", "Buscando «" + q + "»…", false);
@@ -408,16 +423,16 @@ final class CatalogScreen {
         io.execute(() -> {
             List<Catalog.Title> got = null;
             Catalog.CatalogException err = null;
-            try { got = provider.search(q); } catch (Catalog.CatalogException e) { err = e; } catch (Throwable e) { err = new Catalog.CatalogException("No pude buscar: " + e.getClass().getSimpleName(), e); }
+            try { got = pv.search(q); } catch (Catalog.CatalogException e) { err = e; } catch (Throwable e) { err = new Catalog.CatalogException("No pude buscar: " + e.getClass().getSimpleName(), e); }
             final List<Catalog.Title> r = got;
             final Catalog.CatalogException ex = err;
             a.h.post(() -> {
                 if (g != gen || !isOpen()) return;
                 if (ex != null) {
-                    if (ex.notConfigured) state("🔌", ex.getMessage(), false);
+                    if (man) state("🔑", ex.getMessage(), false);
                     else state("⚠", "No se pudo completar la búsqueda.\n" + ex.getMessage(), true);
-                    (ex.notConfigured ? search : retry).requestFocus();
-                    a.airiSay(Airi.FAILED, ex.notConfigured ? "Falta conectar el catálogo." : "Algo falló al buscar…", 4000);
+                    (man ? search : retry).requestFocus();
+                    a.airiSay(Airi.FAILED, man ? "Necesito un ID o la clave de TMDB." : "Algo falló al buscar…", 4000);
                     return;
                 }
                 results.clear();
@@ -446,24 +461,25 @@ final class CatalogScreen {
         detail.setVisibility(View.VISIBLE);
         Logos.into(dPoster, t.imageUrl);
         dName.setText(t.name);
-        dMeta.setText(metaLine(t));
+        dMeta.setText(metaLine(t) + " · " + idLine(t));
         dOverview.setText(t.overview == null ? "" : t.overview);
         dOverview.setVisibility(t.overview == null || t.overview.isEmpty() ? View.GONE : View.VISIBLE);
         seasons.clear(); eps.clear(); seasonSel = -1;
         seasonRow.removeAllViews();
         epRows.items.clear(); epRows.marked = -1; epRows.notifyDataSetChanged();
         boolean series = t.kind == Catalog.Kind.SERIES;
-        movieActions.setVisibility(series ? View.GONE : View.VISIBLE);
+        watchBtn.setVisibility(series ? View.GONE : View.VISIBLE);
+        refreshOpts();
         seasonScroll.setVisibility(series ? View.VISIBLE : View.GONE);
         ((View) episodes.getTag()).setVisibility(View.GONE);
         detailState(null, false);
         if (series) loadSeasons(t);
-        else movieActions.getChildAt(0).requestFocus();
+        else watchBtn.requestFocus();
     }
 
     private void focusDetail() {
         if (current == null) return;
-        if (current.kind != Catalog.Kind.SERIES) { movieActions.getChildAt(0).requestFocus(); return; }
+        if (current.kind != Catalog.Kind.SERIES) { watchBtn.requestFocus(); return; }
         if (!eps.isEmpty()) { episodes.requestFocus(); return; }
         if (seasonRow.getChildCount() > 0) { seasonRow.getChildAt(Math.max(0, seasonSel)).requestFocus(); return; }
         if (dRetry.getVisibility() == View.VISIBLE) dRetry.requestFocus(); else back.requestFocus();
@@ -498,7 +514,7 @@ final class CatalogScreen {
             final Catalog.CatalogException ex = err;
             a.h.post(() -> {
                 if (g != gen || current != t || !isOpen()) return;
-                if (ex != null) { detailState("⚠  " + ex.getMessage(), !ex.notConfigured); focusDetail(); return; }
+                if (ex != null) { detailState("⚠  " + ex.getMessage(), true); focusDetail(); return; }
                 seasons.clear();
                 if (r != null) for (Catalog.Season s : r) if (s != null) seasons.add(s);
                 if (seasons.isEmpty()) { detailState("Esta serie no tiene temporadas disponibles.", false); back.requestFocus(); return; }
@@ -513,8 +529,10 @@ final class CatalogScreen {
                     lp.rightMargin = a.dp(8);
                     seasonRow.addView(chip, lp);
                 }
-                pickSeason(0, false);
-                seasonRow.getChildAt(0).requestFocus();
+                int first = 0;
+                if (wantSE != null) for (int i = 0; i < seasons.size(); i++) if (seasons.get(i).number == wantSE[0]) first = i;
+                pickSeason(first, wantSE != null);
+                if (wantSE == null) seasonRow.getChildAt(first).requestFocus();
             });
         });
     }
@@ -543,14 +561,16 @@ final class CatalogScreen {
             final Catalog.CatalogException ex = err;
             a.h.post(() -> {
                 if (g != gen || current != t || seasonSel != ix || !isOpen()) return;
-                if (ex != null) { detailState("⚠  " + ex.getMessage(), !ex.notConfigured); if (focusList) focusDetail(); return; }
+                if (ex != null) { detailState("⚠  " + ex.getMessage(), true); if (focusList) focusDetail(); return; }
                 if (r != null) for (Catalog.Episode e : r) if (e != null) eps.add(e);
                 if (eps.isEmpty()) { detailState("Esta temporada no tiene episodios disponibles.", false); return; }
                 detailState(null, false);
                 for (Catalog.Episode e : eps) epRows.items.add(episodeLine(e));
                 epRows.notifyDataSetChanged();
                 ((View) episodes.getTag()).setVisibility(View.VISIBLE);
-                if (focusList) { episodes.requestFocus(); episodes.setSelection(0); }
+                int sel = 0;
+                if (wantSE != null) { for (int i = 0; i < eps.size(); i++) if (eps.get(i).number == wantSE[1]) sel = i; wantSE = null; }
+                if (focusList) { episodes.requestFocus(); episodes.setSelection(sel); }
             });
         });
     }
@@ -562,39 +582,85 @@ final class CatalogScreen {
         return b.toString();
     }
 
-    // ---------------------------------------------------------------- reproducir
+    // ---------------------------------------------------------------- ver: embed de BingeAPI
 
-    /** Pide al proveedor las opciones de reproducción y abre la elegida en el reproductor. */
-    private void play(final Catalog.Title t, final Catalog.Episode ep) {
-        final View from = a.getCurrentFocus();
-        lastDetailTry = () -> play(t, ep);
-        final int g = ++gen;
-        detailState("⏳  Buscando cómo reproducirlo…", false);
-        io.execute(() -> {
-            List<Catalog.Source> got = null;
-            Catalog.CatalogException err = null;
-            try { got = provider.sources(t, ep); } catch (Catalog.CatalogException e) { err = e; } catch (Throwable e) { err = new Catalog.CatalogException("No pude obtener las opciones de reproducción.", e); }
-            final List<Catalog.Source> r = got;
-            final Catalog.CatalogException ex = err;
-            a.h.post(() -> {
-                if (g != gen || current != t || !isOpen()) return;
-                if (ex != null) { detailState("⚠  " + ex.getMessage(), !ex.notConfigured); if (!ex.notConfigured) dRetry.requestFocus(); return; }
-                final List<Catalog.Source> ok = new ArrayList<>();
-                String why = null;
-                if (r != null) for (Catalog.Source s : r) { String w = Catalog.whyNotPlayable(s); if (w == null) ok.add(s); else if (why == null) why = w; }
-                if (ok.isEmpty()) {
-                    detailState(r == null || r.isEmpty() ? "El catálogo no tiene opciones para reproducir esto." : "⚠  " + why, false);
-                    if (from != null && from.isShown()) from.requestFocus();
-                    return;
-                }
-                detailState(null, false);
-                final String name = ep == null ? t.name : t.name + " · T" + ep.season + " E" + ep.number + (ep.name != null && !ep.name.isEmpty() ? " · " + ep.name : "");
-                lastFocus = from;
-                if (ok.size() == 1) { a.playFromCatalog(ok.get(0), name); return; }
-                List<PlayerActivity.Item> items = new ArrayList<>();
-                for (final Catalog.Source s : ok) items.add(new PlayerActivity.Item("▶  " + Catalog.describe(s), false, () -> a.playFromCatalog(s, name)));
-                a.sheet("¿Cómo lo ves?", items);
-            });
-        });
+    boolean subsOn() { return a.prefs.getBoolean("emb_subs", true); }
+
+    /** "" = automático (no se pide servidor). Por defecto el de la documentación. */
+    String server() { return a.prefs.getString("emb_server", BingeApi.DEFAULT_SERVER); }
+
+    String serverText() { String s = server(); return s.isEmpty() ? "Servidor: automático" : "Servidor preferido: " + s; }
+
+    private void refreshOpts() {
+        if (subsBtn == null) return;
+        subsBtn.setText("Subtítulos en español: " + (subsOn() ? "activado" : "desactivado"));
+        serverBtn.setText(serverText());
+    }
+
+    private void toggleSubs() {
+        a.prefs.edit().putBoolean("emb_subs", !subsOn()).apply();
+        refreshOpts();
+    }
+
+    /** Preferencia opcional del servidor. Solo se manda el número: no dice nada de la calidad. */
+    private void pickServer() {
+        final String cur = server();
+        List<PlayerActivity.Item> it = new ArrayList<>();
+        it.add(new PlayerActivity.Item(BingeApi.DEFAULT_SERVER + "  (el de la documentación)", BingeApi.DEFAULT_SERVER.equals(cur), () -> setServer(BingeApi.DEFAULT_SERVER)));
+        it.add(new PlayerActivity.Item("Automático  (que elija el sitio)", cur.isEmpty(), () -> setServer("")));
+        it.add(new PlayerActivity.Item("Otro número…", !cur.isEmpty() && !BingeApi.DEFAULT_SERVER.equals(cur), () ->
+                a.ask("Servidor preferido", "Número de servidor de BingeAPI (no indica la calidad)", "94", false, v -> {
+                    String n = v.trim();
+                    if (!n.matches("\\d{1,4}")) { a.toast("Escribe solo el número"); return; }
+                    setServer(n);
+                })));
+        a.sheet("Servidor preferido", it);
+    }
+
+    private void setServer(String s) { a.prefs.edit().putString("emb_server", s).apply(); refreshOpts(); }
+
+    /** Ajustes: subtítulos, servidor y la clave de TMDB (guardada cifrada en la tele, nunca en el APK). */
+    private void settings() {
+        final boolean hasKey = Secrets.has(a, Secrets.TMDB);
+        List<PlayerActivity.Item> it = new ArrayList<>();
+        it.add(new PlayerActivity.Item("💬  Subtítulos en español: " + (subsOn() ? "activado" : "desactivado"), subsOn(), this::toggleSubs));
+        it.add(new PlayerActivity.Item("🖥  " + serverText(), false, this::pickServer));
+        it.add(new PlayerActivity.Item("🔑  " + (hasKey ? "Cambiar la clave de TMDB" : "Cargar la clave de TMDB"), hasKey, () ->
+                a.ask("Clave de TMDB", "API Key (v3) o token de lectura (v4). Se guarda cifrada solo en esta tele.", "Pega o escribe la clave", false, v -> {
+                    boolean ok = Secrets.put(a, Secrets.TMDB, v.replaceAll("\\s", ""));
+                    a.toast(ok ? "Clave de TMDB guardada" : "No se pudo guardar la clave");
+                    if (ok) reload();
+                })));
+        if (hasKey) it.add(new PlayerActivity.Item("🗑  Borrar la clave de TMDB", false, () -> { Secrets.put(a, Secrets.TMDB, ""); a.toast("Clave de TMDB borrada"); reload(); }));
+        a.sheet("Ajustes de Películas y series", it);
+    }
+
+    /** Cambió la clave: se vuelve a elegir la fuente de datos. */
+    private void reload() {
+        gen++;
+        provider = Catalog.current(a);
+        results.clear(); lastQuery = ""; current = null; lastFocus = null;
+        detail.setVisibility(View.GONE);
+        sub.setText("Datos: " + provider.name() + " · se ve con BingeAPI");
+        showIdle();
+        search.requestFocus();
+    }
+
+    /** Arma el enlace público del embed (película o episodio) y lo abre en el WebView a pantalla completa. */
+    private void watch(final Catalog.Title t, final Catalog.Episode ep) {
+        String u = ep == null ? BingeApi.movie(t.id, subsOn(), server())
+                : BingeApi.episode(t.id, ep.season, ep.number, subsOn(), server());
+        if (u == null) { detailState("⚠  El ID «" + t.id + "» no es válido (IMDb tt… o TMDB numérico).", false); return; }
+        detailState(null, false);
+        lastFocus = a.getCurrentFocus();
+        final String name = ep == null ? t.name : t.name + " · T" + ep.season + " E" + ep.number + (ep.name != null && !ep.name.isEmpty() ? " · " + ep.name : "");
+        hideKeyboard();
+        if (overPlayback && a.url != null) {   // el video de Mochi Player se cierra (queda guardado dónde ibas)
+            a.grabShot();
+            a.stopPlayback();
+            overPlayback = false; resumeOnClose = false;
+        }
+        a.airiSay(Airi.JUMP, "¡A ver «" + name + "»!", 2500);
+        EmbedActivity.start(a, u, name);
     }
 }
