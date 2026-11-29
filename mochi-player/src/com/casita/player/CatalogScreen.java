@@ -63,7 +63,7 @@ final class CatalogScreen {
     private Runnable lastDetailTry;
     private String lastQuery = "";
     private View lastFocus;
-    private boolean overPlayback, resumeOnClose;
+    private boolean overPlayback, resumeOnClose, fromHome;
 
     CatalogScreen(PlayerActivity a) {
         this.a = a;
@@ -317,6 +317,7 @@ final class CatalogScreen {
     /** overPlayback: se abrió desde los controles de un video (queda en pausa y «Volver» lo sigue). */
     void open(boolean overPlayback) {
         this.overPlayback = overPlayback;
+        fromHome = false;
         resumeOnClose = overPlayback && a.player != null && a.player.getPlayWhenReady();
         if (overPlayback && a.player != null) a.player.setPlayWhenReady(false);
         a.hideOverlay();
@@ -345,11 +346,26 @@ final class CatalogScreen {
 
     private boolean inside(View v) { return PlayerActivity.inside(v, root); }
 
+    /** Desde el inicio: abre directo la ficha; Atrás vuelve al inicio. */
+    void openTitleFromHome(Catalog.Title t) {
+        open(false);
+        fromHome = true;
+        results.clear(); adapter.notifyDataSetChanged();
+        openTitle(t);
+    }
+
+    /** «Ver ahora» del destacado: película → embed directo; serie → ficha para elegir episodio. */
+    void watchFromHome(Catalog.Title t) {
+        openTitleFromHome(t);
+        if (t.kind == Catalog.Kind.MOVIE) watch(t, null);
+    }
+
     /** «Volver al reproductor»: al video que estaba (si se abrió encima) o a la portada del reproductor. */
     void close() {
         hideKeyboard();
         gen++;
         root.setVisibility(View.GONE);
+        fromHome = false;
         if (overPlayback && a.url != null && a.player != null) {
             if (resumeOnClose) a.player.setPlayWhenReady(true);
             a.updateAiri();
@@ -369,6 +385,7 @@ final class CatalogScreen {
 
     /** Atrás: de la ficha a los resultados, de los resultados al buscador, y del buscador se vuelve. */
     void back() {
+        if (detail.getVisibility() == View.VISIBLE && fromHome) { close(); return; }
         if (detail.getVisibility() == View.VISIBLE) { closeDetail(); return; }
         View f = a.getCurrentFocus();
         if (f != null && f != search && !results.isEmpty()) { search.requestFocus(); return; }
@@ -648,6 +665,7 @@ final class CatalogScreen {
     /** Cambió la clave: se vuelve a elegir la fuente de datos. */
     private void reload() {
         gen++;
+        if (a.feed != null) a.feed.reset();
         provider = Catalog.current(a);
         results.clear(); lastQuery = ""; current = null; lastFocus = null;
         detail.setVisibility(View.GONE);

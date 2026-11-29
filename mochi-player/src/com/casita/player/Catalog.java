@@ -35,9 +35,32 @@ final class Catalog {
         final int year;      // 0 = no se sabe
         final Kind kind;
         final boolean manual;
+        String backdropUrl, date;   // fondo grande (w1280) y fecha de estreno «2026-12-17», si TMDB los trae
+        double rating;              // nota de TMDB (0 = no hay)
+        long tmdbId;                // ID numérico de TMDB (0 = no se sabe)
         Title(String id, String idSource, String name, int year, Kind kind, String imageUrl, String overview, boolean manual) {
             this.id = id; this.idSource = idSource; this.name = name; this.year = year; this.kind = kind;
             this.imageUrl = imageUrl; this.overview = overview; this.manual = manual;
+        }
+
+        org.json.JSONObject json() {
+            org.json.JSONObject o = new org.json.JSONObject();
+            try {
+                o.put("id", id).put("src", idSource).put("n", name).put("y", year).put("k", kind.name()).put("i", imageUrl).put("o", overview)
+                        .put("b", backdropUrl).put("d", date).put("r", rating).put("t", tmdbId);
+            } catch (Exception ignored) { }
+            return o;
+        }
+
+        static Title from(org.json.JSONObject o) {
+            Title t = new Title(o.optString("id"), o.optString("src", "tmdb"), o.optString("n"), o.optInt("y"), Kind.valueOf(o.optString("k", "MOVIE")),
+                    o.isNull("i") ? null : o.optString("i", null), o.optString("o", ""), false);
+            t.backdropUrl = o.isNull("b") ? null : o.optString("b", null);
+            t.date = o.isNull("d") ? null : o.optString("d", null);
+            t.rating = o.optDouble("r", 0);
+            t.tmdbId = o.optLong("t", 0);
+            if (t.tmdbId > 0) Tmdb.TMDB_IDS.put(t, t.tmdbId);
+            return t;
         }
     }
 
@@ -135,7 +158,8 @@ final class Catalog {
      * o el «API Read Access Token» (v4, va como Authorization: Bearer). Nunca se registra.
      */
     static final class Tmdb implements CatalogProvider {
-        static final String API = "https://api.themoviedb.org/3", IMG = "https://image.tmdb.org/t/p/w342", LANG = "es-MX";
+        static final String API = "https://api.themoviedb.org/3", IMG = "https://image.tmdb.org/t/p/w342",
+                BACKDROP = "https://image.tmdb.org/t/p/w1280", LANG = "es-MX";
         private final String key;
         Tmdb(String key) { this.key = key.trim(); }
         private boolean bearer() { return key.startsWith("eyJ"); }
@@ -174,6 +198,27 @@ final class Catalog {
             return false;
         }
 
+        /**
+         * Listas para el inicio: «trending/all/week», «trending/movie/week», «trending/tv/week»,
+         * «movie/now_playing» y «movie/upcoming» (estas dos con region=CL: lo que está y lo que llega a los cines de Chile).
+         */
+        List<Title> list(String path) throws CatalogException {
+            JSONObject r = path.startsWith("movie/") ? get("/" + path, "region", "CL") : get("/" + path);
+            List<Title> out = new ArrayList<>();
+            JSONArray a = r.optJSONArray("results");
+            Kind fixed = path.startsWith("movie/") || path.startsWith("trending/movie") ? Kind.MOVIE : path.startsWith("trending/tv") ? Kind.SERIES : null;
+            if (a != null) for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.optJSONObject(i);
+                if (o == null) continue;
+                String mt = o.optString("media_type", "");
+                Kind k = fixed != null ? fixed : mt.equals("movie") ? Kind.MOVIE : mt.equals("tv") ? Kind.SERIES : null;
+                if (k == null) continue;
+                Title t = title(o, k, null, null);
+                if (t != null && !has(out, t)) out.add(t);
+            }
+            return out;
+        }
+
         private void addAll(List<Title> out, JSONArray a, Kind k, String keepId, String keepSrc) {
             if (a != null) for (int i = 0; i < a.length(); i++) { Title t = title(a.optJSONObject(i), k, keepId, keepSrc); if (t != null) out.add(t); }
         }
@@ -191,7 +236,12 @@ final class Catalog {
             String id = keepId != null ? keepId : String.valueOf(o.optLong("id"));
             String src = keepSrc != null ? keepSrc : "tmdb";
             Title t = new Title(id, src, name, year, k, poster.isEmpty() || poster.equals("null") ? null : IMG + poster, o.optString("overview", ""), false);
-            TMDB_IDS.put(t, o.optLong("id"));
+            String bd = o.optString("backdrop_path", "");
+            t.backdropUrl = bd.isEmpty() || bd.equals("null") ? null : BACKDROP + bd;
+            t.date = date.isEmpty() ? null : date;
+            t.rating = o.optDouble("vote_average", 0);
+            t.tmdbId = o.optLong("id");
+            TMDB_IDS.put(t, t.tmdbId);
             return t;
         }
 
@@ -199,6 +249,7 @@ final class Catalog {
         static final java.util.WeakHashMap<Title, Long> TMDB_IDS = new java.util.WeakHashMap<>();
 
         private static long tmdbId(Title t) throws CatalogException {
+            if (t.tmdbId > 0) return t.tmdbId;
             Long n = TMDB_IDS.get(t);
             if (n != null) return n;
             if (t.id.matches("\\d+")) return Long.parseLong(t.id);

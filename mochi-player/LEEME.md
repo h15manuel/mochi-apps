@@ -1,6 +1,12 @@
 # Mochi Player — reproductor de streams para la tele (com.casita.player)
 
-## Versión actual: 1.6 (versionCode 7) — 28/11/2026
+## Versión actual: 2.0 (versionCode 8) — 29/11/2026
+- **Inicio nuevo** (Material 3 Expressive, para la tele): destacado con fondo de TMDB, accesos rápidos (abrir enlace,
+  pegar y ver), cartelera de **Muvix Go Florida Talca** con preventas y próximos estrenos, estrenos y tendencias de TMDB.
+- **Ficha de cine** con todas las funciones por día, sala y formato, y **QR para comprar** en el teléfono. Ver `CINE.md`.
+- Encabezados de sección más grandes en todas las pestañas. Pendiente: rediseño de la pestaña IPTV y versión para teléfono.
+
+## Versión 1.6 (versionCode 7) — 28/11/2026
 - Más fluido: «HD primero» por defecto (4K queda como opción), prioridad alta para el WebView y sin animaciones con el
   video andando. ↓ en modo control abre Opciones para cambiar servidor o subtítulos sin salir (retoma donde ibas); ↑ muestra el servidor.
 

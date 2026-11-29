@@ -118,6 +118,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
     boolean nextTcp, nextPrivate, privateNow, nextExternal, external;
     /** Películas y series (CatalogScreen): busca y abre el embed de BingeAPI en EmbedActivity. */
     CatalogScreen catalog;
+    /** Ficha de cine (Muvix Talca) y datos del inicio (TMDB + cartelera). */
+    CineScreen cine;
+    HomeFeed feed;
     long resumePos;
     int session;
 
@@ -278,6 +281,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         final int s = ++session;
         home.setVisibility(View.GONE);
         if (catalog != null) catalog.hide();
+        if (cine != null) cine.hide();
         hideOverlay();
         greeted = false; dlCheered = false; airiHold = 0;
         if (chPlaying == null && !privateNow) {
@@ -589,6 +593,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     final Runnable tick = new Runnable() {
         @Override public void run() {
             h.postDelayed(this, 1000);
+            if (player == null && home.getVisibility() == View.VISIBLE && feed != null && System.currentTimeMillis() / 1000 % 600 == 0) feed.refresh(false, onFeed);
             if (player == null) { if (home.getVisibility() == View.VISIBLE && System.currentTimeMillis() / 1000 % 30 == 0) clockView.setText(new java.text.SimpleDateFormat("EEEE d · HH:mm", new Locale("es")).format(new java.util.Date())); return; }
             int st = player.getPlaybackState();
             boolean want = player.getPlayWhenReady() && !failed && !recovering;
@@ -1832,6 +1837,10 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) { if (e.getAction() == KeyEvent.ACTION_UP) closeAsk(); return true; }
             return super.dispatchKeyEvent(e);
         }
+        if (cine.isOpen()) {
+            if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) { if (e.getAction() == KeyEvent.ACTION_UP) cine.back(); return true; }
+            return super.dispatchKeyEvent(e);
+        }
         if (catalog.isOpen()) {
             if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) { if (e.getAction() == KeyEvent.ACTION_UP) catalog.back(); return true; }
             return super.dispatchKeyEvent(e);
@@ -2178,6 +2187,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
         buildBrowser();
         catalog = new CatalogScreen(this);
         root.addView(catalog.view(), new FrameLayout.LayoutParams(-1, -1));
+        cine = new CineScreen(this);
+        root.addView(cine.view(), new FrameLayout.LayoutParams(-1, -1));
+        feed = new HomeFeed(this);
         airi.bringToFront();
         loadQueue();
         setContentView(root);
@@ -2296,6 +2308,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     Runnable tabReport = () -> { };
 
     View firstCard() {
+        if (tab == 0 && heroPlay != null && heroPlay.isShown()) return heroPlay;
         for (int i = 0; i < homeRows.getChildCount(); i++) {
             View v = homeRows.getChildAt(i);
             if (v instanceof HorizontalScrollView) { ViewGroup r = (ViewGroup) ((ViewGroup) v).getChildAt(0); if (r.getChildCount() > 0) return r.getChildAt(0); }
@@ -2386,6 +2399,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         ((ViewGroup) home).setDescendantFocusability(m);
         ((ViewGroup) browser).setDescendantFocusability(m);
         if (catalog != null) ((ViewGroup) catalog.view()).setDescendantFocusability(m);
+        if (cine != null) ((ViewGroup) cine.view()).setDescendantFocusability(m);
     }
 
     void ask(String title, String sub, String hint, boolean isUrl, TextCb cb) {
@@ -2464,11 +2478,11 @@ public class PlayerActivity extends Activity implements Player.Listener {
     LinearLayout section(String title, String hint) {
         LinearLayout tl = new LinearLayout(this);
         tl.setGravity(Gravity.BOTTOM);
-        tl.setPadding(dp(4), dp(8), 0, dp(2));
-        TextView t = label(title, 16, TEXT);
+        tl.setPadding(dp(4), dp(14), 0, dp(2));
+        TextView t = label(title, 19, TEXT);
         t.setTypeface(monoB);
         tl.addView(t);
-        if (hint != null) tl.addView(label("   " + hint, 11, OVER));
+        if (hint != null) tl.addView(label("   " + hint, 12, OVER));
         homeRows.addView(tl);
         HorizontalScrollView hs = new HorizontalScrollView(this);
         hs.setHorizontalScrollBarEnabled(false);
@@ -2715,7 +2729,10 @@ public class PlayerActivity extends Activity implements Player.Listener {
         status(null, false);
         browser.setVisibility(View.GONE);
         if (catalog != null && catalog.isOpen()) catalog.hide();
+        if (cine != null && cine.isOpen()) cine.hide();
         home.setVisibility(View.VISIBLE);
+        if (feed != null) feed.refresh(false, onFeed);
+        h.removeCallbacks(heroTick); h.postDelayed(heroTick, 9000);
         airiBusy = false;
         airiHold = Long.MAX_VALUE / 2;
         updateAiri();
@@ -2753,31 +2770,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
         }
 
         if (tab == 0) {
-            if (!vids.isEmpty()) {
-                LinearLayout row = section("Seguir viendo", "tus videos y capítulos");
-                for (int i = 0; i < vids.size() && i < 6; i++) videoCard(row, vids.get(i));
-            }
-            List<Iptv.Ch> mine = new ArrayList<>(favs);
-            for (Iptv.Ch c : recCh) if (!mine.contains(c)) mine.add(c);
-            if (!mine.isEmpty()) {
-                LinearLayout row = section("Tus canales", "favoritos y los últimos que viste");
-                for (int i = 0; i < mine.size() && i < 16; i++) {
-                    Iptv.Ch c = mine.get(i);
-                    String ago = seenAgo(c.url);
-                    chCard(row, c, mine, dead(c) ? "sin señal" : ago.isEmpty() ? "En vivo" : "visto " + ago, dead(c) ? RED : ACCENT);
-                }
-            } else if (!lists.isEmpty()) {
-                final List<Iptv.Ch> all = cachedList(lists.get(0));
-                LinearLayout row = section("Para empezar", "canales con señal de «" + listName(lists.get(0)) + "»");
-                int n = 0;
-                for (Iptv.Ch c : all) { if (n >= 12) break; if (dead(c)) continue; n++; chCard(row, c, all, c.group, SUB); }
-            }
-            LinearLayout row = section("Accesos", null);
-            action(row, "🎬", "Películas y series", "buscar por título", () -> catalog.open(false), null, "Busca una película o serie\npor su título");
-            action(row, "🔗", "Abrir enlace", "video o lista IPTV", this::askLink, null, "Pega o escribe un enlace\ny yo veo qué es");
-            action(row, "📋", "Pegar y ver", "lo del portapapeles", this::pasteAndPlay, null, "Abro el enlace que tengas copiado");
-            if (!lists.isEmpty()) action(row, "📡", "Todos los canales", listName(lists.get(0)), () -> openList(lists.get(0), null, false), null, "La lista completa, con buscador");
-            action(row, "🧹", "Borrar caché", cacheLine().replace("\n", " "), () -> { Media.clear(); toast("Caché borrada"); fillHome(false); }, null, "Borro lo que guardé de los videos");
+            heroPlay = null;
+            fillInicio(vids, favs, recCh, lists);
         } else if (tab == 1) {
             if (!favs.isEmpty()) {
                 LinearLayout row = section("★ Favoritos", "de todas tus listas · mantén OK para quitar u ordenar");
@@ -2870,6 +2864,256 @@ public class PlayerActivity extends Activity implements Player.Listener {
         }
     }
 
+    // ---------- Inicio: destacado, accesos, cartelera de Muvix Talca y TMDB
+
+    /** Botón «Ver» del destacado (primer foco del inicio). */
+    View heroPlay;
+    ImageView heroImg;
+    TextView heroTag, heroTitle, heroMeta, heroText, heroDots;
+    List<Catalog.Title> heroItems = new ArrayList<>();
+    int heroIx;
+    View heroBox;
+
+    final HomeFeed.Listener onFeed = () -> { if (home.getVisibility() == View.VISIBLE && tab == 0 && !isSheetOpen()) fillHome(false); };
+
+    /** El destacado cambia solo cada 9 s, salvo que el foco esté encima. */
+    final Runnable heroTick = new Runnable() {
+        @Override public void run() {
+            if (home.getVisibility() != View.VISIBLE || tab != 0 || heroItems.size() < 2 || heroBox == null || !heroBox.isShown()) return;
+            View f = getCurrentFocus();
+            if (!(f != null && inside(f, heroBox))) bindHero(heroIx + 1);
+            h.postDelayed(this, 9000);
+        }
+    };
+
+    void fillInicio(List<JSONObject> vids, List<Iptv.Ch> favs, List<Iptv.Ch> recCh, List<String> lists) {
+        // 1. Destacado: tendencias de TMDB (o la cartelera de Muvix si no hay TMDB)
+        heroItems = new ArrayList<>(feed.list("trend"));
+        if (heroItems.size() > 6) heroItems = heroItems.subList(0, 6);
+        heroBox = null;
+        if (!heroItems.isEmpty()) {
+            homeRows.addView(hero(), new LinearLayout.LayoutParams(-1, dp(340)));
+            bindHero(Math.min(heroIx, heroItems.size() - 1));
+        }
+
+        // 2. Accesos rápidos (lo de siempre: abrir enlace, pegar y ver)
+        LinearLayout row = section("Accesos rápidos", null);
+        action(row, "🔗", "Abrir enlace", "m3u8, mp4, lista IPTV", this::askLink, null, "Pega o escribe un enlace\ny yo veo qué es");
+        action(row, "📋", "Pegar y ver", "lo del portapapeles", this::pasteAndPlay, null, "Abro el enlace que tengas copiado");
+        action(row, "🎬", "Películas y series", "buscar por título", () -> catalog.open(false), null, "Busca una película o serie\npor su título");
+        if (!lists.isEmpty()) action(row, "📡", "Canales", listName(lists.get(0)), () -> selectTabFocus(1), null, "Tus listas IPTV");
+        action(row, "🧹", "Borrar caché", cacheLine().replace("\n", " "), () -> { Media.clear(); toast("Caché borrada"); fillHome(false); }, null, "Borro lo que guardé de los videos");
+
+        // 3. Seguir viendo
+        if (!vids.isEmpty()) {
+            row = section("Seguir viendo", "tus videos y capítulos");
+            for (int i = 0; i < vids.size() && i < 6; i++) videoCard(row, vids.get(i));
+        }
+
+        // 4. Cartelera de Muvix Talca
+        Muvix.Home mh = feed.muvix;
+        if (mh != null && !mh.now.isEmpty()) {
+            int pre = 0;
+            for (MuvixParse.Film f : mh.now) if (f.presale) pre++;
+            row = section("En cartelera · Muvix Talca", mh.now.size() + " películas" + (pre > 0 ? " · " + pre + " en preventa" : "") + " · OK: horarios y compra");
+            for (final MuvixParse.Film f : mh.now) {
+                String t = MuvixParse.title(f.title);
+                posterCard(row, f.poster, t, f.rooms.isEmpty() ? "2D · ver funciones" : TextUtils.join(" · ", f.rooms), f.rooms.isEmpty() ? SUB : BLUE,
+                        f.presale ? "PREVENTA" : null, PINK, 0, () -> cine.open(f), t + (f.presale ? "\nEn preventa: ya puedes comprar" : "\nOK para ver los horarios"));
+            }
+        } else {
+            row = section("Cartelera · Muvix Talca", feed.muvixError != null ? feed.muvixError : "cargando…");
+            action(row, "↻", "Actualizar", "cartelera de Talca", () -> { toast("Actualizando la cartelera…"); feed.refresh(true, onFeed); }, null, "Vuelvo a leer muvix.cl");
+        }
+        if (mh != null && !mh.soon.isEmpty()) {
+            row = section("Próximamente en Muvix", "fecha de estreno en Chile");
+            for (final MuvixParse.Film f : mh.soon) {
+                String t = MuvixParse.title(f.title);
+                posterCard(row, f.poster, t, "Estreno " + Muvix.shortDate(f.date), PEACH, null, 0, 0, () -> cine.open(f), t + "\nEstreno: " + f.date);
+            }
+        }
+
+        // 5. TMDB
+        if (!feed.hasTmdb()) {
+            row = section("Películas y series", "carga tu clave de TMDB para ver estrenos y tendencias");
+            action(row, "🔑", "Clave de TMDB", "Películas y series → Ajustes", () -> catalog.open(false), null, "Con la clave de TMDB te muestro\nestrenos y tendencias");
+        } else {
+            tmdbRow("Tendencias de la semana", "películas y series", feed.list("trend"), true, false);
+            tmdbRow("En cines de Chile", "según TMDB", feed.list("now"), false, false);
+            tmdbRow("Próximos estrenos en Chile", "fecha de estreno", feed.list("soon"), false, true);
+            tmdbRow("Series en tendencia", "esta semana", feed.list("tv"), true, false);
+            if (feed.lists.isEmpty() && feed.tmdbError != null) {
+                row = section("Películas y series", feed.tmdbError);
+                action(row, "↻", "Reintentar", "TMDB", () -> feed.refresh(true, onFeed), null, "Vuelvo a preguntarle a TMDB");
+            }
+        }
+
+        // 6. Tus canales (favoritos y recientes), como antes
+        List<Iptv.Ch> mine = new ArrayList<>(favs);
+        for (Iptv.Ch c : recCh) if (!mine.contains(c)) mine.add(c);
+        if (!mine.isEmpty()) {
+            row = section("Tus canales", "favoritos y los últimos que viste");
+            for (int i = 0; i < mine.size() && i < 16; i++) {
+                Iptv.Ch c = mine.get(i);
+                String ago = seenAgo(c.url);
+                chCard(row, c, mine, dead(c) ? "sin señal" : ago.isEmpty() ? "En vivo" : "visto " + ago, dead(c) ? RED : ACCENT);
+            }
+        }
+    }
+
+    void tmdbRow(String title, String hint, List<Catalog.Title> items, boolean ranked, boolean dates) {
+        if (items.isEmpty()) return;
+        LinearLayout row = section(title, hint);
+        for (int i = 0; i < items.size() && i < 20; i++) {
+            final Catalog.Title t = items.get(i);
+            String sub = dates && t.date != null ? "Estreno " + niceDate(t.date) : CatalogScreen.metaLine(t);
+            posterCard(row, t.imageUrl, t.name, sub, dates ? PEACH : t.kind == Catalog.Kind.SERIES ? PINK : SUB,
+                    t.rating >= 7.5 ? "★ " + String.format(Locale.ROOT, "%.1f", t.rating) : null, PEACH, ranked && i < 10 ? i + 1 : 0,
+                    () -> catalog.openTitleFromHome(t), t.name + "\n" + CatalogScreen.metaLine(t));
+        }
+    }
+
+    /** «2026-12-17» → «jue 17 dic». */
+    static String niceDate(String iso) {
+        try {
+            java.util.Date d = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).parse(iso);
+            return new java.text.SimpleDateFormat("EEE d MMM", new Locale("es")).format(d).replace(".", "");
+        } catch (Exception e) { return iso; }
+    }
+
+    void selectTabFocus(int i) { tabChips[i].requestFocus(); }
+
+    /** Carátula 2:3 con insignia opcional (PREVENTA, nota) y número de ranking, al estilo de las tiendas de video. */
+    View posterCard(LinearLayout row, String img, String t1, String t2, int t2color, String badge, int badgeColor, int rank,
+                    final Runnable click, final String note) {
+        int w = dp(146), ih = dp(219);
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(dp(6), dp(6), dp(6), dp(8));
+        GradientDrawable bg = box(CARD, 22);
+        c.setBackground(bg);
+        FrameLayout pic = new FrameLayout(this);
+        pic.setBackground(box(SURFACE, 16));
+        pic.setClipToOutline(true);
+        ImageView iv = new ImageView(this);
+        iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        iv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        Images.into(iv, img, Images.POSTER);
+        pic.addView(iv, new FrameLayout.LayoutParams(-1, -1));
+        if (badge != null) {
+            TextView b = label(badge, 10, CRUST);
+            b.setTypeface(monoB); b.setIncludeFontPadding(false);
+            b.setPadding(dp(8), dp(4), dp(8), dp(4));
+            b.setBackground(box(badgeColor, 10));
+            FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
+            bp.setMargins(dp(8), dp(8), 0, 0);
+            pic.addView(b, bp);
+        }
+        if (rank > 0) {
+            TextView r = label(String.valueOf(rank), 14, TEXT);
+            r.setTypeface(monoB); r.setGravity(Gravity.CENTER); r.setIncludeFontPadding(false);
+            r.setBackground(box(0xCC1B1A1E, 14));
+            FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(dp(28), dp(28), Gravity.BOTTOM | Gravity.START);
+            rp.setMargins(dp(8), 0, 0, dp(8));
+            pic.addView(r, rp);
+        }
+        c.addView(pic, new LinearLayout.LayoutParams(w - dp(12), ih));
+        TextView a = label(t1, 13, TEXT);
+        a.setTypeface(monoB); a.setSingleLine(true); a.setEllipsize(TextUtils.TruncateAt.END);
+        a.setPadding(dp(2), dp(7), 0, 0);
+        c.addView(a, new LinearLayout.LayoutParams(w - dp(12), -2));
+        TextView b2 = label(t2 == null ? "" : t2, 11, t2color);
+        b2.setSingleLine(true); b2.setEllipsize(TextUtils.TruncateAt.END);
+        b2.setPadding(dp(2), dp(2), 0, 0);
+        c.addView(b2, new LinearLayout.LayoutParams(w - dp(12), -2));
+        expressive(c, bg, CARD, 22, 16, 1.08f, new TextView[] { a, b2 }, new int[] { TEXT, t2color });
+        final View.OnFocusChangeListener base = c.getOnFocusChangeListener();
+        c.setOnFocusChangeListener((v, has) -> { base.onFocusChange(v, has); if (has && note != null && !adminBusy()) airiNote(note); });
+        c.setOnClickListener(v -> click.run());
+        c.setContentDescription(t1 + (t2 == null ? "" : ", " + t2) + (badge == null ? "" : ", " + badge));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(w, -2);
+        lp.rightMargin = dp(12);
+        row.addView(c, lp);
+        return c;
+    }
+
+    /** Destacado grande con el fondo de la película (Material 3 Expressive: forma grande, texto fuerte). */
+    View hero() {
+        FrameLayout hv = new FrameLayout(this);
+        hv.setBackground(box(SURFACE, 34));
+        hv.setClipToOutline(true);
+        heroImg = new ImageView(this);
+        heroImg.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        heroImg.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        hv.addView(heroImg, new FrameLayout.LayoutParams(-1, -1));
+        View s1 = new View(this);
+        s1.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] { 0xF51B1A1E, 0xC01B1A1E, 0x201B1A1E }));
+        hv.addView(s1, new FrameLayout.LayoutParams(-1, -1));
+        View s2 = new View(this);
+        s2.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[] { 0xCC1B1A1E, 0x001B1A1E }));
+        hv.addView(s2, new FrameLayout.LayoutParams(-1, dp(150), Gravity.BOTTOM));
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.BOTTOM);
+        col.setPadding(dp(34), dp(26), dp(34), dp(24));
+        col.setClipChildren(false); col.setClipToPadding(false);
+        heroTag = label("", 12, ACCENT); heroTag.setTypeface(monoB);
+        col.addView(heroTag);
+        heroTitle = label("", 34, TEXT); heroTitle.setTypeface(monoB);
+        heroTitle.setMaxLines(2); heroTitle.setEllipsize(TextUtils.TruncateAt.END); heroTitle.setMaxWidth(dp(640));
+        heroTitle.setLineSpacing(0, 0.92f); heroTitle.setPadding(0, dp(4), 0, 0);
+        col.addView(heroTitle);
+        heroMeta = label("", 13, PEACH); heroMeta.setPadding(0, dp(6), 0, 0);
+        col.addView(heroMeta);
+        heroText = label("", 13, SUB);
+        heroText.setMaxLines(2); heroText.setEllipsize(TextUtils.TruncateAt.END); heroText.setMaxWidth(dp(560));
+        heroText.setLineSpacing(dp(2), 1f); heroText.setPadding(0, dp(8), 0, 0);
+        col.addView(heroText);
+        LinearLayout btns = new LinearLayout(this);
+        btns.setGravity(Gravity.CENTER_VERTICAL);
+        btns.setClipChildren(false);
+        btns.setPadding(0, dp(14), 0, 0);
+        final TextView play = button("▶  Ver ahora", () -> { Catalog.Title t = heroNow(); if (t != null) catalog.watchFromHome(t); });
+        btns.addView(play);
+        heroPlay = play;
+        TextView info = button("Ficha", () -> { Catalog.Title t = heroNow(); if (t != null) catalog.openTitleFromHome(t); });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2); lp.leftMargin = dp(10);
+        btns.addView(info, lp);
+        TextView prev = button("‹", () -> bindHero(heroIx - 1));
+        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-2, -2); pl.leftMargin = dp(18);
+        btns.addView(prev, pl);
+        TextView next = button("›", () -> bindHero(heroIx + 1));
+        LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(-2, -2); nl.leftMargin = dp(6);
+        btns.addView(next, nl);
+        heroDots = label("", 14, ACCENT);
+        heroDots.setPadding(dp(16), 0, 0, 0);
+        btns.addView(heroDots);
+        col.addView(btns);
+        hv.addView(col, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout.LayoutParams outer = new LinearLayout.LayoutParams(-1, dp(340));
+        hv.setLayoutParams(outer);
+        heroBox = hv;
+        return hv;
+    }
+
+    Catalog.Title heroNow() { return heroItems.isEmpty() ? null : heroItems.get(Math.max(0, Math.min(heroIx, heroItems.size() - 1))); }
+
+    void bindHero(int ix) {
+        if (heroItems.isEmpty() || heroImg == null) return;
+        int n = heroItems.size();
+        heroIx = ((ix % n) + n) % n;
+        Catalog.Title t = heroItems.get(heroIx);
+        Images.into(heroImg, t.backdropUrl != null ? t.backdropUrl : t.imageUrl, Images.BACKDROP);
+        heroTag.setText("Tendencia #" + (heroIx + 1) + " de la semana · " + CatalogScreen.kindName(t.kind));
+        heroTitle.setText(t.name);
+        heroMeta.setText((t.year > 0 ? t.year + "" : "") + (t.rating > 0 ? (t.year > 0 ? "  ·  " : "") + "★ " + String.format(Locale.ROOT, "%.1f", t.rating) : ""));
+        heroText.setText(t.overview == null ? "" : t.overview);
+        StringBuilder d = new StringBuilder();
+        for (int i = 0; i < n; i++) d.append(i == heroIx ? "━ " : "· ");
+        heroDots.setText(d.toString().trim());
+        heroPlay.setContentDescription("Ver ahora " + t.name);
+    }
+
     /** Lo que Airi cuenta al llegar a cada pestaña. */
     String tabSummary(int t) {
         List<JSONObject> vids = recentsOf("recents");
@@ -2888,6 +3132,13 @@ public class PlayerActivity extends Activity implements Player.Listener {
             JSONObject o = vids.get(0);
             long p = o.optLong("p", 0);
             return (vids.size() == 1 ? "1 video" : vids.size() + " videos") + " en tu historial.\nLo último: «" + videoName(o.optString("u"), o.optString("t", "")) + "»" + (p > 0 ? " (" + time(p) + ")" : "");
+        }
+        Muvix.Home mh = feed == null ? null : feed.muvix;
+        if (mh != null && !mh.now.isEmpty()) {
+            int pre = 0;
+            for (MuvixParse.Film f : mh.now) if (f.presale) pre++;
+            return "En Muvix Talca hay " + mh.now.size() + (mh.now.size() == 1 ? " película" : " películas")
+                    + (pre > 0 ? ",\n" + pre + " en preventa." : ".") + (mh.soon.isEmpty() ? "" : "\n" + mh.soon.size() + " estrenos en camino.");
         }
         int half = 0;
         for (JSONObject o : vids) if (o.optLong("p", 0) > 0) half++;
