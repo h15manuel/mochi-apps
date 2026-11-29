@@ -1101,8 +1101,10 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 t.setPadding(dp(14), dp(11), dp(14), dp(11));
             }
             t.setText(items.get(i));
-            t.setTextColor(i == marked ? ACCENT : TEXT);
+            // la elegida: píldora tonal, como en la barra lateral
+            t.setTextColor(i == marked ? Ui.ON_SECONDARY_CONTAINER : SUB);
             t.setTypeface(i == marked ? monoB : mono);
+            t.setBackground(i == marked ? box(Ui.SECONDARY_CONTAINER, 14) : null);
             return t;
         }
     }
@@ -2303,17 +2305,10 @@ public class PlayerActivity extends Activity implements Player.Listener {
         // barra lateral (Navigation Rail): logo arriba y los destinos con ícono y nombre
         rail = new LinearLayout(this);
         rail.setOrientation(LinearLayout.VERTICAL);
-        rail.setGravity(Gravity.CENTER_HORIZONTAL);
+        rail.setGravity(Gravity.CENTER);
         rail.setBackgroundColor(Ui.SURFACE_LOW);
         rail.setPadding(0, dp(Ui.SAFE_V), 0, dp(Ui.SAFE_V));
         rail.setClipChildren(false); rail.setClipToPadding(false);
-        TextView logo = label("M", Ui.TITLE_L, Ui.ON_PRIMARY_CONTAINER);
-        logo.setTypeface(monoB); logo.setGravity(Gravity.CENTER); logo.setIncludeFontPadding(false);
-        logo.setBackground(box(Ui.PRIMARY_CONTAINER, 14));
-        logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout.LayoutParams lgp = new LinearLayout.LayoutParams(dp(44), dp(44));
-        lgp.bottomMargin = dp(Ui.XL + 4);
-        rail.addView(logo, lgp);
         for (int i = 0; i < RAIL_TAB.length; i++) rail.addView(railItem(i), railLp());
         hr.addView(rail, new FrameLayout.LayoutParams(dp(Ui.RAIL), -1, Gravity.START));
 
@@ -2346,8 +2341,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
         it.addView(pill, new LinearLayout.LayoutParams(dp(56), dp(32)));
         TextView lb = label(RAIL_NAME[i], 12, SUB);
         lb.setTypeface(monoB); lb.setIncludeFontPadding(false);
+        lb.setGravity(Gravity.CENTER); lb.setSingleLine(true);
         lb.setPadding(0, dp(Ui.XS + 2), 0, 0);
-        it.addView(lb);
+        it.addView(lb, new LinearLayout.LayoutParams(-1, -2));
         it.setContentDescription(RAIL_NAME[i]);
         railItems[i] = it; railPills[i] = pill; railLabels[i] = lb; railIcons[i] = (Ui.Icon) ic.getTag();
         it.setOnFocusChangeListener((v, has) -> {

@@ -1,6 +1,14 @@
 # Mochi Player — reproductor de streams para la tele (com.casita.player)
 
-## Versión actual: 3.0 (versionCode 18) — 29/11/2026
+## Versión actual: 3.0.1 (versionCode 19) — 29/11/2026
+- Barra lateral sin el logo «M»; destinos centrados en la barra y nombres centrados bajo su ícono.
+- **Ficha de película o serie al estilo de las tiendas de streaming**: la imagen de fondo ocupa toda la pantalla y
+  se funde a la izquierda y abajo; arriba el tipo (PELÍCULA / SERIE), el título grande, año y nota, el resumen y los
+  botones. Mientras se ve la ficha se esconden el buscador y el título (Atrás vuelve a los resultados). En las
+  películas la información queda abajo a la izquierda; en las series, «Temporadas» al costado sin recuadro (la
+  elegida con píldora tonal) y los capítulos en grilla con imagen, sin cajas.
+
+## Versión 3.0 (versionCode 18) — 29/11/2026
 Rediseño integral para Google TV con Material 3 Expressive (tema oscuro), sin quitar funciones.
 - **Sistema de diseño central** (`Ui.java`): colores tonales, tipografía, espacios, radios, áreas seguras, foco y
   animación en un solo lugar. `PlayerActivity` (ACCENT, TEXT, CARD…) son alias de esos tokens; `button`, `surface`,

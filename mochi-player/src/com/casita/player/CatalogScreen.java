@@ -49,7 +49,9 @@ final class CatalogScreen {
     private TextView watchBtn, subsBtn, serverBtn, srcBtn;
     private int[] wantSE;          // «tt… 2 5»: temporada y episodio pedidos al buscar
     private View seasonScroll;
-    private ImageView dPoster;
+    private ImageView dPoster, dBackdrop;
+    private View dScrims, toolsRow, headBox, bodyBox, contentBox;
+    private TextView dKind, dIds;
     private TextView dName, dMeta, dOverview, dState, dRetry;
     private GridView episodes;
     private EpAdapter epAdapter;
@@ -84,6 +86,26 @@ final class CatalogScreen {
         root = new FrameLayout(a);
         root.setBackgroundColor(Ui.alpha(Ui.BG, 0xF7));
 
+        // ficha al estilo de las tiendas de streaming: la imagen de fondo ocupa la pantalla y se funde a la izquierda y abajo
+        dBackdrop = new ImageView(a);
+        dBackdrop.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        dBackdrop.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        dBackdrop.setVisibility(View.GONE);
+        FrameLayout.LayoutParams bdl = new FrameLayout.LayoutParams(-1, -1);
+        root.addView(dBackdrop, bdl);
+        FrameLayout sc = new FrameLayout(a);
+        View sL = new View(a);
+        sL.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[] { Ui.alpha(Ui.BG, 0xFA), Ui.alpha(Ui.BG, 0xE6), Ui.alpha(Ui.BG, 0x80), Ui.alpha(Ui.BG, 0x10) }));
+        sc.addView(sL, new FrameLayout.LayoutParams(-1, -1));
+        View sB = new View(a);
+        sB.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
+                new int[] { Ui.BG, Ui.alpha(Ui.BG, 0xF0), Ui.alpha(Ui.BG, 0x90), Ui.alpha(Ui.BG, 0) }));
+        sc.addView(sB, new FrameLayout.LayoutParams(-1, -1));
+        sc.setVisibility(View.GONE);
+        dScrims = sc;
+        root.addView(sc, new FrameLayout.LayoutParams(-1, -1));
+
         LinearLayout head = new LinearLayout(a);
         head.setOrientation(LinearLayout.VERTICAL);
         head.setGravity(Gravity.END);
@@ -95,6 +117,7 @@ final class CatalogScreen {
         FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
         hp.setMargins(0, a.dp(Ui.SAFE_V - 6), a.dp(Ui.SAFE_H), 0);
         root.addView(head, hp);
+        headBox = head;
 
         LinearLayout body = new LinearLayout(a);
         body.setOrientation(LinearLayout.VERTICAL);
@@ -137,6 +160,7 @@ final class CatalogScreen {
         blp.leftMargin = a.dp(8);
         tools.addView(back, blp);
         body.addView(tools, new LinearLayout.LayoutParams(-1, -2));
+        toolsRow = tools; bodyBox = body;
 
         FrameLayout content = new FrameLayout(a);
         content.setClipChildren(false);
@@ -188,6 +212,7 @@ final class CatalogScreen {
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, 0, 1);
         clp.topMargin = a.dp(30);
         body.addView(content, clp);
+        contentBox = content;
         root.addView(body, new FrameLayout.LayoutParams(-1, -1));
         root.setVisibility(View.GONE);
     }
@@ -209,27 +234,36 @@ final class CatalogScreen {
         dPoster.setBackground(a.box(PlayerActivity.SURFACE, 16));
         dPoster.setClipToOutline(true);
         dPoster.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        head.addView(dPoster, new LinearLayout.LayoutParams(a.dp(190), a.dp(285)));
+        dPoster.setVisibility(View.GONE);   // la imagen de fondo ya muestra la película; la carátula queda de respaldo
+        head.addView(dPoster, new LinearLayout.LayoutParams(a.dp(150), a.dp(225)));
 
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setClipChildren(false);
-        col.setPadding(a.dp(24), 0, 0, 0);
-        dName = a.label("", 26, PlayerActivity.TEXT);
+        col.setPadding(0, 0, 0, 0);
+        dKind = a.label("", Ui.CAPTION + 1, PlayerActivity.ACCENT);
+        dKind.setTypeface(a.monoB); dKind.setLetterSpacing(0.12f);
+        col.addView(dKind);
+        dName = a.label("", Ui.DISPLAY, PlayerActivity.TEXT);
         dName.setTypeface(a.monoB);
         dName.setMaxLines(2); dName.setEllipsize(TextUtils.TruncateAt.END);
+        dName.setLineSpacing(0, 0.9f); dName.setMaxWidth(a.dp(620));
+        dName.setPadding(0, a.dp(4), 0, 0);
         col.addView(dName);
-        dMeta = a.label("", 14, PlayerActivity.ACCENT);
-        dMeta.setPadding(0, a.dp(2), 0, a.dp(6));
+        dMeta = a.label("", Ui.BODY, PlayerActivity.TEXT);
+        dMeta.setPadding(0, a.dp(8), 0, a.dp(8));
         col.addView(dMeta);
-        dOverview = a.label("", 13, PlayerActivity.SUB);
-        dOverview.setMaxLines(6); dOverview.setEllipsize(TextUtils.TruncateAt.END);
-        dOverview.setLineSpacing(a.dp(2), 1f);
+        dOverview = a.label("", Ui.BODY, PlayerActivity.SUB);
+        dOverview.setMaxLines(3); dOverview.setEllipsize(TextUtils.TruncateAt.END);
+        dOverview.setLineSpacing(a.dp(3), 1f); dOverview.setMaxWidth(a.dp(560));
         col.addView(dOverview);
+        dIds = a.label("", Ui.CAPTION, PlayerActivity.OVER);
+        dIds.setPadding(0, a.dp(6), 0, 0);
+        col.addView(dIds);
 
         movieActions = new LinearLayout(a);
         movieActions.setClipChildren(false);
-        movieActions.setPadding(0, a.dp(12), 0, 0);
+        movieActions.setPadding(0, a.dp(Ui.L), 0, 0);
         watchBtn = a.button(Ui.Icon.PLAY, "Ver", () -> { if (current != null) watch(current, null); }, true);
         movieActions.addView(watchBtn);
         srcBtn = a.button(Ui.Icon.LINK, "", this::pickSource);
@@ -259,16 +293,18 @@ final class CatalogScreen {
         // series: temporadas al costado + grilla de capítulos
         seriesArea = new LinearLayout(a);
         seriesArea.setClipChildren(false);
-        seriesArea.setPadding(0, a.dp(14), 0, a.dp(6));
+        seriesArea.setPadding(0, a.dp(Ui.XL), 0, a.dp(6));
         seasonsLv = a.listView();
         seasonRows = a.new Rows();
         seasonsLv.setAdapter(seasonRows);
-        FrameLayout sf = new FrameLayout(a);
-        sf.setBackground(a.surface(22));
-        sf.setPadding(a.dp(6), a.dp(8), a.dp(6), a.dp(8));
-        sf.addView(seasonsLv);
-        LinearLayout.LayoutParams sfl = new LinearLayout.LayoutParams(a.dp(230), -1);
-        sfl.rightMargin = a.dp(14);
+        LinearLayout sf = new LinearLayout(a);
+        sf.setOrientation(LinearLayout.VERTICAL);
+        TextView st = a.label("Temporadas", Ui.TITLE, PlayerActivity.TEXT);
+        st.setTypeface(a.monoB); st.setPadding(a.dp(14), 0, 0, a.dp(8));
+        sf.addView(st);
+        sf.addView(seasonsLv, new LinearLayout.LayoutParams(-1, 0, 1));
+        LinearLayout.LayoutParams sfl = new LinearLayout.LayoutParams(a.dp(210), -1);
+        sfl.rightMargin = a.dp(Ui.XL);
         seriesArea.addView(sf, sfl);
         seasonsLv.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(android.widget.AdapterView<?> p, View v, int i, long id) {
@@ -284,7 +320,7 @@ final class CatalogScreen {
         episodes = new GridView(a);
         episodes.setNumColumns(3);
         episodes.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
-        episodes.setHorizontalSpacing(a.dp(10)); episodes.setVerticalSpacing(a.dp(12));
+        episodes.setHorizontalSpacing(a.dp(Ui.L)); episodes.setVerticalSpacing(a.dp(Ui.L));
         episodes.setVerticalScrollBarEnabled(false);
         episodes.setClipToPadding(false);
         episodes.setPadding(a.dp(4), a.dp(4), a.dp(4), a.dp(30));
@@ -304,7 +340,7 @@ final class CatalogScreen {
         episodes.setOnFocusChangeListener((v, has) -> { int i = episodes.getSelectedItemPosition(); if (has && i >= 0 && i < eps.size()) a.airiNote(episodeNote(eps.get(i))); });
         seriesArea.addView(episodes, new LinearLayout.LayoutParams(0, -1, 1));
         detail.addView(seriesArea, new LinearLayout.LayoutParams(-1, 0, 1));
-        detail.setVisibility(View.GONE);
+        setDetail(false);
     }
 
     private int pendingSeason = -1;
@@ -330,7 +366,6 @@ final class CatalogScreen {
                 LinearLayout c = new LinearLayout(a);
                 c.setOrientation(LinearLayout.VERTICAL);
                 c.setPadding(a.dp(6), a.dp(6), a.dp(6), a.dp(8));
-                c.setBackground(a.box(PlayerActivity.CARD, 16));
                 FrameLayout pic = new FrameLayout(a);
                 pic.setBackground(a.box(PlayerActivity.SURFACE, 12));
                 pic.setClipToOutline(true);
@@ -350,7 +385,7 @@ final class CatalogScreen {
                 name.setTypeface(a.monoB); name.setSingleLine(true); name.setEllipsize(TextUtils.TruncateAt.END);
                 name.setPadding(a.dp(2), a.dp(6), 0, 0);
                 c.addView(name);
-                TextView sub = a.label("", 11, PlayerActivity.SUB);
+                TextView sub = a.label("", 11, PlayerActivity.OVER);
                 sub.setSingleLine(true); sub.setPadding(a.dp(2), a.dp(2), 0, 0);
                 c.addView(sub);
                 c.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1, -2));
@@ -431,7 +466,7 @@ final class CatalogScreen {
         a.closeAsk(); a.closeSheet();
         Catalog.CatalogProvider was = provider;
         provider = Catalog.current(a);
-        if (was.getClass() != provider.getClass()) { results.clear(); lastQuery = ""; current = null; detail.setVisibility(View.GONE); lastFocus = null; }
+        if (was.getClass() != provider.getClass()) { results.clear(); lastQuery = ""; current = null; setDetail(false); lastFocus = null; }
         sub.setText("Datos: " + provider.name() + " · se ve con BingeAPI");
         refreshOpts();
         root.bringToFront();
@@ -513,7 +548,7 @@ final class CatalogScreen {
 
     private void state(String icon, String text, boolean canRetry) {
         grid.setVisibility(View.GONE);
-        detail.setVisibility(View.GONE);
+        setDetail(false);
         stateBox.setVisibility(View.VISIBLE);
         stateIcon.setText(icon);
         stateText.setText(text);
@@ -522,7 +557,7 @@ final class CatalogScreen {
 
     private void showResults() {
         stateBox.setVisibility(View.GONE);
-        detail.setVisibility(View.GONE);
+        setDetail(false);
         grid.setVisibility(View.VISIBLE);
         adapter.notifyDataSetChanged();
     }
@@ -580,16 +615,25 @@ final class CatalogScreen {
         gen++;
         stateBox.setVisibility(View.GONE);
         grid.setVisibility(View.GONE);
-        detail.setVisibility(View.VISIBLE);
+        setDetail(true);
         boolean series = t.kind == Catalog.Kind.SERIES;
-        // en las series la información queda compacta arriba para darle el espacio a los capítulos
-        LinearLayout.LayoutParams pp = (LinearLayout.LayoutParams) dPoster.getLayoutParams();
-        pp.width = a.dp(series ? 104 : 190); pp.height = a.dp(series ? 156 : 285);
-        dPoster.setLayoutParams(pp);
-        dOverview.setMaxLines(series ? 2 : 6);
-        Images.into(dPoster, t.imageUrl, Images.POSTER);
+        // ficha: fondo grande, tipo, título, datos y resumen; en las series, más corto para darle espacio a los capítulos
+        dOverview.setMaxLines(series ? 2 : 4);
+        // película: la información abajo a la izquierda sobre la imagen; serie: arriba, con los capítulos debajo
+        detail.setGravity(series ? Gravity.TOP : Gravity.BOTTOM);
+        detail.setPadding(a.dp(4), a.dp(4), a.dp(4), a.dp(series ? 0 : 36));
+        dBackdrop.setAlpha(0f);
+        Images.into(dBackdrop, t.backdropUrl != null ? t.backdropUrl : t.imageUrl, Images.BACKDROP);
+        dBackdrop.animate().alpha(1f).setDuration(Ui.LONG * 2).start();
+        dKind.setText(kindName(t.kind).toUpperCase(java.util.Locale.ROOT));
         dName.setText(t.name);
-        dMeta.setText(metaLine(t) + " · " + idLine(t));
+        dName.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, series ? Ui.DISPLAY - 6 : Ui.DISPLAY);
+        StringBuilder m = new StringBuilder();
+        if (t.year > 0) m.append(t.year);
+        if (t.rating > 0) m.append(m.length() > 0 ? "   ·   " : "").append("★ ").append(String.format(java.util.Locale.ROOT, "%.1f", t.rating));
+        if (t.date != null && !t.date.isEmpty() && t.year <= 0) m.append(m.length() > 0 ? "   ·   " : "").append(t.date);
+        dMeta.setText(m.length() > 0 ? m.toString() : kindName(t.kind));
+        dIds.setText(idLine(t));
         dOverview.setText(t.overview == null ? "" : t.overview);
         dOverview.setVisibility(t.overview == null || t.overview.isEmpty() ? View.GONE : View.VISIBLE);
         seasons.clear(); eps.clear(); seasonSel = -1;
@@ -603,17 +647,37 @@ final class CatalogScreen {
         else watchBtn.requestFocus();
     }
 
+    /**
+     * Muestra u oculta la ficha. Con la ficha a la vista se esconden el buscador y el título de arriba, y la imagen
+     * de fondo ocupa la pantalla (Atrás vuelve a los resultados).
+     */
+    private void setDetail(boolean on) {
+        if (detail == null) return;
+        detail.setVisibility(on ? View.VISIBLE : View.GONE);
+        if (toolsRow == null) return;
+        toolsRow.setVisibility(on ? View.GONE : View.VISIBLE);
+        headBox.setVisibility(on ? View.GONE : View.VISIBLE);
+        dBackdrop.setVisibility(on ? View.VISIBLE : View.GONE);
+        dScrims.setVisibility(on ? View.VISIBLE : View.GONE);
+        root.setBackgroundColor(on ? Ui.BG : Ui.alpha(Ui.BG, 0xF7));
+        bodyBox.setPadding(bodyBox.getPaddingLeft(), a.dp(on ? Ui.SAFE_V + 13 : 86), bodyBox.getPaddingRight(), bodyBox.getPaddingBottom());
+        LinearLayout.LayoutParams cl = (LinearLayout.LayoutParams) contentBox.getLayoutParams();
+        cl.topMargin = a.dp(on ? 0 : 30);
+        contentBox.setLayoutParams(cl);
+        if (on) { detail.setAlpha(0f); detail.setTranslationX(a.dp(24)); detail.animate().alpha(1f).translationX(0).setDuration(Ui.LONG).setInterpolator(Ui.EMPHASIZED).start(); }
+    }
+
     private void focusDetail() {
         if (current == null) return;
         if (current.kind != Catalog.Kind.SERIES) { watchBtn.requestFocus(); return; }
         if (!eps.isEmpty()) { episodes.requestFocus(); return; }
         if (!seasons.isEmpty()) { seasonsLv.requestFocus(); return; }
-        if (dRetry.getVisibility() == View.VISIBLE) dRetry.requestFocus(); else back.requestFocus();
+        if (dRetry.getVisibility() == View.VISIBLE) dRetry.requestFocus(); else srcBtn.requestFocus();
     }
 
     private void closeDetail() {
         gen++;
-        detail.setVisibility(View.GONE);
+        setDetail(false);
         lastFocus = null;
         int ix = results.indexOf(current);
         if (results.isEmpty()) { showIdle(); search.requestFocus(); return; }
@@ -648,7 +712,7 @@ final class CatalogScreen {
                 if (ex != null) { detailState("⚠  " + ex.getMessage(), true); focusDetail(); return; }
                 seasons.clear();
                 if (r != null) for (Catalog.Season s : r) if (s != null) seasons.add(s);
-                if (seasons.isEmpty()) { detailState("Esta serie no tiene temporadas disponibles.", false); back.requestFocus(); return; }
+                if (seasons.isEmpty()) { detailState("Esta serie no tiene temporadas disponibles.", false); srcBtn.requestFocus(); return; }
                 detailState(null, false);
                 seasonRows.items.clear();
                 for (Catalog.Season s : seasons) seasonRows.items.add(seasonName(s));
@@ -794,7 +858,7 @@ final class CatalogScreen {
         if (a.feed != null) a.feed.reset();
         provider = Catalog.current(a);
         results.clear(); lastQuery = ""; current = null; lastFocus = null;
-        detail.setVisibility(View.GONE);
+        setDetail(false);
         sub.setText("Datos: " + provider.name() + " · se ve con BingeAPI");
         showIdle();
         search.requestFocus();
