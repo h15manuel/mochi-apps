@@ -1204,11 +1204,11 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(36), dp(86), dp(36), dp(14));
+        body.setPadding(dp(36), dp(86), dp(36), dp(STRIP));
         body.setClipChildren(false); body.setClipToPadding(false);
         LinearLayout tools = new LinearLayout(this);
         tools.setGravity(Gravity.CENTER_VERTICAL);
-        tools.setPadding(dp(150), 0, 0, 0);
+        tools.setPadding(0, 0, 0, 0);
         tools.setClipChildren(false);
         searchBox = new EditText(this);
         searchBox.setSingleLine(true); searchBox.setTextColor(TEXT); searchBox.setHintTextColor(OVER);
@@ -2144,6 +2144,17 @@ public class PlayerActivity extends Activity implements Player.Listener {
         root.addView(toast, tp);
 
         airi = new Airi(this, mono);
+        // en la franja de abajo, Airi camina hasta debajo de lo que tiene el foco
+        root.getViewTreeObserver().addOnGlobalFocusChangeListener((o, n) -> {
+            if (n == null) return;
+            n.post(() -> {
+                FrameLayout.LayoutParams l = (FrameLayout.LayoutParams) airi.getLayoutParams();
+                if (l == null || l.height != dp(STRIP) || !n.isShown()) return;
+                int[] p1 = new int[2], p2 = new int[2];
+                n.getLocationOnScreen(p1); airi.getLocationOnScreen(p2);
+                airi.moveTo(p1[0] - p2[0] + n.getWidth() / 2f);
+            });
+        });
         airi.setVisibility(View.INVISIBLE);
         FrameLayout.LayoutParams aip = new FrameLayout.LayoutParams(-1, dp(330), Gravity.BOTTOM | Gravity.START);
         aip.setMargins(0, 0, 0, dp(6));
@@ -2203,6 +2214,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     // ---------------------------------------------------------------- portada con pestañas: Inicio · IPTV · Videos
 
+    /** Alto de la franja de abajo donde camina Airi (el contenido termina arriba de ella). */
+    static final int STRIP = 112;
     static final String[] TABS = { "Inicio", "IPTV", "Videos" };
     LinearLayout homeRows, tabBar;
     ScrollView homeScroll;
@@ -2221,15 +2234,23 @@ public class PlayerActivity extends Activity implements Player.Listener {
         homeScroll.setClipChildren(false);
         homeRows = new LinearLayout(this);
         homeRows.setOrientation(LinearLayout.VERTICAL);
-        homeRows.setPadding(dp(36), dp(170), dp(36), dp(30));
+        homeRows.setPadding(dp(36), dp(96), dp(36), dp(16));
         homeRows.setClipChildren(false); homeRows.setClipToPadding(false);
         homeScroll.addView(homeRows);
-        hr.addView(homeScroll, new FrameLayout.LayoutParams(-1, -1));
+        FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(-1, -1);
+        slp.bottomMargin = dp(STRIP);
+        hr.addView(homeScroll, slp);
 
         // las filas se esconden bajo la cabecera al bajar
         View fade = new View(this);
         fade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] { BASE, BASE, BASE, BASE, BASE, 0x001B1A1E }));
-        hr.addView(fade, new FrameLayout.LayoutParams(-1, dp(176), Gravity.TOP));
+        hr.addView(fade, new FrameLayout.LayoutParams(-1, dp(100), Gravity.TOP));
+        // franja de Airi: una línea fina la separa del contenido
+        View strip = new View(this);
+        strip.setBackgroundColor(OUTLINE);
+        FrameLayout.LayoutParams stl = new FrameLayout.LayoutParams(-1, dp(1), Gravity.BOTTOM);
+        stl.bottomMargin = dp(STRIP);
+        hr.addView(strip, stl);
 
         // pestañas: Airi se para encima de la que está elegida
         tabBar = new LinearLayout(this);
@@ -2254,7 +2275,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             tabChips[i] = t;
         }
         FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
-        tp.setMargins(dp(36), dp(122), 0, 0);
+        tp.setMargins(dp(36), dp(28), 0, 0);
         hr.addView(tabBar, tp);
 
         LinearLayout head = new LinearLayout(this);
@@ -2266,7 +2287,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         t.setTypeface(monoB);
         head.addView(t);
         FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
-        hp.setMargins(0, dp(128), dp(36), 0);
+        hp.setMargins(0, dp(34), dp(36), 0);
         hr.addView(head, hp);
 
         homeInfo = label("", 12, 0xFF8D8694);
@@ -2896,19 +2917,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             bindHero(Math.min(heroIx, heroItems.size() - 1));
         }
 
-        // 2. Accesos rápidos (lo de siempre: abrir enlace, pegar y ver)
-        LinearLayout row = section("Accesos rápidos", null);
-        action(row, "🔗", "Abrir enlace", "m3u8, mp4, lista IPTV", this::askLink, null, "Pega o escribe un enlace\ny yo veo qué es");
-        action(row, "📋", "Pegar y ver", "lo del portapapeles", this::pasteAndPlay, null, "Abro el enlace que tengas copiado");
-        action(row, "🎬", "Películas y series", "buscar por título", () -> catalog.open(false), null, "Busca una película o serie\npor su título");
-        if (!lists.isEmpty()) action(row, "📡", "Canales", listName(lists.get(0)), () -> selectTabFocus(1), null, "Tus listas IPTV");
-        action(row, "🧹", "Borrar caché", cacheLine().replace("\n", " "), () -> { Media.clear(); toast("Caché borrada"); fillHome(false); }, null, "Borro lo que guardé de los videos");
-
-        // 3. Seguir viendo
-        if (!vids.isEmpty()) {
-            row = section("Seguir viendo", "tus videos y capítulos");
-            for (int i = 0; i < vids.size() && i < 6; i++) videoCard(row, vids.get(i));
-        }
+        LinearLayout row;
 
         // 4. Cartelera de Muvix Talca
         Muvix.Home mh = feed.muvix;
@@ -2918,7 +2927,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             row = section("En cartelera · Muvix Talca", mh.now.size() + " películas" + (pre > 0 ? " · " + pre + " en preventa" : "") + " · OK: horarios y compra");
             for (final MuvixParse.Film f : mh.now) {
                 String t = MuvixParse.title(f.title);
-                posterCard(row, f.poster, t, f.rooms.isEmpty() ? "2D · ver funciones" : TextUtils.join(" · ", f.rooms), f.rooms.isEmpty() ? SUB : BLUE,
+                posterCard(row, f.poster(), t, f.rooms.isEmpty() ? (f.tRating > 0 ? "★ " + String.format(Locale.ROOT, "%.1f", f.tRating) + " · funciones" : "Ver funciones") : TextUtils.join(" · ", f.rooms), f.rooms.isEmpty() ? SUB : BLUE,
                         f.presale ? "PREVENTA" : null, PINK, 0, () -> cine.open(f), t + (f.presale ? "\nEn preventa: ya puedes comprar" : "\nOK para ver los horarios"));
             }
         } else {
@@ -2929,7 +2938,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             row = section("Próximamente en Muvix", "fecha de estreno en Chile");
             for (final MuvixParse.Film f : mh.soon) {
                 String t = MuvixParse.title(f.title);
-                posterCard(row, f.poster, t, "Estreno " + Muvix.shortDate(f.date), PEACH, null, 0, 0, () -> cine.open(f), t + "\nEstreno: " + f.date);
+                posterCard(row, f.poster(), t, "Estreno " + Muvix.shortDate(f.date), PEACH, null, 0, 0, () -> cine.open(f), t + "\nEstreno: " + f.date);
             }
         }
 
@@ -2948,17 +2957,10 @@ public class PlayerActivity extends Activity implements Player.Listener {
             }
         }
 
-        // 6. Tus canales (favoritos y recientes), como antes
-        List<Iptv.Ch> mine = new ArrayList<>(favs);
-        for (Iptv.Ch c : recCh) if (!mine.contains(c)) mine.add(c);
-        if (!mine.isEmpty()) {
-            row = section("Tus canales", "favoritos y los últimos que viste");
-            for (int i = 0; i < mine.size() && i < 16; i++) {
-                Iptv.Ch c = mine.get(i);
-                String ago = seenAgo(c.url);
-                chCard(row, c, mine, dead(c) ? "sin señal" : ago.isEmpty() ? "En vivo" : "visto " + ago, dead(c) ? RED : ACCENT);
-            }
-        }
+        // 6. Buscar (el resto —abrir enlaces, seguir viendo, canales— vive en Videos e IPTV)
+        row = section("Buscar", null);
+        action(row, "🔍", "Películas y series", "por título o ID", () -> catalog.open(false), null, "Busca una película o serie\npor su título");
+        action(row, "↻", "Actualizar", "cartelera y estrenos", () -> { toast("Actualizando…"); feed.refresh(true, onFeed); }, null, "Vuelvo a leer Muvix y TMDB");
     }
 
     void tmdbRow(String title, String hint, List<Catalog.Title> items, boolean ranked, boolean dates) {
@@ -3226,16 +3228,18 @@ public class PlayerActivity extends Activity implements Player.Listener {
     /** Airi aparece con el menú, en la portada o cuando tiene algo que decir; si no, deja ver el video. */
     void updateAiri() {
         if (airi == null) return;
-        boolean menu = overlay.getVisibility() == View.VISIBLE, hm = home.getVisibility() == View.VISIBLE, top = hm || browser.getVisibility() == View.VISIBLE || (catalog != null && catalog.isOpen());
+        boolean menu = overlay.getVisibility() == View.VISIBLE, hm = home.getVisibility() == View.VISIBLE,
+                top = hm || browser.getVisibility() == View.VISIBLE || (catalog != null && catalog.isOpen()) || (cine != null && cine.isOpen());
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) airi.getLayoutParams();
-        int g = top ? Gravity.TOP | Gravity.START : Gravity.BOTTOM | Gravity.START;
-        if (lp.gravity != g) {
-            lp.gravity = g;
-            lp.height = top ? dp(132) : dp(330);
+        int want = top ? dp(STRIP) : dp(330);
+        if (lp.height != want) {
+            lp.gravity = Gravity.BOTTOM | Gravity.START;
+            lp.height = want;
             lp.setMargins(0, 0, 0, top ? 0 : dp(6));
             airi.setLayoutParams(lp);
         }
-        if (!hm) airi.moveTo(-1); // fuera de la portada vuelve a su rincón
+        airi.setSmall(top);
+        if (!top) airi.moveTo(-1); // con el video vuelve a su rincón
         boolean show = airiBusy || menu || top || System.currentTimeMillis() < airiHold;
         airi.animate().translationY(menu && !top ? -dp(168) : 0).setDuration(260).setInterpolator(EMPHASIZED).start();
         if (show && airi.getVisibility() != View.VISIBLE) { airi.setAlpha(0f); airi.setVisibility(View.VISIBLE); airi.animate().alpha(1f).setDuration(200).start(); }

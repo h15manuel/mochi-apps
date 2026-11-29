@@ -44,6 +44,7 @@ final class HomeFeed {
         this.c = c.getApplicationContext();
         readCache();
         muvix = Muvix.cached();
+        MuvixTmdb.apply(c, muvix);
     }
 
     List<Catalog.Title> list(String key) { List<Catalog.Title> l = lists.get(key); return l == null ? new ArrayList<>() : l; }
@@ -66,8 +67,10 @@ final class HomeFeed {
                 muvixError = "No pude leer la cartelera de Muvix" + (e.getMessage() == null ? "" : " (" + e.getMessage() + ")");
                 changed = true;
             }
-            // TMDB
+            // TMDB (también da las carátulas y datos de la cartelera de Muvix)
             Catalog.CatalogProvider p = Catalog.current(c);
+            MuvixTmdb.apply(c, muvix);
+            if (p instanceof Catalog.Tmdb && muvix != null && MuvixTmdb.resolve(c, muvix, (Catalog.Tmdb) p)) changed = true;
             if (p instanceof Catalog.Tmdb && (force || System.currentTimeMillis() - tmdbTime > TMDB_TTL || lists.isEmpty())) {
                 Map<String, List<Catalog.Title>> got = new LinkedHashMap<>();
                 try {

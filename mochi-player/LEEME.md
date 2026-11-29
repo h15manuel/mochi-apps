@@ -1,6 +1,15 @@
 # Mochi Player — reproductor de streams para la tele (com.casita.player)
 
-## Versión actual: 2.0.1 (versionCode 9) — 29/11/2026
+## Versión actual: 2.1 (versionCode 10) — 29/11/2026
+- **Airi abajo:** vive en una franja propia al pie de la pantalla (Inicio, IPTV, Películas y series, ficha de cine), más chica,
+  camina hasta debajo de lo que tiene el foco y habla ahí; el contenido termina arriba de la franja y ya no la tapa.
+  Con un video puesto sigue como antes. Las pestañas y el reloj subieron.
+- **Inicio = cartelera y películas:** destacado, Muvix Talca (cartelera y próximamente), estrenos y tendencias de TMDB y Buscar.
+  Abrir enlace, pegar y ver y Seguir viendo están en **Videos**; los canales, en **IPTV**.
+- **Muvix con datos de TMDB** (`MuvixTmdb`): carátula y fondo de TMDB (cargan más rápido), nota y sinopsis; se busca cada
+  título una vez y queda guardado.
+
+## Versión 2.0.1 (versionCode 9) — 29/11/2026
 - Arreglo: la portada de muvix.cl arma la lista de películas con JavaScript (el servidor la manda vacía). Ahora se lee
   ya armada con un WebView invisible (`MuvixRender`); las fichas con horarios se siguen leyendo directo. El aviso de
   error ahora dice el motivo.

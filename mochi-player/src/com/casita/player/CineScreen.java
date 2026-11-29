@@ -60,7 +60,7 @@ final class CineScreen {
         sv.setFillViewport(true); sv.setVerticalScrollBarEnabled(false); sv.setClipChildren(false);
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(a.dp(48), a.dp(40), a.dp(48), a.dp(28));
+        col.setPadding(a.dp(48), a.dp(40), a.dp(48), a.dp(PlayerActivity.STRIP + 16));
         col.setClipChildren(false); col.setClipToPadding(false);
         sv.addView(col);
         content = sv;
@@ -183,11 +183,12 @@ final class CineScreen {
         a.airiBusy = false; a.airiHold = Long.MAX_VALUE / 2; a.updateAiri();
         qrBox.setVisibility(View.GONE);
         backdrop.setImageDrawable(null);
-        Images.into(poster, f.poster, Images.POSTER);
+        if (f.tBackdrop != null) Images.into(backdrop, f.tBackdrop, Images.BACKDROP);
+        Images.into(poster, f.poster(), Images.POSTER);
         title.setText(MuvixParse.title(f.title));
         meta.setText(f.presale ? "Preventa" : "");
         release.setText(f.date != null ? "Estreno: " + f.date : "");
-        synopsis.setText(""); people.setText("");
+        synopsis.setText(f.tOverview == null ? "" : f.tOverview); people.setText("");
         trailerBtn.setVisibility(View.GONE);
         dayRow.removeAllViews(); timeRow.removeAllViews();
         state.setText("⏳  Buscando las funciones de Talca…");
@@ -220,18 +221,20 @@ final class CineScreen {
 
     private void show(MuvixParse.Detail d) {
         detail = d;
-        Images.into(backdrop, d.backdrop, Images.BACKDROP);
-        if (d.poster != null) Images.into(poster, d.poster, Images.POSTER);
+        // fondo y carátula de TMDB si se encontró la película (mejor calidad); si no, los de Muvix
+        if (film.tBackdrop == null) Images.into(backdrop, d.backdrop, Images.BACKDROP);
+        if (film.tPoster == null && d.poster != null) Images.into(poster, d.poster, Images.POSTER);
         title.setText(MuvixParse.title(d.title));
         StringBuilder m = new StringBuilder();
         if (film.presale) m.append("Preventa · ");
         if (d.minutes > 0) m.append(d.minutes / 60).append(" h ").append(d.minutes % 60).append(" min · ");
         if (d.genre != null && !d.genre.isEmpty()) m.append(d.genre).append(" · ");
         if (d.rating != null) m.append(d.rating).append(" · ");
+        if (film.tRating > 0) m.append("★ ").append(String.format(java.util.Locale.ROOT, "%.1f", film.tRating)).append(" TMDB · ");
         if (!film.rooms.isEmpty()) m.append(TextUtils.join(" · ", film.rooms)).append(" · ");
         meta.setText(m.length() > 3 ? m.substring(0, m.length() - 3) : "");
         release.setText(d.release == null ? "" : "Estreno: " + d.release);
-        synopsis.setText(d.synopsis == null ? "" : d.synopsis);
+        synopsis.setText(d.synopsis != null && !d.synopsis.isEmpty() ? d.synopsis : film.tOverview == null ? "" : film.tOverview);
         String pl = (d.director == null || d.director.isEmpty() ? "" : "Dirección: " + d.director) + (d.actors == null || d.actors.isEmpty() ? "" : "   ·   Reparto: " + d.actors);
         people.setText(pl.replaceFirst("^   ·   ", ""));
         trailerBtn.setVisibility(d.trailer != null ? View.VISIBLE : View.GONE);

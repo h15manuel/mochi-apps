@@ -32,7 +32,13 @@ final class Airi extends View {
     final TextPaint bubbleText = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     final Rect src = new Rect();
     final RectF dst = new RectF(), tmp = new RectF();
-    final float scale;
+    final float bigScale;
+    float scale;
+    /** En la franja de abajo (portada, IPTV, catálogo, cine) es más chica y camina siguiendo el foco. */
+    void setSmall(boolean small) {
+        float s = small ? dp(92) / (float) CH : bigScale;
+        if (s != scale) { scale = s; layout = null; invalidate(); }
+    }
     volatile Bitmap atlas;
     int anim = IDLE, after = IDLE;
     boolean once;
@@ -51,7 +57,8 @@ final class Airi extends View {
 
     Airi(Context c, Typeface tf) {
         super(c);
-        scale = 1.15f * c.getResources().getDisplayMetrics().heightPixels / 1080f;
+        bigScale = 1.15f * c.getResources().getDisplayMetrics().heightPixels / 1080f;
+        scale = bigScale;
         bubbleBg.setColor(0xF02B2930);
         bubbleText.setColor(0xFFE6E1E5);
         bubbleText.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 15, getResources().getDisplayMetrics()));
@@ -138,7 +145,10 @@ final class Airi extends View {
                 a = Math.max(0, Math.min(1, a));
                 fading = a < 1f;
                 float pad = dp(16), padV = dp(11);
-                int maxW = (int) Math.max(dp(120), getWidth() - (x + w * 0.22f) - 2 * pad - dp(8));
+                // el globo va a la derecha; si no cabe (Airi cerca del borde), a la izquierda
+                float rightSpace = getWidth() - (x + w * 0.22f);
+                boolean leftSide = rightSpace < dp(280) && x > rightSpace;
+                int maxW = (int) Math.max(dp(120), (leftSide ? x - w * 0.22f : rightSpace) - 2 * pad - dp(8));
                 if (layout == null) {
                     float widest = 0;
                     for (String line : say.split("\n")) widest = Math.max(widest, bubbleText.measureText(line));
@@ -147,13 +157,14 @@ final class Airi extends View {
                 float lw = 0;
                 for (int i = 0; i < layout.getLineCount(); i++) lw = Math.max(lw, layout.getLineWidth(i));
                 float bw = lw + 2 * pad, bh = layout.getHeight() + 2 * padV;
-                float bx = x + w * 0.22f, by = Math.max(dp(2), top + dp(34) - bh) - (1 - a) * dp(8);
+                float bx = leftSide ? x - w * 0.22f - bw : x + w * 0.22f, by = Math.max(dp(2), top + dp(34) - bh) - (1 - a) * dp(8);
                 bubbleBg.setAlpha((int) (240 * a));
                 bubbleText.setAlpha((int) (255 * a));
                 float r = Math.min(bh / 2, dp(22));
                 tmp.set(bx, by, bx + bw, by + bh);
                 c.drawRoundRect(tmp, r, r, bubbleBg);
-                tmp.set(bx + dp(2), by + bh - dp(9), bx + dp(16), by + bh + dp(5));
+                if (leftSide) tmp.set(bx + bw - dp(16), by + bh - dp(9), bx + bw - dp(2), by + bh + dp(5));
+                else tmp.set(bx + dp(2), by + bh - dp(9), bx + dp(16), by + bh + dp(5));
                 c.drawOval(tmp, bubbleBg);
                 c.save();
                 c.translate(bx + pad, by + padV);

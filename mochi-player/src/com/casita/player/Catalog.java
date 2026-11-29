@@ -219,6 +219,16 @@ final class Catalog {
             return out;
         }
 
+        /** Búsqueda de películas para emparejar la cartelera de Muvix (resultados tal cual vienen de TMDB). */
+        List<JSONObject> searchMovie(String q, int year) throws CatalogException {
+            JSONObject r = year > 0 ? get("/search/movie", "query", q, "include_adult", "false", "year", String.valueOf(year))
+                    : get("/search/movie", "query", q, "include_adult", "false", "region", "CL");
+            List<JSONObject> out = new ArrayList<>();
+            JSONArray a = r.optJSONArray("results");
+            if (a != null) for (int i = 0; i < a.length() && i < 8; i++) { JSONObject o = a.optJSONObject(i); if (o != null) out.add(o); }
+            return out;
+        }
+
         private void addAll(List<Title> out, JSONArray a, Kind k, String keepId, String keepSrc) {
             if (a != null) for (int i = 0; i < a.length(); i++) { Title t = title(a.optJSONObject(i), k, keepId, keepSrc); if (t != null) out.add(t); }
         }

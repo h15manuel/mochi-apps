@@ -94,13 +94,13 @@ final class CatalogScreen {
 
         LinearLayout body = new LinearLayout(a);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(a.dp(36), a.dp(86), a.dp(36), a.dp(14));
+        body.setPadding(a.dp(36), a.dp(86), a.dp(36), a.dp(PlayerActivity.STRIP));
         body.setClipChildren(false); body.setClipToPadding(false);
 
         // buscador · Buscar · Volver al reproductor (a la izquierda queda el lugar de Airi)
         LinearLayout tools = new LinearLayout(a);
         tools.setGravity(Gravity.CENTER_VERTICAL);
-        tools.setPadding(a.dp(150), 0, 0, 0);
+        tools.setPadding(0, 0, 0, 0);
         tools.setClipChildren(false);
         search = new EditText(a);
         search.setSingleLine(true); search.setTextColor(PlayerActivity.TEXT); search.setHintTextColor(PlayerActivity.OVER);

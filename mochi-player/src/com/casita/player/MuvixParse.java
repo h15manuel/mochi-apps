@@ -29,6 +29,11 @@ final class MuvixParse {
         String code, title, poster, url, date;   // date: solo en próximos estrenos («jueves, 03 de diciembre de 2026»)
         boolean presale;
         final List<String> rooms = new ArrayList<>();   // salas especiales: «AERA», «MX4D»
+        /** De TMDB, si se encontró la película (carátula y fondo más rápidos y con más datos). */
+        String tPoster, tBackdrop, tOverview;
+        double tRating;
+        long tId;
+        String poster() { return tPoster != null ? tPoster : poster; }
     }
 
     static final class Show { String time, iso, buyUrl; }

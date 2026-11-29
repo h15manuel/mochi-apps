@@ -1,15 +1,15 @@
-# Inicio nuevo y cartelera de Muvix Talca (Mochi Player 2.0)
+# Inicio nuevo y cartelera de Muvix Talca (Mochi Player 2.1)
 
-## Inicio (pestaña Inicio)
+## Inicio (pestaña Inicio): solo cartelera y películas
 1. **Destacado**: tendencias de la semana de TMDB con su fondo grande; cambia solo cada 9 s (menos si el foco está encima).
    «Ver ahora» abre la película en BingeAPI (serie: su ficha para elegir episodio), «Ficha», ‹ ›.
-2. **Accesos rápidos**: Abrir enlace (m3u8, mp4, lista IPTV), Pegar y ver, Películas y series, Canales, Borrar caché.
-3. **Seguir viendo** (tus videos).
-4. **En cartelera · Muvix Talca**: carátulas con insignia PREVENTA y salas especiales (AERA, MX4D). OK → ficha con horarios.
-5. **Próximamente en Muvix**: con fecha de estreno.
-6. TMDB (con clave): Tendencias de la semana (con ranking), En cines de Chile, Próximos estrenos en Chile, Series en tendencia.
-   OK → ficha de Películas y series (ahí se ve con BingeAPI). Atrás vuelve al inicio.
-7. **Tus canales** (favoritos y recientes de IPTV), como antes.
+2. **En cartelera · Muvix Talca**: carátulas (de TMDB si se encontró la película) con insignia PREVENTA, salas especiales y nota.
+3. **Próximamente en Muvix**: con fecha de estreno.
+4. TMDB: Tendencias de la semana (con ranking), En cines de Chile, Próximos estrenos en Chile, Series en tendencia.
+5. **Buscar**: Películas y series; Actualizar (vuelve a leer Muvix y TMDB).
+
+Abrir enlace / Pegar y ver / Seguir viendo están en **Videos**; Tus canales, en **IPTV**.
+Airi camina por una franja propia al pie de la pantalla, debajo de lo que tiene el foco, sin tapar contenido.
 
 Datos: se muestra al instante lo último guardado y se refresca en segundo plano (TMDB cada 6 h, Muvix cada 30 min).
 
@@ -31,6 +31,11 @@ Muvix no tiene API: se leen sus páginas públicas, del mismo sistema de boleter
 - Cookies solo para muvix.cl (su boletería prueba si se aceptan). No sigue redirecciones a otros sitios.
 - Si Muvix cambia su web y deja de leerse, el inicio muestra «No pude leer la cartelera de Muvix» con «Actualizar»;
   lo demás sigue funcionando. Para arreglarlo: guardar de nuevo las páginas y ajustar `MuvixParse`.
+
+## Datos de TMDB para Muvix (MuvixTmdb)
+Cada título de Muvix se busca en TMDB (`/search/movie`, quitando «(INFINITY VISION)», «3D»…; un año entre paréntesis se usa
+como año). Se acepta si el título coincide (igual, uno contiene al otro, o la mitad de las palabras). Se guarda en caché:
+carátula, fondo, nota, sinopsis e ID. Los no encontrados se reintentan a los 3 días.
 
 ## Código de terceros
 `src/io/nayuki/qrcodegen/` — QR Code generator library (Java), © Project Nayuki, licencia MIT (aviso en cada archivo).
