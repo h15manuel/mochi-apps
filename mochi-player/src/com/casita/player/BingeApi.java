@@ -16,12 +16,28 @@ final class BingeApi {
 
     static final String HOST = "bingeapi.st";
     static final String BASE = "https://" + HOST + "/embed/";
-    /** Servidor que indica la documentación. Es solo una preferencia: el número no dice nada de la calidad. */
+    /** Servidor del ejemplo de la documentación (94 · Tarazed · 4K). */
     static final String DEFAULT_SERVER = "94";
+
+    /** Servidores que lista la documentación (bingeapi.com/docs, «servers»): número, nombre y calidad declarada. */
+    static final String[][] SERVERS = {
+        { "94", "Tarazed", "4K" }, { "80", "Sirius", "4K" }, { "84", "Wezen", "4K" }, { "87", "Yildun", "4K" }, { "88", "Nashira", "4K" },
+        { "81", "Aldebaran", "HD" }, { "82", "Fomalhaut", "HD" }, { "85", "Markab", "HD" }, { "86", "Vega", "HD" },
+        { "91", "Ogma", "HD" }, { "92", "Botein", "HD" }, { "93", "Mira", "HD" },
+    };
+
+    /** «servers»: uno o varios números separados por coma; se prueban en ese orden. */
+    static boolean validServers(String s) { return s != null && s.matches("\\d{1,4}(,\\d{1,4}){0,11}"); }
+
+    /** «94 · Tarazed · 4K» si está en la documentación; si no, el número. */
+    static String serverName(String n) {
+        for (String[] x : SERVERS) if (x[0].equals(n)) return x[0] + " · " + x[1] + " · " + x[2];
+        return n;
+    }
 
     /**
      * @param spanishSubs true agrega sub_lang=spa
-     * @param server      número de servidor preferido; null o vacío = no se pide ninguno (lo elige el sitio)
+     * @param server      servidores preferidos («94» o «94,88»); null o vacío = el orden del sitio
      * @return el URL, o null si el ID, la temporada o el episodio no son válidos
      */
     static String movie(String id, boolean spanishSubs, String server) {
@@ -30,14 +46,14 @@ final class BingeApi {
     }
 
     static String episode(String id, int season, int episode, boolean spanishSubs, String server) {
-        if (!Catalog.validId(id) || season < 0 || episode < 1) return null;
+        if (!Catalog.validId(id) || season < 1 || episode < 1) return null;   // temporada y episodio desde 1
         return params(Uri.parse(BASE).buildUpon().appendPath("tv").appendPath(id)
                 .appendPath(String.valueOf(season)).appendPath(String.valueOf(episode)), spanishSubs, server);
     }
 
     private static String params(Uri.Builder b, boolean subs, String server) {
         if (subs) b.appendQueryParameter("sub_lang", "spa");
-        if (server != null && server.matches("\\d{1,4}")) b.appendQueryParameter("servers", server);
+        if (validServers(server)) b.appendQueryParameter("servers", server);
         return b.build().toString();
     }
 

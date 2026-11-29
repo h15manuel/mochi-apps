@@ -45,6 +45,12 @@ import android.widget.TextView;
 /**
  * Abre un embed público de BingeAPI en un WebView a pantalla completa, manejable con el control.
  *
+ * Como indica la documentación (bingeapi.com/docs), el embed va en un iframe con
+ * allow="autoplay; fullscreen; picture-in-picture; encrypted-media", allowfullscreen y sin sandbox, dentro de una
+ * página mínima propia. Esa página habla con el reproductor por su API de postMessage (play, pause, toggle, seek,
+ * volume…) y recibe sus eventos (play, pause, time, buffering, serverchange, error); se los pasa a la app por un
+ * canal de mensajes privado (WebMessagePort), que los iframes no ven.
+ *
  * Qué hace y qué NO hace:
  * - Carga solo el URL de embed que arma {@link BingeApi} (dominio fijo bingeapi.st). Si llega otro, no abre nada.
  * - No lee, intercepta, copia ni guarda las direcciones de video (m3u8, MP4, DASH, segmentos) ni claves: el sitio
@@ -52,9 +58,9 @@ import android.widget.TextView;
  * - Una navegación de la página completa a otro dominio (redirecciones de publicidad, intent://) se bloquea, y las
  *   ventanas emergentes no se abren. Los iframes del propio embed cargan normalmente.
  *
- * Control: la cruceta mueve un puntero y OK hace clic donde está. Play/Pausa manda Espacio al reproductor de la
- * página; ⏩/⏪ mandan → / ←. MENÚ alterna entre puntero y flechas directas. Atrás sale de pantalla completa y,
- * después, vuelve al catálogo. Al apretar INICIO con un video puesto, sigue en imagen en imagen (PiP).
+ * Control: al empezar el video queda el «modo control» (OK pausa, ←/→ atrasa/adelanta 10 s, ↑/↓ volumen);
+ * MENÚ cambia al puntero (la cruceta lo mueve y OK hace clic, para menús del reproductor o la página de bienvenida).
+ * ▶❚❚ y ⏩/⏪ funcionan siempre. Atrás vuelve al catálogo. INICIO con un video puesto: imagen en imagen (PiP).
  *
  * Corre en su propio proceso (:web) para que el WebView no le quite memoria al reproductor.
  */
@@ -62,6 +68,8 @@ public final class EmbedActivity extends Activity {
     static final String TAG = "MochiEmbed";
     /** Contenido mixto HTTP en una página HTTPS: apagado. Encenderlo solo si el sitio lo necesita de verdad. */
     static final boolean ALLOW_MIXED_CONTENT = false;
+    /** Origen de la página propia que contiene el iframe (no es un sitio real; solo identifica la página). */
+    static final String HOST_PAGE = "https://mochi-player.casita/";
 
     static void start(Context c, String url, String title) {
         Intent i = new Intent(c, EmbedActivity.class).putExtra("url", url).putExtra("title", title);
@@ -78,8 +86,10 @@ public final class EmbedActivity extends Activity {
     TextView loadingText, errorText, hint, titleChip;
     String url, title;
     float cx, cy;
-    boolean pointerMode = true, pageLoaded;
+    boolean pointerMode = true, pageLoaded, playerReady, playing, userPicked;
     long lastMove;
+    double posSec, durSec, vol = 1;
+    android.webkit.WebMessagePort port;
 
     int dp(float v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics())); }
 
@@ -91,7 +101,7 @@ public final class EmbedActivity extends Activity {
         if (url == null || !BingeApi.isOwn(Uri.parse(url))) { Log.w(TAG, "URL no permitido"); finish(); return; }
         buildUi();
         immersive();
-        web.loadUrl(url);
+        loadHost();
     }
 
     // ---------------------------------------------------------------- interfaz
@@ -187,7 +197,7 @@ public final class EmbedActivity extends Activity {
         errorText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         errorBox.addView(errorText);
         LinearLayout er = new LinearLayout(this);
-        er.addView(button("Reintentar", () -> { errorBox.setVisibility(View.GONE); web.loadUrl(url); }));
+        er.addView(button("Reintentar", () -> { errorBox.setVisibility(View.GONE); loadHost(); }));
         TextView back = button("Volver", this::finish);
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2); bp.leftMargin = dp(12);
         er.addView(back, bp);
@@ -196,7 +206,7 @@ public final class EmbedActivity extends Activity {
         root.addView(errorBox, new FrameLayout.LayoutParams(dp(560), -2, Gravity.CENTER));
 
         // ayuda breve y puntero
-        hint = label("Cruceta: mover · OK: clic · ▶❚❚: pausa · MENÚ: flechas directas · Atrás: volver", 12, PlayerActivity.SUB);
+        hint = label("Cruceta: mover el puntero · OK: clic · ▶❚❚: pausa · MENÚ: modo control · Atrás: volver", 12, PlayerActivity.SUB);
         hint.setPadding(dp(16), dp(8), dp(16), dp(8));
         GradientDrawable hb = new GradientDrawable(); hb.setColor(0xCC1B1A1E); hb.setCornerRadius(dp(18));
         hint.setBackground(hb);
@@ -211,6 +221,96 @@ public final class EmbedActivity extends Activity {
             if (cx == 0 && cy == 0) { cx = (r - l) / 2f; cy = (bt - t) / 2f; placePointer(); }
         });
         setContentView(root);
+    }
+
+    /** La página propia: el iframe con el embed y el puente de postMessage (solo órdenes y eventos del reproductor). */
+    void loadHost() {
+        pageLoaded = false; playerReady = false;
+        if (port != null) { try { port.close(); } catch (Exception ignored) { } port = null; }
+        String src = android.text.Html.escapeHtml(url);
+        String html = "<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
+                + "<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}"
+                + "iframe{position:fixed;top:0;left:0;width:100%;height:100%;border:0}</style></head><body>"
+                + "<iframe id=p src=\"" + src + "\" width='100%' height='100%' frameborder=0"
+                + " allow='autoplay; fullscreen; picture-in-picture; encrypted-media' allowfullscreen></iframe>"
+                + "<script>(function(){var f=document.getElementById('p'),port=null,ready=false;"
+                // eventos del reproductor: solo los que vienen del iframe del embed
+                + "window.addEventListener('message',function(e){"
+                + "if(!port&&e.source===null&&e.data==='mochi'&&e.ports&&e.ports.length){port=e.ports[0];port.onmessage=function(m){"
+                + "try{var c=JSON.parse(m.data);if(!ready)return;var o={source:'bingeapi_player_command',command:String(c.c)};"
+                + "if(c.v!==undefined&&c.v!==null)o.value=c.v;f.contentWindow.postMessage(o,'*');}catch(x){}};return;}"
+                + "if(e.source!==f.contentWindow)return;var d=e.data;if(!d||d.source!=='bingeapi_player')return;ready=true;"
+                + "if(port)port.postMessage(JSON.stringify({e:String(d.event),i:d.info==null?null:String(d.info).slice(0,200)}));"
+                + "});})();</script></body></html>";
+        web.loadDataWithBaseURL(HOST_PAGE, html, "text/html", "utf-8", null);
+    }
+
+    /** Canal privado con la página propia: la app manda órdenes y recibe eventos. */
+    void openChannel() {
+        if (Build.VERSION.SDK_INT < 23 || web == null || port != null) return;
+        android.webkit.WebMessagePort[] ch = web.createWebMessageChannel();
+        port = ch[0];
+        port.setWebMessageCallback(new android.webkit.WebMessagePort.WebMessageCallback() {
+            @Override public void onMessage(android.webkit.WebMessagePort p, android.webkit.WebMessage m) { onPlayerEvent(m.getData()); }
+        }, h);
+        web.postWebMessage(new android.webkit.WebMessage("mochi", new android.webkit.WebMessagePort[] { ch[1] }), Uri.parse(HOST_PAGE));
+    }
+
+    /** Orden al reproductor (play, pause, toggle, seek, volume, mute, unmute…). false si todavía no está listo. */
+    boolean command(String c, Double v) {
+        if (port == null || !playerReady) return false;
+        try {
+            org.json.JSONObject o = new org.json.JSONObject().put("c", c);
+            if (v != null) o.put("v", v);
+            port.postMessage(new android.webkit.WebMessage(o.toString()));
+            return true;
+        } catch (Exception e) { return false; }
+    }
+
+    void onPlayerEvent(String json) {
+        String ev, info;
+        try { org.json.JSONObject o = new org.json.JSONObject(json); ev = o.optString("e"); info = o.isNull("i") ? null : o.optString("i"); }
+        catch (Exception e) { return; }
+        playerReady = true;
+        switch (ev) {
+            case "play":
+                playing = true; loadingBox.setVisibility(View.GONE);
+                if (pointerMode && !userPicked) setPointerMode(false, "Modo control: OK pausa · ←/→ 10 s · ↑/↓ volumen · MENÚ: puntero");
+                break;
+            case "pause": playing = false; break;
+            case "ended": playing = false; break;
+            case "time": posSec = num(info, posSec); break;
+            case "duration": durSec = num(info, durSec); break;
+            case "seek": posSec = num(info, posSec); break;
+            case "volume": vol = num(info, vol); break;
+            case "buffering":
+                boolean b = "true".equals(info);
+                loadingText.setText("Cargando…");
+                loadingBox.setVisibility(b ? View.VISIBLE : View.GONE);
+                break;
+            case "serverchange": if (info != null && !info.isEmpty()) flash("Servidor: " + info); break;
+            case "error": flash(info == null || info.isEmpty() ? "El reproductor avisó un error" : "Reproductor: " + info); break;
+            default: break;
+        }
+    }
+
+    static double num(String s, double def) { try { return Double.parseDouble(s); } catch (Exception e) { return def; } }
+
+    void seekBy(double sec) {
+        double to = Math.max(0, posSec + sec);
+        if (durSec > 0) to = Math.min(durSec - 1, to);
+        if (command("seek", to)) { posSec = to; flash((sec > 0 ? "⏩ " : "⏪ ") + clock(to) + (durSec > 0 ? " / " + clock(durSec) : "")); }
+    }
+
+    static String clock(double s) {
+        int t = (int) s, hh = t / 3600, mm = t / 60 % 60, ss = t % 60;
+        return hh > 0 ? String.format(java.util.Locale.ROOT, "%d:%02d:%02d", hh, mm, ss) : String.format(java.util.Locale.ROOT, "%d:%02d", mm, ss);
+    }
+
+    void setPointerMode(boolean on, String msg) {
+        pointerMode = on;
+        pointer.setVisibility(on ? View.VISIBLE : View.GONE);
+        if (msg != null) flash(msg);
     }
 
     void immersive() {
@@ -252,14 +352,15 @@ public final class EmbedActivity extends Activity {
         }
         @Override public void onPageFinished(WebView v, String u) {
             pageLoaded = true;
+            if (u != null && u.startsWith(HOST_PAGE)) openChannel();
             loadingBox.setVisibility(View.GONE);
             h.postDelayed(() -> titleChip.animate().alpha(0f).setDuration(600).start(), 4000);
         }
         @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
-            if (Build.VERSION.SDK_INT >= 23 && r.isForMainFrame()) showError("Sin conexión o el sitio no respondió.\n(" + e.getDescription() + ")");
+            if (Build.VERSION.SDK_INT >= 23 && (r.isForMainFrame() || url.equals(r.getUrl().toString()))) showError("Sin conexión o el sitio no respondió.\n(" + e.getDescription() + ")");
         }
         @Override public void onReceivedHttpError(WebView v, WebResourceRequest r, WebResourceResponse res) {
-            if (r.isForMainFrame()) showError(res.getStatusCode() == 404 ? "BingeAPI no tiene ese título o episodio." : "El sitio respondió con error " + res.getStatusCode() + ".");
+            if (r.isForMainFrame() || url.equals(r.getUrl().toString())) showError(res.getStatusCode() == 404 ? "BingeAPI no tiene ese título o episodio." : "El sitio respondió con error " + res.getStatusCode() + ".");
         }
         @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
             // el motor de la página se cerró (memoria): se sale sin arrastrar al resto
@@ -323,27 +424,48 @@ public final class EmbedActivity extends Activity {
         }
         if (web == null || errorBox.getVisibility() == View.VISIBLE) return super.dispatchKeyEvent(e);
         View target = customView != null ? customView : web;
+        boolean ok = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER;
         switch (k) {
-            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE: case KeyEvent.KEYCODE_MEDIA_PLAY: case KeyEvent.KEYCODE_MEDIA_PAUSE: case KeyEvent.KEYCODE_HEADSETHOOK:
-                if (down && e.getRepeatCount() == 0) sendKey(target, KeyEvent.KEYCODE_SPACE);
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE: case KeyEvent.KEYCODE_HEADSETHOOK:
+                if (down && e.getRepeatCount() == 0 && !command("toggle", null)) sendKey(target, KeyEvent.KEYCODE_SPACE);
                 return true;
-            case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD: case KeyEvent.KEYCODE_MEDIA_NEXT:
-                if (down) sendKey(target, KeyEvent.KEYCODE_DPAD_RIGHT);
+            case KeyEvent.KEYCODE_MEDIA_PLAY:
+                if (down && !command("play", null)) sendKey(target, KeyEvent.KEYCODE_SPACE);
                 return true;
-            case KeyEvent.KEYCODE_MEDIA_REWIND: case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
-                if (down) sendKey(target, KeyEvent.KEYCODE_DPAD_LEFT);
+            case KeyEvent.KEYCODE_MEDIA_PAUSE:
+                if (down && !command("pause", null)) sendKey(target, KeyEvent.KEYCODE_SPACE);
+                return true;
+            case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
+                if (down) { if (playerReady) seekBy(30); else sendKey(target, KeyEvent.KEYCODE_DPAD_RIGHT); }
+                return true;
+            case KeyEvent.KEYCODE_MEDIA_REWIND:
+                if (down) { if (playerReady) seekBy(-30); else sendKey(target, KeyEvent.KEYCODE_DPAD_LEFT); }
                 return true;
             case KeyEvent.KEYCODE_MENU:
                 if (down && e.getRepeatCount() == 0) {
-                    pointerMode = !pointerMode;
-                    pointer.setVisibility(pointerMode ? View.VISIBLE : View.GONE);
-                    flash(pointerMode ? "Puntero activado: la cruceta lo mueve" : "Flechas directas: la cruceta va al reproductor");
+                    userPicked = true;
+                    setPointerMode(!pointerMode, !pointerMode ? "Puntero: la cruceta lo mueve, OK hace clic"
+                            : playerReady ? "Modo control: OK pausa · ←/→ 10 s · ↑/↓ volumen" : "Flechas directas a la página");
                 }
                 return true;
             default: break;
         }
-        if (!pointerMode) return super.dispatchKeyEvent(e);
-        boolean ok = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER;
+        if (!pointerMode) {
+            if (!playerReady) return super.dispatchKeyEvent(e);   // sin la API: las flechas van a la página
+            if (ok) { if (down && e.getRepeatCount() == 0) command("toggle", null); return true; }
+            if (k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                if (down) seekBy((k == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1) * (e.getRepeatCount() < 5 ? 10 : 30));
+                return true;
+            }
+            if (k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN) {
+                if (down) {
+                    vol = Math.max(0, Math.min(1, vol + (k == KeyEvent.KEYCODE_DPAD_UP ? 0.1 : -0.1)));
+                    if (command("volume", vol)) flash("Volumen " + Math.round(vol * 100) + "%");
+                }
+                return true;
+            }
+            return super.dispatchKeyEvent(e);
+        }
         if (ok) { if (down && e.getRepeatCount() == 0) tap(target); return true; }
         int dx = k == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : k == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : 0;
         int dy = k == KeyEvent.KEYCODE_DPAD_UP ? -1 : k == KeyEvent.KEYCODE_DPAD_DOWN ? 1 : 0;
@@ -447,6 +569,7 @@ public final class EmbedActivity extends Activity {
 
     @Override protected void onDestroy() {
         h.removeCallbacksAndMessages(null);
+        if (port != null) { try { port.close(); } catch (Exception ignored) { } port = null; }
         if (web != null) {
             root.removeView(web);
             web.stopLoading();

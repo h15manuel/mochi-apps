@@ -1,6 +1,11 @@
 # Mochi Player — reproductor de streams para la tele (com.casita.player)
 
-## Versión actual: 1.3 (versionCode 4) — 28/11/2026
+## Versión actual: 1.4 (versionCode 5) — 28/11/2026
+- Ajustado a la documentación de BingeAPI: embed en iframe con sus atributos, control con su API de mensajes (OK pausa,
+  ←/→ 10 s, ↑/↓ volumen; MENÚ: puntero), avisos de servidor y de error del reproductor, lista de servidores documentados
+  (uno o varios en orden) y sin temporada 0.
+
+## Versión 1.3 (versionCode 4) — 28/11/2026
 - **Películas y series** (nuevo): buscar con Enter, resultados con imagen, nombre, año y tipo; en las series, temporada y
   episodio; subtítulos en español y servidor preferido (opcional). Se ve el **embed público de BingeAPI** en un WebView a
   pantalla completa (`EmbedActivity`, proceso `:web`), con puntero manejable con la cruceta y PiP. Metadatos de TMDB si hay

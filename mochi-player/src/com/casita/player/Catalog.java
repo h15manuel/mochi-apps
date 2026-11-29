@@ -207,18 +207,16 @@ final class Catalog {
 
         @Override public List<Season> seasons(Title s) throws CatalogException {
             JSONObject o = get("/tv/" + tmdbId(s));
-            List<Season> out = new ArrayList<>(), specials = new ArrayList<>();
+            List<Season> out = new ArrayList<>();
             JSONArray a = o.optJSONArray("seasons");
             if (a != null) for (int i = 0; i < a.length(); i++) {
                 JSONObject x = a.optJSONObject(i);
                 if (x == null) continue;
                 int n = x.optInt("season_number", -1);
-                if (n < 0) continue;
+                if (n < 1) continue;   // BingeAPI no tiene la temporada 0 (especiales)
                 String name = x.optString("name", "");
-                Season se = new Season(n, name.isEmpty() ? (n == 0 ? "Especiales" : "Temporada " + n) : name, x.optInt("episode_count", 0));
-                (n == 0 ? specials : out).add(se);
+                out.add(new Season(n, name.isEmpty() ? "Temporada " + n : name, x.optInt("episode_count", 0)));
             }
-            out.addAll(specials);   // los especiales al final
             return out;
         }
 

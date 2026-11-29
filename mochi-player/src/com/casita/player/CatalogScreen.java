@@ -589,7 +589,7 @@ final class CatalogScreen {
     /** "" = automático (no se pide servidor). Por defecto el de la documentación. */
     String server() { return a.prefs.getString("emb_server", BingeApi.DEFAULT_SERVER); }
 
-    String serverText() { String s = server(); return s.isEmpty() ? "Servidor: automático" : "Servidor preferido: " + s; }
+    String serverText() { String s = server(); return s.isEmpty() ? "Servidor: orden del sitio" : "Servidor: " + (s.contains(",") ? s.replace(",", " → ") : BingeApi.serverName(s)); }
 
     private void refreshOpts() {
         if (subsBtn == null) return;
@@ -602,16 +602,17 @@ final class CatalogScreen {
         refreshOpts();
     }
 
-    /** Preferencia opcional del servidor. Solo se manda el número: no dice nada de la calidad. */
+    /** Preferencia opcional del servidor: los de la documentación, el orden del sitio o una lista propia. */
     private void pickServer() {
         final String cur = server();
         List<PlayerActivity.Item> it = new ArrayList<>();
-        it.add(new PlayerActivity.Item(BingeApi.DEFAULT_SERVER + "  (el de la documentación)", BingeApi.DEFAULT_SERVER.equals(cur), () -> setServer(BingeApi.DEFAULT_SERVER)));
-        it.add(new PlayerActivity.Item("Automático  (que elija el sitio)", cur.isEmpty(), () -> setServer("")));
-        it.add(new PlayerActivity.Item("Otro número…", !cur.isEmpty() && !BingeApi.DEFAULT_SERVER.equals(cur), () ->
-                a.ask("Servidor preferido", "Número de servidor de BingeAPI (no indica la calidad)", "94", false, v -> {
-                    String n = v.trim();
-                    if (!n.matches("\\d{1,4}")) { a.toast("Escribe solo el número"); return; }
+        it.add(new PlayerActivity.Item("Orden del sitio  (sin preferencia)", cur.isEmpty(), () -> setServer("")));
+        for (final String[] x : BingeApi.SERVERS)
+            it.add(new PlayerActivity.Item(x[0] + "  ·  " + x[1] + "  ·  " + x[2], x[0].equals(cur), () -> setServer(x[0])));
+        it.add(new PlayerActivity.Item("Varios, en orden…", cur.contains(","), () ->
+                a.ask("Servidores preferidos", "Números separados por coma; se prueban en ese orden", "94,88,80", false, v -> {
+                    String n = v.replaceAll("\\s", "");
+                    if (!BingeApi.validServers(n)) { a.toast("Escribe números separados por coma"); return; }
                     setServer(n);
                 })));
         a.sheet("Servidor preferido", it);

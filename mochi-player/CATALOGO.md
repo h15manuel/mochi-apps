@@ -1,4 +1,4 @@
-# Películas y series (Mochi Player 1.3)
+# Películas y series (Mochi Player 1.4)
 
 Se abre desde la portada (Inicio → Accesos, Videos → Abrir) o, con un video puesto, desde el botón **Buscar** de los
 controles. Se busca, se elige y se ve el **embed público de BingeAPI** en un WebView a pantalla completa.
@@ -21,8 +21,19 @@ Serie:    https://bingeapi.st/embed/tv/{id}/{temporada}/{episodio}?sub_lang=spa&
 ```
 - `{id}`: el ID externo tal cual, IMDb (`tt…`) o TMDB (número). Si buscaste por IMDb, se usa ese ID.
 - `sub_lang=spa` solo si **Subtítulos en español** está activado (viene activado).
-- `servers=` es una **preferencia opcional**: 94 por defecto (el de la documentación), «Automático» (no se manda) u otro número.
-  El número no dice nada de la calidad.
+- `servers=` es una **preferencia opcional**: uno o varios números separados por coma, que el sitio prueba en ese orden.
+  Por defecto 94. La documentación (bingeapi.com/docs) declara: 4K → 94 Tarazed, 80 Sirius, 84 Wezen, 87 Yildun,
+  88 Nashira; HD → 81 Aldebaran, 82 Fomalhaut, 85 Markab, 86 Vega, 91 Ogma, 92 Botein, 93 Mira. «Orden del sitio» no manda nada.
+- Temporadas y episodios empiezan en 1: la temporada 0 (especiales) no existe en BingeAPI y no se ofrece.
+
+## iframe y API de mensajes (según la documentación)
+El embed va en un iframe con `allow="autoplay; fullscreen; picture-in-picture; encrypted-media"`, `allowfullscreen`,
+100 % de ancho y alto, sin borde y **sin `sandbox`**, dentro de una página mínima propia que carga el WebView.
+Esa página usa la API de postMessage del reproductor:
+- **Órdenes** (`source: "bingeapi_player_command"`): `toggle`, `play`, `pause`, `seek`, `volume`.
+- **Eventos** (`source: "bingeapi_player"`): `play`, `pause`, `time`, `duration`, `buffering`, `serverchange`, `error`…
+Los eventos llegan a la app por un canal privado (WebMessagePort) que solo tiene la página propia. Solo viajan
+órdenes y eventos del reproductor: ningún enlace de video.
 
 ## Lo que hace y lo que no hace el WebView
 - JavaScript, almacenamiento DOM, cookies (también las de terceros, para los iframes del embed), autoplay sin toque,
@@ -35,15 +46,16 @@ Serie:    https://bingeapi.st/embed/tv/{id}/{temporada}/{episodio}?sub_lang=spa&
 - Permisos de la página: solo contenido protegido (DRM) si el reproductor del sitio lo pide; cámara y micrófono, no.
 
 ### Control
-| Tecla | Qué hace |
-|---|---|
-| Cruceta | Mueve el puntero (más rápido si la mantienes); en el borde de arriba o abajo desplaza la página |
-| OK | Clic donde está el puntero |
-| ▶❚❚ | Espacio al reproductor de la página (pausa/sigue) |
-| ⏩ / ⏪ | → / ← al reproductor (adelanta / atrasa) |
-| MENÚ | Alterna puntero ↔ flechas directas a la página |
-| Atrás | Sale de pantalla completa; después vuelve a la búsqueda |
-| INICIO | Sigue en imagen en imagen (PiP), si la tele lo permite |
+Al empezar el video queda el **modo control**; **MENÚ** cambia al **puntero** (para menús del reproductor o la bienvenida).
+
+| Tecla | Modo control | Puntero |
+|---|---|---|
+| OK | Pausa / sigue | Clic donde está el puntero |
+| ← / → | Atrasa / adelanta 10 s (30 s si la mantienes) | Mueve el puntero |
+| ↑ / ↓ | Volumen | Mueve el puntero |
+| ▶❚❚ · ⏩ ⏪ | Pausa / sigue · ±30 s | igual |
+| Atrás | Sale de pantalla completa; después vuelve a la búsqueda | igual |
+| INICIO | Imagen en imagen (PiP), si la tele lo permite | igual |
 
 ## Búsqueda: TMDB o por ID
 **Sin clave de TMDB** (búsqueda manual): escribe un ID de IMDb (`tt0903747`) o de TMDB (`1396`) y pulsa Enter. Aparece
