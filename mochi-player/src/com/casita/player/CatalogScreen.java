@@ -192,7 +192,7 @@ final class CatalogScreen {
         grid.setClipToPadding(false);
         grid.setPadding(a.dp(4), a.dp(6), a.dp(4), a.dp(40));
         GradientDrawable ring = new GradientDrawable();
-        ring.setColor(Ui.alpha(Ui.PRIMARY, 0x1F)); ring.setCornerRadius(a.dp(16)); ring.setStroke(a.dp(2), PlayerActivity.FOCUS);
+        ring.setColor(0); ring.setCornerRadius(a.dp(16)); ring.setStroke(a.dp(2.5f), PlayerActivity.FOCUS);
         grid.setSelector(ring);
         grid.setDrawSelectorOnTop(true);
         adapter = new TitleAdapter();
@@ -325,7 +325,7 @@ final class CatalogScreen {
         episodes.setClipToPadding(false);
         episodes.setPadding(a.dp(4), a.dp(4), a.dp(4), a.dp(30));
         GradientDrawable ring = new GradientDrawable();
-        ring.setColor(Ui.alpha(Ui.PRIMARY, 0x1F)); ring.setCornerRadius(a.dp(16)); ring.setStroke(a.dp(2), PlayerActivity.FOCUS);
+        ring.setColor(0); ring.setCornerRadius(a.dp(16)); ring.setStroke(a.dp(2.5f), PlayerActivity.FOCUS);
         episodes.setSelector(ring);
         episodes.setDrawSelectorOnTop(true);
         epAdapter = new EpAdapter();
@@ -471,6 +471,7 @@ final class CatalogScreen {
         refreshOpts();
         root.bringToFront();
         a.airi.bringToFront();
+        if (root.getVisibility() != View.VISIBLE) Ui.pageIn(root);
         root.setVisibility(View.VISIBLE);
         a.airiBusy = false; a.airiHold = Long.MAX_VALUE / 2; a.updateAiri();
         if (detail.getVisibility() != View.VISIBLE && results.isEmpty() && lastQuery.isEmpty()) showIdle();

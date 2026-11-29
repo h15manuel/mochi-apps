@@ -23,24 +23,32 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Sistema de diseño de Mochi Player (Google TV + Material 3 Expressive, tema oscuro).
+ * Sistema de diseño de Mochi Player (Google TV, tema oscuro), con el lenguaje visual de Mochy Music para la tele
+ * (github.com/realidkroo/mochy-music, GPL-3.0; solo la idea visual, el código es propio): fondo negro, tarjetas casi
+ * negras, grises para lo secundario, foco blanco (anillo con separación en carátulas, inversión en botones), fondo
+ * grande que se funde y desenfoque barato (imagen achicada y difuminada, sin RenderEffect: la TCL es Android 11).
  * Todo color, tamaño de letra, espacio, radio, foco y animación sale de aquí; las pantallas no inventan los suyos.
- * Pensado para la TCL de 32 bits: nada de sombras reales ni desenfoques, solo superficies tonales y escalas.
  */
 final class Ui {
     private Ui() { }
 
-    // ---------------------------------------------------------------- color (esquema oscuro tonal, semilla lavanda)
+    // ---------------------------------------------------------------- color (negro y grises neutros, foco blanco)
 
-    static final int PRIMARY = 0xFFD0BCFF, ON_PRIMARY = 0xFF381E72;
-    static final int PRIMARY_CONTAINER = 0xFF4F378B, ON_PRIMARY_CONTAINER = 0xFFEADDFF;
-    static final int SECONDARY_CONTAINER = 0xFF4A4458, ON_SECONDARY_CONTAINER = 0xFFE8DEF8;
+    /** Principal: blanco (acciones, puntos, foco). ACCENT: el celeste de «lo actual» (progreso, horarios, elegido). */
+    static final int PRIMARY = 0xFFF5F5F5, ON_PRIMARY = 0xFF000000, ACCENT = 0xFF9AD0FF;
+    static final int PRIMARY_CONTAINER = 0xFF3A3A3A, ON_PRIMARY_CONTAINER = 0xFFFFFFFF;
+    /** Píldora tonal: blanco al 14 % (sobre el fondo o una imagen se ve como vidrio). */
+    static final int SECONDARY_CONTAINER = 0x24FFFFFF, ON_SECONDARY_CONTAINER = 0xFFFFFFFF;
+    /** Botón principal en reposo: blanco al 30 %; con foco pasa a blanco lleno. */
+    static final int BRIGHT = 0x4DFFFFFF;
     static final int TERTIARY = 0xFFEFB8C8;
-    /** Superficies de menor a mayor elevación (en M3 la elevación es tono, no sombra). */
-    static final int BG = 0xFF141218, SURFACE_LOW = 0xFF1D1B20, SURFACE = 0xFF211F26, SURFACE_HIGH = 0xFF2B2930, SURFACE_HIGHEST = 0xFF36343B;
-    static final int ON_SURFACE = 0xFFE6E0E9, ON_SURFACE_VARIANT = 0xFFCAC4D0, OUTLINE = 0xFF938F99, OUTLINE_VARIANT = 0xFF49454F;
-    /** Foco: superficie inversa (clara) con texto oscuro; se ve desde el sillón. */
-    static final int INVERSE_SURFACE = 0xFFECE6F0, INVERSE_ON = 0xFF1D1B20;
+    /** Superficies de menor a mayor elevación: negro y casi negros. */
+    static final int BG = 0xFF000000, SURFACE_LOW = 0xFF0E0E0E, SURFACE = 0xFF151515, SURFACE_HIGH = 0xFF1B1B1B, SURFACE_HIGHEST = 0xFF262626;
+    static final int ON_SURFACE = 0xFFFFFFFF, ON_SURFACE_VARIANT = 0xFFA8A8A8, OUTLINE = 0xFF6E6E6E, OUTLINE_VARIANT = 0xFF2A2A2A;
+    /** Vidrio de las píldoras y paneles flotantes (barra, ventanas): casi negro translúcido con borde fino. */
+    static final int GLASS = 0xE6151515, GLASS_EDGE = 0xFF2A2A2A;
+    /** Foco: blanco con texto negro; se ve desde el sillón. */
+    static final int INVERSE_SURFACE = 0xFFFFFFFF, INVERSE_ON = 0xFF000000;
     static final int SCRIM = 0xB3000000;
     /** Estados (en vivo, aviso, error, información, preventa). */
     static final int GREEN = 0xFFB7E4C0, PEACH = 0xFFFFD9B8, RED = 0xFFF2B8B5, BLUE = 0xFFB4CCFA, PINK = TERTIARY;
@@ -57,17 +65,19 @@ final class Ui {
     /** Área segura de la tele: 5 % del ancho (≈48 dp) y del alto (≈27 dp) en 16:9. */
     static final int SAFE_H = 48, SAFE_V = 27;
     static final int R_S = 8, R_M = 12, R_L = 16, R_XL = 28, R_FULL = 100;
-    /** Ancho de la barra lateral (Navigation Rail). */
-    static final int RAIL = 92;
+    /** Espacio que deja a la izquierda la barra lateral (píldora flotante de 54 dp + márgenes). */
+    static final int RAIL = 84;
 
     // ---------------------------------------------------------------- movimiento
 
-    static final int SHORT = 150, MEDIUM = 260, LONG = 420;
-    /** Muelle con un pequeño rebote (escala del foco). */
-    static final TimeInterpolator SPRING = x -> (float) (1 - Math.exp(-7.5 * x) * Math.cos(7.0 * x));
-    static final TimeInterpolator EMPHASIZED = new PathInterpolator(0.05f, 0.7f, 0.1f, 1f);
-    /** Escalas del foco según el tamaño del elemento: lo chico crece más que lo grande. */
-    static final float SCALE_CARD = 1.08f, SCALE_BUTTON = 1.06f, SCALE_ROW = 1.03f;
+    static final int SHORT = 150, MEDIUM = 260, LONG = 420, REVEAL = 520, FADE = 700;
+    /** Muelle firme, casi sin rebote (el foco se asienta rápido, como un control remoto bien hecho). */
+    static final TimeInterpolator SPRING = x -> (float) (1 - Math.exp(-8.0 * x) * Math.cos(5.0 * x));
+    /** La única curva de la tele: sale rápido y aterriza largo y suave. */
+    static final TimeInterpolator EASE = new PathInterpolator(0.2f, 0f, 0f, 1f);
+    static final TimeInterpolator EMPHASIZED = EASE;
+    /** Escalas del foco: carátulas 6 %, botones y píldoras 8 %, filas de una lista apenas. */
+    static final float SCALE_CARD = 1.06f, SCALE_BUTTON = 1.08f, SCALE_ROW = 1.02f;
 
     // ---------------------------------------------------------------- tipos de letra
 
@@ -98,10 +108,10 @@ final class Ui {
         return g;
     }
 
-    /** Contenedor elevado (paneles, diálogos): tono más alto y borde sutil. */
+    /** Contenedor flotante (paneles, ventanas, barra): vidrio casi negro con borde fino. */
     static GradientDrawable panel(float radius) {
-        GradientDrawable g = box(alpha(SURFACE_HIGH, 0xF5), radius);
-        g.setStroke(dp(1), OUTLINE_VARIANT);
+        GradientDrawable g = box(GLASS, radius);
+        g.setStroke(dp(1), GLASS_EDGE);
         return g;
     }
 
@@ -113,7 +123,7 @@ final class Ui {
 
     static TextView title(Context c, String s, float sp) {
         TextView t = label(c, s, sp, ON_SURFACE);
-        t.setTypeface(medium); t.setIncludeFontPadding(false);
+        t.setTypeface(medium); t.setIncludeFontPadding(false); t.setLetterSpacing(-0.02f);
         return t;
     }
 
@@ -129,8 +139,8 @@ final class Ui {
         final ValueAnimator[] an = { null };
         final ArgbEvaluator ev = new ArgbEvaluator();
         v.setOnFocusChangeListener((view, has) -> {
-            view.animate().scaleX(has ? scale : 1f).scaleY(has ? scale : 1f).translationZ(has ? dp(6) : 0)
-                    .setDuration(has ? LONG : MEDIUM).setInterpolator(has ? SPRING : EMPHASIZED).start();
+            view.animate().scaleX(has ? scale : 1f).scaleY(has ? scale : 1f)
+                    .setDuration(has ? LONG : MEDIUM).setInterpolator(has ? SPRING : EASE).start();
             if (an[0] != null) an[0].cancel();
             final int from = cur[0], to = has ? INVERSE_SURFACE : normal;
             final float fr = curR[0], tr = has ? dp(r2) : dp(r1);
@@ -161,6 +171,159 @@ final class Ui {
         t.setCompoundDrawablePadding(dp(S));
     }
 
+    // ---------------------------------------------------------------- foco de carátula (anillo con separación)
+
+    /**
+     * Anillo de foco de las carátulas: se dibuja por fuera de la imagen con una separación oscura, así se ve también
+     * sobre carátulas claras. Va de fondo de un marco con relleno = separación + grosor (ver {@link #ringFrame}).
+     */
+    static final class Ring extends Drawable {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF r = new RectF();
+        private final float radius, width;
+        private float amount;
+
+        Ring(float radiusDp) {
+            width = dp(2.5f);
+            radius = dp(radiusDp) + dp(3) + width / 2;
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(width); p.setColor(INVERSE_SURFACE);
+        }
+
+        void set(float a) { amount = a; invalidateSelf(); }
+
+        @Override public void draw(Canvas c) {
+            if (amount < 0.01f) return;
+            Rect b = getBounds();
+            r.set(b.left + width / 2, b.top + width / 2, b.right - width / 2, b.bottom - width / 2);
+            p.setAlpha(Math.round(255 * Math.min(1f, amount)));
+            c.drawRoundRect(r, radius, radius, p);
+        }
+
+        @Override public void setAlpha(int a) { }
+        @Override public void setColorFilter(ColorFilter cf) { }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
+    /** Separación entre la imagen y el anillo + grosor del anillo (dp). */
+    static final float RING_PAD = 5.5f;
+
+    /** Marco que envuelve la imagen de una carátula y lleva su anillo de foco. */
+    static android.widget.FrameLayout ringFrame(Context c, Ring ring) {
+        android.widget.FrameLayout f = new android.widget.FrameLayout(c);
+        int p = dp(RING_PAD);
+        f.setPadding(p, p, p, p);
+        f.setBackground(ring);
+        f.setClipChildren(false); f.setClipToPadding(false);
+        return f;
+    }
+
+    /** Foco de carátula: crece con muelle firme y aparece el anillo; los textos de abajo no se invierten. */
+    static void cardFocus(final View v, final Ring ring, final float scale) {
+        v.setFocusable(true); v.setClickable(true);
+        final ValueAnimator[] an = { null };
+        final float[] cur = { 0 };
+        v.setOnFocusChangeListener((view, has) -> {
+            view.animate().scaleX(has ? scale : 1f).scaleY(has ? scale : 1f)
+                    .setDuration(has ? LONG : MEDIUM).setInterpolator(has ? SPRING : EASE).start();
+            if (an[0] != null) an[0].cancel();
+            an[0] = ValueAnimator.ofFloat(cur[0], has ? 1f : 0f);
+            an[0].setDuration(has ? MEDIUM : SHORT); an[0].setInterpolator(EASE);
+            an[0].addUpdateListener(a -> { cur[0] = (float) a.getAnimatedValue(); ring.set(cur[0]); });
+            an[0].start();
+        });
+    }
+
+    // ---------------------------------------------------------------- movimiento de páginas y filas
+
+    /** Una fila o tarjeta que sube y aparece la primera vez que se muestra (nunca más en la misma visita). */
+    static void reveal(View v, int delayMs) {
+        v.animate().cancel();
+        v.setAlpha(0f); v.setTranslationY(dp(28));
+        v.animate().alpha(1f).translationY(0).setStartDelay(delayMs).setDuration(REVEAL).setInterpolator(EASE)
+                .withEndAction(() -> v.animate().setStartDelay(0)).start();
+    }
+
+    /** Una página que entra: aparece y crece apenas desde el 96 %. */
+    static void pageIn(View v) {
+        v.animate().cancel();
+        v.setAlpha(0f); v.setScaleX(0.96f); v.setScaleY(0.96f);
+        v.animate().alpha(1f).scaleX(1f).scaleY(1f).setStartDelay(0).setDuration(LONG).setInterpolator(EASE).start();
+    }
+
+    // ---------------------------------------------------------------- desenfoque (barato, sin RenderEffect)
+
+    /**
+     * Desenfoque de caja en 3 pasadas (se parece a un gaussiano) sobre una imagen YA achicada. Pensado para imágenes
+     * de unos 200 px de ancho: en la TCL tarda unos pocos milisegundos. Devuelve una copia ARGB_8888.
+     */
+    static android.graphics.Bitmap blur(android.graphics.Bitmap src, int radius) {
+        android.graphics.Bitmap b = src.copy(android.graphics.Bitmap.Config.ARGB_8888, true);
+        if (b == null) return null;
+        int w = b.getWidth(), hh = b.getHeight();
+        int[] px = new int[w * hh], tmp = new int[w * hh];
+        b.getPixels(px, 0, w, 0, 0, w, hh);
+        for (int pass = 0; pass < 3; pass++) {
+            boxH(px, tmp, w, hh, radius);
+            boxV(tmp, px, w, hh, radius);
+        }
+        b.setPixels(px, 0, w, 0, 0, w, hh);
+        return b;
+    }
+
+    private static void boxH(int[] in, int[] out, int w, int h, int r) {
+        int div = r * 2 + 1;
+        for (int y = 0; y < h; y++) {
+            int row = y * w, a = 0, rr = 0, g = 0, bb = 0;
+            for (int i = -r; i <= r; i++) {
+                int c = in[row + Math.max(0, Math.min(w - 1, i))];
+                a += c >>> 24; rr += (c >> 16) & 255; g += (c >> 8) & 255; bb += c & 255;
+            }
+            for (int x = 0; x < w; x++) {
+                out[row + x] = ((a / div) << 24) | ((rr / div) << 16) | ((g / div) << 8) | (bb / div);
+                int c1 = in[row + Math.min(w - 1, x + r + 1)], c0 = in[row + Math.max(0, x - r)];
+                a += (c1 >>> 24) - (c0 >>> 24); rr += ((c1 >> 16) & 255) - ((c0 >> 16) & 255);
+                g += ((c1 >> 8) & 255) - ((c0 >> 8) & 255); bb += (c1 & 255) - (c0 & 255);
+            }
+        }
+    }
+
+    private static void boxV(int[] in, int[] out, int w, int h, int r) {
+        int div = r * 2 + 1;
+        for (int x = 0; x < w; x++) {
+            int a = 0, rr = 0, g = 0, bb = 0;
+            for (int i = -r; i <= r; i++) {
+                int c = in[Math.max(0, Math.min(h - 1, i)) * w + x];
+                a += c >>> 24; rr += (c >> 16) & 255; g += (c >> 8) & 255; bb += c & 255;
+            }
+            for (int y = 0; y < h; y++) {
+                out[y * w + x] = ((a / div) << 24) | ((rr / div) << 16) | ((g / div) << 8) | (bb / div);
+                int c1 = in[Math.min(h - 1, y + r + 1) * w + x], c0 = in[Math.max(0, y - r) * w + x];
+                a += (c1 >>> 24) - (c0 >>> 24); rr += ((c1 >> 16) & 255) - ((c0 >> 16) & 255);
+                g += ((c1 >> 8) & 255) - ((c0 >> 8) & 255); bb += (c1 & 255) - (c0 & 255);
+            }
+        }
+    }
+
+    /**
+     * Foto achicada de lo que se ve en una vista (para el vidrio esmerilado detrás de las ventanas), ya desenfocada.
+     * null si la vista no tiene tamaño o no hay memoria.
+     */
+    static android.graphics.Bitmap frosted(View v) {
+        int w = v.getWidth(), hh = v.getHeight();
+        if (w <= 0 || hh <= 0) return null;
+        try {
+            float k = 200f / w;
+            android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(200, Math.max(1, Math.round(hh * k)), android.graphics.Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(b);
+            c.drawColor(BG);
+            c.scale(k, k);
+            v.draw(c);
+            android.graphics.Bitmap out = blur(b, 4);
+            b.recycle();
+            return out;
+        } catch (Throwable e) { return null; }
+    }
+
     // ---------------------------------------------------------------- íconos vectoriales (rejilla de 24, trazo 2)
 
     /** Íconos dibujados con trazos al estilo Material Symbols (redondeados); se tiñen con setColor. */
@@ -168,7 +331,7 @@ final class Ui {
         static final String HOME = "home", SEARCH = "search", TV = "tv", VIDEOS = "videos", ADD = "add", LIST = "list", STAR = "star",
                 SETTINGS = "settings", REFRESH = "refresh", KEY = "key", LINK = "link", PASTE = "paste", CLEAN = "clean", MOVIE = "movie",
                 FOLDER = "folder", PLAY = "play", INFO = "info", BACK = "back", SUBS = "subs", SPEED = "speed", FIT = "fit",
-                STORAGE = "storage", LIVE = "live", HD = "hd", TICKET = "ticket", QR = "qr", CHECK = "check";
+                STORAGE = "storage", LIVE = "live", HD = "hd", TICKET = "ticket", QR = "qr", CHECK = "check", CHEVRON = "chevron";
         private static final Map<String, Path[]> CACHE = new HashMap<>();
         /** Símbolos de texto que se dibujan como ícono vectorial. */
         private static final Map<String, String> ALIAS = new HashMap<>();
@@ -326,6 +489,9 @@ final class Ui {
                     break;
                 case CHECK:
                     poly(s, false, 5, 12.5f, 10, 17.5f, 19.5f, 7);
+                    break;
+                case CHEVRON:
+                    poly(s, false, 9.5f, 6, 15.5f, 12, 9.5f, 18);
                     break;
                 default:
                     CACHE.put(n, null);

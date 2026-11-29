@@ -181,6 +181,7 @@ final class CineScreen {
         a.hideOverlay();
         a.closeAsk(); a.closeSheet();
         a.home.setVisibility(View.GONE);
+        if (root.getVisibility() != View.VISIBLE) Ui.pageIn(root);
         root.setVisibility(View.VISIBLE);
         root.bringToFront();
         a.airi.bringToFront();

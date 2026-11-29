@@ -85,7 +85,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     static final String TAG = "MochiPlayer";
     static final int PROG = 0, HLS = 1, DASH = 2, RTSP = 3, IPTV = 4;
     // Colores y movimiento: alias de los tokens del sistema de diseño (Ui.java)
-    static final int ACCENT = Ui.PRIMARY, PINK = Ui.PINK, BASE = Ui.BG, CRUST = Ui.INVERSE_ON, SURFACE = Ui.SURFACE_HIGHEST,
+    static final int ACCENT = Ui.ACCENT, PINK = Ui.PINK, BASE = Ui.BG, CRUST = Ui.INVERSE_ON, SURFACE = Ui.SURFACE_HIGHEST,
             OVER = Ui.OUTLINE, TEXT = Ui.ON_SURFACE, SUB = Ui.ON_SURFACE_VARIANT, GREEN = Ui.GREEN, RED = Ui.RED, PEACH = Ui.PEACH, BLUE = Ui.BLUE;
     static final int SURFACE_A = Ui.alpha(Ui.SURFACE_HIGH, 0xF2), SURFACE_B = Ui.alpha(Ui.SURFACE, 0xF0), OUTLINE = Ui.OUTLINE_VARIANT,
             CARD = Ui.SURFACE_HIGH, FOCUS = Ui.INVERSE_SURFACE;
@@ -1264,7 +1264,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         grid.setClipToPadding(false);
         grid.setPadding(dp(4), dp(6), dp(4), dp(40));
         GradientDrawable ring = new GradientDrawable();
-        ring.setColor(Ui.alpha(Ui.PRIMARY, 0x1F)); ring.setCornerRadius(dp(16)); ring.setStroke(dp(2), FOCUS);
+        ring.setColor(Ui.alpha(Ui.PRIMARY, 0x14)); ring.setCornerRadius(dp(16)); ring.setStroke(dp(2.5f), FOCUS);
         grid.setSelector(ring);
         grid.setDrawSelectorOnTop(true);
         chanAdapter = new ChanAdapter();
@@ -1979,20 +1979,21 @@ public class PlayerActivity extends Activity implements Player.Listener {
     TextView label(String s, float sp, int color) {
         TextView t = new TextView(this);
         t.setText(s); t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp); t.setTextColor(color); t.setTypeface(mono);
+        t.setLetterSpacing(-0.01f);
         return t;
     }
 
-    /** Botón tonal (M3): contenedor secundario; al enfocarlo, superficie inversa. */
+    /** Botón píldora: blanco translúcido (vidrio) y, al enfocarlo, blanco lleno con letras negras. */
     TextView button(String s, final Runnable r) { return button(null, s, r, false); }
 
     TextView button(String icon, String s, final Runnable r) { return button(icon, s, r, false); }
 
     /**
      * Botón grande para la cruceta. icon: ícono vectorial a la izquierda (Ui.Icon) o null; filled: acción principal
-     * (relleno con el color primario) o tonal.
+     * (blanco al 30 %) o tonal (blanco al 14 %). La forma sigue siendo píldora con foco.
      */
     TextView button(String icon, String s, final Runnable r, boolean filled) {
-        int fg = filled ? Ui.ON_PRIMARY : Ui.ON_SECONDARY_CONTAINER, bgc = filled ? Ui.PRIMARY : Ui.SECONDARY_CONTAINER;
+        int fg = Ui.ON_SECONDARY_CONTAINER, bgc = filled ? Ui.BRIGHT : Ui.SECONDARY_CONTAINER;
         final TextView t = label(s, Ui.BODY, fg);
         t.setTypeface(monoB); t.setIncludeFontPadding(false);
         t.setGravity(Gravity.CENTER_VERTICAL);
@@ -2002,7 +2003,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (icon != null) Ui.lead(t, icon, 20);
         GradientDrawable bg = box(bgc, 22);
         t.setBackground(bg);
-        expressive(t, bg, bgc, 22, 14, Ui.SCALE_BUTTON, new TextView[] { t }, new int[] { fg });
+        expressive(t, bg, bgc, 22, 22, Ui.SCALE_BUTTON, new TextView[] { t }, new int[] { fg });
         t.setOnClickListener(v -> { bump(); lastBtn = t; if (r != null) r.run(); });
         return t;
     }
@@ -2139,6 +2140,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         // Airi mira lo seleccionado y se aparta si lo tapa (después de que la lista termina de desplazarse)
         root.getViewTreeObserver().addOnGlobalFocusChangeListener((o, n) -> {
             h.removeCallbacks(airiTrack); h.postDelayed(airiTrack, 180);
+            h.removeCallbacks(artFollow); h.postDelayed(artFollow, 350);
             if (n != null && homeRows != null && inside(n, homeRows)) lastHomeFocus = n;
         });
         airi.setVisibility(View.INVISIBLE);
@@ -2213,8 +2215,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
     AlignScroll homeScroll;
     TextView clockView, pageTitle;
     final View[] railItems = new View[RAIL_TAB.length];
-    final View[] railPills = new View[RAIL_TAB.length];
-    final TextView[] railLabels = new TextView[RAIL_TAB.length];
     final Ui.Icon[] railIcons = new Ui.Icon[RAIL_TAB.length];
     int tab;
     boolean homeGreeted;
@@ -2256,9 +2256,16 @@ public class PlayerActivity extends Activity implements Player.Listener {
         }
     }
 
+    /** Fondo grande del inicio (imagen de lo elegido + brillo desenfocado), detrás de las filas. */
+    Backdrop backdrop;
+    /** Nombre del destino de la barra, en una píldora al lado de la barra mientras está elegido. */
+    TextView railTip;
+
     void buildHome() {
         FrameLayout hr = new FrameLayout(this);
         hr.setBackgroundColor(BASE);
+        backdrop = new Backdrop(this);
+        hr.addView(backdrop, new FrameLayout.LayoutParams(-1, -1));
 
         // contenido (a la derecha de la barra)
         FrameLayout content = new FrameLayout(this);
@@ -2268,49 +2275,61 @@ public class PlayerActivity extends Activity implements Player.Listener {
         homeScroll.setVerticalScrollBarEnabled(false);
         homeScroll.setClipChildren(false);
         homeScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        // las filas se desvanecen al pasar bajo la cabecera (borde transparente: el fondo sigue viéndose)
+        homeScroll.setVerticalFadingEdgeEnabled(true);
+        homeScroll.setFadingEdgeLength(dp(28));
+        homeScroll.setOnScrollChangeListener((v, x, y, ox, oy) -> backdrop.setScrolled(y));
         homeRows = new LinearLayout(this);
         homeRows.setOrientation(LinearLayout.VERTICAL);
-        homeRows.setPadding(dp(Ui.XL), dp(HEAD), dp(Ui.SAFE_H), dp(Ui.SAFE_V + 40));
+        homeRows.setPadding(dp(Ui.XL), dp(TOP_PAD), dp(Ui.SAFE_H), dp(Ui.SAFE_V + 40));
         homeRows.setClipChildren(false); homeRows.setClipToPadding(false);
         homeScroll.addView(homeRows);
-        homeScroll.inset = dp(HEAD);
-        content.addView(homeScroll, new FrameLayout.LayoutParams(-1, -1));
-
-        // las filas se esconden bajo la cabecera al subir
-        View fade = new View(this);
-        fade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] { BASE, BASE, BASE, Ui.alpha(BASE, 0xCC), Ui.alpha(BASE, 0) }));
-        content.addView(fade, new FrameLayout.LayoutParams(-1, dp(HEAD + 8), Gravity.TOP));
+        homeScroll.inset = dp(TOP_PAD);
+        FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(-1, -1);
+        slp.topMargin = dp(HEAD - TOP_PAD);
+        content.addView(homeScroll, slp);
 
         // cabecera: nombre de la sección a la izquierda; hora y marca a la derecha
         pageTitle = label("Inicio", Ui.HEADLINE, TEXT);
-        pageTitle.setTypeface(monoB); pageTitle.setIncludeFontPadding(false);
+        pageTitle.setTypeface(monoB); pageTitle.setIncludeFontPadding(false); pageTitle.setLetterSpacing(-0.04f);
         FrameLayout.LayoutParams pt = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
         pt.setMargins(dp(Ui.XL + 4), dp(Ui.SAFE_V), 0, 0);
         content.addView(pageTitle, pt);
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setBackground(Ui.panel(Ui.R_FULL));
+        head.setPadding(dp(Ui.L), dp(7), dp(Ui.L), dp(7));
         clockView = label("", Ui.LABEL, SUB);
         clockView.setPadding(0, 0, dp(Ui.M), 0);
         head.addView(clockView);
-        TextView brand = label("Mochi Player", Ui.TITLE, TEXT);
+        TextView brand = label("Mochi Player", Ui.LABEL, TEXT);
         brand.setTypeface(monoB);
         head.addView(brand);
         FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
-        hp.setMargins(0, dp(Ui.SAFE_V + 4), dp(Ui.SAFE_H), 0);
+        hp.setMargins(0, dp(Ui.SAFE_V - 2), dp(Ui.SAFE_H), 0);
         content.addView(head, hp);
         FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(-1, -1);
         clp.leftMargin = dp(Ui.RAIL);
         hr.addView(content, clp);
 
-        // barra lateral (Navigation Rail): logo arriba y los destinos con ícono y nombre
+        // barra lateral: una píldora de vidrio flotante, centrada, solo con íconos
         rail = new LinearLayout(this);
         rail.setOrientation(LinearLayout.VERTICAL);
-        rail.setGravity(Gravity.CENTER);
-        rail.setBackgroundColor(Ui.SURFACE_LOW);
-        rail.setPadding(0, dp(Ui.SAFE_V), 0, dp(Ui.SAFE_V));
+        rail.setGravity(Gravity.CENTER_HORIZONTAL);
+        rail.setBackground(Ui.panel(27));
+        rail.setPadding(dp(5), dp(5), dp(5), dp(5));
         rail.setClipChildren(false); rail.setClipToPadding(false);
-        for (int i = 0; i < RAIL_TAB.length; i++) rail.addView(railItem(i), railLp());
-        hr.addView(rail, new FrameLayout.LayoutParams(dp(Ui.RAIL), -1, Gravity.START));
+        for (int i = 0; i < RAIL_TAB.length; i++) rail.addView(railItem(i), railLp(i));
+        FrameLayout.LayoutParams rlp = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL | Gravity.START);
+        rlp.leftMargin = dp(RAIL_X);
+        hr.addView(rail, rlp);
+        railTip = label("", Ui.LABEL, TEXT);
+        railTip.setTypeface(monoB); railTip.setIncludeFontPadding(false);
+        railTip.setPadding(dp(Ui.M + 2), dp(7), dp(Ui.M + 2), dp(7));
+        railTip.setBackground(Ui.panel(Ui.R_FULL));
+        railTip.setAlpha(0f);
+        railTip.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        hr.addView(railTip, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START));
 
         homeInfo = label("", 12, Ui.OUTLINE);
         buildDialogs();
@@ -2320,36 +2339,29 @@ public class PlayerActivity extends Activity implements Player.Listener {
         root.addView(hr, new FrameLayout.LayoutParams(-1, -1));
     }
 
-    LinearLayout.LayoutParams railLp() {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(76), -2);
-        lp.bottomMargin = dp(Ui.S);
+    /** Margen izquierdo de la píldora de la barra y lo que el contenido deja arriba sobre la primera fila (dp). */
+    static final int RAIL_X = 22, TOP_PAD = 14;
+
+    LinearLayout.LayoutParams railLp(int i) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(44), dp(48));
+        if (i > 0) lp.topMargin = dp(6);
         return lp;
     }
 
-    /** Destino de la barra: píldora con ícono y el nombre debajo (M3). */
+    /** Destino de la barra: solo el ícono (su nombre aparece al lado mientras está elegido). */
     View railItem(final int i) {
-        final LinearLayout it = new LinearLayout(this);
-        it.setOrientation(LinearLayout.VERTICAL);
-        it.setGravity(Gravity.CENTER_HORIZONTAL);
-        it.setPadding(0, dp(Ui.S), 0, dp(Ui.S));
-        it.setBackground(box(0, 20));
+        final FrameLayout it = new FrameLayout(this);
+        it.setBackground(box(0, 18));
         it.setFocusable(true); it.setClickable(true);
-        FrameLayout pill = new FrameLayout(this);
-        pill.setBackground(box(0, 16));
-        View ic = Ui.icon(this, RAIL_ICON[i], SUB, 24);
-        pill.addView(ic, new FrameLayout.LayoutParams(-1, -1));
-        it.addView(pill, new LinearLayout.LayoutParams(dp(56), dp(32)));
-        TextView lb = label(RAIL_NAME[i], 12, SUB);
-        lb.setTypeface(monoB); lb.setIncludeFontPadding(false);
-        lb.setGravity(Gravity.CENTER); lb.setSingleLine(true);
-        lb.setPadding(0, dp(Ui.XS + 2), 0, 0);
-        it.addView(lb, new LinearLayout.LayoutParams(-1, -2));
+        View ic = Ui.icon(this, RAIL_ICON[i], SUB, 20);
+        it.addView(ic, new FrameLayout.LayoutParams(-1, -1));
         it.setContentDescription(RAIL_NAME[i]);
-        railItems[i] = it; railPills[i] = pill; railLabels[i] = lb; railIcons[i] = (Ui.Icon) ic.getTag();
+        railItems[i] = it; railIcons[i] = (Ui.Icon) ic.getTag();
         it.setOnFocusChangeListener((v, has) -> {
             v.animate().scaleX(has ? Ui.SCALE_BUTTON : 1f).scaleY(has ? Ui.SCALE_BUTTON : 1f)
-                    .setDuration(has ? Ui.LONG : Ui.MEDIUM).setInterpolator(has ? Ui.SPRING : Ui.EMPHASIZED).start();
+                    .setDuration(has ? Ui.LONG : Ui.MEDIUM).setInterpolator(has ? Ui.SPRING : Ui.EASE).start();
             railStyle(i);
+            railTip(has ? i : -1);
             if (!has) return;
             if (RAIL_TAB[i] >= 0) selectTab(RAIL_TAB[i], true);
             else if (!adminBusy()) airiNote("Busca películas y series\npor título o ID 🔎");
@@ -2363,18 +2375,36 @@ public class PlayerActivity extends Activity implements Player.Listener {
         return it;
     }
 
+    /** Muestra el nombre del destino i al lado de la barra (o lo esconde con -1). */
+    void railTip(int i) {
+        if (railTip == null) return;
+        if (i < 0) {
+            // si el foco pasa a otro destino, ese lo vuelve a mostrar
+            rail.post(() -> { View f = getCurrentFocus(); if (f == null || f.getParent() != rail) railTip.animate().alpha(0f).translationX(-dp(8)).setDuration(Ui.SHORT).setInterpolator(Ui.EASE).start(); });
+            return;
+        }
+        View it = railItems[i];
+        railTip.setText(RAIL_NAME[i]);
+        railTip.measure(0, 0);
+        float y = rail.getTop() + rail.getPaddingTop() + it.getTop() + (it.getHeight() - railTip.getMeasuredHeight()) / 2f;
+        boolean was = railTip.getAlpha() > 0.5f;
+        railTip.setX(rail.getRight() + dp(10));
+        if (was) railTip.animate().y(y).alpha(1f).translationX(0).setDuration(Ui.MEDIUM).setInterpolator(Ui.EASE).start();
+        else {
+            railTip.setY(y); railTip.setTranslationX(-dp(8));
+            railTip.animate().alpha(1f).translationX(0).setDuration(Ui.MEDIUM).setInterpolator(Ui.EASE).start();
+        }
+    }
+
     int railOf(int t) { for (int i = 0; i < RAIL_TAB.length; i++) if (RAIL_TAB[i] == t) return i; return 0; }
 
-    /** Colores del destino según su estado real: con foco (inversa), elegido (píldora tonal) o normal. */
+    /** Colores del destino según su estado real: con foco (blanco, ícono negro), elegido (gris) o normal. */
     void railStyle(int i) {
         View it = railItems[i];
         if (it == null) return;
         boolean f = it.isFocused(), sel = RAIL_TAB[i] == tab && RAIL_TAB[i] >= 0;
-        ((GradientDrawable) it.getBackground()).setColor(f ? FOCUS : 0);
-        ((GradientDrawable) railPills[i].getBackground()).setColor(!f && sel ? Ui.SECONDARY_CONTAINER : 0);
-        int fg = f ? CRUST : sel ? Ui.ON_SECONDARY_CONTAINER : SUB;
-        railIcons[i].setColor(fg);
-        railLabels[i].setTextColor(f ? CRUST : sel ? TEXT : SUB);
+        ((GradientDrawable) it.getBackground()).setColor(f ? FOCUS : sel ? Ui.SURFACE_HIGHEST : 0);
+        railIcons[i].setColor(f ? CRUST : sel ? TEXT : SUB);
     }
 
     /** Posición de Airi al llegar a cada sección (camina por abajo, a la derecha de la barra). */
@@ -2391,9 +2421,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
         tab = i;
         markTabs();
         homeScroll.scrollTo(0, 0);
+        revealNext = true;
+        if (backdrop != null) backdrop.show(i == 0 && heroNow() != null ? heroArt(heroNow()) : null, Images.BACKDROP);
         fillHome(false);
-        homeRows.setAlpha(0f); homeRows.setTranslationY(dp(24));
-        homeRows.animate().alpha(1f).translationY(0).setDuration(Ui.LONG).setInterpolator(Ui.EMPHASIZED).start();
         if (!animate) { airi.placeAt(tabX(i)); return; }
         airi.moveTo(tabX(i));
         airi.play(Airi.WORK, false, Airi.IDLE);
@@ -2576,6 +2606,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     /** Abre una ventana con velo y una entrada con muelle (crece desde 92 %). */
     void showDialog(View box) {
         boolean was = scrim.getVisibility() == View.VISIBLE;
+        if (!was) frost();
         scrim.setVisibility(View.VISIBLE);
         scrim.bringToFront();
         if (!was) { scrim.setAlpha(0f); scrim.animate().alpha(1f).setDuration(Ui.MEDIUM).start(); }
@@ -2583,6 +2614,20 @@ public class PlayerActivity extends Activity implements Player.Listener {
         box.setVisibility(View.VISIBLE);
         box.setAlpha(0f); box.setScaleX(0.92f); box.setScaleY(0.92f);
         box.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(Ui.LONG).setInterpolator(Ui.SPRING).start();
+    }
+
+    /**
+     * Velo esmerilado: lo de atrás, desenfocado y oscurecido. Solo sobre la portada, el buscador o la cartelera (sobre
+     * un video la foto saldría negra: ahí queda el velo oscuro de siempre).
+     */
+    void frost() {
+        boolean menus = home.getVisibility() == View.VISIBLE || (catalog != null && catalog.isOpen()) || (cine != null && cine.isOpen());
+        Bitmap b = menus ? Ui.frosted(root) : null;
+        if (b == null) { scrim.setBackgroundColor(Ui.SCRIM); return; }
+        android.graphics.drawable.BitmapDrawable bd = new android.graphics.drawable.BitmapDrawable(getResources(), b);
+        bd.setFilterBitmap(true);
+        scrim.setBackground(new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[] {
+                bd, new android.graphics.drawable.ColorDrawable(0x8C000000) }));
     }
 
     void closeAsk() {
@@ -2638,10 +2683,12 @@ public class PlayerActivity extends Activity implements Player.Listener {
         tl.setGravity(Gravity.BOTTOM);
         tl.setGravity(Gravity.CENTER_VERTICAL);
         tl.setPadding(dp(Ui.XS), dp(Ui.L), 0, dp(2));
-        TextView t = label(title, Ui.TITLE_L - 1, TEXT);
-        t.setTypeface(monoB); t.setIncludeFontPadding(false);
+        // título chico, gris claro y con su flechita, como las filas de la tele de Mochy
+        TextView t = label(title, Ui.TITLE, 0xFFD6D6D6);
+        t.setTypeface(monoB); t.setIncludeFontPadding(false); t.setLetterSpacing(-0.02f);
         tl.addView(t);
-        if (hint != null) { TextView hv = label(hint, Ui.CAPTION + 1, OVER); hv.setPadding(dp(Ui.M), 0, 0, 0); hv.setSingleLine(true); hv.setEllipsize(TextUtils.TruncateAt.END); tl.addView(hv); }
+        tl.addView(Ui.icon(this, Ui.Icon.CHEVRON, 0xFF9E9E9E, 14), new LinearLayout.LayoutParams(dp(18), dp(18)));
+        if (hint != null) { TextView hv = label(hint, Ui.CAPTION + 1, Ui.OUTLINE); hv.setPadding(dp(Ui.S), 0, 0, 0); hv.setSingleLine(true); hv.setEllipsize(TextUtils.TruncateAt.END); tl.addView(hv); }
         homeRows.addView(tl);
         HorizontalScrollView hs = new HorizontalScrollView(this);
         hs.setHorizontalScrollBarEnabled(false);
@@ -2664,12 +2711,15 @@ public class PlayerActivity extends Activity implements Player.Listener {
               float progress, final Runnable click, final Runnable longClick, final String note) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(dp(6), dp(6), dp(6), dp(8));
-        GradientDrawable bg = box(CARD, 18);
-        c.setBackground(bg);
+        c.setPadding(dp(0.5f), 0, dp(0.5f), dp(6));
+        c.setClipChildren(false); c.setClipToPadding(false);
+        // sin caja: la imagen con su anillo de foco y el nombre debajo (estilo Mochy)
+        Ui.Ring ring = new Ui.Ring(14);
+        FrameLayout rf = Ui.ringFrame(this, ring);
         FrameLayout pic = new FrameLayout(this);
         pic.setBackground(box(SURFACE, 14));
         pic.setClipToOutline(true);
+        rf.addView(pic, new FrameLayout.LayoutParams(w - dp(12), ih));
         if (img != null) {
             ImageView iv = new ImageView(this);
             iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -2694,16 +2744,16 @@ public class PlayerActivity extends Activity implements Player.Listener {
             View fill = new View(this); fill.setBackgroundColor(ACCENT);
             pic.addView(fill, new FrameLayout.LayoutParams(Math.max(dp(6), Math.round((w - dp(12)) * Math.min(1f, progress))), dp(4), Gravity.BOTTOM | Gravity.START));
         }
-        c.addView(pic, new LinearLayout.LayoutParams(w - dp(12), ih));
+        c.addView(rf, new LinearLayout.LayoutParams(-2, -2));
         TextView a = label(t1, 13, TEXT);
         a.setTypeface(monoB); a.setSingleLine(true); a.setEllipsize(TextUtils.TruncateAt.END);
-        a.setPadding(dp(2), dp(6), 0, 0);
-        c.addView(a, new LinearLayout.LayoutParams(w - dp(12), -2));
+        a.setPadding(dp(Ui.RING_PAD + 1), dp(2), 0, 0);
+        c.addView(a, new LinearLayout.LayoutParams(w - dp(1), -2));
         TextView b = label(t2 == null ? "" : t2, 11, t2color);
         b.setSingleLine(true); b.setEllipsize(TextUtils.TruncateAt.END);
-        b.setPadding(dp(2), dp(2), 0, 0);
-        c.addView(b, new LinearLayout.LayoutParams(w - dp(12), -2));
-        expressive(c, bg, CARD, 18, 14, 1.06f, new TextView[] { a, b }, new int[] { TEXT, t2color });
+        b.setPadding(dp(Ui.RING_PAD + 1), dp(1), 0, 0);
+        c.addView(b, new LinearLayout.LayoutParams(w - dp(1), -2));
+        Ui.cardFocus(c, ring, Ui.SCALE_CARD);
         final View.OnFocusChangeListener base = c.getOnFocusChangeListener();
         c.setOnFocusChangeListener((v, has) -> {
             base.onFocusChange(v, has);
@@ -2712,7 +2762,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         c.setOnClickListener(v -> click.run());
         if (longClick != null) c.setOnLongClickListener(v -> { longClick.run(); return true; });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(w, -2);
-        lp.rightMargin = dp(10);
+        lp.rightMargin = dp(4);
         row.addView(c, lp);
         return c;
     }
@@ -2892,7 +2942,10 @@ public class PlayerActivity extends Activity implements Player.Listener {
         browser.setVisibility(View.GONE);
         if (catalog != null && catalog.isOpen()) catalog.hide();
         if (cine != null && cine.isOpen()) cine.hide();
+        boolean wasHome = home.getVisibility() == View.VISIBLE;
         home.setVisibility(View.VISIBLE);
+        if (!wasHome) Ui.pageIn(home);
+        if (tab != 0 && backdrop != null) backdrop.show(null, Images.BACKDROP);
         if (feed != null) feed.refresh(false, onFeed);
         h.removeCallbacks(heroTick); h.postDelayed(heroTick, 9000);
         airiBusy = false;
@@ -2907,6 +2960,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
     void fillHome(final boolean focus) {
         ensureLists(() -> { if (home.getVisibility() == View.VISIBLE) fillHomeNow(focus); });
     }
+
+    /** La próxima vez que se llene la portada, las filas entran con su animación. */
+    boolean revealNext;
 
     void fillHomeNow(boolean focus) {
         migrateRecents();
@@ -3004,6 +3060,15 @@ public class PlayerActivity extends Activity implements Player.Listener {
             action(row, "🧹", "Borrar caché", cacheLine().replace("\n", " "), () -> { Media.clear(); toast("Caché borrada"); fillHome(false); }, null, "Borro lo que guardé de los videos");
         }
 
+        // filas que suben y aparecen, una tras otra, solo al llegar a la sección (al refrescar no se mueven)
+        if (revealNext || focus) {
+            revealNext = false;
+            for (int i = 0; i < homeRows.getChildCount(); i++) {
+                View rv = homeRows.getChildAt(i);
+                if (i < 12) Ui.reveal(rv, i * 45); else { rv.setAlpha(1f); rv.setTranslationY(0); }
+            }
+        }
+
         // foco: lo primero al llegar; si se refrescó, donde estaba
         View target = null;
         if (focus) target = firstCard();
@@ -3029,7 +3094,21 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     /** Botón «Ver» del destacado (primer foco del inicio). */
     View heroPlay;
-    ImageView heroImg;
+    /** Etiqueta (setTag) con la imagen de una carátula que pasa al fondo grande. */
+    static final int ART_TAG = 0x7f0a0b02;
+
+    /** Imagen grande de una película o serie de TMDB (fondo si hay; si no, su carátula). */
+    static String heroArt(Catalog.Title t) { return t == null ? null : t.backdropUrl != null ? t.backdropUrl : t.imageUrl; }
+
+    /** El fondo grande sigue al foco: espera 350 ms quieto para no cargar cada carátula al recorrer una fila. */
+    final Runnable artFollow = () -> {
+        if (backdrop == null || home == null || home.getVisibility() != View.VISIBLE) return;
+        View f = getCurrentFocus();
+        if (f == null) return;
+        Object art = f.getTag(ART_TAG);
+        if (art instanceof String) backdrop.show((String) art, ((String) art).equals(f.getTag(ART_TAG + 1)) ? Images.BACKDROP : Images.POSTER);
+        else if (f == heroPlay && tab == 0) backdrop.show(heroArt(heroNow()), Images.BACKDROP);
+    };
     TextView heroTag, heroTitle, heroMeta, heroText;
     Ui.Dots heroDots;
     List<Catalog.Title> heroItems = new ArrayList<>();
@@ -3134,9 +3213,11 @@ public class PlayerActivity extends Activity implements Player.Listener {
         for (int i = 0; i < items.size() && i < 20; i++) {
             final Catalog.Title t = items.get(i);
             String sub = dates && t.date != null ? "Estreno " + niceDate(t.date) : CatalogScreen.metaLine(t);
-            posterCard(row, t.imageUrl, t.name, sub, dates ? PEACH : t.kind == Catalog.Kind.SERIES ? PINK : SUB,
+            View pc = posterCard(row, t.imageUrl, t.name, sub, dates ? PEACH : t.kind == Catalog.Kind.SERIES ? PINK : SUB,
                     t.rating >= 7.5 ? "★ " + String.format(Locale.ROOT, "%.1f", t.rating) : null, PEACH, ranked && i < 10 ? i + 1 : 0,
                     () -> catalog.openTitleFromHome(t), t.name + "\n" + CatalogScreen.metaLine(t));
+            // en TMDB hay imagen de fondo apaisada: mejor que la carátula estirada
+            if (t.backdropUrl != null) { pc.setTag(ART_TAG, t.backdropUrl); pc.setTag(ART_TAG + 1, t.backdropUrl); }
         }
     }
 
@@ -3156,12 +3237,14 @@ public class PlayerActivity extends Activity implements Player.Listener {
         int w = dp(146), ih = dp(219);
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(dp(6), dp(6), dp(6), dp(8));
-        GradientDrawable bg = box(CARD, 22);
-        c.setBackground(bg);
+        c.setPadding(dp(0.5f), 0, dp(0.5f), dp(6));
+        c.setClipChildren(false); c.setClipToPadding(false);
+        Ui.Ring ring = new Ui.Ring(16);
+        FrameLayout rf = Ui.ringFrame(this, ring);
         FrameLayout pic = new FrameLayout(this);
         pic.setBackground(box(SURFACE, 16));
         pic.setClipToOutline(true);
+        rf.addView(pic, new FrameLayout.LayoutParams(w - dp(12), ih));
         ImageView iv = new ImageView(this);
         iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
         iv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -3184,22 +3267,24 @@ public class PlayerActivity extends Activity implements Player.Listener {
             rp.setMargins(dp(8), 0, 0, dp(8));
             pic.addView(r, rp);
         }
-        c.addView(pic, new LinearLayout.LayoutParams(w - dp(12), ih));
+        c.addView(rf, new LinearLayout.LayoutParams(-2, -2));
         TextView a = label(t1, 13, TEXT);
         a.setTypeface(monoB); a.setSingleLine(true); a.setEllipsize(TextUtils.TruncateAt.END);
-        a.setPadding(dp(2), dp(7), 0, 0);
-        c.addView(a, new LinearLayout.LayoutParams(w - dp(12), -2));
+        a.setPadding(dp(Ui.RING_PAD + 1), dp(3), 0, 0);
+        c.addView(a, new LinearLayout.LayoutParams(w - dp(1), -2));
         TextView b2 = label(t2 == null ? "" : t2, 11, t2color);
         b2.setSingleLine(true); b2.setEllipsize(TextUtils.TruncateAt.END);
-        b2.setPadding(dp(2), dp(2), 0, 0);
-        c.addView(b2, new LinearLayout.LayoutParams(w - dp(12), -2));
-        expressive(c, bg, CARD, 22, 16, 1.08f, new TextView[] { a, b2 }, new int[] { TEXT, t2color });
+        b2.setPadding(dp(Ui.RING_PAD + 1), dp(1), 0, 0);
+        c.addView(b2, new LinearLayout.LayoutParams(w - dp(1), -2));
+        Ui.cardFocus(c, ring, Ui.SCALE_CARD);
+        // su imagen pasa al fondo grande cuando el foco se queda quieto aquí
+        if (img != null) c.setTag(ART_TAG, img);
         final View.OnFocusChangeListener base = c.getOnFocusChangeListener();
         c.setOnFocusChangeListener((v, has) -> { base.onFocusChange(v, has); if (has && note != null && !adminBusy()) airiNote(note); });
         c.setOnClickListener(v -> click.run());
         c.setContentDescription(t1 + (t2 == null ? "" : ", " + t2) + (badge == null ? "" : ", " + badge));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(w, -2);
-        lp.rightMargin = dp(12);
+        lp.rightMargin = dp(4);
         row.addView(c, lp);
         return c;
     }
@@ -3209,34 +3294,24 @@ public class PlayerActivity extends Activity implements Player.Listener {
      * foco: OK = ver ahora, mantener OK = ficha, ← → = otra película; los puntos dicen en cuál vas.
      */
     View hero() {
+        // sin caja: la imagen es el fondo grande de toda la portada (Backdrop) y aquí van solo las letras
         FrameLayout hv = new FrameLayout(this);
-        hv.setBackground(box(Ui.SURFACE_HIGH, Ui.R_XL + 6));
-        hv.setClipToOutline(true);
-        heroImg = new ImageView(this);
-        heroImg.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        heroImg.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        hv.addView(heroImg, new FrameLayout.LayoutParams(-1, -1));
-        View s1 = new View(this);
-        s1.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] { Ui.alpha(BASE, 0xF5), Ui.alpha(BASE, 0xC0), Ui.alpha(BASE, 0x20) }));
-        hv.addView(s1, new FrameLayout.LayoutParams(-1, -1));
-        View s2 = new View(this);
-        s2.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[] { Ui.alpha(BASE, 0xCC), Ui.alpha(BASE, 0) }));
-        hv.addView(s2, new FrameLayout.LayoutParams(-1, dp(150), Gravity.BOTTOM));
+        hv.setClipChildren(false); hv.setClipToPadding(false);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.BOTTOM);
-        col.setPadding(dp(Ui.XXL + 2), dp(Ui.XL), dp(Ui.XXL + 2), dp(Ui.XL));
+        col.setPadding(dp(Ui.XS + 2), dp(Ui.XL), dp(Ui.XXL + 2), dp(Ui.L));
         col.setClipChildren(false); col.setClipToPadding(false);
         heroCol = col;
-        heroTag = label("", Ui.CAPTION + 1, ACCENT); heroTag.setTypeface(monoB);
+        heroTag = label("", Ui.CAPTION + 1, 0xFFD0D0D0); heroTag.setTypeface(monoB);
         col.addView(heroTag);
-        heroTitle = label("", Ui.DISPLAY - 2, TEXT); heroTitle.setTypeface(monoB);
+        heroTitle = label("", Ui.DISPLAY, TEXT); heroTitle.setTypeface(monoB); heroTitle.setLetterSpacing(-0.04f);
         heroTitle.setMaxLines(2); heroTitle.setEllipsize(TextUtils.TruncateAt.END); heroTitle.setMaxWidth(dp(620));
         heroTitle.setLineSpacing(0, 0.92f); heroTitle.setPadding(0, dp(Ui.XS), 0, 0);
         col.addView(heroTitle);
-        heroMeta = label("", Ui.LABEL, PEACH); heroMeta.setPadding(0, dp(6), 0, 0);
+        heroMeta = label("", Ui.LABEL, 0xFFCFCFCF); heroMeta.setPadding(0, dp(6), 0, 0);
         col.addView(heroMeta);
-        heroText = label("", Ui.LABEL, SUB);
+        heroText = label("", Ui.LABEL + 1, SUB);
         heroText.setMaxLines(2); heroText.setEllipsize(TextUtils.TruncateAt.END); heroText.setMaxWidth(dp(560));
         heroText.setLineSpacing(dp(2), 1f); heroText.setPadding(0, dp(Ui.S), 0, 0);
         col.addView(heroText);
@@ -3268,23 +3343,26 @@ public class PlayerActivity extends Activity implements Player.Listener {
     /** ← → en el destacado: la película siguiente o la anterior entra deslizándose desde ese lado. */
     void heroStep(int d) {
         bindHero(heroIx + d);
-        if (heroCol != null) {
-            heroCol.setTranslationX(dp(40) * d); heroCol.setAlpha(0.2f);
-            heroCol.animate().translationX(0).alpha(1f).setDuration(Ui.LONG).setInterpolator(Ui.SPRING).start();
-        }
         h.removeCallbacks(heroTick); h.postDelayed(heroTick, 9000);
         Catalog.Title t = heroNow();
         if (t != null && !adminBusy()) airiNote(t.name + "\nOK para verla · mantén OK: ficha");
     }
 
     void bindHero(int ix) {
-        if (heroItems.isEmpty() || heroImg == null) return;
+        if (heroItems.isEmpty() || heroBox == null) return;
         int n = heroItems.size();
+        int was = heroIx;
         heroIx = ((ix % n) + n) % n;
         Catalog.Title t = heroItems.get(heroIx);
-        heroImg.setAlpha(0.35f);
-        Images.into(heroImg, t.backdropUrl != null ? t.backdropUrl : t.imageUrl, Images.BACKDROP);
-        heroImg.animate().alpha(1f).setDuration(Ui.LONG).setInterpolator(Ui.EMPHASIZED).start();
+        // el fondo grande pasa a esta película salvo que el foco esté en otra carátula (esa manda)
+        View f = getCurrentFocus();
+        if (backdrop != null && (f == null || f.getTag(ART_TAG) == null)) backdrop.show(heroArt(t), Images.BACKDROP);
+        // las letras nuevas suben y aparecen (las de antes se van rápido)
+        if (heroCol != null && was != heroIx && heroTitle.getText().length() > 0) {
+            heroCol.animate().cancel();
+            heroCol.setAlpha(0f); heroCol.setTranslationY(dp(14));
+            heroCol.animate().alpha(1f).translationY(0).setDuration(Ui.LONG).setInterpolator(Ui.EASE).start();
+        }
         heroTag.setText("TENDENCIA #" + (heroIx + 1) + " DE LA SEMANA · " + CatalogScreen.kindName(t.kind).toUpperCase(new Locale("es")));
         heroTitle.setText(t.name);
         heroMeta.setText((t.year > 0 ? t.year + "" : "") + (t.rating > 0 ? (t.year > 0 ? "  ·  " : "") + "★ " + String.format(Locale.ROOT, "%.1f", t.rating) : ""));

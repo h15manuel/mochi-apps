@@ -1,6 +1,29 @@
 # Mochi Player — reproductor de streams para la tele (com.casita.player)
 
-## Versión actual: 3.1 (versionCode 21) — 29/11/2026
+## Versión actual: 3.2 (versionCode 22) — 29/11/2026
+Nuevo aspecto con el lenguaje visual de la tele de **Mochy Music** (github.com/realidkroo/mochy-music, de realidkroo,
+GPL‑3.0). Se tomó solo la idea visual (colores, foco, movimientos, desenfoque); el código es propio, en Java sin
+Compose, y **no cambia ninguna función ni tecla**.
+- **Colores**: fondo negro, tarjetas casi negras, grises para lo secundario y foco blanco. Celeste para «lo actual»
+  (progreso, horarios). Los colores de estado (preventa, en vivo, error) siguen iguales.
+- **Carátulas sin caja**: la imagen con el nombre debajo; al elegirla crece un 6 % con un muelle firme y aparece un
+  **anillo blanco con separación** (se ve también sobre carátulas claras). Botones y píldoras: vidrio blanco al
+  14 % (el principal al 30 %) y, con foco, blanco lleno con letras negras.
+- **Fondo grande del Inicio**: la imagen de la película destacada queda arriba a la derecha y se funde a la
+  izquierda y abajo, detrás de toda la portada (el destacado ya no es un recuadro). Al quedarte quieto 0,35 s en
+  una carátula, su imagen pasa al fondo con un fundido de 0,7 s. Al bajar por las filas la imagen se hunde y se
+  apaga, pero queda un **brillo desenfocado** de lo elegido en toda la pantalla.
+- **Barra lateral flotante**: píldora de vidrio centrada a la izquierda, solo con íconos; el nombre del destino
+  aparece en una píldora al lado mientras está elegido. Sigue a la izquierda y con las mismas teclas.
+- **Movimiento**: una sola curva (sale rápido, aterriza suave). Las filas suben y aparecen una tras otra al entrar
+  a una sección (no al refrescar); las páginas (Inicio, Buscar, Cartelera) entran creciendo desde el 96 %; en el
+  destacado, el texto nuevo sube y aparece. Las filas se desvanecen al pasar bajo la cabecera.
+- **Ventanas esmeriladas**: detrás de las ventanas y menús se ve la portada desenfocada y oscurecida (sobre un
+  video queda el velo oscuro de siempre). Desenfoque propio y barato (imagen de 200 px difuminada), porque la TCL
+  es Android 11 y no tiene el desenfoque del sistema.
+- Títulos de las filas más chicos y grises con su flechita; letras un poco más juntas, como en Mochy.
+
+## Versión 3.1 (versionCode 21) — 29/11/2026
 PlayLatin más cómodo (solo con lo que documenta playlatinsrc.co/docs):
 - **Arranca solo**: al quedar listo (`ready` / `loadedmetadata`), si no partió, la app le manda `play` (y reintenta).
 - **Imagen limpia**: se abre con `controls=0` (sin los íconos del sitio encima); se maneja con la cruceta
