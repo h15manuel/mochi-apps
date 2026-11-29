@@ -1,4 +1,4 @@
-# Películas y series (Mochi Player 1.4)
+# Películas y series (Mochi Player 1.5)
 
 Se abre desde la portada (Inicio → Accesos, Videos → Abrir) o, con un video puesto, desde el botón **Buscar** de los
 controles. Se busca, se elige y se ve el **embed público de BingeAPI** en un WebView a pantalla completa.
@@ -20,9 +20,10 @@ Película: https://bingeapi.st/embed/movie/{id}?sub_lang=spa&servers=94
 Serie:    https://bingeapi.st/embed/tv/{id}/{temporada}/{episodio}?sub_lang=spa&servers=94
 ```
 - `{id}`: el ID externo tal cual, IMDb (`tt…`) o TMDB (número). Si buscaste por IMDb, se usa ese ID.
-- `sub_lang=spa` solo si **Subtítulos en español** está activado (viene activado).
+- `sub_lang=spa&sub_os=1` si **Subtítulos en español** está activado (viene activado): usa los subtítulos propios del video
+  y, si no trae en español, los más descargados de OpenSubtitles.
 - `servers=` es una **preferencia opcional**: uno o varios números separados por coma, que el sitio prueba en ese orden.
-  Por defecto 94. La documentación (bingeapi.com/docs) declara: 4K → 94 Tarazed, 80 Sirius, 84 Wezen, 87 Yildun,
+  Por defecto **4K primero** (`94,80,84,87,88`: si uno falla, prueba el siguiente 4K). La documentación (bingeapi.com/docs) declara: 4K → 94 Tarazed, 80 Sirius, 84 Wezen, 87 Yildun,
   88 Nashira; HD → 81 Aldebaran, 82 Fomalhaut, 85 Markab, 86 Vega, 91 Ogma, 92 Botein, 93 Mira. «Orden del sitio» no manda nada.
 - Temporadas y episodios empiezan en 1: la temporada 0 (especiales) no existe en BingeAPI y no se ofrece.
 
@@ -46,11 +47,14 @@ Los eventos llegan a la app por un canal privado (WebMessagePort) que solo tiene
 - Permisos de la página: solo contenido protegido (DRM) si el reproductor del sitio lo pide; cámara y micrófono, no.
 
 ### Control
-Al empezar el video queda el **modo control**; **MENÚ** cambia al **puntero** (para menús del reproductor o la bienvenida).
+Al empezar el video queda el **modo control**; **mantener OK** (o MENÚ) cambia al **puntero**, para los menús del
+reproductor (subtítulos, calidad, servidor). Funciona también con el control del teléfono (Google Home).
+Al pausar, y cuando cambia de servidor, arriba se ve qué servidor suena y su calidad según la documentación.
 
 | Tecla | Modo control | Puntero |
 |---|---|---|
 | OK | Pausa / sigue | Clic donde está el puntero |
+| Mantener OK | Pasa al puntero | Vuelve al modo control |
 | ← / → | Atrasa / adelanta 10 s (30 s si la mantienes) | Mueve el puntero |
 | ↑ / ↓ | Volumen | Mueve el puntero |
 | ▶❚❚ · ⏩ ⏪ | Pausa / sigue · ±30 s | igual |

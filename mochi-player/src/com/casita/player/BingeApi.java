@@ -16,8 +16,9 @@ final class BingeApi {
 
     static final String HOST = "bingeapi.st";
     static final String BASE = "https://" + HOST + "/embed/";
-    /** Servidor del ejemplo de la documentación (94 · Tarazed · 4K). */
-    static final String DEFAULT_SERVER = "94";
+    /** Por defecto: todos los servidores que la documentación declara 4K, en orden (si uno falla, prueba el siguiente). */
+    static final String FOUR_K = "94,80,84,87,88";
+    static final String DEFAULT_SERVER = FOUR_K;
 
     /** Servidores que lista la documentación (bingeapi.com/docs, «servers»): número, nombre y calidad declarada. */
     static final String[][] SERVERS = {
@@ -28,6 +29,13 @@ final class BingeApi {
 
     /** «servers»: uno o varios números separados por coma; se prueban en ese orden. */
     static boolean validServers(String s) { return s != null && s.matches("\\d{1,4}(,\\d{1,4}){0,11}"); }
+
+    /** Calidad declarada por la documentación para un nombre de servidor («Tarazed» → «4K»); null si no está. */
+    static String qualityOfName(String name) {
+        if (name == null) return null;
+        for (String[] x : SERVERS) if (name.toLowerCase(java.util.Locale.ROOT).contains(x[1].toLowerCase(java.util.Locale.ROOT))) return x[2];
+        return null;
+    }
 
     /** «94 · Tarazed · 4K» si está en la documentación; si no, el número. */
     static String serverName(String n) {
@@ -52,7 +60,10 @@ final class BingeApi {
     }
 
     private static String params(Uri.Builder b, boolean subs, String server) {
-        if (subs) b.appendQueryParameter("sub_lang", "spa");
+        if (subs) {
+            b.appendQueryParameter("sub_lang", "spa");
+            b.appendQueryParameter("sub_os", "1");   // si el video no trae subtítulos en español, los busca en OpenSubtitles
+        }
         if (validServers(server)) b.appendQueryParameter("servers", server);
         return b.build().toString();
     }

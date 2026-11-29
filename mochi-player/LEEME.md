@@ -1,6 +1,11 @@
 # Mochi Player — reproductor de streams para la tele (com.casita.player)
 
-## Versión actual: 1.4 (versionCode 5) — 28/11/2026
+## Versión actual: 1.5 (versionCode 6) — 28/11/2026
+- Mantener OK cambia entre modo control y puntero (sirve con el control del teléfono, que no tiene MENÚ).
+- Subtítulos en español con respaldo de OpenSubtitles (`sub_os=1`); servidores «4K primero» por defecto
+  (quien tenía guardado 94 pasa a esa lista); arriba se ve qué servidor suena y su calidad documentada.
+
+## Versión 1.4 (versionCode 5) — 28/11/2026
 - Ajustado a la documentación de BingeAPI: embed en iframe con sus atributos, control con su API de mensajes (OK pausa,
   ←/→ 10 s, ↑/↓ volumen; MENÚ: puntero), avisos de servidor y de error del reproductor, lista de servidores documentados
   (uno o varios en orden) y sin temporada 0.
