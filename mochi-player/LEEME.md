@@ -1,6 +1,12 @@
 # Mochi Player — reproductor de streams para la tele (com.casita.player)
 
-## Versión actual: 2.4.1 (versionCode 16) — 29/11/2026
+## Versión actual: 2.5 (versionCode 17) — 29/11/2026
+- **Segunda fuente: PlayLatin** (`PlayLatin.java`, rutas de playlatinsrc.co/docs). En la ficha y en Ajustes: **Fuente**
+  (BingeAPI / PlayLatin) y, para PlayLatin, **Audio** (latino, castellano, subtitulado). Usa el ID de IMDb que da TMDB.
+  Dentro del video, ↓ Opciones cambia de fuente (o de audio) con el mismo título, temporada y capítulo.
+  Control con su API de mensajes (play, pause, seek) y sus eventos (`playlatinsrc:…`).
+
+## Versión 2.4.1 (versionCode 16) — 29/11/2026
 - Arreglo: las flechas ←/→ quedaban atrapadas en las grillas y listas (capítulos ↔ temporadas, canales ↔ grupos de IPTV)
   por el freno de filas de la 2.2. Ahora las grillas y listas manejan sus propias flechas y en su borde pasan al lado.
 

@@ -45,6 +45,18 @@ Los eventos llegan a la app por un canal privado (WebMessagePort) que solo tiene
 - De tu lado: actualizar **Android System WebView** en Play Store y, si se puede, la tele por cable de red.
 - Ojo en series: al cambiar de servidor se recarga el episodio con el que entraste (si el reproductor ya pasó solo al siguiente, vuelve a ese).
 
+## Segunda fuente: PlayLatin (playlatinsrc.co/docs)
+```
+Película: https://playlatinsrc.co/custom/movie/{id}?lang=latino&autoplay=1&muted=0
+Capítulo: https://playlatinsrc.co/custom/serial/{id}/{temporada}/{episodio}?lang=latino&autoplay=1&muted=0
+```
+- `{id}`: IMDb (la app lo pide a TMDB: `/movie|tv/{id}/external_ids`); si no hay, el número de TMDB (la documentación
+  dice que los numéricos los convierte a IMDb, pero no habla de TMDB).
+- `lang`: `latino` (por defecto), `castellano` o `subtitulado`. `muted=0`: el sitio parte silenciado si no se pide.
+- iframe con `allow="autoplay; fullscreen; picture-in-picture"` y `allowfullscreen`. Órdenes
+  `{type:'playlatinsrc:command', command, args}` (play, pause, seek); eventos `playlatinsrc:play|pause|timeupdate|…`.
+- Mismas reglas que BingeAPI: solo el URL público de embed, dominio fijo, nada de proxy ni de leer enlaces de video.
+
 ## Lo que hace y lo que no hace el WebView
 - JavaScript, almacenamiento DOM, cookies (también las de terceros, para los iframes del embed), autoplay sin toque,
   pantalla completa del video, PiP al apretar INICIO, horizontal, User-Agent de Android (el del WebView sin la marca `wv`).

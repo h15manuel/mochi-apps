@@ -73,10 +73,26 @@ public final class EmbedActivity extends Activity {
     /** Origen de la página propia que contiene el iframe (no es un sitio real; solo identifica la página). */
     static final String HOST_PAGE = "https://mochi-player.casita/";
 
-    static void start(Context c, String url, String title) {
-        Intent i = new Intent(c, EmbedActivity.class).putExtra("url", url).putExtra("title", title);
+    static final String BINGE = "binge", LATIN = "latin";
+
+    /**
+     * src: «binge» o «latin». id/imdb/season/episode sirven para cambiar de fuente sin salir (episode 0 = película).
+     */
+    static void start(Context c, String src, String url, String title, String id, String imdb, int season, int episode) {
+        Intent i = new Intent(c, EmbedActivity.class).putExtra("url", url).putExtra("title", title).putExtra("src", src)
+                .putExtra("id", id).putExtra("imdb", imdb).putExtra("season", season).putExtra("episode", episode);
         c.startActivity(i);
     }
+
+    String src = BINGE, mediaId, imdbId;
+    int season, episode;
+
+    boolean latin() { return LATIN.equals(src); }
+
+    /** El URL es del sitio de la fuente en uso. */
+    boolean own(Uri u) { return latin() ? PlayLatin.isOwn(u) : BingeApi.isOwn(u); }
+
+    String host() { return latin() ? PlayLatin.HOST : BingeApi.HOST; }
 
     final Handler h = new Handler(Looper.getMainLooper());
     FrameLayout root, fullHolder;
@@ -106,7 +122,13 @@ public final class EmbedActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_FULLSCREEN);
         url = getIntent().getStringExtra("url");
         title = getIntent().getStringExtra("title");
-        if (url == null || !BingeApi.isOwn(Uri.parse(url))) { Log.w(TAG, "URL no permitido"); finish(); return; }
+        String s0 = getIntent().getStringExtra("src");
+        src = LATIN.equals(s0) ? LATIN : BINGE;
+        mediaId = getIntent().getStringExtra("id");
+        imdbId = getIntent().getStringExtra("imdb");
+        season = getIntent().getIntExtra("season", 0);
+        episode = getIntent().getIntExtra("episode", 0);
+        if (url == null || !own(Uri.parse(url))) { Log.w(TAG, "URL no permitido"); finish(); return; }
         buildUi();
         immersive();
         loadHost();
@@ -245,14 +267,22 @@ public final class EmbedActivity extends Activity {
                 + "iframe{position:fixed;top:0;left:0;width:100%;height:100%;border:0}</style></head><body>"
                 + "<iframe id=p src=\"" + src + "\" width='100%' height='100%' frameborder=0"
                 + " allow='autoplay; fullscreen; picture-in-picture; encrypted-media' allowfullscreen></iframe>"
-                + "<script>(function(){var f=document.getElementById('p'),port=null,ready=false;"
-                // eventos del reproductor: solo los que vienen del iframe del embed
+                + "<script>(function(){var f=document.getElementById('p'),port=null,ready=false,L=" + latin() + ";"
+                // órdenes de la app al reproductor, con el formato de cada fuente
                 + "window.addEventListener('message',function(e){"
                 + "if(!port&&e.source===null&&e.data==='mochi'&&e.ports&&e.ports.length){port=e.ports[0];port.onmessage=function(m){"
-                + "try{var c=JSON.parse(m.data);if(!ready)return;var o={source:'bingeapi_player_command',command:String(c.c)};"
-                + "if(c.v!==undefined&&c.v!==null)o.value=c.v;f.contentWindow.postMessage(o,'*');}catch(x){}};return;}"
-                + "if(e.source!==f.contentWindow)return;var d=e.data;if(!d||d.source!=='bingeapi_player')return;ready=true;"
-                + "if(port)port.postMessage(JSON.stringify({e:String(d.event),i:d.info==null?null:String(d.info).slice(0,200)}));"
+                + "try{var c=JSON.parse(m.data);if(!ready)return;var o;"
+                + "if(L){o={type:'playlatinsrc:command',command:String(c.c),args:(c.v!==undefined&&c.v!==null)?[c.v]:[]};}"
+                + "else{o={source:'bingeapi_player_command',command:String(c.c)};if(c.v!==undefined&&c.v!==null)o.value=c.v;}"
+                + "f.contentWindow.postMessage(o,'*');}catch(x){}};return;}"
+                // eventos del reproductor: solo los que vienen del iframe del embed
+                + "if(e.source!==f.contentWindow)return;var d=e.data,ev=null,info=null;"
+                + "if(d&&d.source==='bingeapi_player'){ev=d.event;info=d.info;}"
+                + "else if(d&&typeof d.type==='string'&&d.type.indexOf('playlatinsrc:')===0){ev=d.type.substring(13);"
+                + "info=d.data!==undefined?d.data:(d.detail!==undefined?d.detail:(d.currentTime!==undefined?{currentTime:d.currentTime,duration:d.duration}:null));"
+                + "if(info!==null&&typeof info==='object')info=JSON.stringify(info);}"
+                + "if(ev===null)return;ready=true;"
+                + "if(port)port.postMessage(JSON.stringify({e:String(ev),i:info==null?null:String(info).slice(0,300)}));"
                 + "});})();</script></body></html>";
         web.loadDataWithBaseURL(HOST_PAGE, html, "text/html", "utf-8", null);
     }
@@ -271,6 +301,10 @@ public final class EmbedActivity extends Activity {
     /** Orden al reproductor (play, pause, toggle, seek, volume, mute, unmute…). false si todavía no está listo. */
     boolean command(String c, Double v) {
         if (port == null || !playerReady) return false;
+        if (latin()) {
+            if (c.equals("toggle")) c = playing ? "pause" : "play";
+            else if (!c.equals("play") && !c.equals("pause") && !c.equals("seek")) return false;
+        }
         try {
             org.json.JSONObject o = new org.json.JSONObject().put("c", c);
             if (v != null) o.put("v", v);
@@ -284,6 +318,18 @@ public final class EmbedActivity extends Activity {
         try { org.json.JSONObject o = new org.json.JSONObject(json); ev = o.optString("e"); info = o.isNull("i") ? null : o.optString("i"); }
         catch (Exception e) { return; }
         playerReady = true;
+        if (latin()) {   // nombres de PlayLatin → los mismos de siempre
+            switch (ev) {
+                case "timeupdate": posSec = field(info, "currentTime", posSec); double du = field(info, "duration", 0); if (du > 0) durSec = du; return;
+                case "loadedmetadata": double dd = field(info, "duration", 0); if (dd > 0) durSec = dd; loadingBox.setVisibility(View.GONE); return;
+                case "seeked": posSec = field(info, "currentTime", posSec); return;
+                case "seeking": return;
+                case "ready": loadingBox.setVisibility(View.GONE); return;
+                case "sourceused": ev = "serverchange"; info = shortInfo(info); break;
+                case "volumechange": case "ratechange": case "response": case "close": return;
+                default: break;
+            }
+        }
         switch (ev) {
             case "play":
                 playing = true; loadingBox.setVisibility(View.GONE);
@@ -310,7 +356,21 @@ public final class EmbedActivity extends Activity {
     }
 
     /** Si se queda cargando, sugiere cambiar de servidor. */
-    final Runnable slowHint = () -> { if (!pointerMode) flash("¿Se traba? ↓ Opciones: prueba «HD primero» u otro servidor"); };
+    final Runnable slowHint = () -> { if (!pointerMode) flash(latin() ? "¿Se traba? ↓ Opciones: prueba la otra fuente (BingeAPI)" : "¿Se traba? ↓ Opciones: prueba «HD primero», otro servidor o PlayLatin"); };
+
+    /** Un número de un evento: el texto tal cual o un campo de su JSON. */
+    static double field(String info, String key, double def) {
+        if (info == null) return def;
+        try { return Double.parseDouble(info); } catch (Exception ignored) { }
+        try { org.json.JSONObject o = new org.json.JSONObject(info); return o.has(key) ? o.optDouble(key, def) : o.optDouble("time", def); } catch (Exception e) { return def; }
+    }
+
+    /** Nombre corto de la fuente que usa PlayLatin (de su JSON, si viene así). */
+    static String shortInfo(String info) {
+        if (info == null) return null;
+        try { org.json.JSONObject o = new org.json.JSONObject(info); for (String k : new String[] { "name", "server", "source", "host", "version" }) if (o.has(k)) return o.optString(k); } catch (Exception ignored) { }
+        return info.length() > 40 ? info.substring(0, 40) : info;
+    }
 
     static double num(String s, double def) { try { return Double.parseDouble(s); } catch (Exception e) { return def; } }
 
@@ -333,7 +393,7 @@ public final class EmbedActivity extends Activity {
 
     /** Qué servidor suena y su calidad según la documentación; se ve al pausar y al cambiar de servidor. */
     void showInfo(long ms) {
-        String q = BingeApi.qualityOfName(serverNow);
+        String q = latin() ? null : BingeApi.qualityOfName(serverNow);
         String t = (title == null ? "" : title) + (serverNow == null ? "" : "   ·   Servidor " + serverNow + (q == null ? "" : " (" + q + ")"));
         titleChip.setText(t);
         titleChip.animate().cancel();
@@ -375,9 +435,20 @@ public final class EmbedActivity extends Activity {
 
     void openOptions() {
         Uri u = Uri.parse(url);
+        optsList.removeAllViews();
+        if (latin()) {
+            final String lang = u.getQueryParameter("lang") == null ? "latino" : u.getQueryParameter("lang");
+            for (final String l : PlayLatin.LANGS) addOpt((l.equals(lang) ? "✓ " : "") + "Audio: " + PlayLatin.langName(l), () -> switchTo(LATIN, l));
+            addOpt("Ver en BingeAPI", () -> switchTo(BINGE, null));
+            optsBox.setVisibility(View.VISIBLE);
+            optsBox.bringToFront();
+            pointer.setVisibility(View.GONE);
+            optsList.getChildAt(0).requestFocus();
+            return;
+        }
         final String cur = u.getQueryParameter("servers") == null ? "" : u.getQueryParameter("servers");
         final boolean subs = u.getQueryParameter("sub_lang") != null;
-        optsList.removeAllViews();
+        addOpt("Ver en PlayLatin (audio latino)", () -> switchTo(LATIN, "latino"));
         addOpt((subs ? "✓ " : "") + "Subtítulos en español: " + (subs ? "activado" : "desactivado"), () -> reloadWith(cur, !subs));
         addOpt((BingeApi.HD.equals(cur) ? "✓ " : "") + "HD primero · más fluido", () -> reloadWith(BingeApi.HD, subs));
         addOpt((BingeApi.FOUR_K.equals(cur) ? "✓ " : "") + "4K primero", () -> reloadWith(BingeApi.FOUR_K, subs));
@@ -407,6 +478,23 @@ public final class EmbedActivity extends Activity {
      * Vuelve a abrir el mismo embed con otra preferencia (los parámetros documentados «servers», «sub_lang» y
      * «sub_os»); el resto del enlace queda igual. El reproductor retoma solo donde ibas.
      */
+    /** Cambia de fuente (o de audio en PlayLatin) con el mismo título, temporada y capítulo. */
+    void switchTo(String to, String lang) {
+        String nu;
+        if (LATIN.equals(to)) {
+            String id = imdbId != null ? imdbId : mediaId;
+            nu = episode > 0 ? PlayLatin.episode(id, season, episode, lang) : PlayLatin.movie(id, lang);
+        } else {
+            nu = episode > 0 ? BingeApi.episode(mediaId, season, episode, true, BingeApi.HD) : BingeApi.movie(mediaId, true, BingeApi.HD);
+        }
+        if (nu == null) { flash("No pude armar el enlace de esa fuente"); return; }
+        src = to;
+        url = nu;
+        serverNow = null; playing = false; posSec = 0; durSec = 0; playerReady = false;
+        flash(LATIN.equals(to) ? "PlayLatin · audio " + PlayLatin.langName(lang).toLowerCase(java.util.Locale.ROOT) : "BingeAPI · HD primero · subtítulos en español");
+        loadHost();
+    }
+
     void reloadWith(String servers, boolean subs) {
         Uri u = Uri.parse(url);
         Uri.Builder b = u.buildUpon().clearQuery();
@@ -447,9 +535,9 @@ public final class EmbedActivity extends Activity {
 
         /** La página completa solo puede quedarse en BingeAPI: lo demás (publicidad, intent://, otras apps) no se abre. */
         boolean block(Uri u) {
-            if (BingeApi.isOwn(u)) return false;
+            if (own(u)) return false;
             Log.i(TAG, "Navegación bloqueada a " + u.getScheme() + "://" + u.getHost());
-            if (!pageLoaded && customView == null) showError("El embed quiso llevarte a otro sitio (" + u.getHost() + ").\nNo lo abro: solo se carga " + BingeApi.HOST + ".");
+            if (!pageLoaded && customView == null) showError("El embed quiso llevarte a otro sitio (" + u.getHost() + ").\nNo lo abro: solo se carga " + host() + ".");
             else flash("Bloqueé un enlace fuera de BingeAPI");
             return true;
         }

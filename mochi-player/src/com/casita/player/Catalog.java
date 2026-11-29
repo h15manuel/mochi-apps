@@ -220,6 +220,21 @@ final class Catalog {
             return out;
         }
 
+        private static final java.util.Map<String, String> IMDB = new java.util.concurrent.ConcurrentHashMap<>();
+
+        /** ID de IMDb de un título (de /movie/{id}/external_ids o /tv/{id}/external_ids); null si TMDB no lo tiene. */
+        String imdbOf(Title t) throws CatalogException {
+            if ("imdb".equals(t.idSource)) return t.id;
+            String k = t.kind + ":" + tmdbId(t);
+            String c = IMDB.get(k);
+            if (c != null) return c.isEmpty() ? null : c;
+            JSONObject o = get((t.kind == Kind.MOVIE ? "/movie/" : "/tv/") + tmdbId(t) + "/external_ids");
+            String id = o.optString("imdb_id", "");
+            if (!id.matches("tt\\d{5,10}")) id = "";
+            IMDB.put(k, id);
+            return id.isEmpty() ? null : id;
+        }
+
         /** Búsqueda de películas para emparejar la cartelera de Muvix (resultados tal cual vienen de TMDB). */
         List<JSONObject> searchMovie(String q, int year) throws CatalogException {
             JSONObject r = year > 0 ? get("/search/movie", "query", q, "include_adult", "false", "year", String.valueOf(year))
