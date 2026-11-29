@@ -119,6 +119,7 @@ public final class EmbedActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Ui.init(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_FULLSCREEN);
         url = getIntent().getStringExtra("url");
         title = getIntent().getStringExtra("title");
@@ -136,24 +137,21 @@ public final class EmbedActivity extends Activity {
 
     // ---------------------------------------------------------------- interfaz
 
-    TextView label(String s, float sp, int color) {
-        TextView t = new TextView(this);
-        t.setText(s); t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp); t.setTextColor(color);
-        return t;
-    }
+    TextView label(String s, float sp, int color) { return Ui.label(this, s, sp, color); }
 
-    TextView button(String s, Runnable r) {
-        final TextView t = label(s, 15, PlayerActivity.TEXT);
-        t.setPadding(dp(22), dp(12), dp(22), dp(12));
-        final GradientDrawable bg = new GradientDrawable();
-        bg.setColor(PlayerActivity.CARD); bg.setCornerRadius(dp(22));
+    /** Botón tonal del sistema de diseño (mismo foco que en el resto de la app). */
+    TextView button(String s, Runnable r) { return button(null, s, r, Ui.SECONDARY_CONTAINER, Ui.ON_SECONDARY_CONTAINER); }
+
+    TextView button(String icon, String s, final Runnable r, int bgc, int fg) {
+        final TextView t = label(s, Ui.BODY + 1, fg);
+        t.setTypeface(Ui.medium); t.setIncludeFontPadding(false);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setPadding(dp(icon != null ? 18 : 22), dp(12), dp(22), dp(12));
+        t.setMinHeight(dp(44));
+        if (icon != null) Ui.lead(t, icon, 20);
+        GradientDrawable bg = Ui.box(bgc, 22);
         t.setBackground(bg);
-        t.setFocusable(true); t.setClickable(true);
-        t.setOnFocusChangeListener((v, has) -> {
-            bg.setColor(has ? PlayerActivity.FOCUS : PlayerActivity.CARD);
-            t.setTextColor(has ? PlayerActivity.CRUST : PlayerActivity.TEXT);
-            v.animate().scaleX(has ? 1.06f : 1f).scaleY(has ? 1.06f : 1f).setDuration(200).start();
-        });
+        Ui.focus(t, bg, bgc, 22, 14, Ui.SCALE_BUTTON, new TextView[] { t }, new int[] { fg });
         t.setOnClickListener(v -> r.run());
         return t;
     }
@@ -194,9 +192,10 @@ public final class EmbedActivity extends Activity {
         loadingBox = new LinearLayout(this);
         loadingBox.setGravity(Gravity.CENTER_VERTICAL);
         loadingBox.setPadding(dp(18), dp(10), dp(22), dp(10));
-        GradientDrawable lb = new GradientDrawable(); lb.setColor(0xE627262B); lb.setCornerRadius(dp(24));
+        GradientDrawable lb = new GradientDrawable(); lb.setColor(Ui.alpha(Ui.SURFACE_HIGH, 0xE6)); lb.setCornerRadius(dp(24));
         loadingBox.setBackground(lb);
         ProgressBar pb = new ProgressBar(this);
+        pb.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Ui.PRIMARY));
         loadingBox.addView(pb, new LinearLayout.LayoutParams(dp(26), dp(26)));
         loadingText = label("Cargando…", 14, PlayerActivity.TEXT);
         loadingText.setPadding(dp(12), 0, 0, 0);
@@ -207,7 +206,7 @@ public final class EmbedActivity extends Activity {
 
         titleChip = label(title == null ? "" : title, 14, PlayerActivity.TEXT);
         titleChip.setPadding(dp(16), dp(8), dp(16), dp(8));
-        GradientDrawable tb = new GradientDrawable(); tb.setColor(0xCC1B1A1E); tb.setCornerRadius(dp(20));
+        GradientDrawable tb = new GradientDrawable(); tb.setColor(Ui.alpha(Ui.BG, 0xCC)); tb.setCornerRadius(dp(20));
         titleChip.setBackground(tb);
         titleChip.setSingleLine(true);
         FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
@@ -219,9 +218,9 @@ public final class EmbedActivity extends Activity {
         errorBox.setOrientation(LinearLayout.VERTICAL);
         errorBox.setGravity(Gravity.CENTER_HORIZONTAL);
         errorBox.setPadding(dp(28), dp(24), dp(28), dp(22));
-        GradientDrawable eb = new GradientDrawable(); eb.setColor(0xF227262B); eb.setCornerRadius(dp(28)); eb.setStroke(dp(1), PlayerActivity.OUTLINE);
+        GradientDrawable eb = Ui.panel(Ui.R_XL);
         errorBox.setBackground(eb);
-        TextView et = label("No se pudo abrir", 20, PlayerActivity.TEXT);
+        TextView et = Ui.title(this, "No se pudo abrir", Ui.TITLE_L);
         errorBox.addView(et);
         errorText = label("", 14, PlayerActivity.SUB);
         errorText.setGravity(Gravity.CENTER);
@@ -229,8 +228,8 @@ public final class EmbedActivity extends Activity {
         errorText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         errorBox.addView(errorText);
         LinearLayout er = new LinearLayout(this);
-        er.addView(button("Reintentar", () -> { errorBox.setVisibility(View.GONE); loadHost(); }));
-        TextView back = button("Volver", this::finish);
+        er.addView(button(Ui.Icon.REFRESH, "Reintentar", () -> { errorBox.setVisibility(View.GONE); loadHost(); }, Ui.PRIMARY, Ui.ON_PRIMARY));
+        TextView back = button(Ui.Icon.BACK, "Volver", this::finish, Ui.SECONDARY_CONTAINER, Ui.ON_SECONDARY_CONTAINER);
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2); bp.leftMargin = dp(12);
         er.addView(back, bp);
         errorBox.addView(er);
@@ -240,7 +239,7 @@ public final class EmbedActivity extends Activity {
         // ayuda breve y puntero
         hint = label("Cruceta: mover el puntero · OK: clic · mantén OK: modo control (↓ opciones) · Atrás: volver", 12, PlayerActivity.SUB);
         hint.setPadding(dp(16), dp(8), dp(16), dp(8));
-        GradientDrawable hb = new GradientDrawable(); hb.setColor(0xCC1B1A1E); hb.setCornerRadius(dp(18));
+        GradientDrawable hb = new GradientDrawable(); hb.setColor(Ui.alpha(Ui.BG, 0xCC)); hb.setCornerRadius(dp(18));
         hint.setBackground(hb);
         FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         hlp.bottomMargin = dp(20);
@@ -416,9 +415,9 @@ public final class EmbedActivity extends Activity {
         optsBox = new LinearLayout(this);
         optsBox.setOrientation(LinearLayout.VERTICAL);
         optsBox.setPadding(dp(14), dp(16), dp(14), dp(14));
-        GradientDrawable ob = new GradientDrawable(); ob.setColor(0xF227262B); ob.setCornerRadius(dp(26)); ob.setStroke(dp(1), PlayerActivity.OUTLINE);
+        GradientDrawable ob = Ui.panel(Ui.R_XL);
         optsBox.setBackground(ob);
-        TextView t = label("Opciones", 18, PlayerActivity.TEXT);
+        TextView t = Ui.title(this, "Opciones", Ui.TITLE_L - 2);
         t.setPadding(dp(10), 0, 0, dp(10));
         optsBox.addView(t);
         android.widget.ScrollView sv = new android.widget.ScrollView(this);
@@ -461,8 +460,11 @@ public final class EmbedActivity extends Activity {
         optsList.getChildAt(0).requestFocus();
     }
 
+    /** Fila de opción; la elegida (prefijo «✓ ») lleva el ícono de marca y el color primario. */
     void addOpt(String text, final Runnable r) {
-        TextView b = button(text, () -> { closeOptions(); r.run(); });
+        boolean on = text.startsWith("✓ ");
+        TextView b = button(on ? Ui.Icon.CHECK : null, on ? text.substring(2) : text, () -> { closeOptions(); r.run(); },
+                Ui.SURFACE_HIGHEST, on ? Ui.PRIMARY : Ui.ON_SURFACE);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.setMargins(0, dp(3), 0, dp(3));
         optsList.addView(b, lp);
@@ -725,8 +727,8 @@ public final class EmbedActivity extends Activity {
         final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), ring = new Paint(Paint.ANTI_ALIAS_FLAG);
         Pointer(Context c) {
             super(c);
-            fill.setColor(0xE6ECE6F0);
-            ring.setColor(0xFF1D1B20); ring.setStyle(Paint.Style.STROKE);
+            fill.setColor(Ui.alpha(Ui.INVERSE_SURFACE, 0xE6));
+            ring.setColor(Ui.INVERSE_ON); ring.setStyle(Paint.Style.STROKE);
             ring.setStrokeWidth(c.getResources().getDisplayMetrics().density * 2.5f);
         }
         @Override protected void onDraw(Canvas c) {

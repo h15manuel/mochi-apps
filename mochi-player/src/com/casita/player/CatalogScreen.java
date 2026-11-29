@@ -82,23 +82,23 @@ final class CatalogScreen {
 
     private void build() {
         root = new FrameLayout(a);
-        root.setBackgroundColor(0xF71B1A1E);
+        root.setBackgroundColor(Ui.alpha(Ui.BG, 0xF7));
 
         LinearLayout head = new LinearLayout(a);
         head.setOrientation(LinearLayout.VERTICAL);
         head.setGravity(Gravity.END);
-        TextView title = a.label("Películas y series", 22, PlayerActivity.TEXT);
+        TextView title = a.label("Películas y series", Ui.HEADLINE - 2, PlayerActivity.TEXT);
         title.setTypeface(a.monoB);
         head.addView(title);
         sub = a.label("", 12, PlayerActivity.SUB);
         head.addView(sub);
         FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
-        hp.setMargins(0, a.dp(18), a.dp(36), 0);
+        hp.setMargins(0, a.dp(Ui.SAFE_V - 6), a.dp(Ui.SAFE_H), 0);
         root.addView(head, hp);
 
         LinearLayout body = new LinearLayout(a);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(a.dp(36), a.dp(86), a.dp(36), a.dp(PlayerActivity.STRIP));
+        body.setPadding(a.dp(Ui.SAFE_H), a.dp(86), a.dp(Ui.SAFE_H), a.dp(PlayerActivity.STRIP));
         body.setClipChildren(false); body.setClipToPadding(false);
 
         // buscador · Buscar · Volver al reproductor (a la izquierda queda el lugar de Airi)
@@ -108,7 +108,8 @@ final class CatalogScreen {
         tools.setClipChildren(false);
         search = new EditText(a);
         search.setSingleLine(true); search.setTextColor(PlayerActivity.TEXT); search.setHintTextColor(PlayerActivity.OVER);
-        search.setHint("🔍  Título, o ID de IMDb / TMDB…");
+        search.setHint("Título, o ID de IMDb / TMDB…");
+        Ui.lead(search, Ui.Icon.SEARCH, 20);
         search.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15); search.setTypeface(a.mono);
         search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
@@ -123,15 +124,15 @@ final class CatalogScreen {
             return true;
         });
         tools.addView(search, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView go = a.button("Buscar", this::doSearch);
+        TextView go = a.button(Ui.Icon.SEARCH, "Buscar", this::doSearch);
         LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(-2, -2);
         glp.leftMargin = a.dp(12);
         tools.addView(go, glp);
-        TextView opts = a.button("Ajustes", this::settings);
+        TextView opts = a.button(Ui.Icon.SETTINGS, "Ajustes", this::settings);
         LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(-2, -2);
         olp.leftMargin = a.dp(8);
         tools.addView(opts, olp);
-        back = a.button("Volver al reproductor", this::close);
+        back = a.button(Ui.Icon.BACK, "Volver al reproductor", this::close);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-2, -2);
         blp.leftMargin = a.dp(8);
         tools.addView(back, blp);
@@ -154,7 +155,7 @@ final class CatalogScreen {
         stateText.setPadding(0, a.dp(10), 0, a.dp(16));
         stateText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         stateBox.addView(stateText);
-        retry = a.button("Reintentar", () -> { if (lastTry != null) lastTry.run(); });
+        retry = a.button(Ui.Icon.REFRESH, "Reintentar", () -> { if (lastTry != null) lastTry.run(); });
         stateBox.addView(retry, new LinearLayout.LayoutParams(-2, -2));
         content.addView(stateBox, new FrameLayout.LayoutParams(-1, -1));
 
@@ -167,7 +168,7 @@ final class CatalogScreen {
         grid.setClipToPadding(false);
         grid.setPadding(a.dp(4), a.dp(6), a.dp(4), a.dp(40));
         GradientDrawable ring = new GradientDrawable();
-        ring.setColor(0x22FFFFFF); ring.setCornerRadius(a.dp(16)); ring.setStroke(a.dp(2), PlayerActivity.FOCUS);
+        ring.setColor(Ui.alpha(Ui.PRIMARY, 0x1F)); ring.setCornerRadius(a.dp(16)); ring.setStroke(a.dp(2), PlayerActivity.FOCUS);
         grid.setSelector(ring);
         grid.setDrawSelectorOnTop(true);
         adapter = new TitleAdapter();
@@ -229,15 +230,15 @@ final class CatalogScreen {
         movieActions = new LinearLayout(a);
         movieActions.setClipChildren(false);
         movieActions.setPadding(0, a.dp(12), 0, 0);
-        watchBtn = a.button("▶  Ver", () -> { if (current != null) watch(current, null); });
+        watchBtn = a.button(Ui.Icon.PLAY, "Ver", () -> { if (current != null) watch(current, null); }, true);
         movieActions.addView(watchBtn);
-        srcBtn = a.button("", this::pickSource);
+        srcBtn = a.button(Ui.Icon.LINK, "", this::pickSource);
         LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(-2, -2); fl.leftMargin = a.dp(8);
         movieActions.addView(srcBtn, fl);
-        subsBtn = a.button("", () -> { if (latinOn()) pickLang(); else toggleSubs(); });
+        subsBtn = a.button(Ui.Icon.SUBS, "", () -> { if (latinOn()) pickLang(); else toggleSubs(); });
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, -2); sl.leftMargin = a.dp(8);
         movieActions.addView(subsBtn, sl);
-        serverBtn = a.button("", this::pickServer);
+        serverBtn = a.button(Ui.Icon.HD, "", this::pickServer);
         LinearLayout.LayoutParams vl = new LinearLayout.LayoutParams(-2, -2); vl.leftMargin = a.dp(8);
         movieActions.addView(serverBtn, vl);
         refreshOpts();
@@ -247,7 +248,7 @@ final class CatalogScreen {
         dState.setPadding(0, a.dp(8), 0, a.dp(4));
         dState.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         col.addView(dState);
-        dRetry = a.button("Reintentar", () -> { if (lastDetailTry != null) lastDetailTry.run(); });
+        dRetry = a.button(Ui.Icon.REFRESH, "Reintentar", () -> { if (lastDetailTry != null) lastDetailTry.run(); });
         LinearLayout r = new LinearLayout(a);
         r.addView(dRetry);
         col.addView(r);
@@ -288,7 +289,7 @@ final class CatalogScreen {
         episodes.setClipToPadding(false);
         episodes.setPadding(a.dp(4), a.dp(4), a.dp(4), a.dp(30));
         GradientDrawable ring = new GradientDrawable();
-        ring.setColor(0x22FFFFFF); ring.setCornerRadius(a.dp(16)); ring.setStroke(a.dp(2), PlayerActivity.FOCUS);
+        ring.setColor(Ui.alpha(Ui.PRIMARY, 0x1F)); ring.setCornerRadius(a.dp(16)); ring.setStroke(a.dp(2), PlayerActivity.FOCUS);
         episodes.setSelector(ring);
         episodes.setDrawSelectorOnTop(true);
         epAdapter = new EpAdapter();
@@ -340,7 +341,7 @@ final class CatalogScreen {
                 TextView num = a.label("", 13, PlayerActivity.TEXT);
                 num.setTypeface(a.monoB); num.setIncludeFontPadding(false);
                 num.setPadding(a.dp(8), a.dp(4), a.dp(8), a.dp(4));
-                num.setBackground(a.box(0xCC1B1A1E, 10));
+                num.setBackground(a.box(Ui.alpha(Ui.BG, 0xCC), 10));
                 FrameLayout.LayoutParams np = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
                 np.setMargins(a.dp(8), 0, 0, a.dp(8));
                 pic.addView(num, np);

@@ -79,8 +79,8 @@ final class Airi extends View {
         browseScale = 0.95f * k;
         watchScale = 1.15f * k;
         scale = browseScale;
-        bubbleBg.setColor(0xF02B2930);
-        bubbleText.setColor(0xFFE6E1E5);
+        bubbleBg.setColor(Ui.alpha(Ui.SURFACE_HIGH, 0xF0));
+        bubbleText.setColor(Ui.ON_SURFACE);
         bubbleText.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14, getResources().getDisplayMetrics()));
         if (tf != null) bubbleText.setTypeface(tf);
         shadow.setColor(0x38000000);

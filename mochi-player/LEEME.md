@@ -1,6 +1,24 @@
 # Mochi Player — reproductor de streams para la tele (com.casita.player)
 
-## Versión actual: 2.5 (versionCode 17) — 29/11/2026
+## Versión actual: 3.0 (versionCode 18) — 29/11/2026
+Rediseño integral para Google TV con Material 3 Expressive (tema oscuro), sin quitar funciones.
+- **Sistema de diseño central** (`Ui.java`): colores tonales, tipografía, espacios, radios, áreas seguras, foco y
+  animación en un solo lugar. `PlayerActivity` (ACCENT, TEXT, CARD…) son alias de esos tokens; `button`, `surface`,
+  `expressive` y `box` salen de ahí, y el reproductor web (`EmbedActivity`) usa los mismos.
+- **Íconos vectoriales** (`Ui.Icon`, trazos al estilo Material Symbols) en la barra, los botones, las tarjetas de
+  acción, los buscadores y las opciones (la elegida lleva ✓ de ícono).
+- **Barra lateral (Navigation Rail)** en vez de las pestañas de arriba: Inicio · Buscar · IPTV · Videos. ↑ ↓ dentro
+  de la barra, → entra al contenido (donde estabas), ← en la punta de una fila vuelve a la barra, Atrás: barra →
+  Inicio → salir. La sección elegida queda marcada con su píldora.
+- **Scroll alineado**: al subir o bajar, la fila elegida queda entera bajo la cabecera (título + tarjetas). ↑ ↓ en el
+  contenido nunca saltan a la barra ni se pierden.
+- **Destacado del Inicio sin ‹ ›**: ← → cambian la película (entra deslizándose), los puntos muestran la posición,
+  OK = ver ahora, mantener OK = ficha.
+- Ventanas con velo y entrada con muelle; avisos como snackbar (superficie inversa); botones principales rellenos y
+  secundarios tonales. Se quitaron los accesos repetidos a «Películas y series» (ahora están en Buscar de la barra).
+- Airi sigue igual: camina, mira lo elegido, se aparta para no taparlo y comenta cada sección.
+
+## Versión 2.5 (versionCode 17) — 29/11/2026
 - **Segunda fuente: PlayLatin** (`PlayLatin.java`, rutas de playlatinsrc.co/docs). En la ficha y en Ajustes: **Fuente**
   (BingeAPI / PlayLatin) y, para PlayLatin, **Audio** (latino, castellano, subtitulado). Usa el ID de IMDb que da TMDB.
   Dentro del video, ↓ Opciones cambia de fuente (o de audio) con el mismo título, temporada y capítulo.

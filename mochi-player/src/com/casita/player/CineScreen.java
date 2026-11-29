@@ -50,24 +50,25 @@ final class CineScreen {
         backdrop.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         root.addView(backdrop, new FrameLayout.LayoutParams(-1, -1));
         View scrimL = new View(a);
-        scrimL.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] { 0xF21B1A1E, 0xD91B1A1E, 0x661B1A1E }));
+        scrimL.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] { Ui.alpha(Ui.BG, 0xF2), Ui.alpha(Ui.BG, 0xD9), Ui.alpha(Ui.BG, 0x66) }));
         root.addView(scrimL, new FrameLayout.LayoutParams(-1, -1));
         View scrimB = new View(a);
-        scrimB.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[] { 0xFF1B1A1E, 0xCC1B1A1E, 0x001B1A1E }));
+        scrimB.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[] { Ui.alpha(Ui.BG, 0xFF), Ui.alpha(Ui.BG, 0xCC), Ui.alpha(Ui.BG, 0x00) }));
         root.addView(scrimB, new FrameLayout.LayoutParams(-1, a.dp(380), Gravity.BOTTOM));
 
         ScrollView sv = new ScrollView(a);
         sv.setFillViewport(true); sv.setVerticalScrollBarEnabled(false); sv.setClipChildren(false);
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(a.dp(48), a.dp(40), a.dp(48), a.dp(PlayerActivity.STRIP + 16));
+        col.setPadding(a.dp(Ui.SAFE_H), a.dp(Ui.SAFE_V + 10), a.dp(Ui.SAFE_H), a.dp(PlayerActivity.STRIP + 16));
         col.setClipChildren(false); col.setClipToPadding(false);
         sv.addView(col);
         content = sv;
         root.addView(sv, new FrameLayout.LayoutParams(-1, -1));
 
-        TextView chain = a.label("🎬  " + Muvix.CINEMA_NAME, 13, PlayerActivity.PINK);
+        TextView chain = a.label(Muvix.CINEMA_NAME, 13, PlayerActivity.PINK);
         chain.setTypeface(a.monoB);
+        Ui.lead(chain, Ui.Icon.TICKET, 18);
         col.addView(chain);
 
         LinearLayout top = new LinearLayout(a);
@@ -106,9 +107,9 @@ final class CineScreen {
         actions = new LinearLayout(a);
         actions.setClipChildren(false);
         actions.setPadding(0, a.dp(16), 0, 0);
-        trailerBtn = a.button("▶  Tráiler", this::trailer);
+        trailerBtn = a.button(Ui.Icon.PLAY, "Tráiler", this::trailer);
         actions.addView(trailerBtn);
-        TextView back = a.button("Volver", this::close);
+        TextView back = a.button(Ui.Icon.BACK, "Volver", this::close);
         LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-2, -2); bl.leftMargin = a.dp(10);
         actions.addView(back, bl);
         info.addView(actions);
@@ -165,7 +166,7 @@ final class CineScreen {
         hint.setGravity(Gravity.CENTER);
         hint.setPadding(0, a.dp(14), 0, a.dp(12));
         q.addView(hint);
-        q.addView(a.button("Listo", this::closeQr));
+        q.addView(a.button(Ui.Icon.CHECK, "Listo", this::closeQr, true));
         qrBox = q;
         q.setVisibility(View.GONE);
         root.addView(q, new FrameLayout.LayoutParams(a.dp(460), -2, Gravity.CENTER));
@@ -214,7 +215,7 @@ final class CineScreen {
                     if (quiet) return;
                     state.setText("⚠  No pude leer las funciones en muvix.cl." + (ee == null ? "" : "\n" + ee));
                     dayRow.removeAllViews();
-                    dayRow.addView(a.button("Reintentar", () -> { state.setText("⏳  Reintentando…"); load(m, false); }));
+                    dayRow.addView(a.button(Ui.Icon.REFRESH, "Reintentar", () -> { state.setText("⏳  Reintentando…"); load(m, false); }));
                     dayRow.getChildAt(0).requestFocus();
                     return;
                 }
