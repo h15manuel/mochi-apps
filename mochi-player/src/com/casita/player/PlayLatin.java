@@ -47,6 +47,19 @@ final class PlayLatin {
         return b.build().toString();
     }
 
+    /**
+     * Mismo enlace con los controles propios del sitio visibles u ocultos (parámetro documentado «controls=0»).
+     * Ocultos, la imagen queda limpia y se maneja con la cruceta desde Mochi Player.
+     */
+    static String withControls(String url, boolean show) {
+        Uri u = Uri.parse(url);
+        if (!isOwn(u)) return url;
+        Uri.Builder b = u.buildUpon().clearQuery();
+        for (String n : u.getQueryParameterNames()) if (!n.equals("controls")) for (String v : u.getQueryParameters(n)) b.appendQueryParameter(n, v);
+        if (!show) b.appendQueryParameter("controls", "0");
+        return b.build().toString();
+    }
+
     static boolean isOwn(Uri u) {
         if (u == null || !"https".equalsIgnoreCase(u.getScheme()) || u.getHost() == null) return false;
         String h = u.getHost().toLowerCase(Locale.ROOT);

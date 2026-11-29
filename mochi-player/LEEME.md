@@ -1,6 +1,17 @@
 # Mochi Player — reproductor de streams para la tele (com.casita.player)
 
-## Versión actual: 3.0.2 (versionCode 20) — 29/11/2026
+## Versión actual: 3.1 (versionCode 21) — 29/11/2026
+PlayLatin más cómodo (solo con lo que documenta playlatinsrc.co/docs):
+- **Arranca solo**: al quedar listo (`ready` / `loadedmetadata`), si no partió, la app le manda `play` (y reintenta).
+- **Imagen limpia**: se abre con `controls=0` (sin los íconos del sitio encima); se maneja con la cruceta
+  (OK pausa, ←/→ 10 s, ↑ info con el tiempo, ↓ opciones). En ↓ Opciones: «Controles de PlayLatin: visibles/ocultos»
+  (se recuerda y retoma donde ibas).
+- **Vigía de trabas**: si el tiempo no avanza 8 s mientras reproduce, manda `seek` al mismo punto y `play`; a la
+  tercera sugiere otro audio o BingeAPI.
+- Calidad: PlayLatin no documenta ningún parámetro de calidad o resolución (depende del servidor del sitio); para
+  más calidad, ↓ Opciones → «Ver en BingeAPI (4K / HD)».
+
+## Versión 3.0.2 (versionCode 20) — 29/11/2026
 - Arreglo: la 3.0.1 se cerraba al abrir (la ficha se ocultaba antes de que existiera el área de contenido).
 
 ## Versión 3.0.1 (versionCode 19) — 29/11/2026
