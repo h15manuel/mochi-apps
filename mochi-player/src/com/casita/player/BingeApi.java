@@ -18,7 +18,17 @@ final class BingeApi {
     static final String BASE = "https://" + HOST + "/embed/";
     /** Por defecto: todos los servidores que la documentación declara 4K, en orden (si uno falla, prueba el siguiente). */
     static final String FOUR_K = "94,80,84,87,88";
-    static final String DEFAULT_SERVER = FOUR_K;
+    /** Los que la documentación declara HD: más livianos, se traban menos en la TCL. Es el predeterminado. */
+    static final String HD = "81,82,85,86,91,92,93";
+    static final String DEFAULT_SERVER = HD;
+
+    /** Nombre corto de una preferencia de servidores para mostrar. */
+    static String prefName(String s) {
+        if (s == null || s.isEmpty()) return "orden del sitio";
+        if (FOUR_K.equals(s)) return "4K primero";
+        if (HD.equals(s)) return "HD primero";
+        return s.contains(",") ? s.replace(",", " → ") : serverName(s);
+    }
 
     /** Servidores que lista la documentación (bingeapi.com/docs, «servers»): número, nombre y calidad declarada. */
     static final String[][] SERVERS = {

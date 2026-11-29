@@ -588,15 +588,15 @@ final class CatalogScreen {
 
     /** "" = automático (no se pide servidor). Por defecto el de la documentación. */
     String server() {
-        // 1.3/1.4 guardaban «94» solo: pasa a «4K primero» (94 y, si falla, los otros 4K) una sola vez
-        if (!a.prefs.getBoolean("emb_srv_mig", false)) {
-            if ("94".equals(a.prefs.getString("emb_server", null))) a.prefs.edit().putString("emb_server", BingeApi.FOUR_K).apply();
-            a.prefs.edit().putBoolean("emb_srv_mig", true).apply();
+        // 1.6: si nunca elegiste servidor a mano (lo de antes lo puso la app), pasa al nuevo predeterminado «HD primero»
+        if (!a.prefs.getBoolean("emb_srv_mig2", false)) {
+            if (!a.prefs.getBoolean("emb_srv_user", false)) a.prefs.edit().remove("emb_server").apply();
+            a.prefs.edit().putBoolean("emb_srv_mig2", true).apply();
         }
         return a.prefs.getString("emb_server", BingeApi.DEFAULT_SERVER);
     }
 
-    String serverText() { String s = server(); return s.isEmpty() ? "Servidor: orden del sitio" : BingeApi.FOUR_K.equals(s) ? "Servidor: 4K primero" : "Servidor: " + (s.contains(",") ? s.replace(",", " → ") : BingeApi.serverName(s)); }
+    String serverText() { String s = server(); return "Servidor: " + BingeApi.prefName(s); }
 
     private void refreshOpts() {
         if (subsBtn == null) return;
@@ -613,11 +613,12 @@ final class CatalogScreen {
     private void pickServer() {
         final String cur = server();
         List<PlayerActivity.Item> it = new ArrayList<>();
+        it.add(new PlayerActivity.Item("HD primero  ·  más fluido (recomendado)", BingeApi.HD.equals(cur), () -> setServer(BingeApi.HD)));
         it.add(new PlayerActivity.Item("4K primero  ·  94 → 80 → 84 → 87 → 88", BingeApi.FOUR_K.equals(cur), () -> setServer(BingeApi.FOUR_K)));
         it.add(new PlayerActivity.Item("Orden del sitio  (sin preferencia)", cur.isEmpty(), () -> setServer("")));
         for (final String[] x : BingeApi.SERVERS)
             it.add(new PlayerActivity.Item(x[0] + "  ·  " + x[1] + "  ·  " + x[2], x[0].equals(cur), () -> setServer(x[0])));
-        it.add(new PlayerActivity.Item("Varios, en orden…", cur.contains(",") && !BingeApi.FOUR_K.equals(cur), () ->
+        it.add(new PlayerActivity.Item("Varios, en orden…", cur.contains(",") && !BingeApi.FOUR_K.equals(cur) && !BingeApi.HD.equals(cur), () ->
                 a.ask("Servidores preferidos", "Números separados por coma; se prueban en ese orden", "94,88,80", false, v -> {
                     String n = v.replaceAll("\\s", "");
                     if (!BingeApi.validServers(n)) { a.toast("Escribe números separados por coma"); return; }
@@ -626,7 +627,7 @@ final class CatalogScreen {
         a.sheet("Servidor preferido", it);
     }
 
-    private void setServer(String s) { a.prefs.edit().putString("emb_server", s).apply(); refreshOpts(); }
+    private void setServer(String s) { a.prefs.edit().putString("emb_server", s).putBoolean("emb_srv_user", true).apply(); refreshOpts(); }
 
     /** Ajustes: subtítulos, servidor y la clave de TMDB (guardada cifrada en la tele, nunca en el APK). */
     private void settings() {

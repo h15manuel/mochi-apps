@@ -1,4 +1,4 @@
-# Películas y series (Mochi Player 1.5)
+# Películas y series (Mochi Player 1.6)
 
 Se abre desde la portada (Inicio → Accesos, Videos → Abrir) o, con un video puesto, desde el botón **Buscar** de los
 controles. Se busca, se elige y se ve el **embed público de BingeAPI** en un WebView a pantalla completa.
@@ -23,7 +23,8 @@ Serie:    https://bingeapi.st/embed/tv/{id}/{temporada}/{episodio}?sub_lang=spa&
 - `sub_lang=spa&sub_os=1` si **Subtítulos en español** está activado (viene activado): usa los subtítulos propios del video
   y, si no trae en español, los más descargados de OpenSubtitles.
 - `servers=` es una **preferencia opcional**: uno o varios números separados por coma, que el sitio prueba en ese orden.
-  Por defecto **4K primero** (`94,80,84,87,88`: si uno falla, prueba el siguiente 4K). La documentación (bingeapi.com/docs) declara: 4K → 94 Tarazed, 80 Sirius, 84 Wezen, 87 Yildun,
+  Por defecto **HD primero** (`81,82,85,86,91,92,93`), más fluido en la TCL; **4K primero** (`94,80,84,87,88`) queda
+  para probar. Si uno falla, el sitio prueba el siguiente de la lista. La documentación (bingeapi.com/docs) declara: 4K → 94 Tarazed, 80 Sirius, 84 Wezen, 87 Yildun,
   88 Nashira; HD → 81 Aldebaran, 82 Fomalhaut, 85 Markab, 86 Vega, 91 Ogma, 92 Botein, 93 Mira. «Orden del sitio» no manda nada.
 - Temporadas y episodios empiezan en 1: la temporada 0 (especiales) no existe en BingeAPI y no se ofrece.
 
@@ -35,6 +36,14 @@ Esa página usa la API de postMessage del reproductor:
 - **Eventos** (`source: "bingeapi_player"`): `play`, `pause`, `time`, `duration`, `buffering`, `serverchange`, `error`…
 Los eventos llegan a la app por un canal privado (WebMessagePort) que solo tiene la página propia. Solo viajan
 órdenes y eventos del reproductor: ningún enlace de video.
+
+## Fluidez
+- La decodificación por hardware ya la hace el WebView (igual que en Chrome); el reproductor propio (ExoPlayer) no se
+  puede usar sin sacar el enlace del video, cosa que no se hace.
+- El motor de la página tiene prioridad alta (`RENDERER_PRIORITY_IMPORTANT`) y, con el video andando, Mochi no anima nada.
+- Si se queda cargando más de 8 s, sugiere ↓ Opciones → «HD primero» u otro servidor.
+- De tu lado: actualizar **Android System WebView** en Play Store y, si se puede, la tele por cable de red.
+- Ojo en series: al cambiar de servidor se recarga el episodio con el que entraste (si el reproductor ya pasó solo al siguiente, vuelve a ese).
 
 ## Lo que hace y lo que no hace el WebView
 - JavaScript, almacenamiento DOM, cookies (también las de terceros, para los iframes del embed), autoplay sin toque,
@@ -56,7 +65,8 @@ Al pausar, y cuando cambia de servidor, arriba se ve qué servidor suena y su ca
 | OK | Pausa / sigue | Clic donde está el puntero |
 | Mantener OK | Pasa al puntero | Vuelve al modo control |
 | ← / → | Atrasa / adelanta 10 s (30 s si la mantienes) | Mueve el puntero |
-| ↑ / ↓ | Volumen | Mueve el puntero |
+| ↑ | Muestra el título y el servidor que suena | Mueve el puntero |
+| ↓ | **Opciones**: servidor (HD/4K/uno) y subtítulos; recarga y retoma donde ibas | Mueve el puntero |
 | ▶❚❚ · ⏩ ⏪ | Pausa / sigue · ±30 s | igual |
 | Atrás | Sale de pantalla completa; después vuelve a la búsqueda | igual |
 | INICIO | Imagen en imagen (PiP), si la tele lo permite | igual |

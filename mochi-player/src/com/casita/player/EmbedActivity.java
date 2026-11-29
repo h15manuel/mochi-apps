@@ -58,10 +58,11 @@ import android.widget.TextView;
  * - Una navegación de la página completa a otro dominio (redirecciones de publicidad, intent://) se bloquea, y las
  *   ventanas emergentes no se abren. Los iframes del propio embed cargan normalmente.
  *
- * Control: al empezar el video queda el «modo control» (OK pausa, ←/→ atrasa/adelanta 10 s, ↑/↓ volumen);
+ * Control: al empezar el video queda el «modo control» (OK pausa, ←/→ atrasa/adelanta 10 s, ↑ info, ↓ opciones);
  * MANTENER OK (o MENÚ) cambia al puntero (la cruceta lo mueve y OK hace clic, para los menús del reproductor:
  * subtítulos, calidad, servidor). Mantener OK funciona también con el control del teléfono (Google Home).
- * ▶❚❚ y ⏩/⏪ funcionan siempre. Atrás vuelve al catálogo. INICIO con un video puesto: imagen en imagen (PiP).
+ * ↓ en modo control abre «Opciones» (servidor y subtítulos): recarga el embed con la nueva preferencia y el
+ * reproductor retoma donde ibas. ▶❚❚ y ⏩/⏪ funcionan siempre. Atrás vuelve al catálogo. INICIO con un video puesto: imagen en imagen (PiP).
  *
  * Corre en su propio proceso (:web) para que el WebView no le quite memoria al reproductor.
  */
@@ -95,6 +96,8 @@ public final class EmbedActivity extends Activity {
     String serverNow;
     /** Mantener OK ~0,6 s: cambia de modo (por tiempo, así sirve aunque el control no mande repeticiones). */
     final Runnable okHold = () -> { okHeld = true; toggleMode(); };
+    LinearLayout optsBox, optsList;
+    long bufSince;
 
     int dp(float v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics())); }
 
@@ -154,6 +157,8 @@ public final class EmbedActivity extends Activity {
         s.setUserAgentString(WebSettings.getDefaultUserAgent(this).replace("; wv)", ")"));
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
+        // el motor de la página no se baja de prioridad cuando la tele necesita memoria
+        if (Build.VERSION.SDK_INT >= 26) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         web.setWebViewClient(new Client());
         web.setWebChromeClient(new Chrome());
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
@@ -211,7 +216,7 @@ public final class EmbedActivity extends Activity {
         root.addView(errorBox, new FrameLayout.LayoutParams(dp(560), -2, Gravity.CENTER));
 
         // ayuda breve y puntero
-        hint = label("Cruceta: mover el puntero · OK: clic · mantén OK: modo control · Atrás: volver", 12, PlayerActivity.SUB);
+        hint = label("Cruceta: mover el puntero · OK: clic · mantén OK: modo control (↓ opciones) · Atrás: volver", 12, PlayerActivity.SUB);
         hint.setPadding(dp(16), dp(8), dp(16), dp(8));
         GradientDrawable hb = new GradientDrawable(); hb.setColor(0xCC1B1A1E); hb.setCornerRadius(dp(18));
         hint.setBackground(hb);
@@ -219,6 +224,8 @@ public final class EmbedActivity extends Activity {
         hlp.bottomMargin = dp(20);
         root.addView(hint, hlp);
         h.postDelayed(() -> hint.animate().alpha(0f).setDuration(600).start(), 7000);
+
+        buildOptions();
 
         pointer = new Pointer(this);
         root.addView(pointer, new FrameLayout.LayoutParams(dp(26), dp(26)));
@@ -280,7 +287,7 @@ public final class EmbedActivity extends Activity {
         switch (ev) {
             case "play":
                 playing = true; loadingBox.setVisibility(View.GONE);
-                if (pointerMode && !userPicked) setPointerMode(false, "Modo control: OK pausa · ←/→ 10 s · ↑/↓ volumen · mantén OK: puntero");
+                if (pointerMode && !userPicked) setPointerMode(false, "Modo control: OK pausa · ←/→ 10 s · ↓ opciones · ↑ info · mantén OK: puntero");
                 h.removeCallbacks(hideInfo); h.postDelayed(hideInfo, 3000);
                 break;
             case "pause": playing = false; showInfo(0); break;
@@ -293,12 +300,17 @@ public final class EmbedActivity extends Activity {
                 boolean b = "true".equals(info);
                 loadingText.setText("Cargando…");
                 loadingBox.setVisibility(b ? View.VISIBLE : View.GONE);
+                if (b) { bufSince = SystemClock.uptimeMillis(); h.removeCallbacks(slowHint); h.postDelayed(slowHint, 8000); }
+                else h.removeCallbacks(slowHint);
                 break;
             case "serverchange": if (info != null && !info.isEmpty()) { serverNow = info; showInfo(6000); } break;
             case "error": flash(info == null || info.isEmpty() ? "El reproductor avisó un error" : "Reproductor: " + info); break;
             default: break;
         }
     }
+
+    /** Si se queda cargando, sugiere cambiar de servidor. */
+    final Runnable slowHint = () -> { if (!pointerMode) flash("¿Se traba? ↓ Opciones: prueba «HD primero» u otro servidor"); };
 
     static double num(String s, double def) { try { return Double.parseDouble(s); } catch (Exception e) { return def; } }
 
@@ -316,7 +328,7 @@ public final class EmbedActivity extends Activity {
     void toggleMode() {
         userPicked = true;
         setPointerMode(!pointerMode, !pointerMode ? "Puntero: la cruceta lo mueve, OK hace clic · mantén OK para volver"
-                : playerReady ? "Modo control: OK pausa · ←/→ 10 s · ↑/↓ volumen · mantén OK: puntero" : "Flechas directas a la página");
+                : playerReady ? "Modo control: OK pausa · ←/→ 10 s · ↓ opciones · ↑ info · mantén OK: puntero" : "Flechas directas a la página");
     }
 
     /** Qué servidor suena y su calidad según la documentación; se ve al pausar y al cambiar de servidor. */
@@ -330,12 +342,84 @@ public final class EmbedActivity extends Activity {
         if (ms > 0) h.postDelayed(hideInfo, ms);
     }
 
-    final Runnable hideInfo = () -> titleChip.animate().alpha(0f).setDuration(600).start();
+    final Runnable hideInfo = () -> { if (playing) titleChip.setAlpha(0f); else titleChip.animate().alpha(0f).setDuration(600).start(); };
 
     void setPointerMode(boolean on, String msg) {
         pointerMode = on;
         pointer.setVisibility(on ? View.VISIBLE : View.GONE);
         if (msg != null) flash(msg);
+    }
+
+    // ---------------------------------------------------------------- opciones dentro del video
+
+    void buildOptions() {
+        optsBox = new LinearLayout(this);
+        optsBox.setOrientation(LinearLayout.VERTICAL);
+        optsBox.setPadding(dp(14), dp(16), dp(14), dp(14));
+        GradientDrawable ob = new GradientDrawable(); ob.setColor(0xF227262B); ob.setCornerRadius(dp(26)); ob.setStroke(dp(1), PlayerActivity.OUTLINE);
+        optsBox.setBackground(ob);
+        TextView t = label("Opciones", 18, PlayerActivity.TEXT);
+        t.setPadding(dp(10), 0, 0, dp(10));
+        optsBox.addView(t);
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
+        optsList = new LinearLayout(this);
+        optsList.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(optsList);
+        optsBox.addView(sv, new LinearLayout.LayoutParams(-1, -2));
+        optsBox.setVisibility(View.GONE);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(400), -2, Gravity.END | Gravity.CENTER_VERTICAL);
+        lp.setMargins(0, dp(30), dp(28), dp(30));
+        root.addView(optsBox, lp);
+    }
+
+    void openOptions() {
+        Uri u = Uri.parse(url);
+        final String cur = u.getQueryParameter("servers") == null ? "" : u.getQueryParameter("servers");
+        final boolean subs = u.getQueryParameter("sub_lang") != null;
+        optsList.removeAllViews();
+        addOpt((subs ? "✓ " : "") + "Subtítulos en español: " + (subs ? "activado" : "desactivado"), () -> reloadWith(cur, !subs));
+        addOpt((BingeApi.HD.equals(cur) ? "✓ " : "") + "HD primero · más fluido", () -> reloadWith(BingeApi.HD, subs));
+        addOpt((BingeApi.FOUR_K.equals(cur) ? "✓ " : "") + "4K primero", () -> reloadWith(BingeApi.FOUR_K, subs));
+        addOpt((cur.isEmpty() ? "✓ " : "") + "Orden del sitio", () -> reloadWith("", subs));
+        for (final String[] x : BingeApi.SERVERS)
+            addOpt((x[0].equals(cur) ? "✓ " : "") + x[0] + " · " + x[1] + " · " + x[2], () -> reloadWith(x[0], subs));
+        optsBox.setVisibility(View.VISIBLE);
+        optsBox.bringToFront();
+        pointer.setVisibility(View.GONE);
+        optsList.getChildAt(0).requestFocus();
+    }
+
+    void addOpt(String text, final Runnable r) {
+        TextView b = button(text, () -> { closeOptions(); r.run(); });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(0, dp(3), 0, dp(3));
+        optsList.addView(b, lp);
+    }
+
+    void closeOptions() {
+        optsBox.setVisibility(View.GONE);
+        pointer.setVisibility(pointerMode ? View.VISIBLE : View.GONE);
+        web.requestFocus();
+    }
+
+    /**
+     * Vuelve a abrir el mismo embed con otra preferencia (los parámetros documentados «servers», «sub_lang» y
+     * «sub_os»); el resto del enlace queda igual. El reproductor retoma solo donde ibas.
+     */
+    void reloadWith(String servers, boolean subs) {
+        Uri u = Uri.parse(url);
+        Uri.Builder b = u.buildUpon().clearQuery();
+        for (String n : u.getQueryParameterNames())
+            if (!n.equals("servers") && !n.equals("sub_lang") && !n.equals("sub_os")) for (String v : u.getQueryParameters(n)) b.appendQueryParameter(n, v);
+        if (subs) { b.appendQueryParameter("sub_lang", "spa"); b.appendQueryParameter("sub_os", "1"); }
+        if (BingeApi.validServers(servers)) b.appendQueryParameter("servers", servers);
+        String nu = b.build().toString();
+        if (!BingeApi.isOwn(Uri.parse(nu))) return;
+        url = nu;
+        serverNow = null; playing = false; posSec = 0;
+        flash("Cambiando: " + (subs ? "con" : "sin") + " subtítulos · " + BingeApi.prefName(servers));
+        loadHost();
     }
 
     void immersive() {
@@ -434,7 +518,8 @@ public final class EmbedActivity extends Activity {
     void flash(String s) {
         hint.setText(s); hint.setAlpha(1f);
         if (hideFlash != null) h.removeCallbacks(hideFlash);
-        hideFlash = () -> hint.animate().alpha(0f).setDuration(500).start();
+        // con el video andando, sin animaciones: menos trabajo para la tele
+        hideFlash = () -> { if (playing) hint.setAlpha(0f); else hint.animate().alpha(0f).setDuration(500).start(); };
         h.postDelayed(hideFlash, 2500);
     }
 
@@ -444,10 +529,11 @@ public final class EmbedActivity extends Activity {
         int k = e.getKeyCode();
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
         if (k == KeyEvent.KEYCODE_BACK) {
-            if (!down) { if (customView != null) exitFullscreen(true); else finish(); }
+            if (!down) { if (optsBox != null && optsBox.getVisibility() == View.VISIBLE) closeOptions(); else if (customView != null) exitFullscreen(true); else finish(); }
             return true;
         }
         if (web == null || errorBox.getVisibility() == View.VISIBLE) return super.dispatchKeyEvent(e);
+        if (optsBox.getVisibility() == View.VISIBLE) return super.dispatchKeyEvent(e);
         View target = customView != null ? customView : web;
         boolean ok = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER;
         if (ok) {
@@ -490,13 +576,8 @@ public final class EmbedActivity extends Activity {
                 if (down) seekBy((k == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1) * (e.getRepeatCount() < 5 ? 10 : 30));
                 return true;
             }
-            if (k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN) {
-                if (down) {
-                    vol = Math.max(0, Math.min(1, vol + (k == KeyEvent.KEYCODE_DPAD_UP ? 0.1 : -0.1)));
-                    if (command("volume", vol)) flash("Volumen " + Math.round(vol * 100) + "%");
-                }
-                return true;
-            }
+            if (k == KeyEvent.KEYCODE_DPAD_DOWN) { if (down && e.getRepeatCount() == 0) openOptions(); return true; }
+            if (k == KeyEvent.KEYCODE_DPAD_UP) { if (down && e.getRepeatCount() == 0) showInfo(4000); return true; }
             return super.dispatchKeyEvent(e);
         }
         int dx = k == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : k == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : 0;
@@ -528,7 +609,7 @@ public final class EmbedActivity extends Activity {
         h.postDelayed(dimPointer, 3000);
     }
 
-    final Runnable dimPointer = () -> pointer.animate().alpha(0.35f).setDuration(400).start();
+    final Runnable dimPointer = () -> pointer.setAlpha(0.35f);
 
     /** Un toque de pantalla donde está el puntero (como tocar con el dedo). */
     void tap(View target) {

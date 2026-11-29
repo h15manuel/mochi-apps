@@ -1,6 +1,10 @@
 # Mochi Player — reproductor de streams para la tele (com.casita.player)
 
-## Versión actual: 1.5 (versionCode 6) — 28/11/2026
+## Versión actual: 1.6 (versionCode 7) — 28/11/2026
+- Más fluido: «HD primero» por defecto (4K queda como opción), prioridad alta para el WebView y sin animaciones con el
+  video andando. ↓ en modo control abre Opciones para cambiar servidor o subtítulos sin salir (retoma donde ibas); ↑ muestra el servidor.
+
+## Versión 1.5 (versionCode 6) — 28/11/2026
 - Mantener OK cambia entre modo control y puntero (sirve con el control del teléfono, que no tiene MENÚ).
 - Subtítulos en español con respaldo de OpenSubtitles (`sub_os=1`); servidores «4K primero» por defecto
   (quien tenía guardado 94 pasa a esa lista); arriba se ve qué servidor suena y su calidad documentada.
