@@ -654,7 +654,8 @@ final class CatalogScreen {
     private void setDetail(boolean on) {
         if (detail == null) return;
         detail.setVisibility(on ? View.VISIBLE : View.GONE);
-        if (toolsRow == null) return;
+        // al armar la pantalla todavía no existen todas las piezas: solo se oculta la ficha
+        if (toolsRow == null || headBox == null || bodyBox == null || contentBox == null) return;
         toolsRow.setVisibility(on ? View.GONE : View.VISIBLE);
         headBox.setVisibility(on ? View.GONE : View.VISIBLE);
         dBackdrop.setVisibility(on ? View.VISIBLE : View.GONE);

@@ -1,6 +1,9 @@
 # Mochi Player — reproductor de streams para la tele (com.casita.player)
 
-## Versión actual: 3.0.1 (versionCode 19) — 29/11/2026
+## Versión actual: 3.0.2 (versionCode 20) — 29/11/2026
+- Arreglo: la 3.0.1 se cerraba al abrir (la ficha se ocultaba antes de que existiera el área de contenido).
+
+## Versión 3.0.1 (versionCode 19) — 29/11/2026
 - Barra lateral sin el logo «M»; destinos centrados en la barra y nombres centrados bajo su ícono.
 - **Ficha de película o serie al estilo de las tiendas de streaming**: la imagen de fondo ocupa toda la pantalla y
   se funde a la izquierda y abajo; arriba el tipo (PELÍCULA / SERIE), el título grande, año y nota, el resumen y los
