@@ -1,4 +1,4 @@
-# Inicio nuevo y cartelera de Muvix Talca (Mochi Player 2.1)
+# Inicio nuevo y cartelera de Muvix Talca (Mochi Player 2.2)
 
 ## Inicio (pestaña Inicio): solo cartelera y películas
 1. **Destacado**: tendencias de la semana de TMDB con su fondo grande; cambia solo cada 9 s (menos si el foco está encima).
@@ -9,7 +9,7 @@
 5. **Buscar**: Películas y series; Actualizar (vuelve a leer Muvix y TMDB).
 
 Abrir enlace / Pegar y ver / Seguir viendo están en **Videos**; Tus canales, en **IPTV**.
-Airi camina por una franja propia al pie de la pantalla, debajo de lo que tiene el foco, sin tapar contenido.
+Airi camina sobre la pantalla, mira lo seleccionado y nunca lo tapa (se corre y el globo cambia de lado).
 
 Datos: se muestra al instante lo último guardado y se refresca en segundo plano (TMDB cada 6 h, Muvix cada 30 min).
 

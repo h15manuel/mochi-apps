@@ -1,6 +1,14 @@
 # Mochi Player — reproductor de streams para la tele (com.casita.player)
 
-## Versión actual: 2.1 (versionCode 10) — 29/11/2026
+## Versión actual: 2.2 (versionCode 11) — 29/11/2026
+- **Airi nueva, con el motor de Mochi Home:** camina sobre la pantalla con pasos reales, **mira lo seleccionado**
+  (16 direcciones), comenta cuando el foco se queda quieto (0,65 s, no en cada tecla), y si está libre patrulla,
+  se asoma, gira, se estira o cuenta algo útil de la pantalla (preventas, estrenos, consejos). **Nunca tapa lo
+  seleccionado**: si queda encima se corre a un costado, y el globo cambia de lado o espera. Sin franja reservada.
+- **Flechas mantenidas:** en una fila (carátulas, botones, pestañas) ←/→ recorren solo esa fila y se detienen en las
+  puntas; el foco ya no salta a otra fila ni a las pestañas.
+
+## Versión 2.1 (versionCode 10) — 29/11/2026
 - **Airi abajo:** vive en una franja propia al pie de la pantalla (Inicio, IPTV, Películas y series, ficha de cine), más chica,
   camina hasta debajo de lo que tiene el foco y habla ahí; el contenido termina arriba de la franja y ya no la tapa.
   Con un video puesto sigue como antes. Las pestañas y el reloj subieron.

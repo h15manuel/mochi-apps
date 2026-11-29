@@ -1606,7 +1606,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     /** Comentario corto de Airi (no interrumpe cuando está contando algo importante). */
     void airiNote(String s) {
         if (airi == null || s == null || System.currentTimeMillis() < airiQuiet) return;
-        airi.say(s, 4000);
+        airi.note(s);   // espera a que el foco se quede quieto
     }
 
     // ---------------------------------------------------------------- lista de capítulos
@@ -1837,6 +1837,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) { if (e.getAction() == KeyEvent.ACTION_UP) closeAsk(); return true; }
             return super.dispatchKeyEvent(e);
         }
+        // filas horizontales en las pantallas (no en el video sin menú, donde ←/→ adelantan)
+        if ((home.getVisibility() == View.VISIBLE || cine.isOpen() || catalog.isOpen() || browser.getVisibility() == View.VISIBLE
+                || overlay.getVisibility() == View.VISIBLE) && rowKey(e)) return true;
         if (cine.isOpen()) {
             if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) { if (e.getAction() == KeyEvent.ACTION_UP) cine.back(); return true; }
             return super.dispatchKeyEvent(e);
@@ -2144,21 +2147,20 @@ public class PlayerActivity extends Activity implements Player.Listener {
         root.addView(toast, tp);
 
         airi = new Airi(this, mono);
-        // en la franja de abajo, Airi camina hasta debajo de lo que tiene el foco
+        // Airi mira lo seleccionado y se aparta si lo tapa (después de que la lista termina de desplazarse)
         root.getViewTreeObserver().addOnGlobalFocusChangeListener((o, n) -> {
             if (n == null) return;
-            n.post(() -> {
-                FrameLayout.LayoutParams l = (FrameLayout.LayoutParams) airi.getLayoutParams();
-                if (l == null || l.height != dp(STRIP) || !n.isShown()) return;
+            h.postDelayed(() -> {
+                if (!n.isFocused() || !n.isShown() || !airi.browse) return;
                 int[] p1 = new int[2], p2 = new int[2];
                 n.getLocationOnScreen(p1); airi.getLocationOnScreen(p2);
-                airi.moveTo(p1[0] - p2[0] + n.getWidth() / 2f);
-            });
+                float l = p1[0] - p2[0], t = p1[1] - p2[1];
+                airi.setFocus(new android.graphics.RectF(l, t, l + n.getWidth() * n.getScaleX(), t + n.getHeight() * n.getScaleY()));
+            }, 180);
         });
         airi.setVisibility(View.INVISIBLE);
-        FrameLayout.LayoutParams aip = new FrameLayout.LayoutParams(-1, dp(330), Gravity.BOTTOM | Gravity.START);
-        aip.setMargins(0, 0, 0, dp(6));
-        root.addView(airi, aip);
+        airi.ideas = this::airiTip;
+        root.addView(airi, new FrameLayout.LayoutParams(-1, -1));
 
         // Miniaturas: un segundo reproductor mudo dibuja aquí y se le saca una foto
         thumbView = new TextureView(this);
@@ -2215,7 +2217,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     // ---------------------------------------------------------------- portada con pestañas: Inicio · IPTV · Videos
 
     /** Alto de la franja de abajo donde camina Airi (el contenido termina arriba de ella). */
-    static final int STRIP = 112;
+    static final int STRIP = 24;
     static final String[] TABS = { "Inicio", "IPTV", "Videos" };
     LinearLayout homeRows, tabBar;
     ScrollView homeScroll;
@@ -2245,12 +2247,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         View fade = new View(this);
         fade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] { BASE, BASE, BASE, BASE, BASE, 0x001B1A1E }));
         hr.addView(fade, new FrameLayout.LayoutParams(-1, dp(100), Gravity.TOP));
-        // franja de Airi: una línea fina la separa del contenido
-        View strip = new View(this);
-        strip.setBackgroundColor(OUTLINE);
-        FrameLayout.LayoutParams stl = new FrameLayout.LayoutParams(-1, dp(1), Gravity.BOTTOM);
-        stl.bottomMargin = dp(STRIP);
-        hr.addView(strip, stl);
+
 
         // pestañas: Airi se para encima de la que está elegida
         tabBar = new LinearLayout(this);
@@ -3116,6 +3113,69 @@ public class PlayerActivity extends Activity implements Player.Listener {
         heroPlay.setContentDescription("Ver ahora " + t.name);
     }
 
+    final java.util.Random tipRnd = new java.util.Random();
+    String lastTip;
+
+    /** Algo útil que Airi puede contar cuando está libre, según la pantalla que se ve (null: nada que decir). */
+    String airiTip() {
+        if (isSheetOpen()) return null;
+        List<String> t = new ArrayList<>();
+        if (cine != null && cine.isOpen()) {
+            t.add("Elige un horario y te muestro\nel QR para comprar 🎟");
+            t.add("Las salas Aera tienen\nsonido Dolby Atmos 🔊");
+        } else if (catalog != null && catalog.isOpen()) {
+            t.add("También puedes buscar por ID:\ntt0903747 2 5 abre T2 E5 🔎");
+            t.add("En Ajustes eliges subtítulos\ny servidor 💬");
+        } else if (browser.getVisibility() == View.VISIBLE) {
+            t.add("Mantén OK sobre un canal:\nfavorito o a un grupo tuyo ★");
+            t.add("Con CH+ y CH− cambias de canal\nsin volver aquí 📺");
+        } else if (home.getVisibility() == View.VISIBLE) {
+            if (tab == 0) {
+                Muvix.Home mh = feed == null ? null : feed.muvix;
+                if (mh != null) {
+                    for (MuvixParse.Film f : mh.now) if (f.presale) t.add("«" + MuvixParse.title(f.title) + "»\nya está en preventa en Muvix 🎟");
+                    for (int i = 0; i < mh.soon.size() && i < 4; i++) { MuvixParse.Film f = mh.soon.get(i); t.add("El " + Muvix.shortDate(f.date) + " se estrena\n«" + MuvixParse.title(f.title) + "» 🎬"); }
+                }
+                List<Catalog.Title> tr = feed == null ? new ArrayList<>() : feed.list("trend");
+                if (!tr.isEmpty()) t.add("Lo más visto de la semana:\n«" + tr.get(0).name + "» 🔥");
+            } else if (tab == 1) {
+                int favs = colList(FAV, null).size();
+                t.add(favs == 0 ? "Mantén OK sobre un canal\npara dejarlo en favoritos ★" : "Tienes " + favs + (favs == 1 ? " canal favorito" : " canales favoritos") + " ★");
+                t.add("En Opciones de una lista\npuedo revisar qué canales tienen señal 🩺");
+            } else {
+                int half = 0;
+                for (JSONObject o : recentsOf("recents")) if (o.optLong("p", 0) > 0) half++;
+                if (half > 0) t.add("Tienes " + half + (half == 1 ? " video a medias" : " videos a medias") + ".\nOK y sigues donde quedaste ▶");
+                t.add("Pega un enlace m3u8 o mp4\ny lo abro al tiro 🔗");
+            }
+        }
+        if (t.isEmpty()) return null;
+        String pick = t.get(tipRnd.nextInt(t.size()));
+        if (pick.equals(lastTip) && t.size() > 1) pick = t.get((t.indexOf(pick) + 1) % t.size());
+        lastTip = pick;
+        return pick;
+    }
+
+    /**
+     * En una fila horizontal (carátulas, botones, pestañas), ← y → recorren solo esa fila y se detienen en las
+     * puntas: con la tecla mantenida ya no se escapa el foco a otra fila ni a las pestañas.
+     */
+    boolean rowKey(KeyEvent e) {
+        int k = e.getKeyCode();
+        if (k != KeyEvent.KEYCODE_DPAD_LEFT && k != KeyEvent.KEYCODE_DPAD_RIGHT) return false;
+        View f = getCurrentFocus();
+        if (f == null || f == bar || f instanceof EditText || !(f.getParent() instanceof LinearLayout)) return false;   // la barra adelanta; en un texto, ←/→ mueven el cursor
+        LinearLayout row = (LinearLayout) f.getParent();
+        if (row.getOrientation() != LinearLayout.HORIZONTAL) return false;
+        if (e.getAction() != KeyEvent.ACTION_DOWN) return true;
+        int i = row.indexOfChild(f), d = k == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1;
+        for (int j = i + d; j >= 0 && j < row.getChildCount(); j += d) {
+            View v = row.getChildAt(j);
+            if (v.getVisibility() == View.VISIBLE && v.isFocusable()) { v.requestFocus(); return true; }
+        }
+        return true;   // punta de la fila: se queda ahí
+    }
+
     /** Lo que Airi cuenta al llegar a cada pestaña. */
     String tabSummary(int t) {
         List<JSONObject> vids = recentsOf("recents");
@@ -3230,15 +3290,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (airi == null) return;
         boolean menu = overlay.getVisibility() == View.VISIBLE, hm = home.getVisibility() == View.VISIBLE,
                 top = hm || browser.getVisibility() == View.VISIBLE || (catalog != null && catalog.isOpen()) || (cine != null && cine.isOpen());
-        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) airi.getLayoutParams();
-        int want = top ? dp(STRIP) : dp(330);
-        if (lp.height != want) {
-            lp.gravity = Gravity.BOTTOM | Gravity.START;
-            lp.height = want;
-            lp.setMargins(0, 0, 0, top ? 0 : dp(6));
-            airi.setLayoutParams(lp);
-        }
-        airi.setSmall(top);
+        airi.setBrowse(top);
         if (!top) airi.moveTo(-1); // con el video vuelve a su rincón
         boolean show = airiBusy || menu || top || System.currentTimeMillis() < airiHold;
         airi.animate().translationY(menu && !top ? -dp(168) : 0).setDuration(260).setInterpolator(EMPHASIZED).start();
