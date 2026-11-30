@@ -4,6 +4,7 @@
 |---|---|
 | `mochi-tv/` | **Mochi TV 3.0** («mamá», en el celular). Toda nativa con Jetpack Compose, diseño de Cajita. Se compila sola en GitHub Actions. |
 | `mochi-hija/` | **Mochi Hija 1.6** («hija», en el Chromecast). Se compila sola en GitHub Actions (`build.sh`, sin Gradle). |
+| `mochi-ebook/` | **Mochi Ebook 1.0**: launcher liviano para el ebook Bigme (tinta), con visor de PDF/CBZ. Ver `mochi-ebook/README.md`. |
 | `protocolo/` | **El contrato entre Mamá e Hija**: órdenes, avisos y versión del protocolo. |
 | `firma/` | Llave **temporal** `casita` (ver abajo). |
 | `docs/` | Registro histórico (hasta Mochi Hija 1.5). |

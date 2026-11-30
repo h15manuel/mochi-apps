@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- versionCode lo pone build.sh con el número de compilación (BUILD); acá queda 1 para compilar a mano. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.casita.ebook" android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="30" />
+
+    <!-- Sin INTERNET a propósito: el launcher no se conecta a nada. -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <!-- Solo para el icono de Wi‑Fi (saber si hay red), no abre conexiones. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <application android:label="Mochi Ebook" android:icon="@drawable/ic_launcher"
+        android:allowBackup="false" android:largeHeap="true" android:supportsRtl="false"
+        android:requestLegacyExternalStorage="true"
+        android:theme="@style/Ebook">
+        <activity android:name=".HomeActivity"
+            android:launchMode="singleTask"
+            android:stateNotNeeded="true"
+            android:clearTaskOnLaunch="true"
+            android:resumeWhilePausing="true"
+            android:excludeFromRecents="true"
+            android:screenOrientation="nosensor"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale"
+            android:windowSoftInputMode="adjustNothing|stateHidden"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".ReaderActivity"
+            android:theme="@style/Ebook.Reader"
+            android:screenOrientation="nosensor"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
+            android:windowSoftInputMode="adjustNothing|stateHidden"
+            android:exported="false" />
+        <service android:name=".MusicListener"
+            android:label="Mochi Ebook (música en Inicio)"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+        <provider android:name=".FilesProvider"
+            android:authorities="com.casita.ebook.files"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+</manifest>
