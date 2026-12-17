@@ -280,14 +280,21 @@ object Vincular {
     }
 
     // ── copia cifrada con contraseña (PBKDF2-SHA256 + AES-256-GCM) ───────────
-    private const val ITER = 310_000
+    // 5.1: 600 000 vueltas para las copias nuevas (antes 310 000). Cada copia guarda las suyas («iter»), así que las
+    // viejas se siguen abriendo. Al importar se acepta como mucho ITER_MAX: un archivo con un número enorme dejaría
+    // el teléfono calculando sin fin.
+    private const val ITER = 600_000
+    private const val ITER_MIN = 100_000
+    private const val ITER_MAX = 2_000_000
+    /** 5.1: largo mínimo de la contraseña para copias nuevas (antes 10). */
+    const val MIN_PASS = 12
     private val MY_KEYS = arrayOf("token", "key", "twitch_id", "twitch_secret", "tw_user_token", "tw_refresh", "gh_token", "tele_bundle", "adb_key", "adb_devices")
 
     private fun pbkdf2(pass: CharArray, salt: ByteArray, iter: Int): ByteArray =
         SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(PBEKeySpec(pass, salt, iter, 256)).encoded
 
     fun exportBackup(t: Transport, pass: CharArray): ByteArray {
-        if (pass.size < 10) throw Exception("La contraseña debe tener al menos 10 caracteres")
+        if (pass.size < MIN_PASS) throw Exception("La contraseña debe tener al menos $MIN_PASS caracteres")
         val data = JSONObject()
         MY_KEYS.forEach { val v = t.pref(it); if (v.isNotEmpty()) data.put(it, v) }
         if (t.channel() != 0L) data.put("channel", t.channel())
@@ -315,7 +322,9 @@ object Vincular {
     fun importBackup(t: Transport, bytes: ByteArray, pass: CharArray): Int {
         val f = try { JSONObject(String(bytes)) } catch (e: Exception) { throw Exception("Ese archivo no es una copia de Mochi TV") }
         if (f.optString("app") != "mochi-tv" || f.optInt("v") != 1) throw Exception("Ese archivo no es una copia de Mochi TV")
-        val iter = f.optInt("iter", ITER).coerceIn(100_000, 5_000_000)
+        // sin «iter» = copia de antes de guardarlo: 310 000 (lo que se usaba entonces)
+        val iter = f.optInt("iter", 310_000)
+        if (iter < ITER_MIN || iter > ITER_MAX) throw Exception("Esa copia tiene un formato que no reconozco")
         val data = try {
             val c = Cipher.getInstance("AES/GCM/NoPadding")
             c.init(Cipher.DECRYPT_MODE, SecretKeySpec(pbkdf2(pass, unb64(f.getString("salt")), iter), "AES"), GCMParameterSpec(128, unb64(f.getString("iv"))))

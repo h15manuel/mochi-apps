@@ -43,11 +43,33 @@ public class ShareActivity extends Activity {
             return;
         }
         final String url = m.group();
+        // 5.1: solo enlaces http/https bien formados, y siempre con confirmación: cualquier app puede compartir texto
+        // con Mochi TV, y nada debe abrirse en la tele sin que lo veas
+        android.net.Uri u = android.net.Uri.parse(url);
+        String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase(java.util.Locale.ROOT);
+        if (!(scheme.equals("http") || scheme.equals("https")) || u.getHost() == null || u.getHost().isEmpty()) {
+            Toast.makeText(this, "Solo puedo abrir enlaces http o https en la tele", Toast.LENGTH_SHORT).show();
+            finish();
+            return;
+        }
+        final Transport t = Transport.get(this);
+        final String slot = t.activeSlot();   // la tele que se muestra en la pregunta es a la que va
+        String shown = url.length() > 300 ? url.substring(0, 300) + "…" : url;
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("¿Abrir esto en la tele?")
+                .setMessage(shown + "\n\nEn: " + t.deviceName(slot))
+                .setPositiveButton("Abrir", (d, w) -> send(t, slot, url))
+                .setNegativeButton("Cancelar", (d, w) -> finish())
+                .setOnCancelListener(d -> finish())
+                .show();
+    }
+
+    private void send(Transport t, String slot, String url) {
         Toast.makeText(this, "Mandando a la tele… ✦", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             String msg;
             try {
-                JSONObject r = Transport.get(this).call("open_url", new JSONObject().put("url", url)).json;
+                JSONObject r = t.callOn(slot, "open_url", new JSONObject().put("url", url)).json;
                 msg = r.optString("message", "Listo").replaceAll("^[^\\p{L}]+", "");
             } catch (Exception e) {
                 msg = "No pude: " + e.getMessage();

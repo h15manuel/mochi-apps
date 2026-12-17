@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -67,6 +68,12 @@ fun org.json.JSONObject.alarmDays(): Set<Int> {
     val a = optJSONArray("days") ?: return ALL_DAYS
     return (0 until a.length()).map { a.optInt(it) }.filter { it in 1..7 }.toSet().ifEmpty { ALL_DAYS }
 }
+
+/**
+ * 5.1: runCatching también atrapa la cancelación de la corrutina (al cambiar de tele o cerrar la pantalla) y el trabajo
+ * seguía. Con esto la cancelación se vuelve a lanzar y lo demás queda como antes.
+ */
+fun <T> Result<T>.keepCancel(): Result<T> = onFailure { if (it is CancellationException) throw it }
 
 /** Todo lo que la pantalla muestra y las órdenes que manda a la tele. */
 /** Versión del protocolo que entiende esta Mochi TV (ver protocolo/PROTOCOLO.md). */
@@ -224,9 +231,9 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
             for (d in devices.filter { it.slot != from }) {
                 // 4.12: una sola orden (todas las Hijas ya entienden «lista_at»); si una vieja la rechaza, en dos pasos
                 val all = JSONObject().put("channels", chans).put("kick_channels", kick).put("lista_at", at)
-                val ok = runCatching { withContext(Dispatchers.IO) { t.callOn(d.slot, "set", all) } }
+                val ok = runCatching { withContext(Dispatchers.IO) { t.callOn(d.slot, "set", all) } }.keepCancel()
                 if (ok.exceptionOrNull()?.message?.contains("lista_at") == true) {
-                    runCatching { callOn(d.slot, "set", JSONObject().put("channels", chans).put("kick_channels", kick)) }
+                    runCatching { callOn(d.slot, "set", JSONObject().put("channels", chans).put("kick_channels", kick)) }.keepCancel()
                 }
             }
             withContext(Dispatchers.IO) { runCatching { t.pinLists(payload) }.onFailure { Log.w(Transport.TAG, "lista compartida: ${it.message}") } }
@@ -238,6 +245,8 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         val r = withContext(Dispatchers.IO) { val x = t.callOn(slot, cmd, args); (x.json ?: JSONObject()).put("_route", x.route).put("_slot", slot) }
         if (slot == activeSlot) noteRoute(r.optString("_route"))
         r
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         if (slot == activeSlot) snack(e.message ?: "No se pudo")
         null
@@ -254,6 +263,12 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         route = t.pref("last_route")
         devices = t.devices()
         history = readHistory()
+        checkKeys()
+    }
+
+    /** 5.1: si una clave guardada no se pudo descifrar (Vault), se avisa una vez en vez de fallar en silencio. */
+    private fun checkKeys() {
+        if (t.takeKeyProblem()) snack("No pude leer tus claves guardadas: importa tu copia cifrada")
     }
 
     private fun readHistory() = try { JSONArray(Avisos.history(act)).objects() } catch (e: Exception) { emptyList() }
@@ -278,6 +293,8 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         val r = withContext(Dispatchers.IO) { raw(cmd, args) }
         noteRoute(r.optString("_route"))
         r
+    } catch (e: CancellationException) {
+        throw e   // 5.1: cancelar la corrutina no es un error de la tele
     } catch (e: Exception) {
         if (!quiet) snack(e.message ?: "No se pudo")
         null
@@ -294,10 +311,14 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
             applyState(r)
             history = readHistory()
             if (slot == activeSlot) { error = null; fetchLastStreams(r) }   // si elegiste otra tele mientras tanto, no se mezcla
+        } catch (e: CancellationException) {
+            loading = false
+            throw e
         } catch (e: Exception) {
             if (slot == activeSlot) error = e.message ?: "No pude hablar con la tele"
         }
         loading = false
+        checkKeys()
     }
 
     private var capturesFixed = false
@@ -577,12 +598,12 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     }
 
     fun twitchSessionResend() = scope.launch {
-        val msg = withContext(Dispatchers.IO) { runCatching { TwitchSesion.send(act, t).optString("message", "Listo") }.getOrElse { "No pude: ${it.message}" } }
+        val msg = withContext(Dispatchers.IO) { runCatching { TwitchSesion.send(act, t).optString("message", "Listo") }.keepCancel().getOrElse { "No pude: ${it.message}" } }
         snack(msg); refresh()
     }
 
     fun twitchSessionClear() = scope.launch {
-        val msg = withContext(Dispatchers.IO) { runCatching { TwitchSesion.send(act, t, clear = true).optString("message", "Listo") }.getOrElse { "No pude: ${it.message}" } }
+        val msg = withContext(Dispatchers.IO) { runCatching { TwitchSesion.send(act, t, clear = true).optString("message", "Listo") }.keepCancel().getOrElse { "No pude: ${it.message}" } }
         snack(msg); refresh()
     }
 
@@ -905,7 +926,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     // ── actualizaciones ──────────────────────────────────────────────────────
     /** Revisa GitHub (como mucho cada 6 h, salvo que se pida a mano). */
     fun checkUpdates(force: Boolean = false) {
-        if (!Updater.hasToken(act) || updChecking) { if (force && !Updater.hasToken(act)) snack("Falta el token de GitHub (ver docs/CLAVES.md)"); return }
+        if (updChecking) return   // 5.1: el repo de las APK es público; sin token se consulta igual (anónimo)
         val p = act.getSharedPreferences("tele", android.content.Context.MODE_PRIVATE)
         if (!force && System.currentTimeMillis() - p.getLong("upd_checked", 0) < 6 * 3600_000L) return
         updChecking = true
@@ -1075,6 +1096,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
                         val r = Vincular.exchange(addr, code, JSONObject().put("claves", bundle)) { m -> scope.launch { pairMsg = m } }
                         val slot = t.addDevice(name)
                         Vincular.afterGiveExtra(t, slot, bundle, r.optString("address").ifEmpty { addr })
+                        t.on(slot) { notePairedHija(r.optString("version"), trusted = true) }
                         t.renameDevice(slot, name)
                         newSlot = slot
                         if (bundle.optString("telegram_token").isEmpty()) "$name agregada ✦ Funciona por Wi‑Fi. Para usarla fuera de casa le falta su bot."
@@ -1084,11 +1106,13 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
                         if (bundle.optString("mailbox_key").length < 32) throw Exception("Este celular no tiene claves para darle a la tele")
                         val r = Vincular.exchange(addr, code, JSONObject().put("claves", bundle)) { m -> scope.launch { pairMsg = m } }
                         Vincular.afterGive(t, r.optString("address").ifEmpty { addr })
+                        notePairedHija(r.optString("version"), trusted = true)
                         if (bundle.optString("telegram_token").isEmpty()) "Tele vinculada ✦ Funciona por Wi‑Fi. Para que funcione fuera de casa, primero copiá las claves de tu tele actual (le falta el bot de la tele)."
                         else "Tele vinculada ✦ Ya tiene todas sus claves y quedó funcionando."
                     } else {
                         val r = Vincular.exchange(addr, code, JSONObject().put("pedir", true)) { m -> scope.launch { pairMsg = m } }
                         Vincular.afterReceive(t, r.getJSONObject("claves"), r.optString("address").ifEmpty { addr })
+                        notePairedHija(hi.optString("name"), trusted = false)
                         if (t.telegramReady()) "Listo ✦ Este celular tiene las claves de la tele."
                         else "Listo ✦ Ya funciona en casa. Para usarlo fuera de casa importá tu copia cifrada (trae el bot de Mochi TV)."
                     }
@@ -1104,6 +1128,16 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
             }
             pairBusy = false
         }
+    }
+
+    /**
+     * 5.1: la vinculación dice qué Mochi Hija es. Desde la 2.26 (protocolo 13) entiende el sobre cifrado: así la primera
+     * orden después de vincular ya va cifrada, sin esperar a que un «state» sin cifrar diga el protocolo.
+     * trusted: viene del mensaje final cifrado con el código (`version`); el nombre de «hola» no, y solo puede subirlo.
+     */
+    private fun notePairedHija(version: String, trusted: Boolean) {
+        val v = version.removePrefix("Mochi Hija").removePrefix("hija").trim()
+        if (v.isNotEmpty() && v[0].isDigit() && Updater.cmp(v, "2.26") >= 0) t.noteProto(Transport.SEAL_PROTO, trusted)
     }
 
     // ── copia cifrada ────────────────────────────────────────────────────────

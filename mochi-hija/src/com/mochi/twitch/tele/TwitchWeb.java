@@ -158,7 +158,7 @@ public final class TwitchWeb extends Activity {
             /** No sale de Twitch: cualquier enlace a otro sitio (anuncios, etc.) no se abre. */
             @Override public boolean shouldOverrideUrlLoading(WebView v, android.webkit.WebResourceRequest r) {
                 String host = r.getUrl() == null ? "" : String.valueOf(r.getUrl().getHost());
-                boolean ok = host.matches("([a-z0-9-]+\\.)*twitch\\.tv");
+                boolean ok = r.getUrl() != null && "https".equals(r.getUrl().getScheme()) && host.matches("([a-z0-9-]+\\.)*twitch\\.tv");
                 if (!ok) Log.i("TWITCH WEB", "No abro un enlace fuera de Twitch (" + host + ")");
                 return !ok;
             }

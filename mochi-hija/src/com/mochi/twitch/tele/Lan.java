@@ -13,6 +13,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -27,6 +29,14 @@ final class Lan {
     private final Core core;
     private final int port;
     private ServerSocket server;
+    /** Conexiones atendidas a la vez; las de más se cierran al llegar. */
+    private static final int MAX_CONN = 8;
+    /** Encabezados: líneas, bytes en total y segundos para mandarlos completos. */
+    private static final int MAX_HEADERS = 64, MAX_HEAD_BYTES = 16384, HEAD_MS = 10_000;
+    /** APK por Wi-Fi: la firma cubre la APK entera, así que se guarda antes de poder revisarla; por eso el tope. */
+    private static final long MAX_APK = 300L << 20;
+    private final AtomicInteger active = new AtomicInteger();
+    private final AtomicBoolean receiving = new AtomicBoolean();
     private static final Map<String, Long> seen = new LinkedHashMap<String, Long>() {
         @Override protected boolean removeEldestEntry(Map.Entry<String, Long> e) { return size() > 500; }
     };
@@ -41,7 +51,19 @@ final class Lan {
                     Log.i("WIFI", "Escuchando en el puerto " + port);
                     while (true) {
                         Socket s = server.accept();
-                        core.pool.execute(() -> handle(s));
+                        if (active.incrementAndGet() > MAX_CONN) {
+                            active.decrementAndGet();
+                            try { s.close(); } catch (Exception ignored) { }
+                            continue;
+                        }
+                        try {
+                            core.pool.execute(() -> {
+                                try { handle(s); } finally { active.decrementAndGet(); }
+                            });
+                        } catch (RuntimeException e) {   // el grupo de hilos ya se cerró (la Hija se está apagando)
+                            active.decrementAndGet();
+                            try { s.close(); } catch (Exception ignored) { }
+                        }
                     }
                 } catch (Exception e) {
                     Log.w("WIFI", "servidor: " + e);
@@ -87,28 +109,33 @@ final class Lan {
             InetAddress peer = sock.getInetAddress();
             InputStream in = new BufferedInputStream(sock.getInputStream());
             OutputStream out = sock.getOutputStream();
-            String requestLine = line(in);
+            // encabezados con tope de líneas, de bytes y de tiempo total (no se renueva con cada byte)
+            long deadline = System.currentTimeMillis() + HEAD_MS;
+            String requestLine = line(sock, in, deadline, 8192);
             if (requestLine == null) return;
             Map<String, String> h = new HashMap<>();
+            int count = 0, budget = MAX_HEAD_BYTES - requestLine.length();
             String l;
-            while ((l = line(in)) != null && !l.isEmpty()) {
+            while ((l = line(sock, in, deadline, Math.max(budget, 0))) != null && !l.isEmpty()) {
+                budget -= l.length() + 2;
+                if (++count > MAX_HEADERS || budget < 0) { err(out, 431, "Encabezados demasiado grandes"); return; }
                 int c = l.indexOf(':');
                 if (c > 0) h.put(l.substring(0, c).trim().toLowerCase(Locale.US), l.substring(c + 1).trim());
             }
+            sock.setSoTimeout(15000);
             String[] parts = requestLine.split(" ");
             if (parts.length < 2) return;
             if (parts[0].equals("GET") && parts[1].equals("/health")) { send(out, 200, "application/json", "{\"ok\":true}".getBytes()); return; }
-            if (parts[0].equals("POST") && parts[1].startsWith("/pair/")) { pair(parts[1].substring(6), peer, in, out, h); return; }
+            if (parts[0].equals("POST") && parts[1].startsWith("/pair/")) { pair(parts[1].substring(6), peer, sock, in, out, h); return; }
             if (!(peer.isSiteLocalAddress() || peer.isLoopbackAddress() || peer.isLinkLocalAddress())) { err(out, 403, "solo red de casa"); return; }
             if (!parts[0].equals("POST") || !parts[1].startsWith("/api/")) { err(out, 404, "no existe"); return; }
             String name = parts[1].substring(5);
             if (!name.matches("[a-z_]{2,20}")) { err(out, 404, "no existe"); return; }
             if (name.equals("install")) { install(sock, in, out, h); return; }
             int len = Integer.parseInt(h.containsKey("content-length") ? h.get("content-length") : "0");
-            if (len > 8192) { err(out, 413, "demasiado grande"); return; }
+            if (len < 0 || len > 8192) { err(out, 413, "demasiado grande"); return; }
             byte[] body = new byte[len];
-            int off = 0, n;
-            while (off < len && (n = in.read(body, off, len - off)) > 0) off += n;
+            readBody(sock, in, body, System.currentTimeMillis() + 15_000);
             String key = core.store.secret("mailbox_key");
             String id = h.get("x-tele-id");
             long ts;
@@ -160,28 +187,42 @@ final class Lan {
         try { ts = (long) Double.parseDouble(h.get("x-tele-ts")); } catch (Exception e) { ts = 0; }
         long len;
         try { len = Long.parseLong(h.get("content-length")); } catch (Exception e) { len = -1; }
-        if (key.length() < 32 || id == null || !id.matches("[A-Za-z0-9_-]{6,40}") || Math.abs(System.currentTimeMillis() / 1000 - ts) > 120 || h.get("x-tele-sig") == null) { err(out, 401, "firma inválida"); return; }
-        if (len <= 0 || len > (1L << 30)) { err(out, 413, "Tamaño inválido"); return; }
+        String sigHex = h.get("x-tele-sig");
+        if (key.length() < 32 || id == null || !id.matches("[A-Za-z0-9_-]{6,40}") || Math.abs(System.currentTimeMillis() / 1000 - ts) > 120
+                || sigHex == null || !sigHex.matches("[0-9a-f]{64}")) { err(out, 401, "firma inválida"); return; }
+        if (len <= 0 || len > MAX_APK) { err(out, 413, len > MAX_APK ? "APK demasiado grande (máximo " + (MAX_APK >> 20) + " MB)" : "Tamaño inválido"); return; }
         if (core.apps.busy()) { err(out, 409, "Ya hay otra instalación en curso"); return; }
-        String space = Apps.spaceProblem(len);
-        if (space != null) { err(out, 507, space); return; }
-        java.io.File f = core.apps.incoming(id.replaceAll("[^A-Za-z0-9]", ""));
-        Mac mac = Mac.getInstance("HmacSHA256");
-        mac.init(new SecretKeySpec(key.getBytes("UTF-8"), "HmacSHA256"));
-        mac.update((id + "\n" + ts + "\ninstall\n").getBytes("UTF-8"));
+        // de a una APK llegando a la vez: la firma solo se puede revisar al final
+        if (!receiving.compareAndSet(false, true)) { err(out, 409, "Ya hay otra APK llegando"); return; }
+        java.io.File f;
         long got = 0;
-        sock.setSoTimeout(30000);
-        try (java.io.FileOutputStream fo = new java.io.FileOutputStream(f)) {
-            byte[] buf = new byte[65536];
-            int n;
-            while (got < len && (n = in.read(buf, 0, (int) Math.min(buf.length, len - got))) > 0) {
-                mac.update(buf, 0, n);
-                fo.write(buf, 0, n);
-                got += n;
+        Mac mac;
+        try {
+            String space = Apps.spaceProblem(len);
+            if (space != null) { err(out, 507, space); return; }
+            f = core.apps.incoming(id.replaceAll("[^A-Za-z0-9]", ""));
+            mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(key.getBytes("UTF-8"), "HmacSHA256"));
+            mac.update((id + "\n" + ts + "\ninstall\n").getBytes("UTF-8"));
+            // tiempo total: 2 min + lo que tarda a 256 kB/s (una subida lentísima no deja el puerto tomado para siempre)
+            long deadline = System.currentTimeMillis() + 120_000 + len / 256;
+            try (java.io.FileOutputStream fo = new java.io.FileOutputStream(f)) {
+                byte[] buf = new byte[65536];
+                int n;
+                while (got < len) {
+                    waitLeft(sock, in, deadline);
+                    n = in.read(buf, 0, (int) Math.min(buf.length, len - got));
+                    if (n <= 0) break;
+                    mac.update(buf, 0, n);
+                    fo.write(buf, 0, n);
+                    got += n;
+                }
+            } catch (Exception e) {
+                f.delete();
+                throw e;
             }
-        } catch (Exception e) {
-            f.delete();
-            throw e;
+        } finally {
+            receiving.set(false);
         }
         StringBuilder sig = new StringBuilder();
         for (byte b : mac.doFinal()) sig.append(String.format("%02x", b & 0xff));
@@ -201,15 +242,14 @@ final class Lan {
     }
 
     /** Vinculación con código (ver Pairing). Sin firma: solo existe mientras la tele muestra un código. */
-    private void pair(String step, InetAddress peer, InputStream in, OutputStream out, Map<String, String> h) throws Exception {
+    private void pair(String step, InetAddress peer, Socket sock, InputStream in, OutputStream out, Map<String, String> h) throws Exception {
         if (!Pairing.privatePeer(peer)) { err(out, 403, "solo red de casa"); return; }
         if (!step.matches("[a-z0-9]{2,6}")) { err(out, 404, "no existe"); return; }
         int len;
         try { len = Integer.parseInt(h.containsKey("content-length") ? h.get("content-length") : "0"); } catch (Exception e) { len = -1; }
         if (len < 0 || len > 16384) { err(out, 413, "demasiado grande"); return; }
         byte[] body = new byte[len];
-        int off = 0, n;
-        while (off < len && (n = in.read(body, off, len - off)) > 0) off += n;
+        readBody(sock, in, body, System.currentTimeMillis() + 15_000);
         try {
             JSONObject args = len == 0 ? new JSONObject() : new JSONObject(new String(body, "UTF-8"));
             send(out, 200, "application/json", core.pairing.handle(step, args, peer).toString().getBytes("UTF-8"));
@@ -264,16 +304,38 @@ final class Lan {
 
     private String lanAddress(Socket s) { return s.getLocalAddress().getHostAddress() + ":" + port; }
 
-    private static String line(InputStream in) throws Exception {
+    /** Antes de cada lectura que espera a la red, el plazo de lectura es lo que queda hasta la hora límite. */
+    private static void waitLeft(Socket sock, InputStream in, long deadline) throws Exception {
+        if (in.available() > 0) return;
+        long left = deadline - System.currentTimeMillis();
+        if (left <= 0) throw new java.net.SocketTimeoutException("conexión demasiado lenta");
+        sock.setSoTimeout((int) Math.min(left, 30000));
+    }
+
+    /** Una línea de hasta [max] bytes que tiene que llegar antes de [deadline]. null si la conexión se cerró. */
+    private static String line(Socket sock, InputStream in, long deadline, int max) throws Exception {
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         int c;
-        while ((c = in.read()) >= 0) {
-            if (c == '\n') break;
+        while (true) {
+            waitLeft(sock, in, deadline);
+            c = in.read();
+            if (c < 0 || c == '\n') break;
             if (c != '\r') b.write(c);
-            if (b.size() > 8192) return null;
+            if (b.size() > max) throw new java.io.IOException("línea demasiado larga");
         }
         if (c < 0 && b.size() == 0) return null;
         return b.toString("UTF-8");
+    }
+
+    /** Cuerpo chico (órdenes y vinculación) con hora límite total. Si llega incompleto, la firma no calza. */
+    private static void readBody(Socket sock, InputStream in, byte[] body, long deadline) throws Exception {
+        int off = 0, n;
+        while (off < body.length) {
+            waitLeft(sock, in, deadline);
+            n = in.read(body, off, body.length - off);
+            if (n <= 0) break;
+            off += n;
+        }
     }
 
     private static void err(OutputStream out, int code, String msg) throws Exception {

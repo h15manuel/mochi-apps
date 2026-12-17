@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 
@@ -40,7 +41,11 @@ final class EventSub {
         Thread t = new Thread(() -> {
             while (true) {
                 if (!core.store.cfg.optBoolean("eventsub_enabled") || core.store.secret("eventsub_refresh_token").isEmpty()) { Core.sleep(15_000); continue; }
-                try { session("wss://eventsub.wss.twitch.tv/ws?keepalive_timeout_seconds=120"); }
+                try {
+                    // session_reconnect: se cierra la conexión vieja y se abre la nueva aquí (bucle, no recursión)
+                    String url = "wss://eventsub.wss.twitch.tv/ws?keepalive_timeout_seconds=120";
+                    while (url != null) url = session(url);
+                }
                 catch (Exception e) { Log.w("EVENTSUB", e.getMessage() + "; reconecto"); }
                 connected = false;
                 Core.sleep(5000);
@@ -52,19 +57,30 @@ final class EventSub {
 
     // ── token de usuario (se renueva solo) ──────────────────────────────────
     private String userToken() throws Exception {
-        synchronized (core.store) {
+        String clientId, clientSecret, refresh;
+        synchronized (core.store) {   // solo leer: la consulta a Twitch va fuera del candado (puede tardar 15 s)
             JSONObject s = core.store.secrets;
             if (!s.optString("eventsub_access_token").isEmpty() && System.currentTimeMillis() / 1000 < s.optLong("eventsub_expires_at") - 300)
                 return s.optString("eventsub_access_token");
-            JSONObject j = Net.json("POST", "https://id.twitch.tv/oauth2/token", null, Net.form("client_id", s.optString("twitch_client_id"),
-                    "client_secret", s.optString("twitch_client_secret"), "grant_type", "refresh_token",
-                    "refresh_token", s.optString("eventsub_refresh_token")).getBytes("UTF-8"), "application/x-www-form-urlencoded", 15000);
-            s.put("eventsub_access_token", j.getString("access_token"));
-            s.put("eventsub_refresh_token", j.optString("refresh_token", s.optString("eventsub_refresh_token")));
-            s.put("eventsub_expires_at", System.currentTimeMillis() / 1000 + j.optLong("expires_in", 3600));
-            core.store.saveSecrets();
-            return j.getString("access_token");
+            clientId = s.optString("twitch_client_id");
+            clientSecret = s.optString("twitch_client_secret");
+            refresh = s.optString("eventsub_refresh_token");
         }
+        JSONObject j = Net.json("POST", "https://id.twitch.tv/oauth2/token", null, Net.form("client_id", clientId,
+                "client_secret", clientSecret, "grant_type", "refresh_token",
+                "refresh_token", refresh).getBytes("UTF-8"), "application/x-www-form-urlencoded", 15000);
+        String token = j.getString("access_token");
+        synchronized (core.store) {
+            JSONObject s = core.store.secrets;
+            // si mientras tanto cargaron otra cuenta (vinculación o adb), no se pisa con la renovación de la vieja
+            if (refresh.equals(s.optString("eventsub_refresh_token"))) {
+                s.put("eventsub_access_token", token);
+                s.put("eventsub_refresh_token", j.optString("refresh_token", refresh));
+                s.put("eventsub_expires_at", System.currentTimeMillis() / 1000 + j.optLong("expires_in", 3600));
+                core.store.saveSecrets();
+            }
+        }
+        return token;
     }
 
     private void subscribe(String sessionId) throws Exception {
@@ -90,13 +106,24 @@ final class EventSub {
         }
     }
 
+    /** Solo servidores de Twitch por wss (la dirección de session_reconnect la manda el servidor). */
+    private static boolean twitchWss(URI u) {
+        String h = u.getHost() == null ? "" : u.getHost().toLowerCase(java.util.Locale.US);
+        return "wss".equals(u.getScheme()) && (h.equals("eventsub.wss.twitch.tv") || h.endsWith(".twitch.tv"));
+    }
+
     // ── WebSocket mínimo (texto, ping/pong, cierre) ─────────────────────────
-    private void session(String url) throws Exception {
+    /** Atiende una conexión. Devuelve la dirección nueva si Twitch pide mudarse (session_reconnect); si no, termina con error. */
+    private String session(String url) throws Exception {
         URI u = new URI(url);
+        if (!twitchWss(u)) throw new Exception("dirección de EventSub inválida");
         try (SSLSocket s = (SSLSocket) SSLSocketFactory.getDefault().createSocket(u.getHost(), 443)) {
             socket = s;
             s.setSoTimeout(180_000);
             s.startHandshake();
+            // SSLSocketFactory no revisa que el certificado sea del servidor pedido: se revisa a mano
+            if (!HttpsURLConnection.getDefaultHostnameVerifier().verify(u.getHost(), s.getSession()))
+                throw new Exception("el certificado no es de " + u.getHost());
             OutputStream out = s.getOutputStream();
             InputStream in = s.getInputStream();
             byte[] k = new byte[16];
@@ -128,9 +155,9 @@ final class EventSub {
                     core.wakeUp();
                 } else if (type.equals("session_reconnect")) {
                     String next = j.getJSONObject("payload").getJSONObject("session").getString("reconnect_url");
+                    if (!twitchWss(new URI(next))) throw new Exception("Twitch mandó una dirección de reconexión inválida");
                     Log.i("EVENTSUB", "Twitch pide mudar la conexión");
-                    session(next);
-                    return;
+                    return next;   // al salir se cierra esta conexión y start() abre la nueva
                 } else if (type.equals("revocation")) {
                     throw new Exception("Twitch revocó una suscripción");
                 }

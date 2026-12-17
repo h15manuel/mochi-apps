@@ -45,8 +45,16 @@ public final class Transport {
 
     static final class Pending {
         final CountDownLatch done = new CountDownLatch(1);
-        JSONObject reply;
-        byte[] file;
+        /**
+         * 5.1: clave con la que la respuesta TIENE que venir en sobre cifrado (tele con protocolo 13 y orden cifrada);
+         * null = orden sin cifrar (tele vieja o todavía sin protocolo conocido), se acepta la respuesta de antes.
+         */
+        final String sealKey;
+        /** La respuesta es un archivo (captura, registro). */
+        final boolean bin;
+        JSONObject reply;   // ya abierta: {"re","ok","z"} o {"re","ok":false,"e"}
+        byte[] file;        // ya descifrado
+        Pending(String sealKey, boolean bin) { this.sealKey = sealKey; this.bin = bin; }
     }
 
     static final class Result {
@@ -82,22 +90,37 @@ public final class Transport {
             String raw = prefs.getString(k, "");
             try {
                 v = Vault.open(raw);
-                if (!raw.isEmpty() && !raw.startsWith("v1:")) prefs.edit().putString(k, Vault.seal(raw)).apply();   // migra lo viejo
             } catch (Exception e) {
-                Bitacora.w(TAG, "clave ilegible: " + k);
+                // 5.1: ya no falla en silencio: queda anotado y la app lo avisa una vez (ver takeKeyProblem)
+                Bitacora.w(TAG, "clave ilegible: " + k + " (" + e.getClass().getSimpleName() + ")");
+                keyProblem = true;
                 v = "";
+            }
+            if (!raw.isEmpty() && !raw.startsWith("v1:")) {   // migra lo viejo (si no se puede, la clave igual se lee)
+                try { prefs.edit().putString(k, Vault.seal(raw)).apply(); }
+                catch (Exception e) { Bitacora.w(TAG, "no pude cifrar " + k + " al migrarla"); }
             }
             plain.put(k, v);
             return v;
         }
     }
 
-    void setPref(String base, String v) {
+    /** 5.1: ¿alguna clave guardada no se pudo descifrar? Devuelve true una sola vez (para avisarlo en pantalla). */
+    private volatile boolean keyProblem;
+
+    boolean takeKeyProblem() {
+        if (!keyProblem) return false;
+        keyProblem = false;
+        return true;
+    }
+
+    /** Devuelve false si una clave secreta no se pudo cifrar (y entonces no se guardó). */
+    boolean setPref(String base, String v) {
         String k = sk(base);
-        if (!SECRET.contains(base)) { prefs.edit().putString(k, v).apply(); return; }
+        if (!SECRET.contains(base)) { prefs.edit().putString(k, v).apply(); return true; }
         synchronized (plain) {
-            try { prefs.edit().putString(k, v.isEmpty() ? "" : Vault.seal(v)).apply(); plain.put(k, v); }
-            catch (Exception e) { Bitacora.w(TAG, "no pude cifrar " + k); }
+            try { prefs.edit().putString(k, v.isEmpty() ? "" : Vault.seal(v)).apply(); plain.put(k, v); return true; }
+            catch (Exception e) { Bitacora.w(TAG, "no pude cifrar " + k + " (" + e.getClass().getSimpleName() + ")"); return false; }
         }
     }
 
@@ -272,11 +295,14 @@ public final class Transport {
         if (id != null && secret != null) { setPref("twitch_id", id); setPref("twitch_secret", secret); }
     }
 
-    void configure(String token, String key, long channel, String lan) {
-        if (token != null) setPref("token", token);
-        if (key != null) setPref("key", key);
+    /** Devuelve false si alguna clave no se pudo guardar cifrada. */
+    boolean configure(String token, String key, long channel, String lan) {
+        boolean ok = true;
+        if (token != null) ok &= setPref("token", token);
+        if (key != null) ok &= setPref("key", key);
         if (channel != 0) prefs.edit().putLong(sk("channel"), channel).apply();
         if (lan != null) prefs.edit().putString(sk("lan"), lan).apply();
+        return ok;
     }
 
     // ── firma ────────────────────────────────────────────────────────────────
@@ -355,8 +381,10 @@ public final class Transport {
     private Result lan(String cmd, JSONObject args, String id) throws Exception {
         String addr = lanOrDefault();
         byte[] body = args.toString().getBytes("UTF-8");
-        // 4.13: orden y respuesta cifradas (rotate_key y twitch_session ya traen su propio cifrado)
-        final boolean seal = sealOk() && !cmd.equals("rotate_key") && !cmd.equals("twitch_session");
+        // 4.13: orden y respuesta cifradas. 5.1: con protocolo 13 todo va en sobre, también rotate_key (así su respuesta
+        // no se puede falsificar). twitch_session sigue afuera: ya viaja cifrada con su propia clave y en sobre podía pasar
+        // el límite de 8 KB que acepta la tele; su respuesta solo dice «ok» y un texto.
+        final boolean seal = sealOk() && !cmd.equals("twitch_session");
         if (seal) body = Sobre.seal(pref("key"), "lan-orden|" + id + "|" + cmd, body).getBytes("UTF-8");
         long ts = System.currentTimeMillis() / 1000;
         ByteArrayOutputStream signed = new ByteArrayOutputStream();
@@ -385,19 +413,40 @@ public final class Transport {
             try { msg = new JSONObject(new String(data, "UTF-8")).optString("error", msg); } catch (Exception ignored) { }
             throw new Exception(msg);
         }
-        if (seal) data = Sobre.openBytes(pref("key"), "lan|" + id + "|" + cmd, data);
+        // 5.1: con sobre, una respuesta sin cifrar (o alterada) no abre: se rechaza y queda anotado
+        if (seal) {
+            try { data = Sobre.openBytes(pref("key"), "lan|" + id + "|" + cmd, data); }
+            catch (Exception e) {
+                Bitacora.w(TAG, "respuesta por Wi‑Fi sin cifrar o alterada (" + cmd + "): rechazada");
+                throw new Exception("La tele respondió sin cifrar: no usé esa respuesta");
+            }
+        }
         if (binary(cmd, args)) return new Result("wifi", null, data);
         JSONObject j = new JSONObject(new String(data, "UTF-8"));
-        rememberLan(j);
+        rememberLan(j, seal);
         return new Result("wifi", j, null);
     }
 
     /** 4.13: ¿la tele elegida entiende el sobre cifrado? (protocolo 13, Hija 2.26) */
-    private boolean sealOk() { return prefs.getInt(sk("proto"), 0) >= 13; }
+    private boolean sealOk() { return prefs.getInt(sk("proto"), 0) >= SEAL_PROTO; }
 
-    private void rememberLan(JSONObject j) {
-        int pr = j.optInt("proto", 0);
-        if (pr > 0 && pr != prefs.getInt(sk("proto"), 0)) prefs.edit().putInt(sk("proto"), pr).apply();
+    static final int SEAL_PROTO = 13;
+
+    /**
+     * 5.1: anota el protocolo de la tele elegida. Con una tele todavía desconocida (primer contacto, sin sobre) la
+     * respuesta no viene autenticada: ahí solo puede SUBIR el número, nunca bajarlo. Así nadie en la red puede hacer
+     * creer que una tele con protocolo 13 es vieja para que las órdenes vuelvan a ir sin cifrar.
+     * trusted = vino en sobre cifrado, firmada (aviso) o de la vinculación con código.
+     */
+    void noteProto(int pr, boolean trusted) {
+        if (pr <= 0) return;
+        int cur = prefs.getInt(sk("proto"), 0);
+        if (pr == cur || (!trusted && pr < cur)) return;
+        prefs.edit().putInt(sk("proto"), pr).apply();
+    }
+
+    private void rememberLan(JSONObject j, boolean trusted) {
+        noteProto(j.optInt("proto", 0), trusted);
         String lan = j.optString("lan", "");
         if (lan.matches("\\d+\\.\\d+\\.\\d+\\.\\d+:\\d+") && !lan.equals(lanAddress())) {
             Bitacora.i(TAG, deviceName(activeSlot()) + " cambió de dirección: " + lan);
@@ -514,9 +563,10 @@ public final class Transport {
                 .put("a", new JSONObject().put("size", apk.length()).put("sha256", sha.toString()))
                 .put("ts", System.currentTimeMillis() / 1000.0);
         addTo(inner);
-        String innerText = inner.toString();
-        String caption = new JSONObject().put("m", innerText).put("s", hmac(innerText.getBytes("UTF-8"))).toString();
-        Pending p = new Pending();
+        // 5.1: con protocolo 13 la orden va en sobre (como las demás) y la respuesta tiene que volver cifrada
+        final boolean seal = sealOk();
+        String caption = envelope(inner, seal).toString();
+        Pending p = new Pending(seal ? pref("key") : null, false);
         synchronized (pending) { pending.put(id, p); }
         try {
             String boundary = "mochi" + newId() + newId();
@@ -552,29 +602,60 @@ public final class Transport {
         return new Result("telegram", unzip(p.reply.getString("z")), null);
     }
 
+    /**
+     * Sobre de una orden por Telegram. Con sello (proto 13): {"o": sobre, "s": hmac(sobre), "to"}; si no, el de
+     * siempre {"m": json, "s": hmac(json)}. Mismo formato que ya usaba telegram() (protocolo sin cambios).
+     */
+    private JSONObject envelope(JSONObject inner, boolean seal) throws Exception {
+        String innerText = inner.toString();
+        JSONObject env = new JSONObject();
+        if (seal) {
+            // 4.13: orden cifrada; afuera solo la firma y a qué tele va
+            String to = inner.optString("to");
+            String sealed = Sobre.seal(pref("key"), "orden|" + to, innerText.getBytes("UTF-8"));
+            env.put("o", sealed);
+            env.put("s", hmac(sealed.getBytes("UTF-8")));
+            if (!to.isEmpty()) env.put("to", to);
+        } else {
+            env.put("m", innerText);
+            env.put("s", hmac(innerText.getBytes("UTF-8")));
+        }
+        return env;
+    }
+
     /** 4.13: respuesta cifrada {"re","ok","x"} → la misma forma de siempre ({"ok","z"} o {"ok":false,"e"}). */
-    private JSONObject openReply(JSONObject reply, String id) throws Exception {
-        if (!reply.has("x")) return reply;
-        byte[] raw = Sobre.open(pref("key"), "re|" + id, reply.getString("x"));
+    private static JSONObject openReply(JSONObject reply, String id, String key) throws Exception {
+        byte[] raw = Sobre.open(key, "re|" + id, reply.getString("x"));
         JSONObject out = new JSONObject().put("re", id).put("ok", reply.optBoolean("ok"));
         if (reply.optBoolean("ok")) out.put("z", Base64.encodeToString(raw, Base64.NO_WRAP));
         else out.put("e", unzip(Base64.encodeToString(raw, Base64.NO_WRAP)).optString("e", "La tele dio un error"));
         return out;
     }
 
+    /** 5.1: tope de lo que puede ocupar una respuesta descomprimida (una respuesta normal pesa unos pocos KB). */
+    static final int UNZIP_MAX = 8 << 20;
+
     private static JSONObject unzip(String b64) throws Exception {
-        byte[] z = Base64.decode(b64, Base64.DEFAULT);
+        return new JSONObject(new String(inflate(Base64.decode(b64, Base64.DEFAULT)), "UTF-8"));
+    }
+
+    /** zlib → bytes, con tope de [UNZIP_MAX]: un archivo «bomba» da error en vez de llenar la memoria. */
+    private static byte[] inflate(byte[] z) throws Exception {
         Inflater inf = new Inflater();
-        inf.setInput(z);
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        byte[] buf = new byte[8192];
-        while (!inf.finished()) {
-            int n = inf.inflate(buf);
-            if (n == 0 && (inf.needsInput() || inf.needsDictionary())) break;
-            out.write(buf, 0, n);
+        try {
+            inf.setInput(z);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            while (!inf.finished()) {
+                int n = inf.inflate(buf);
+                if (n == 0 && (inf.needsInput() || inf.needsDictionary())) break;
+                if (out.size() + n > UNZIP_MAX) throw new Exception("Respuesta de la tele demasiado grande");
+                out.write(buf, 0, n);
+            }
+            return out.toByteArray();
+        } finally {
+            inf.end();
         }
-        inf.end();
-        return new JSONObject(out.toString("UTF-8"));
     }
 
     // ── lista compartida entre teles ─────────────────────────────────────────
@@ -667,21 +748,10 @@ public final class Transport {
         inner.put("a", args);
         inner.put("ts", System.currentTimeMillis() / 1000.0);
         addTo(inner);
-        String innerText = inner.toString();
-        JSONObject env = new JSONObject();
         final boolean seal = sealOk();
-        if (seal) {
-            // 4.13: orden cifrada; afuera solo la firma y a qué tele va
-            String to = inner.optString("to");
-            String sealed = Sobre.seal(pref("key"), "orden|" + to, innerText.getBytes("UTF-8"));
-            env.put("o", sealed);
-            env.put("s", hmac(sealed.getBytes("UTF-8")));
-            if (!to.isEmpty()) env.put("to", to);
-        } else {
-            env.put("m", innerText);
-            env.put("s", hmac(innerText.getBytes("UTF-8")));
-        }
-        Pending p = new Pending();
+        JSONObject env = envelope(inner, seal);
+        // 5.1: con sobre, handlePost solo acepta la respuesta cifrada (y ya la deja abierta en p.reply / p.file)
+        Pending p = new Pending(seal ? pref("key") : null, binary(cmd, args));
         synchronized (pending) { pending.put(id, p); }
         try {
             api("sendMessage", "chat_id=" + channel() + "&disable_notification=true&text=" + enc(env.toString()), 15000);
@@ -691,23 +761,11 @@ public final class Transport {
         } finally {
             synchronized (pending) { pending.remove(id); }
         }
-        JSONObject rep = openReply(p.reply, id);
+        JSONObject rep = p.reply;
         if (!rep.optBoolean("ok")) throw new Exception(rep.optString("e", "La tele dio un error"));
-        if (binary(cmd, args)) return new Result("telegram", null, "g1".equals(p.reply.optString("f")) && p.file != null
-                ? Sobre.openBytes(pref("key"), "archivo|" + id, p.file) : p.file);
-        byte[] z = Base64.decode(rep.getString("z"), Base64.DEFAULT);
-        Inflater inf = new Inflater();
-        inf.setInput(z);
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        byte[] buf = new byte[8192];
-        while (!inf.finished()) {
-            int n = inf.inflate(buf);
-            if (n == 0 && (inf.needsInput() || inf.needsDictionary())) break;
-            out.write(buf, 0, n);
-        }
-        inf.end();
-        JSONObject j = new JSONObject(out.toString("UTF-8"));
-        rememberLan(j);
+        if (binary(cmd, args)) return new Result("telegram", null, p.file);
+        JSONObject j = unzip(rep.getString("z"));
+        rememberLan(j, seal);
         return new Result("telegram", j, null);
     }
 
@@ -759,17 +817,44 @@ public final class Transport {
         if (!text.startsWith("{\"re\"")) return;
         try {
             JSONObject reply = new JSONObject(text);
+            String id = reply.optString("re");
             Pending p;
-            synchronized (pending) { p = pending.get(reply.optString("re")); }
-            if (p == null) return;
+            synchronized (pending) { p = pending.get(id); }
+            if (p == null || p.done.getCount() == 0) return;
             JSONObject doc = post.optJSONObject("document");
-            if (doc != null) p.file = download(doc.getString("file_id"));
+            byte[] file = doc != null ? download(doc.getString("file_id")) : null;
+            if (p.sealKey != null) {
+                // 5.1: la orden fue cifrada, así que la tele (proto 13) contesta cifrado. Lo que no venga en sobre, o no
+                // abra con la clave de ESA tele, se descarta (no completa el pedido: la respuesta verdadera puede llegar igual).
+                // El protocolo no tiene HMAC en las respuestas: lo que las autentica es el AES‑GCM del sobre ("re|id",
+                // "archivo|id").
+                if (reply.has("x")) {
+                    reply = openReply(reply, id, p.sealKey);
+                } else if (p.bin && reply.optBoolean("ok") && "g1".equals(reply.optString("f")) && file != null) {
+                    file = Sobre.openBytes(p.sealKey, "archivo|" + id, file);
+                } else if (!reply.optBoolean("ok") && PLAIN_TOO_BIG.equals(reply.optString("e"))) {
+                    // la Hija manda este único error sin cifrar (la respuesta no cabía en un mensaje): se muestra un texto
+                    // fijo, así un mensaje falso no puede poner nada propio en pantalla
+                    reply = new JSONObject().put("re", id).put("ok", false).put("e", PLAIN_TOO_BIG);
+                    file = null;
+                } else {
+                    Bitacora.w(TAG, "respuesta sin cifrar de una tele que cifra: ignorada");
+                    return;
+                }
+            } else if (reply.has("x")) {
+                Bitacora.w(TAG, "respuesta cifrada a una orden sin cifrar: ignorada");
+                return;
+            }
+            p.file = file;
             p.reply = reply;
             p.done.countDown();
         } catch (Exception e) {
             Bitacora.w(TAG, "respuesta: " + e);
         }
     }
+
+    /** Único error que la Hija manda sin sobre aunque la orden venga cifrada (Telegram.java, mensaje de más de 4000). */
+    private static final String PLAIN_TOO_BIG = "Respuesta demasiado grande";
 
     /** Aviso de la tele: {"e": "<json>", "s": hmac}. Se verifica la firma y no se repite. */
     private void handleEvent(String text) {
@@ -779,8 +864,9 @@ public final class Transport {
             final boolean sealed = env.has("v");
             String signedPart = sealed ? env.getString("v") : env.getString("e");
             String slot = null, slotKey = null;
-            for (Map.Entry<String, String> k : allKeys().entrySet())
-                if (hmacWith(k.getValue(), signedPart.getBytes("UTF-8")).equals(env.optString("s"))) { slot = k.getKey(); slotKey = k.getValue(); break; }
+            byte[] given = env.optString("s").getBytes("UTF-8");
+            for (Map.Entry<String, String> k : allKeys().entrySet())   // 5.1: comparación en tiempo constante
+                if (java.security.MessageDigest.isEqual(hmacWith(k.getValue(), signedPart.getBytes("UTF-8")).getBytes("UTF-8"), given)) { slot = k.getKey(); slotKey = k.getValue(); break; }
             if (slot == null) {
                 // un aviso cifrado de una tele que no es de este teléfono (o de la otra con su clave) no es un error
                 if (!sealed) Bitacora.w(TAG, "aviso con firma inválida");
@@ -791,19 +877,43 @@ public final class Transport {
             String id = ev.optString("id");
             long ts = ev.optLong("ts");
             if (System.currentTimeMillis() / 1000 - ts > 24 * 3600) return;
-            String seen = prefs.getString("seen_events", "");
-            if (seen.contains("|" + id + "|")) return;
-            seen = ("|" + id + "|" + seen);
-            prefs.edit().putString("seen_events", seen.length() > 2000 ? seen.substring(0, 2000) : seen).apply();
+            if (!firstTime(id)) return;
             if (!"watching".equals(ev.optString("ev"))) Bitacora.i("AVISO", "de " + deviceName(slot) + ": " + ev.optString("ev"));
             // 4.12: el pulso (cada 10 min, firmado) trae la dirección Wi‑Fi de la tele; si el router le dio otra, se aprende sola
             final JSONObject pd = ev.optJSONObject("d");
             if ("pulse".equals(ev.optString("ev")) && pd != null && !pd.optString("lan").isEmpty())
-                try { on(slot, () -> { rememberLan(pd); return null; }); } catch (Exception ignored) { }
+                try { on(slot, () -> { rememberLan(pd, true); return null; }); } catch (Exception ignored) { }
             EventListener l = events;
             if (l != null) l.onEvent(ev.optString("ev"), ev.optJSONObject("d") == null ? new JSONObject() : ev.getJSONObject("d"), ts, slot);
         } catch (Exception e) {
             Bitacora.w(TAG, "aviso: " + e);
+        }
+    }
+
+    // ── avisos ya vistos (5.1: conjunto con tope en vez de buscar «|id|» dentro de un texto) ─────────────
+    private static final int SEEN_MAX = 300;
+    private final java.util.LinkedHashSet<String> seen = new java.util.LinkedHashSet<>();
+    private boolean seenLoaded;
+
+    /** true la primera vez que llega este id de aviso; se recuerdan los últimos [SEEN_MAX] (también entre reinicios). */
+    private boolean firstTime(String id) {
+        if (id == null || id.isEmpty()) return true;
+        synchronized (seen) {
+            if (!seenLoaded) {
+                seenLoaded = true;
+                // formato guardado de siempre: «|id|id|…» con el más nuevo primero
+                String[] old = prefs.getString("seen_events", "").split("\\|");
+                for (int i = old.length - 1; i >= 0; i--) if (!old[i].isEmpty()) seen.add(old[i]);
+            }
+            if (seen.contains(id)) return false;
+            seen.add(id);
+            java.util.Iterator<String> it = seen.iterator();
+            while (seen.size() > SEEN_MAX && it.hasNext()) { it.next(); it.remove(); }
+            StringBuilder sb = new StringBuilder("|");
+            java.util.List<String> all = new java.util.ArrayList<>(seen);
+            for (int i = all.size() - 1; i >= 0; i--) sb.append(all.get(i)).append('|');
+            prefs.edit().putString("seen_events", sb.toString()).apply();
+            return true;
         }
     }
 

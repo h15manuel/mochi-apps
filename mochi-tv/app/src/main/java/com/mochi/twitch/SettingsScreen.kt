@@ -313,9 +313,8 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
         open = tvNew != null || hijaNew != null,
         always = updButtons,
         more = {
-            if (!app.hasGhToken) {
-                Sub("Falta el token de GitHub. Se carga una vez por ADB (ver docs/CLAVES.md) y después Mochi TV busca sola las versiones nuevas.", maxLines = 4)
-            } else {
+            // 5.1: el repo de las APK es público: se busca aunque no haya token de GitHub
+            run {
                 val tv = app.updates["tv"]; val hija = app.updates["hija"]
                 OptionRow("Mochi TV", when { tvNew != null -> "Disponible ${tvNew.version} (b${tvNew.build}) · ${tvNew.sizeMb} MB"; tv != null -> "Al día (${tv.version} b${tv.build}) · protocolo $PROTO"; else -> "Sin datos todavía" }, Ic.heart)
                 OptionRow("Mochi Hija", when { hijaNew != null -> "Disponible ${hijaNew.version} · ${hijaNew.sizeMb} MB"; hija != null -> "Al día (${hija.version}) · protocolo " + (s?.optInt("proto", 0) ?: 0); else -> "Sin datos todavía" }, Ic.tv)

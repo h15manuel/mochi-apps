@@ -16,12 +16,19 @@ public class SetupReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context ctx, Intent i) {
         Transport t = Transport.get(ctx);
-        t.configure(i.getStringExtra("cfg_token"), i.getStringExtra("cfg_key"), i.getLongExtra("cfg_channel", 0), i.getStringExtra("cfg_lan"));
+        // 5.1: si una clave no se pudo cifrar (y no quedó guardada) se dice, en vez de contestar «ok»
+        boolean ok = t.configure(i.getStringExtra("cfg_token"), i.getStringExtra("cfg_key"), i.getLongExtra("cfg_channel", 0), i.getStringExtra("cfg_lan"));
         String id = i.getStringExtra("cfg_twitch_id"), secret = i.getStringExtra("cfg_twitch_secret");
-        if (id != null) t.setPref("twitch_id", id);
-        if (secret != null) t.setPref("twitch_secret", secret);
+        if (id != null) ok &= t.setPref("twitch_id", id);
+        if (secret != null) ok &= t.setPref("twitch_secret", secret);
         String gh = i.getStringExtra("cfg_github_token");
-        if (gh != null) t.setPref("gh_token", gh.trim());
+        if (gh != null) ok &= t.setPref("gh_token", gh.trim());
+        if (!ok) {
+            Bitacora.w(Transport.TAG, "claves por ADB: alguna no se pudo guardar cifrada");   // nunca los valores
+            setResultCode(1);
+            setResultData("error: no pude guardar cifrada alguna clave (mira el registro de Mochi TV)");
+            return;
+        }
         Log.i(Transport.TAG, "claves cambiadas por ADB");   // nunca los valores
         setResultData(t.configured() ? "ok: configurada" : "ok: faltan datos (token, clave o canal)");
         if (t.configured()) try { ctx.startForegroundService(new Intent(ctx, EscuchaService.class)); } catch (Exception ignored) { }

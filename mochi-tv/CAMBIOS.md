@@ -1,0 +1,26 @@
+# Cambios de Mochi TV
+
+## 5.1
+
+Arreglos de seguridad y de estabilidad. El protocolo con Mochi Hija no cambia (sigue siendo el 13 y funciona con la Hija 3.0).
+
+- **Respuestas de la tele siempre cifradas.** Si la tele ya usa el sobre cifrado (protocolo 13), Mochi TV solo acepta
+  respuestas cifradas, por Wi‑Fi y por Telegram. Una respuesta sin cifrar se descarta y queda anotada en el registro.
+  Instalar una APK por Telegram y cambiar la clave del buzón ahora también van cifrados.
+- **Primer contacto.** Con una tele que todavía no conoce, Mochi TV pregunta sin cifrar como antes, pero esa respuesta ya
+  no puede bajar el protocolo de una tele que antes dijo 13. Al vincular con código, si la tele tiene la Hija 2.26 o más
+  nueva, las órdenes van cifradas desde la primera.
+- **Avisos.** La firma se compara en tiempo constante y los avisos repetidos se recuerdan en una lista con tope.
+- **Respuestas grandes.** Una respuesta comprimida que ocupe más de 8 MB da error en vez de llenar la memoria.
+- **Compartir un enlace.** Antes de abrir algo en la tele, Mochi TV pregunta «¿Abrir esto en la tele?» y muestra el
+  enlace y la tele. Solo acepta enlaces http o https.
+- **Actualizaciones sin token.** El repo de las APK es público: Mochi TV busca versiones nuevas aunque no tenga token de
+  GitHub. Si tienes uno cargado, lo sigue usando.
+- **Copia cifrada.** Las copias nuevas usan 600 000 vueltas de PBKDF2 y una contraseña de al menos 12 caracteres. Las
+  copias viejas se siguen abriendo. Una copia con un número de vueltas fuera de lo normal se rechaza.
+- **Claves ilegibles.** Si una clave guardada no se puede leer, Mochi TV lo avisa una vez: «No pude leer tus claves
+  guardadas: importa tu copia cifrada». Cargar claves por ADB (`SetupReceiver`) responde con error si una no se pudo
+  guardar, en vez de decir «ok».
+- **Al cancelar** (por ejemplo, al cambiar de tele) los pedidos en curso se detienen de verdad, también el reparto de la
+  lista entre teles.
+- El arranque automático solo responde al encendido del teléfono y a la actualización de la app.

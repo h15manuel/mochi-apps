@@ -587,10 +587,12 @@ private fun BackupSheet(app: AppState, s: Sheet.Backup, actions: Actions) = Scro
         maxLines = 6, modifier = Modifier.padding(horizontal = 6.dp),
     )
     Gap(12.dp)
-    Field(pass, "Contraseña (mínimo 10 caracteres)", androidx.compose.ui.text.input.KeyboardType.Password, password = true) { pass = it }
+    // 5.1: las copias nuevas piden 12 caracteres; para importar alcanza con 10 (las copias viejas se hicieron así)
+    val minPass = if (s.export) Vincular.MIN_PASS else 10
+    Field(pass, if (s.export) "Contraseña (mínimo $minPass caracteres)" else "Contraseña de la copia", androidx.compose.ui.text.input.KeyboardType.Password, password = true) { pass = it }
     if (s.export) { Gap(8.dp); Field(again, "Repetí la contraseña", androidx.compose.ui.text.input.KeyboardType.Password, password = true) { again = it } }
     Gap(14.dp)
-    val ok = pass.length >= 10 && (!s.export || pass == again)
+    val ok = pass.length >= minPass && (!s.export || pass == again)
     BigButton(if (s.export) "Elegir dónde guardar" else "Elegir el archivo", Modifier.fillMaxWidth().height(56.dp), icon = if (s.export) Ic.upload else Ic.key, enabled = ok) {
         app.backupPass = pass.toCharArray()
         if (s.export) actions.saveBackup() else actions.openBackup()

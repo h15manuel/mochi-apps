@@ -1,5 +1,15 @@
 # Mochi Hija 2.7 — una sola app para el Chromecast y la TV-Box de la pieza
 
+> **3.1 (versionCode 39), 17/12/2026: arreglos de seguridad**, sin cambios de funciones ni de protocolo (sigue hablando igual con Mochi TV 5.0).
+> - **Touchpad (puerto 8769):** el saludo tiene tope (256 bytes y 5 s en total); cada conexión va en su propio hilo,
+>   como mucho 2 a la vez, así alguien sin la clave ya no deja colgado al celular. Primero revisa la firma y después el id.
+> - **Wi‑Fi (puerto 8767):** como mucho 8 conexiones a la vez; encabezados con tope (64 líneas, 16 kB, 10 s en total).
+>   Las APK por Wi‑Fi llegan de a una, con tope de 300 MB y de tiempo; si la firma no calza, se borran.
+> - **EventSub:** revisa que el certificado sea de Twitch y solo acepta direcciones de reconexión `wss://…twitch.tv`.
+>   Al mudarse cierra la conexión vieja (bucle, no se llama a sí misma). Renovar el token ya no frena al resto de la app.
+> - **Navegador de Twitch:** solo abre enlaces `https://` de twitch.tv.
+> - **Enlaces:** `open_url` reconoce YouTube, Pluto TV y Twitch solo con su dominio real (no «otroyoutube.com»).
+>
 > **3.0 (versionCode 38), 17/12/2026: paquete nuevo `com.mochi.twitch.tele`** (antes `com.casita.hija`), junto con
 > **Mochi TV 5.0 → `com.mochi.twitch`** (antes `com.casita.tele`). Trae todo lo de la 2.26 / 4.13; sin cambios de funciones ni de protocolo.
 > Android las toma como apps nuevas: cada una se instala una vez a mano y la vieja se desinstala.

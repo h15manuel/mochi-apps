@@ -11,7 +11,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Busca APK nuevas en las Releases del repo privado (con un token de GitHub de solo lectura, cifrado en Vault).
+ * Busca APK nuevas en las Releases del repo (público desde 5.1: sin token se consulta anónimo; si hay un token de GitHub
+ * de solo lectura, cifrado en Vault, se sigue usando, así no se topa con el límite de consultas anónimas).
  * Mochi TV se actualiza a sí misma; Mochi Hija se descarga acá y se manda a la tele como siempre.
  * Antes de instalar se comprueba que la APK esté firmada con la llave «casita».
  */
@@ -28,7 +29,8 @@ object Updater {
         val h = URL(url).openConnection() as HttpURLConnection
         h.connectTimeout = 10_000; h.readTimeout = 20_000
         h.instanceFollowRedirects = false   // la descarga redirige a otro servidor: ahí NO se manda el token
-        h.setRequestProperty("Authorization", "Bearer " + Transport.get(c).pref("gh_token"))
+        val token = Transport.get(c).pref("gh_token")
+        if (token.isNotEmpty()) h.setRequestProperty("Authorization", "Bearer $token")
         h.setRequestProperty("Accept", accept)
         h.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
         return h
@@ -36,10 +38,10 @@ object Updater {
 
     /** Última versión publicada de cada app (tv y hija). */
     fun latest(c: Context): Map<String, Rel> {
-        if (!hasToken(c)) throw Exception("Falta el token de GitHub (ver docs/CLAVES.md)")
         val h = open(c, "https://api.github.com/repos/$REPO/releases?per_page=40", "application/vnd.github+json")
         val code = h.responseCode
-        if (code == 401 || code == 403) throw Exception("GitHub rechazó el token ($code): revisalo o generá otro")
+        if (code == 401 || (code == 403 && hasToken(c))) throw Exception("GitHub rechazó el token ($code): revísalo o genera otro")
+        if (code == 403 || code == 429) throw Exception("GitHub pide esperar (límite de consultas sin token): prueba más tarde")
         if (code != 200) throw Exception("GitHub respondió $code")
         val arr = JSONArray(h.inputStream.use { it.readBytes().toString(Charsets.UTF_8) })
         val best = HashMap<String, Rel>()

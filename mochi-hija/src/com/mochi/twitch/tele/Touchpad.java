@@ -1,11 +1,14 @@
 package com.mochi.twitch.tele;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.lang.reflect.Method;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import rikka.shizuku.Shizuku;
 
@@ -32,6 +35,9 @@ final class Touchpad {
             0x05, 0x0C, 0x09, 0x01, 0xA1, 0x01, 0x85, 0x03, 0x15, 0x00, 0x26, 0xFF, 0x03, 0x19, 0x00,
             0x2A, 0xFF, 0x03, 0x75, 0x10, 0x95, 0x01, 0x81, 0x00, 0xC0,
     };
+    /** Conexiones a la vez (la del celular y una de sobra para reconectar). */
+    private static final int MAX_CONN = 2;
+    private final AtomicInteger active = new AtomicInteger();
     private final Core core;
     private Process hid;
     private OutputStream hidIn;
@@ -45,9 +51,15 @@ final class Touchpad {
                 try (ServerSocket server = new ServerSocket(PORT, 4)) {
                     Log.i("TOUCHPAD", "Esperando al celular en el puerto " + PORT);
                     while (true) {
-                        Socket s = server.accept();
+                        final Socket s = server.accept();
                         if (!(s.getInetAddress().isSiteLocalAddress() || s.getInetAddress().isLoopbackAddress())) { s.close(); continue; }
-                        session(s);   // de a un celular por vez
+                        // cada conexión en su hilo, como mucho MAX_CONN a la vez: quien no tenga la clave no bloquea al celular
+                        if (active.incrementAndGet() > MAX_CONN) { active.decrementAndGet(); s.close(); continue; }
+                        Thread c = new Thread(() -> {
+                            try { session(s); } finally { active.decrementAndGet(); }
+                        }, "touchpad-c");
+                        c.setDaemon(true);
+                        c.start();
                     }
                 } catch (Exception e) {
                     Log.w("TOUCHPAD", "servidor: " + e);
@@ -60,19 +72,26 @@ final class Touchpad {
     }
 
     private void session(Socket s) {
+        boolean authed = false;
         try (Socket sock = s) {
             sock.setTcpNoDelay(true);
-            sock.setSoTimeout(120_000);
-            BufferedReader in = new BufferedReader(new InputStreamReader(sock.getInputStream(), "UTF-8"));
+            InputStream raw = sock.getInputStream();
             OutputStream out = sock.getOutputStream();
-            String[] hello = String.valueOf(in.readLine()).split(" ");
-            long ts = hello.length == 4 ? Long.parseLong(hello[2]) : 0;
+            // saludo antes de la firma: máximo 256 bytes y 5 s en total
+            String[] hello = String.valueOf(helloLine(sock, raw, System.currentTimeMillis() + 5000)).split(" ");
+            long ts;
+            try { ts = hello.length == 4 ? Long.parseLong(hello[2]) : 0; } catch (NumberFormatException e) { ts = 0; }
             String key = core.store.secret("mailbox_key");
-            if (hello.length != 4 || !hello[0].equals("hola") || key.length() < 32 || !Lan.fresh(hello[1], ts)
-                    || !Lan.same(Lan.hmac(key, ("touch\n" + hello[1] + "\n" + ts).getBytes("UTF-8")), hello[3])) {
+            // primero la firma y después el id (si no, cualquiera podría llenar la lista de ids usados)
+            if (hello.length != 4 || !hello[0].equals("hola") || key.length() < 32
+                    || !Lan.same(Lan.hmac(key, ("touch\n" + hello[1] + "\n" + ts).getBytes("UTF-8")), hello[3])
+                    || !Lan.fresh(hello[1], ts)) {
                 out.write("no\n".getBytes());
                 return;
             }
+            authed = true;
+            sock.setSoTimeout(120_000);
+            BufferedReader in = new BufferedReader(new InputStreamReader(raw, "UTF-8"));
             core.device.wake();
             ensureHid();
             out.write("ok\n".getBytes());
@@ -86,9 +105,27 @@ final class Touchpad {
         } catch (Exception e) {
             Log.w("TOUCHPAD", "sesión: " + e.getMessage());
         } finally {
-            try { release(); } catch (Exception ignored) { }
-            Log.i("TOUCHPAD", "Celular desconectado");
+            // una conexión sin firma no toca el mouse del celular que sí está conectado
+            if (authed) {
+                try { release(); } catch (Exception ignored) { }
+                Log.i("TOUCHPAD", "Celular desconectado");
+            }
         }
+    }
+
+    /** Primera línea, byte a byte (sin búfer, para no comerse lo que viene después) con tope de tamaño y de tiempo total. */
+    private static String helloLine(Socket sock, InputStream in, long deadline) throws Exception {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        while (true) {
+            long left = deadline - System.currentTimeMillis();
+            if (left <= 0) return null;
+            sock.setSoTimeout((int) left);
+            int c = in.read();
+            if (c < 0 || c == '\n') break;
+            if (c != '\r') b.write(c);
+            if (b.size() > 256) return null;
+        }
+        return b.toString("UTF-8");
     }
 
     private void handle(String line) throws Exception {

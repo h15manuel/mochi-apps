@@ -308,12 +308,15 @@ final class Device {
             String h = u.getHost() == null ? "" : u.getHost().toLowerCase();
             if (!"https".equals(u.getScheme()) && !"http".equals(u.getScheme())) return null;
             if (h.equals("music.youtube.com")) return YT_MUSIC;
-            if (h.endsWith("youtube.com") || h.equals("youtu.be")) return YOUTUBE;
-            if (h.endsWith("pluto.tv")) return PLUTO;
-            if (h.endsWith("twitch.tv")) return TWITCH;
+            if (inDomain(h, "youtube.com") || h.equals("youtu.be")) return YOUTUBE;
+            if (inDomain(h, "pluto.tv")) return PLUTO;
+            if (inDomain(h, "twitch.tv")) return TWITCH;
         } catch (Exception ignored) { }
         return null;
     }
+
+    /** El dominio exacto o uno de sus subdominios (no «eviltwitch.tv»). */
+    private static boolean inDomain(String host, String d) { return host.equals(d) || host.endsWith("." + d); }
 
     /** ¿La app tiene sonido en marcha? (señal de que el video o la música empezó) */
     boolean playing(String pkg) {
