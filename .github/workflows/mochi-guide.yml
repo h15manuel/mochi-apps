@@ -98,25 +98,25 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           V=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
-          N="AnimeTracker-$V-b${{ github.run_number }}.apk"
+          N="MochiGuide-$V-b${{ github.run_number }}.apk"
           cp "$RUNNER_TEMP/apk/app-release.apk" "$RUNNER_TEMP/$N"
           if [ "${{ github.ref }}" = "refs/heads/main" ]; then
             echo "tag=mochi-guide-$V-b${{ github.run_number }}" >> "$GITHUB_OUTPUT"
             gh release create "mochi-guide-$V-b${{ github.run_number }}" "$RUNNER_TEMP/$N" \
-              --title "Anime Tracker $V (compilación ${{ github.run_number }})" \
+              --title "Mochi Guide $V (compilación ${{ github.run_number }})" \
               --notes "Commit ${{ github.sha }}. Instalala en el teléfono; se actualiza encima de la anterior." \
               --latest=false
           else
             echo "tag=prueba-mochi-guide-$V-b${{ github.run_number }}" >> "$GITHUB_OUTPUT"
             gh release create "prueba-mochi-guide-$V-b${{ github.run_number }}" "$RUNNER_TEMP/$N" \
-              --title "PRUEBA Anime Tracker $V (rama ${{ github.ref_name }}, compilación ${{ github.run_number }})" \
+              --title "PRUEBA Mochi Guide $V (rama ${{ github.ref_name }}, compilación ${{ github.run_number }})" \
               --notes "Commit ${{ github.sha }} de la rama ${{ github.ref_name }}. Para probar a mano." \
               --prerelease --target "${{ github.sha }}"
           fi
 
       - uses: actions/upload-artifact@v4
         with:
-          name: AnimeTracker-${{ github.event_name == 'pull_request' && 'debug-PR' || 'apk' }}-${{ github.run_number }}
+          name: MochiGuide-${{ github.event_name == 'pull_request' && 'debug-PR' || 'apk' }}-${{ github.run_number }}
           path: ${{ runner.temp }}/apk/
 
       # Si falla, el registro queda en la release «fallo-mochi-guide» para leerlo sin entrar a Actions.
@@ -129,7 +129,7 @@ jobs:
           grep -nE "^e: |error:|FAILURE|What went wrong|FAILED" -A3 "$RUNNER_TEMP/build.log" | head -300 > "$RUNNER_TEMP/errores.txt" || true
           gh release delete fallo-mochi-guide --yes --cleanup-tag 2>/dev/null || true
           gh release create fallo-mochi-guide "$RUNNER_TEMP/build.log" "$RUNNER_TEMP/errores.txt" \
-            --title "Último fallo de Anime Tracker (run ${{ github.run_number }})" --notes "Commit ${{ github.sha }}" --prerelease
+            --title "Último fallo de Mochi Guide (run ${{ github.run_number }})" --notes "Commit ${{ github.sha }}" --prerelease
 
   # Capturas en un teléfono virtual (como el A55: 1080×2340, letra 115 %) y en un Android TV 1080p (como la TV-Box).
   # Sirven para revisar el diseño sin usar el teléfono ni la tele de Nacho. Se suben a la misma release.
@@ -157,7 +157,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: AnimeTracker-apk-${{ github.run_number }}
+          name: MochiGuide-apk-${{ github.run_number }}
           path: apk
       - name: Liberar disco
         if: ${{ !(contains(github.event.head_commit.message, '[solo tele]') && matrix.tipo == 'telefono') && !(contains(github.event.head_commit.message, '[solo telefono]') && matrix.tipo == 'tele') }}
