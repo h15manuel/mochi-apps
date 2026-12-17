@@ -1,0 +1,32 @@
+casita:deps:pom:1
++- androidx.media3:media3-exoplayer:aar:1.11.1:compile
+|  +- androidx.media3:media3-common:aar:1.11.1:compile
+|  |  +- com.google.guava:guava:jar:33.3.1-android:compile
+|  |  |  \- com.google.guava:failureaccess:jar:1.0.2:compile
+|  |  \- androidx.annotation:annotation-experimental:aar:1.3.1:compile
+|  +- androidx.media3:media3-container:aar:1.11.1:compile
+|  +- androidx.media3:media3-datasource:aar:1.11.1:compile
+|  +- androidx.media3:media3-decoder:aar:1.11.1:compile
+|  +- androidx.media3:media3-extractor:aar:1.11.1:compile
+|  +- androidx.media3:media3-database:aar:1.11.1:compile
+|  +- androidx.annotation:annotation:jar:1.6.0:runtime
+|  \- androidx.exifinterface:exifinterface:aar:1.3.6:runtime
++- androidx.media3:media3-exoplayer-hls:aar:1.11.1:compile
+|  \- androidx.concurrent:concurrent-futures:jar:1.2.0:runtime
+|     \- com.google.guava:listenablefuture:jar:1.0:compile
++- androidx.media3:media3-exoplayer-rtsp:aar:1.11.1:compile
++- androidx.media3:media3-exoplayer-dash:aar:1.11.1:compile
+\- androidx.media3:media3-ui:aar:1.11.1:compile
+   +- org.jetbrains.kotlin:kotlin-stdlib:jar:2.2.10:compile
+   |  \- org.jetbrains:annotations:jar:13.0:compile
+   \- androidx.recyclerview:recyclerview:aar:1.3.0:runtime
+      +- androidx.collection:collection:jar:1.0.0:runtime
+      +- androidx.core:core:aar:1.7.0:runtime
+      |  +- androidx.lifecycle:lifecycle-runtime:aar:2.3.1:runtime
+      |  |  +- androidx.lifecycle:lifecycle-common:jar:2.3.1:runtime
+      |  |  +- androidx.arch.core:core-common:jar:2.1.0:runtime
+      |  |  \- androidx.arch.core:core-runtime:aar:2.1.0:runtime
+      |  \- androidx.versionedparcelable:versionedparcelable:aar:1.1.1:runtime
+      +- androidx.customview:customview:aar:1.0.0:runtime
+      \- androidx.customview:customview-poolingcontainer:aar:1.0.0:runtime
+         \- androidx.core:core-ktx:aar:1.5.0:runtime

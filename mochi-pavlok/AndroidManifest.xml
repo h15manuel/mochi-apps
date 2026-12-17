@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.mochi.pavlok" android:versionCode="24" android:versionName="1.2">
+    <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="34"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <uses-permission android:name="android.permission.VIBRATE"/>
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>
+    <application android:label="Mochi Pavlok" android:icon="@drawable/icono" android:allowBackup="false"
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+        <activity android:name=".Principal" android:exported="true" android:launchMode="singleTask">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity>
+        <activity android:name=".Buscar" android:exported="false"/>
+        <activity android:name=".Botones" android:exported="false"/>
+        <activity android:name=".Temporizador" android:exported="false"/>
+        <activity android:name=".Instruccion" android:exported="false" android:launchMode="singleTask" android:taskAffinity="com.mochi.pavlok.prueba" android:excludeFromRecents="true"/>
+        <activity android:name=".ReglaEditor" android:exported="false" android:windowSoftInputMode="adjustResize"/>
+        <activity android:name=".AlarmaEditor" android:exported="false"/>
+        <activity android:name=".Despertar" android:exported="false" android:launchMode="singleTask"
+            android:showWhenLocked="true" android:turnScreenOn="true" android:excludeFromRecents="true"/>
+        <service android:name=".Servicio" android:exported="false" android:foregroundServiceType="connectedDevice"/>
+        <service android:name=".Oyente" android:exported="true" android:label="Mochi Pavlok"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
+        </service>
+        <receiver android:name=".Detener" android:exported="false"/>
+        <receiver android:name=".Arranque" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.TIME_SET"/>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

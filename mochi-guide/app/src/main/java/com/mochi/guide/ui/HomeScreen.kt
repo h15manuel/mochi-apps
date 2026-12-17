@@ -1,0 +1,610 @@
+package com.mochi.guide.ui
+
+import androidx.compose.foundation.border
+
+import androidx.compose.foundation.layout.fillMaxHeight
+
+import androidx.compose.foundation.layout.aspectRatio
+
+import androidx.compose.ui.input.key.type
+
+import androidx.compose.ui.input.key.key
+
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.BlurEffect
+import android.os.Build
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mochi.guide.data.Production
+import com.mochi.guide.data.Status
+import com.mochi.guide.domain.Franchising
+import com.mochi.guide.domain.Progress
+import com.mochi.guide.domain.SourceMedia
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.abs
+
+private const val CAROUSEL_MAX = 6
+
+private val LIGHT_TEXT = Legible(Color.White, Color(0xFFE4E0F0), Shadow(Color(0xB3000000), Offset(0f, 1.5f), 10f))
+private val DARK_TEXT = Legible(Color(0xFF15131C), Color(0xFF2E2A3A), Shadow(Color(0x99FFFFFF), Offset(0f, 1f), 8f))
+
+@Composable
+fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> Unit, onLibrary: () -> Unit) {
+    val g = LocalGraph.current
+    val store = g.store
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    // Lo que estás viendo, lo último que tocaste primero.
+    val watching = store.productions
+        .filter { it.tracking?.status == Status.WATCHING || it.tracking?.status == Status.REWATCHING }
+        .sortedByDescending { it.tracking!!.updatedAt }
+    val carousel = watching.take(CAROUSEL_MAX)
+    val inLibrary = store.productions.count { it.tracking != null }
+    val pending = store.productions.count { it.tracking?.status == Status.PENDING }
+
+    // Sugerencias a partir de lo último que viste (hasta 3 franquicias).
+    val seeds = store.productions.filter { it.tracking != null }
+        .sortedByDescending { it.tracking!!.updatedAt }
+        .mapNotNull { p -> store.franchise(p.franchiseId)?.let { f -> f.anilistId?.let { it to f.title } } }
+        .distinctBy { it.first }.take(3)
+    var recs by remember { mutableStateOf<List<Pair<String, List<SourceMedia>>>>(emptyList()) }
+    LaunchedEffect(seeds.map { it.first }) {
+        if (seeds.isEmpty()) return@LaunchedEffect
+        try {
+            val map = g.sync.recommendations(seeds.map { it.first })
+            val used = HashSet<Int>()
+            recs = seeds.mapNotNull { (id, title) ->
+                val list = map[id].orEmpty().filter { used.add(it.id) }.take(10)
+                if (list.isEmpty()) null else title to list
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Sin conexión: simplemente no aparecen sugerencias.
+        }
+    }
+    val openRec: (SourceMedia) -> Unit = { m ->
+        scope.launch {
+            try {
+                onOpen(g.sync.importGroup(listOf(m)))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast(context, e.message ?: "No se pudo abrir")
+            }
+        }
+    }
+
+    // Margen a los costados: en la tele, el mismo de la barra de arriba (las teles recortan el borde).
+    val tele = anchoTele()
+    val margen = if (tele) 40.dp else 16.dp
+    val lista = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(lista) {
+        androidx.compose.runtime.snapshotFlow { lista.firstVisibleItemIndex > 0 || lista.firstVisibleItemScrollOffset > 120 }
+            .collect { g.ui.homeScrolled = it }
+    }
+    DisposableEffect(Unit) { onDispose { g.ui.homeScrolled = false } }
+    // Tele: al subir a la barra desde las filas, Inicio vuelve al principio (no queda cortado a la mitad).
+    val subir = g.ui.subirInicio
+    LaunchedEffect(subir) { if (subir > 0 && tele) lista.animateScrollToItem(0) }
+    LazyColumn(
+        state = lista,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 120.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp),
+    ) {
+        item(key = "hero") {
+            if (carousel.isNotEmpty()) {
+                // Tele: al volver al carrusel con ↑, Inicio sube del todo (se ve el saludo, no queda a medias).
+                Box(Modifier.onFocusChanged { if (it.hasFocus && tele) scope.launch { lista.animateScrollToItem(0) } }) {
+                    HeroCarousel(carousel, onOpen, onSettings)
+                }
+            } else {
+                // Tele: debajo de la barra de arriba (antes el saludo quedaba encima de «Mochi Guide»).
+                Column(Modifier.statusBarsPadding().padding(start = margen, end = margen, top = if (tele) 92.dp else 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                    Greeting(onSettings, Legible(Pal.Text, Pal.Muted, Shadow(Color.Transparent)))
+                    if (store.loaded) {
+                        EmptyNote(
+                            title = "¿Todavía nada en tu lista? 🥺",
+                            body = if (tele) "Buscá un anime en Explorar y marcá la temporada que estés viendo. Acá vas a tener tus series a un OK de distancia 🌸"
+                            else "Buscá un anime en Explorar y marcá la temporada que estés viendo. Acá vas a tener tus series para seguir con un deslizón.",
+                            action = { PrimaryButton("Ir a Explorar", AppIcons.Explore, onExplore) },
+                        )
+                    }
+                }
+            }
+        }
+        if (watching.isNotEmpty()) {
+            item(key = "row-title") {
+                SectionTitle("También estás viendo 🍿", Modifier.padding(horizontal = margen), action = "Biblioteca", onAction = onLibrary)
+            }
+            item(key = "row") {
+                LazyRow(contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(watching, key = { it.id }) { p -> Box(Modifier.appear(watching.indexOf(p))) { SmallCard(p, onOpen) } }
+                }
+            }
+        }
+        recs.forEach { (title, list) ->
+            item(key = "rec-t-$title") {
+                Column(Modifier.padding(horizontal = margen)) {
+                    Text("PORQUE VISTE", color = Pal.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Text("$title ✦", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            item(key = "rec-$title") {
+                LazyRow(contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(list, key = { it.id }) { m -> Box(Modifier.appear(list.indexOf(m))) { RecCard(m) { openRec(m) } } }
+                }
+            }
+        }
+        if (inLibrary > 0) {
+            item(key = "library") {
+                GlassCard(Modifier.padding(horizontal = margen).fillMaxWidth(), onClick = onLibrary) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Tu biblioteca", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                if (pending == 0) "$inLibrary producciones" else "$inLibrary producciones · $pending pendientes",
+                                color = Pal.Muted, fontSize = 13.sp,
+                            )
+                        }
+                        Icon(AppIcons.Library, contentDescription = null, tint = Pal.Muted)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Greeting(onSettings: () -> Unit, legible: Legible) {
+    val today = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", Locale.forLanguageTag("es-CL")))
+        .replaceFirstChar { it.uppercase() }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(today, style = TextStyle(color = legible.muted, fontSize = 13.sp, shadow = legible.shadow))
+            val prefs = LocalGraph.current.prefs
+            val now = java.time.LocalDateTime.now()
+            val hello = com.mochi.guide.domain.Kawaii.greeting(prefs.userName, now.hour, now.dayOfYear)
+            Text(hello.title, style = MaterialTheme.typography.headlineMedium.copy(color = legible.text, shadow = legible.shadow), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(hello.subtitle, style = TextStyle(color = legible.muted, fontSize = 13.sp, shadow = legible.shadow), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        // En la tele Ajustes está en la barra de arriba.
+        if (!anchoTele()) Box(
+            // Botón de vidrio (antes, lila relleno).
+            modifier = Modifier.size(44.dp).clip(CircleShape).background(Color(0x40FFFFFF))
+                .border(1.dp, Color(0x66FFFFFF), CircleShape).clickable(onClick = onSettings),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(AppIcons.Settings, contentDescription = "Ajustes", tint = Color.White, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+/**
+ * Carrusel a pantalla completa con lo que estás viendo (hasta 6). La portada se mueve despacio (efecto Ken Burns),
+ * se desliza con parallax entre series y se funde hacia abajo con el fondo. El fondo de la app toma su color.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HeroCarousel(items: List<Production>, onOpen: (Long) -> Unit, onSettings: () -> Unit) {
+    val g = LocalGraph.current
+    val motion = LocalMotion.current
+    val pager = rememberPagerState(pageCount = { items.size })
+    LaunchedEffect(pager.currentPage, items) {
+        val p = items.getOrNull(pager.currentPage)
+        g.ui.homeTint = p?.let { it.tint ?: g.store.franchise(it.franchiseId)?.tint }
+    }
+    DisposableEffect(Unit) { onDispose { g.ui.homeTint = null } }
+    val current = items.getOrNull(pager.currentPage)
+    val currentCover = current?.let { it.coverPath ?: g.store.franchise(it.franchiseId)?.coverPath }
+    var topLum by remember(currentCover) { mutableStateOf<Float?>(null) }
+    LaunchedEffect(currentCover) { topLum = currentCover?.let { g.covers.luminance(it, 0.05f, 0.25f) } }
+
+    // 600 dp en el teléfono; en la tele (540 dp de alto) no más del 80 % de la pantalla, para que se vean los botones.
+    val heroH = minOf(600, (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.8f).toInt())
+    val heroScope = rememberCoroutineScope()
+    // Tele: el foco arranca en «Ficha» de la serie visible y la acompaña al pasar con ← →
+    // (si no, quedaba en el botón de la serie anterior, fuera de la pantalla).
+    val tele = anchoTele()
+    val fichas = remember(items.size) { List(items.size) { androidx.compose.ui.focus.FocusRequester() } }
+    fun enfocar(i: Int) { runCatching { fichas[i].requestFocus() } }
+    // Qué botón de la serie visible tiene el foco (lo avisa HeroPage): ← → pasan de serie solo desde los bordes.
+    var botonPrimero by remember { mutableStateOf(true) }
+    var botonUltimo by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) { if (tele) { kotlinx.coroutines.delay(350); enfocar(pager.currentPage) } }
+    // ↓ u OK desde la barra de arriba: el foco baja a «Ficha» de la serie visible.
+    val bajar = g.ui.bajarInicio
+    LaunchedEffect(bajar) { if (bajar > 0 && tele) enfocar(pager.currentPage) }
+    Box(
+        Modifier.fillMaxWidth().height(heroH.dp).onPreviewKeyEvent { e ->
+            // Control remoto: ← → pasan de serie. En la primera serie, ← sigue de largo (al menú de la tele).
+            if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            val p = pager.currentPage
+            when (e.key) {
+                // Con «Marcar ep. N visto» a la izquierda de «Ficha», ← → se mueven entre los botones; solo desde el último
+                // (→) o el primero (←) pasan de serie. Antes → desde «Marcar» cambiaba de serie y «Ficha» quedaba inalcanzable.
+                androidx.compose.ui.input.key.Key.DirectionRight -> if (p < items.size - 1 && botonUltimo) { heroScope.launch { pager.animateScrollToPage(p + 1); enfocar(p + 1) }; true } else false
+                androidx.compose.ui.input.key.Key.DirectionLeft -> if (p > 0 && botonPrimero) { heroScope.launch { pager.animateScrollToPage(p - 1); enfocar(p - 1) }; true } else false
+                else -> false
+            }
+        },
+    ) {
+        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
+            HeroPage(items[page], { (pager.currentPage - page) + pager.currentPageOffsetFraction }, onOpen, fichas.getOrNull(page)) { primero, ultimo ->
+                if (page == pager.currentPage) { botonPrimero = primero; botonUltimo = ultimo }
+            }
+        }
+        // En la tele el saludo va debajo de la barra de arriba.
+        Box(Modifier.statusBarsPadding().padding(start = if (anchoTele()) 40.dp else 16.dp, end = 16.dp, top = if (anchoTele()) 92.dp else 12.dp, bottom = 12.dp)) {
+            Greeting(onSettings, if ((topLum ?: 0f) > 0.62f) DARK_TEXT else LIGHT_TEXT)
+        }
+        if (items.size > 1) {
+            Row(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items.indices.forEach { i ->
+                    val selected = i == pager.currentPage
+                    Box(
+                        Modifier
+                            .animateContentSize(motion.bouncy())
+                            .height(6.dp)
+                            .width(if (selected) 22.dp else 6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(if (selected) Pal.Text else Pal.Text.copy(alpha = 0.35f))
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Cuánto se está deslizando (0 = página quieta, 1 = a mitad de camino entre dos). */
+private fun swipeAmount(off: Float): Float = (abs(off - Math.round(off)) * 4f).coerceIn(0f, 1f)
+
+@Composable
+private fun HeroPage(
+    p: Production, pageOffset: () -> Float, onOpen: (Long) -> Unit, fichaFoco: androidx.compose.ui.focus.FocusRequester? = null,
+    /** Tele: avisa qué botón tiene el foco (¿es el primero? ¿es el último?) para que ← → pasen de serie solo en los bordes. */
+    onFocoBoton: (primero: Boolean, ultimo: Boolean) -> Unit = { _, _ -> },
+) {
+    val tele = anchoTele()
+    val g = LocalGraph.current
+    val f = g.store.franchise(p.franchiseId) ?: return
+    val scope = rememberCoroutineScope()
+    val motion = LocalMotion.current
+    val t = p.tracking
+    val total = p.totalEpisodes
+    val ep = t?.episode ?: 0
+    val cover = p.coverPath ?: f.coverPath
+    val legible = rememberLegible(cover)
+    // Abajo la portada se funde con el fondo oscuro de la app: ahí el texto va siempre claro con sombra, aunque la
+    // portada sea clara (si no, quedaba gris oscuro sobre oscuro).
+    val onFade = remember {
+        Legible(Color.White, Color(0xFFE4E0F0), androidx.compose.ui.graphics.Shadow(Color(0xCC000000), androidx.compose.ui.geometry.Offset(0f, 1.5f), 12f))
+    }
+    val density = LocalDensity.current
+    val shift = with(density) { 22.dp.toPx() }
+    // Desenfoque al deslizar entre series (Android 12+): nítido en reposo, borroso en movimiento.
+    val maxBlur = with(density) { (if (motion.reduce) 0f else g.prefs.effectiveBlur).dp.toPx() }
+    val feather = with(density) { 96.dp.toPx() }
+    val wide = anchoTele()
+    val ambientBlur = with(density) { 28.dp.toPx() }
+
+    // La portada «respira»: un acercamiento y desplazamiento muy lento, de ida y vuelta. En la tele NO: cada cuadro
+    // volvía a desenfocar la imagen a pantalla completa y la TV-Box (2 GB) dibujaba a ~8 cuadros por segundo, con el
+    // control trabado. Quieta se ve igual y se dibuja una sola vez.
+    val k = if (wide) 0.5f else {
+        val breathe = rememberInfiniteTransition(label = "kenburns")
+        val anim by breathe.animateFloat(
+            initialValue = 0f, targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(if (motion.reduce) 1 else (16000 / motion.speed).toInt(), easing = LinearEasing), RepeatMode.Reverse),
+            label = "k",
+        )
+        anim
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                // Borde suave del lado que toca a la otra serie: no queda una línea dura en medio.
+                val off = pageOffset()
+                val w = feather * swipeAmount(off)
+                if (w > 1f) {
+                    val edge = w / size.width
+                    val brush = if (off > 0f) {
+                        Brush.horizontalGradient(0f to Color.Black, (1f - edge) to Color.Black, 1f to Color.Transparent)
+                    } else {
+                        Brush.horizontalGradient(0f to Color.Transparent, edge to Color.Black, 1f to Color.Black)
+                    }
+                    drawRect(brush, blendMode = BlendMode.DstIn)
+                }
+            }
+            // En la tele la serie se abre con el botón «Ficha» (si no, el fondo entero tomaría el foco).
+            .then(if (tele) Modifier else Modifier.clickable { onOpen(f.id) }),
+    ) {
+        Cover(
+            cover, p.tint ?: f.tint, f.title,
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val off = pageOffset()
+                    val kk = if (motion.reduce) 0.5f else k
+                    // Parallax: la imagen se queda un poco atrás mientras deslizás.
+                    translationX = off * size.width * 0.45f + (kk - 0.5f) * shift * 2
+                    translationY = (0.5f - kk) * shift
+                    val s = 1.08f + 0.07f * kk
+                    scaleX = s
+                    scaleY = s
+                    compositingStrategy = CompositingStrategy.Offscreen
+                    val b = if (wide) maxOf(ambientBlur, maxBlur * swipeAmount(off)) else maxBlur * swipeAmount(off)
+                    renderEffect = if (b >= 1f && Build.VERSION.SDK_INT >= 31) BlurEffect(b, b, TileMode.Clamp) else null
+                }
+                .drawWithContent {
+                    drawContent()
+                    // La imagen está agrandada (Ken Burns, hasta 1,15×) y desplazada: si el fundido terminara en el borde
+                    // de la imagen, quedaría fuera del carrusel y se vería una línea dura. Termina antes (86 %).
+                    drawRect(
+                        Brush.verticalGradient(0f to Color.Black, 0.5f to Color.Black, 0.72f to Color.Black.copy(alpha = 0.45f), 0.86f to Color.Transparent),
+                        blendMode = BlendMode.DstIn,
+                    )
+                },
+            initialsSize = 120,
+        )
+        if (wide) {
+            // Tele: la imagen panorámica de la temporada de fondo (si AniList la tiene); la portada sigue a la derecha.
+            FondoPanoramico(
+                p.anilistId,
+                Modifier.fillMaxWidth().fillMaxHeight(0.8f).graphicsLayer {
+                    val off = pageOffset()
+                    val kk = if (motion.reduce) 0.5f else k
+                    translationX = off * size.width * 0.45f
+                    val s = 1.02f + 0.04f * kk
+                    scaleX = s
+                    scaleY = s
+                },
+            )
+        }
+        if (wide) {
+            // Tele: la portada es vertical y la pantalla apaisada. En vez de estirarla y recortarla, va completa a la
+            // derecha (sin recorte) sobre el fondo difuminado de la misma imagen; el texto queda a la izquierda.
+            Cover(
+                cover, p.tint ?: f.tint, f.title,
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 56.dp, top = 120.dp, bottom = 48.dp)
+                    .fillMaxHeight()
+                    .aspectRatio(2f / 3f)
+                    .graphicsLayer {
+                        val off = pageOffset()
+                        translationX = off * size.width * 0.6f
+                        alpha = 1f - abs(off).coerceIn(0f, 1f) * 0.7f
+                    }
+                    .clip(RoundedCornerShape(24.dp))
+                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp)),
+                initialsSize = 72,
+            )
+        }
+        // Tele: todo en proporción al ancho (32", 55" o 70": a 1080p el diseño es el mismo, solo más grande).
+        val anchoPantalla = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+        // Temporada, episodio, progreso y próximo episodio. Teléfono: debajo del logo. Tele: al centro de la pantalla.
+        val datos: @Composable () -> Unit = {
+            val dt = onFade
+                Text(
+                    p.title,
+                    style = TextStyle(color = dt.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, shadow = dt.shadow),
+                    maxLines = if (wide) 2 else 1, overflow = TextOverflow.Ellipsis,
+                )
+                // Temporada que todavía no se estrena: nada de «Vas en el episodio 0»; se dice cuándo empieza.
+                val sinEstrenar = p.airingStatus == "NOT_YET_RELEASED" && ep == 0
+                if (!sinEstrenar) Text(
+                    when {
+                        total != null && total > ep -> "Episodio $ep de $total · te quedan ${total - ep}"
+                        total != null -> "Episodio $ep de $total"
+                        else -> "Vas en el episodio $ep"
+                    },
+                    style = TextStyle(color = dt.muted, fontSize = 13.sp, shadow = dt.shadow),
+                )
+                if (!sinEstrenar) Progress.fraction(t, total)?.let { ProgressLine(it, Modifier.width(220.dp), height = if (wide) 6.dp else 5.dp, color = if (wide) Pal.Sakura else f.titleColorOrDefault()) }
+                if (p.airingStatus == "NOT_YET_RELEASED" && p.nextAiringAt == null) {
+                    Text(
+                        "Todavía no sale… ¡paciencia! 🍵" + (p.season ?: p.startDate?.take(4))?.let { " · $it" }.orEmpty(),
+                        style = TextStyle(color = dt.muted, fontSize = 12.sp, shadow = dt.shadow),
+                    )
+                }
+                p.nextAiringAt?.let { at ->
+                    Text(
+                        when {
+                            // Marcado más allá de lo estrenado (un toque de más, por ejemplo): se avisa, no se corrige solo.
+                            sinEstrenar -> "Se estrena el ${chileTime(at)} 🌸" + (total?.let { " · $it episodios" }).orEmpty()
+                            p.nextEpisode != null && ep >= p.nextEpisode -> "Ojo: marcaste el ep. $ep, pero el ep. ${p.nextEpisode} sale el ${chileTime(at)} 🤔"
+                            p.nextEpisode != null && ep + 1 >= p.nextEpisode -> "¡Estás al día! ✨ El ep. ${p.nextEpisode} sale el ${chileTime(at)}"
+                            else -> "Próximo: ep. ${p.nextEpisode ?: "?"} · ${chileTime(at)}"
+                        },
+                        style = TextStyle(color = dt.muted, fontSize = 12.sp, shadow = dt.shadow),
+                    )
+                }
+        }
+        // Sombra suave solo arriba (barra de estado y saludo); abajo no hay franja: el texto se adapta a la imagen.
+        Box(Modifier.fillMaxWidth().height(160.dp).background(Brush.verticalGradient(listOf(Color(0x590D0E13), Color.Transparent))))
+        Column(
+            Modifier
+                .align(Alignment.BottomStart)
+                // En la tele el texto no pasa por debajo de la portada de la derecha.
+                .padding(start = if (wide) 40.dp else 20.dp, end = if (wide) (anchoPantalla * 0.33f).dp else 20.dp, bottom = 30.dp)
+                .graphicsLayer {
+                    val off = pageOffset()
+                    translationX = off * size.width * 0.25f
+                    alpha = 1f - abs(off).coerceIn(0f, 1f) * 0.8f
+                    val b = maxBlur * 0.4f * swipeAmount(off)
+                    renderEffect = if (b >= 1f && Build.VERSION.SDK_INT >= 31) BlurEffect(b, b, TileMode.Decal) else null
+                },
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                "CONTINUAR VIENDO ✦",
+                style = TextStyle(color = onFade.text, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, shadow = onFade.shadow),
+            )
+            // Botones: «Marcar visto», «Dejar en…» y «Ficha».
+            val botones: @Composable () -> Unit = {
+                // No se ofrece marcar un episodio que todavía no se estrenó (ya estás al día).
+                val notOut = (p.nextAiringAt != null && p.nextEpisode != null && ep + 1 >= p.nextEpisode) ||
+                    (p.airingStatus == "NOT_YET_RELEASED" && p.nextAiringAt == null)
+                val hayMarcar = (total == null || ep < total) && !notOut
+                val airedAntes = p.nextEpisode?.minus(1)
+                val hayDejar = p.nextAiringAt != null && airedAntes != null && ep > airedAntes
+                if (hayMarcar) {
+                    PrimaryButton("Marcar ep. ${ep + 1} visto", AppIcons.Check, modifier = Modifier.onFocusChanged { if (it.hasFocus) onFocoBoton(true, false) }, onClick = {
+                        scope.launch {
+                            g.store.write { it.saveTracking(p.id, Progress.setEpisode(t, ep + 1, total, System.currentTimeMillis())) }
+                        }
+                    })
+                }
+                val aired = p.nextEpisode?.minus(1)
+                if (p.nextAiringAt != null && aired != null && ep > aired) {
+                    GhostButton("Dejar en ep. $aired", null, modifier = Modifier.onFocusChanged { if (it.hasFocus) onFocoBoton(!hayMarcar, false) }, onClick = {
+                        scope.launch {
+                            g.store.write { it.saveTracking(p.id, Progress.setEpisode(t, aired, total, System.currentTimeMillis())) }
+                        }
+                    })
+                }
+                GhostButton("Ficha", null, onClick = { g.ui.produccionPedida = p.id; onOpen(f.id) },
+                    modifier = (fichaFoco?.let { Modifier.focusRequester(it) } ?: Modifier).onFocusChanged { if (it.hasFocus) onFocoBoton(!hayMarcar && !hayDejar, true) })
+            }
+            TitleLogo(f, maxHeight = 96.dp, fontSize = 30, modifier = if (wide) Modifier.widthIn(max = (anchoPantalla * 0.4f).dp) else Modifier)
+            if (wide) {
+                // Tele (pedido de Nacho): los datos de la temporada debajo del logo, sin tarjeta (abajo el fondo ya es oscuro y
+                // parejo), y los botones a su derecha. Aprovecha el ancho sin tapar la imagen.
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(32.dp), modifier = Modifier.padding(top = 4.dp)) {
+                    Column(Modifier.widthIn(max = (anchoPantalla * 0.3f).dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { datos() }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { botones() }
+                }
+            } else {
+                datos()
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) { botones() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmallCard(p: Production, onOpen: (Long) -> Unit) {
+    val g = LocalGraph.current
+    val f = g.store.franchise(p.franchiseId) ?: return
+    val total = p.totalEpisodes
+    val ep = p.tracking?.episode ?: 0
+    // El aro de foco va alrededor de la portada (no tapa el texto de abajo).
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Column(
+        Modifier.width(132.dp).tarjetaClic(source, RoundedCornerShape(20.dp)) { g.ui.produccionPedida = p.id; onOpen(f.id) },
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(Modifier.anilloPortada(source, RoundedCornerShape(20.dp))) {
+            Cover(p.coverPath ?: f.coverPath, p.tint ?: f.tint, f.title, Modifier.fillMaxWidth().height(176.dp).clip(RoundedCornerShape(20.dp)))
+            Text(
+                when {
+                    p.airingStatus == "NOT_YET_RELEASED" && ep == 0 -> "Pronto 🌸"
+                    total != null -> "$ep/$total"
+                    ep == 0 -> "Sin empezar"
+                    else -> "Ep. $ep"
+                },
+                color = Pal.Text, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).clip(RoundedCornerShape(10.dp))
+                    .background(Color(0x990D0E13)).padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
+        Progress.fraction(p.tracking, total)?.let { ProgressLine(it, height = 3.dp, color = f.titleColorOrDefault()) }
+        // Tele: el logo de la serie en vez del nombre escrito (como en Explorar y Biblioteca).
+        if (anchoTele() && f.logoPath != null) TitleLogo(f, maxHeight = 40.dp, fontSize = 13, maxLines = 1)
+        else Text(f.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(p.title, fontSize = 12.sp, color = Pal.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Una sugerencia (todavía no está en tu catálogo). */
+@Composable
+fun RecCard(m: SourceMedia, onClick: () -> Unit) {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Column(
+        Modifier.width(126.dp).tarjetaClic(source, RoundedCornerShape(20.dp), onClick),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        RemoteCover(m.coverUrl, Franchising.parseColor(m.coverColor), m.displayTitle, Modifier.fillMaxWidth().height(172.dp).anilloPortada(source, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)))
+        Text(m.displayTitle, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(
+            listOfNotNull(Franchising.kindOf(m.format).label, m.startYear?.toString()).joinToString(" · "),
+            fontSize = 12.sp, color = Pal.Muted,
+        )
+    }
+}

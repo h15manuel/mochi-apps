@@ -1,0 +1,760 @@
+package com.mochi.guide.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import com.mochi.guide.domain.RemoteFranchise
+import com.mochi.guide.domain.RemoteProduction
+
+/**
+ * Base local (fuente principal de datos, «local-first»).
+ * Fase 1: SQLite directo, sin generación de código. Ver docs/DECISIONES.md.
+ */
+class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 8) {
+
+    override fun onConfigure(db: SQLiteDatabase) {
+        db.setForeignKeyConstraintsEnabled(true)
+    }
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE franchise (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                alt_titles TEXT NOT NULL DEFAULT '',
+                synopsis TEXT NOT NULL DEFAULT '',
+                cover_path TEXT,
+                tint INTEGER,
+                title_color INTEGER,
+                logo_path TEXT,
+                anilist_id INTEGER,
+                synced_at INTEGER,
+                genres TEXT NOT NULL DEFAULT '',
+                tmdb_id INTEGER,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL)"""
+        )
+        db.execSQL(
+            """CREATE TABLE production (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                franchise_id INTEGER NOT NULL REFERENCES franchise(id) ON DELETE CASCADE,
+                kind TEXT NOT NULL,
+                title TEXT NOT NULL,
+                sort_order INTEGER NOT NULL,
+                total_episodes INTEGER,
+                relation TEXT NOT NULL,
+                related_to INTEGER,
+                cover_path TEXT,
+                tint INTEGER,
+                anilist_id INTEGER,
+                start_date TEXT,
+                season TEXT,
+                airing_status TEXT,
+                next_airing_at INTEGER,
+                next_episode INTEGER,
+                synopsis TEXT NOT NULL DEFAULT '',
+                parts TEXT,
+                studios TEXT NOT NULL DEFAULT '',
+                age_rating TEXT)"""
+        )
+        db.execSQL("CREATE INDEX production_franchise ON production(franchise_id)")
+        db.execSQL("CREATE INDEX production_anilist ON production(anilist_id)")
+        createEpisodes(db)
+        createExternalIds(db)
+        createScores(db)
+        db.execSQL(
+            """CREATE TABLE tracking (
+                production_id INTEGER PRIMARY KEY REFERENCES production(id) ON DELETE CASCADE,
+                status TEXT NOT NULL,
+                episode INTEGER NOT NULL,
+                score INTEGER,
+                notes TEXT NOT NULL DEFAULT '',
+                favorite INTEGER NOT NULL DEFAULT 0,
+                started_at INTEGER,
+                finished_at INTEGER,
+                updated_at INTEGER NOT NULL)"""
+        )
+        db.execSQL(
+            """CREATE TABLE history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                production_id INTEGER NOT NULL REFERENCES production(id) ON DELETE CASCADE,
+                status TEXT NOT NULL,
+                episode INTEGER NOT NULL,
+                at INTEGER NOT NULL)"""
+        )
+    }
+
+    /** Migraciones: cada versión agrega lo suyo sin borrar datos. */
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE franchise ADD COLUMN title_color INTEGER")
+            db.execSQL("ALTER TABLE franchise ADD COLUMN logo_path TEXT")
+            db.execSQL("ALTER TABLE production ADD COLUMN related_to INTEGER")
+            db.execSQL("ALTER TABLE production ADD COLUMN cover_path TEXT")
+            db.execSQL("ALTER TABLE production ADD COLUMN tint INTEGER")
+        }
+        if (oldVersion < 3) {
+            db.execSQL("ALTER TABLE franchise ADD COLUMN anilist_id INTEGER")
+            db.execSQL("ALTER TABLE franchise ADD COLUMN synced_at INTEGER")
+            db.execSQL("ALTER TABLE franchise ADD COLUMN genres TEXT NOT NULL DEFAULT ''")
+            for (col in listOf("anilist_id INTEGER", "start_date TEXT", "season TEXT", "airing_status TEXT",
+                "next_airing_at INTEGER", "next_episode INTEGER")) {
+                db.execSQL("ALTER TABLE production ADD COLUMN $col")
+            }
+            db.execSQL("CREATE INDEX IF NOT EXISTS production_anilist ON production(anilist_id)")
+        }
+        if (oldVersion < 4) {
+            db.execSQL("ALTER TABLE franchise ADD COLUMN tmdb_id INTEGER")
+            db.execSQL("ALTER TABLE production ADD COLUMN synopsis TEXT NOT NULL DEFAULT ''")
+            createEpisodes(db)
+            // Lo importado antes se vuelve a pedir al abrirlo, para separar temporadas de extras.
+            db.execSQL("UPDATE franchise SET synced_at = 0 WHERE anilist_id IS NOT NULL")
+        }
+        if (oldVersion in 4..5) {
+            // Los episodios guardados antes se alineaban por temporada de TMDB y algunos quedaron cruzados.
+            db.execSQL("DELETE FROM episode")
+        }
+        if (oldVersion < 8) {
+            if (oldVersion >= 5) {
+                runCatching { db.execSQL("ALTER TABLE production ADD COLUMN studios TEXT NOT NULL DEFAULT ''") }
+                runCatching { db.execSQL("ALTER TABLE production ADD COLUMN age_rating TEXT") }
+            }
+            createScores(db)
+        }
+        if (oldVersion < 7) {
+            if (oldVersion >= 4) {
+                runCatching { db.execSQL("ALTER TABLE episode ADD COLUMN source TEXT NOT NULL DEFAULT ''") }
+                db.execSQL("DELETE FROM episode") // se vuelven a componer con Kitsu
+            }
+            createExternalIds(db)
+            db.execSQL("UPDATE franchise SET synced_at = 0 WHERE anilist_id IS NOT NULL") // para guardar los IDs de MAL
+        }
+        if (oldVersion < 5) {
+            db.execSQL("ALTER TABLE production ADD COLUMN parts TEXT")
+            runCatching { db.execSQL("ALTER TABLE production ADD COLUMN studios TEXT NOT NULL DEFAULT ''") }
+            runCatching { db.execSQL("ALTER TABLE production ADD COLUMN age_rating TEXT") }
+            // Se vuelve a pedir lo importado para unir las temporadas divididas en partes.
+            db.execSQL("UPDATE franchise SET synced_at = 0 WHERE anilist_id IS NOT NULL")
+        }
+    }
+
+    /**
+     * Identificadores en otras fuentes. El ID interno sigue siendo el de la tabla (nunca uno externo). Cada vínculo
+     * guarda cómo se hizo y con qué confianza: «oficial» (lo informa la propia fuente), «mapping» (ID cruzado
+     * publicado por otra fuente) o «búsqueda» (coincidencia por nombre y año, menos segura).
+     */
+    private fun createExternalIds(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS external_id (
+                production_id INTEGER NOT NULL REFERENCES production(id) ON DELETE CASCADE,
+                source TEXT NOT NULL,
+                part_anilist_id INTEGER NOT NULL DEFAULT 0,
+                value TEXT NOT NULL,
+                method TEXT NOT NULL,
+                confidence REAL NOT NULL,
+                linked_at INTEGER NOT NULL,
+                PRIMARY KEY (production_id, source, part_anilist_id))"""
+        )
+    }
+
+    fun externalId(productionId: Long, source: String, partAnilistId: Int = 0): String? =
+        readableDatabase.rawQuery(
+            "SELECT value FROM external_id WHERE production_id = ? AND source = ? AND part_anilist_id = ?",
+            arrayOf(productionId.toString(), source, partAnilistId.toString()),
+        ).use { c -> if (c.moveToFirst()) c.getString(0) else null }
+
+    fun setExternalId(productionId: Long, source: String, value: String, method: String, confidence: Double, partAnilistId: Int = 0) {
+        writableDatabase.insertWithOnConflict("external_id", null, ContentValues().apply {
+            put("production_id", productionId)
+            put("source", source)
+            put("part_anilist_id", partAnilistId)
+            put("value", value)
+            put("method", method)
+            put("confidence", confidence)
+            put("linked_at", System.currentTimeMillis())
+        }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    private fun createScores(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS score (
+                production_id INTEGER NOT NULL REFERENCES production(id) ON DELETE CASCADE,
+                source TEXT NOT NULL,
+                value REAL NOT NULL,
+                scale INTEGER NOT NULL,
+                votes INTEGER,
+                rank INTEGER,
+                fetched_at INTEGER NOT NULL,
+                PRIMARY KEY (production_id, source))"""
+        )
+    }
+
+    /** Datos de MyAnimeList: su puntuación (escala 10) y, si faltaban, estudio y clasificación por edad. */
+    fun setMalData(productionId: Long, mean: Double?, votes: Int?, rank: Int?, studios: String, rating: String?) {
+        val w = writableDatabase
+        if (mean != null) {
+            w.insertWithOnConflict("score", null, ContentValues().apply {
+                put("production_id", productionId); put("source", "MyAnimeList"); put("value", mean); put("scale", 10)
+                if (votes == null) putNull("votes") else put("votes", votes)
+                if (rank == null) putNull("rank") else put("rank", rank)
+                put("fetched_at", System.currentTimeMillis())
+            }, SQLiteDatabase.CONFLICT_REPLACE)
+        }
+        w.execSQL("UPDATE production SET studios = ? WHERE id = ? AND studios = ''", arrayOf<Any>(studios, productionId))
+        if (rating != null) w.execSQL("UPDATE production SET age_rating = ? WHERE id = ?", arrayOf<Any>(rating, productionId))
+    }
+
+    private fun createEpisodes(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS episode (
+                production_id INTEGER NOT NULL REFERENCES production(id) ON DELETE CASCADE,
+                number INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                synopsis TEXT NOT NULL DEFAULT '',
+                image_url TEXT,
+                air_date TEXT,
+                source TEXT NOT NULL DEFAULT '',
+                PRIMARY KEY (production_id, number))"""
+        )
+    }
+
+    fun loadAll(): Pair<List<Franchise>, List<Production>> {
+        val r = readableDatabase
+        val franchises = mutableListOf<Franchise>()
+        r.rawQuery(
+            "SELECT id, title, alt_titles, synopsis, cover_path, tint, updated_at, title_color, logo_path, anilist_id, synced_at, genres, tmdb_id FROM franchise ORDER BY updated_at DESC",
+            null,
+        ).use { c ->
+            while (c.moveToNext()) {
+                franchises += Franchise(
+                    id = c.getLong(0),
+                    title = c.getString(1),
+                    altTitles = c.getString(2),
+                    synopsis = c.getString(3),
+                    coverPath = c.str(4),
+                    tint = c.int(5),
+                    titleColor = c.int(7),
+                    logoPath = c.str(8),
+                    updatedAt = c.getLong(6),
+                    anilistId = c.int(9),
+                    syncedAt = c.long(10),
+                    genres = c.str(11) ?: "",
+                    tmdbId = c.int(12),
+                )
+            }
+        }
+        val scores = HashMap<Long, MutableList<Score>>()
+        r.rawQuery("SELECT production_id, source, value, scale, votes, rank, fetched_at FROM score", null).use { c ->
+            while (c.moveToNext()) {
+                scores.getOrPut(c.getLong(0)) { mutableListOf() } +=
+                    Score(c.getString(1), c.getDouble(2), c.getInt(3), c.int(4), c.int(5), c.getLong(6))
+            }
+        }
+        val productions = mutableListOf<Production>()
+        r.rawQuery(
+            """SELECT p.id, p.franchise_id, p.kind, p.title, p.sort_order, p.total_episodes, p.relation,
+                      t.status, t.episode, t.score, t.notes, t.favorite, t.started_at, t.finished_at, t.updated_at,
+                      p.related_to, p.cover_path, p.tint,
+                      p.anilist_id, p.start_date, p.season, p.airing_status, p.next_airing_at, p.next_episode, p.synopsis, p.parts, p.studios, p.age_rating
+               FROM production p LEFT JOIN tracking t ON t.production_id = p.id""",
+            null,
+        ).use { c ->
+            while (c.moveToNext()) {
+                val tracking = if (c.isNull(7)) null else Tracking(
+                    status = Status.parse(c.getString(7)),
+                    episode = c.getInt(8),
+                    score = c.int(9),
+                    notes = c.str(10) ?: "",
+                    favorite = c.getInt(11) != 0,
+                    startedAt = c.long(12),
+                    finishedAt = c.long(13),
+                    updatedAt = c.getLong(14),
+                )
+                productions += Production(
+                    id = c.getLong(0),
+                    franchiseId = c.getLong(1),
+                    kind = Kind.parse(c.getString(2)),
+                    title = c.getString(3),
+                    sortOrder = c.getInt(4),
+                    totalEpisodes = c.int(5),
+                    relation = Relation.parse(c.getString(6)),
+                    relatedTo = c.long(15),
+                    coverPath = c.str(16),
+                    tint = c.int(17),
+                    tracking = tracking,
+                    anilistId = c.int(18),
+                    startDate = c.str(19),
+                    season = c.str(20),
+                    airingStatus = c.str(21),
+                    nextAiringAt = c.long(22),
+                    nextEpisode = c.int(23),
+                    synopsis = c.str(24) ?: "",
+                    parts = decodeParts(c.str(25)),
+                    studios = c.str(26) ?: "",
+                    ageRating = c.str(27),
+                    scores = scores[c.getLong(0)].orEmpty(),
+                )
+            }
+        }
+        return franchises to productions
+    }
+
+    fun addFranchise(title: String, altTitles: String, synopsis: String): Long {
+        val now = System.currentTimeMillis()
+        return writableDatabase.insertOrThrow("franchise", null, ContentValues().apply {
+            put("title", title)
+            put("alt_titles", altTitles)
+            put("synopsis", synopsis)
+            put("created_at", now)
+            put("updated_at", now)
+        })
+    }
+
+    /** Solo cambia cómo se escriben los títulos (unificar «x»/«×»); no toca nada más. */
+    fun renameTitles(franchiseId: Long, title: String?, productions: Map<Long, String>) {
+        val w = writableDatabase
+        w.beginTransaction()
+        try {
+            if (title != null) w.update("franchise", ContentValues().apply { put("title", title) }, "id = ?", arrayOf(franchiseId.toString()))
+            productions.forEach { (id, t) -> w.update("production", ContentValues().apply { put("title", t) }, "id = ?", arrayOf(id.toString())) }
+            w.setTransactionSuccessful()
+        } finally { w.endTransaction() }
+    }
+
+    fun updateFranchise(id: Long, title: String, altTitles: String, synopsis: String) {
+        writableDatabase.update("franchise", ContentValues().apply {
+            put("title", title)
+            put("alt_titles", altTitles)
+            put("synopsis", synopsis)
+            put("updated_at", System.currentTimeMillis())
+        }, "id = ?", arrayOf(id.toString()))
+    }
+
+    fun setCover(id: Long, path: String?, tint: Int?, titleColor: Int?) {
+        writableDatabase.update("franchise", ContentValues().apply {
+            if (path == null) putNull("cover_path") else put("cover_path", path)
+            if (tint == null) putNull("tint") else put("tint", tint)
+            if (titleColor == null) putNull("title_color") else put("title_color", titleColor)
+            put("updated_at", System.currentTimeMillis())
+        }, "id = ?", arrayOf(id.toString()))
+    }
+
+    fun setLogo(id: Long, path: String?) {
+        writableDatabase.update("franchise", ContentValues().apply {
+            if (path == null) putNull("logo_path") else put("logo_path", path)
+            put("updated_at", System.currentTimeMillis())
+        }, "id = ?", arrayOf(id.toString()))
+    }
+
+    fun setProductionCover(id: Long, path: String?, tint: Int?) {
+        writableDatabase.update("production", ContentValues().apply {
+            if (path == null) putNull("cover_path") else put("cover_path", path)
+            if (tint == null) putNull("tint") else put("tint", tint)
+        }, "id = ?", arrayOf(id.toString()))
+    }
+
+    /** Cambia de lugar con la producción vecina del mismo tipo (-1 = antes, +1 = después). */
+    fun moveProduction(id: Long, direction: Int) {
+        val w = writableDatabase
+        val me = w.rawQuery("SELECT franchise_id, kind, sort_order FROM production WHERE id = ?", arrayOf(id.toString()))
+            .use { c -> if (c.moveToFirst()) Triple(c.getLong(0), c.getString(1), c.getInt(2)) else null } ?: return
+        val (fid, kind, order) = me
+        val sql = if (direction < 0)
+            "SELECT id, sort_order FROM production WHERE franchise_id = ? AND kind = ? AND (sort_order < ? OR (sort_order = ? AND id < ?)) ORDER BY sort_order DESC, id DESC LIMIT 1"
+        else
+            "SELECT id, sort_order FROM production WHERE franchise_id = ? AND kind = ? AND (sort_order > ? OR (sort_order = ? AND id > ?)) ORDER BY sort_order ASC, id ASC LIMIT 1"
+        val other = w.rawQuery(sql, arrayOf(fid.toString(), kind, order.toString(), order.toString(), id.toString()))
+            .use { c -> if (c.moveToFirst()) c.getLong(0) to c.getInt(1) else null } ?: return
+        w.beginTransaction()
+        try {
+            // Si tenían el mismo orden, se separan para que el cambio se note.
+            val mine = if (other.second == order) order + direction else other.second
+            w.execSQL("UPDATE production SET sort_order = ? WHERE id = ?", arrayOf<Any>(mine, id))
+            w.execSQL("UPDATE production SET sort_order = ? WHERE id = ?", arrayOf<Any>(order, other.first))
+            w.setTransactionSuccessful()
+        } finally {
+            w.endTransaction()
+        }
+    }
+
+    fun deleteFranchise(id: Long) {
+        writableDatabase.delete("franchise", "id = ?", arrayOf(id.toString()))
+    }
+
+    fun addProduction(franchiseId: Long, kind: Kind, title: String, total: Int?, relation: Relation, relatedTo: Long?): Long {
+        val w = writableDatabase
+        val next = w.rawQuery(
+            "SELECT COALESCE(MAX(sort_order), 0) + 1 FROM production WHERE franchise_id = ? AND kind = ?",
+            arrayOf(franchiseId.toString(), kind.name),
+        ).use { c -> if (c.moveToFirst()) c.getInt(0) else 1 }
+        return w.insertOrThrow("production", null, ContentValues().apply {
+            put("franchise_id", franchiseId)
+            put("kind", kind.name)
+            put("title", title)
+            put("sort_order", next)
+            if (total == null) putNull("total_episodes") else put("total_episodes", total)
+            put("relation", relation.name)
+            if (relatedTo == null) putNull("related_to") else put("related_to", relatedTo)
+        })
+    }
+
+    fun updateProduction(id: Long, kind: Kind, title: String, total: Int?, relation: Relation, relatedTo: Long?) {
+        writableDatabase.update("production", ContentValues().apply {
+            put("kind", kind.name)
+            put("title", title)
+            if (total == null) putNull("total_episodes") else put("total_episodes", total)
+            put("relation", relation.name)
+            if (relatedTo == null || relatedTo == id) putNull("related_to") else put("related_to", relatedTo)
+        }, "id = ?", arrayOf(id.toString()))
+    }
+
+    fun deleteProduction(id: Long) {
+        val w = writableDatabase
+        w.execSQL("UPDATE production SET related_to = NULL WHERE related_to = ?", arrayOf<Any>(id))
+        w.delete("production", "id = ?", arrayOf(id.toString()))
+    }
+
+    /** Guarda (o quita, con null) el seguimiento de una producción y deja una línea en el historial. */
+    fun saveTracking(productionId: Long, t: Tracking?) {
+        val w = writableDatabase
+        w.beginTransaction()
+        try {
+            if (t == null) {
+                w.delete("tracking", "production_id = ?", arrayOf(productionId.toString()))
+            } else {
+                val before = w.rawQuery(
+                    "SELECT status, episode FROM tracking WHERE production_id = ?",
+                    arrayOf(productionId.toString()),
+                ).use { c -> if (c.moveToFirst()) c.getString(0) to c.getInt(1) else null }
+                w.insertWithOnConflict("tracking", null, ContentValues().apply {
+                    put("production_id", productionId)
+                    put("status", t.status.name)
+                    put("episode", t.episode)
+                    if (t.score == null) putNull("score") else put("score", t.score)
+                    put("notes", t.notes)
+                    put("favorite", if (t.favorite) 1 else 0)
+                    if (t.startedAt == null) putNull("started_at") else put("started_at", t.startedAt)
+                    if (t.finishedAt == null) putNull("finished_at") else put("finished_at", t.finishedAt)
+                    put("updated_at", t.updatedAt)
+                }, SQLiteDatabase.CONFLICT_REPLACE)
+                if (before == null || before.first != t.status.name || before.second != t.episode) {
+                    w.insertOrThrow("history", null, ContentValues().apply {
+                        put("production_id", productionId)
+                        put("status", t.status.name)
+                        put("episode", t.episode)
+                        put("at", t.updatedAt)
+                    })
+                }
+            }
+            w.setTransactionSuccessful()
+        } finally {
+            w.endTransaction()
+        }
+    }
+
+    /** Agrega una línea al historial (al restaurar un respaldo). */
+    fun insertHistory(productionId: Long, status: String, episode: Int, at: Long) {
+        writableDatabase.insertOrThrow("history", null, ContentValues().apply {
+            put("production_id", productionId); put("status", status); put("episode", episode); put("at", at)
+        })
+    }
+
+    /** Todo el historial (para el Recap), en orden. */
+    fun history(): List<com.mochi.guide.domain.Recap.Row> =
+        readableDatabase.rawQuery("SELECT production_id, status, episode, at FROM history ORDER BY at", null).use { c ->
+            val out = ArrayList<com.mochi.guide.domain.Recap.Row>()
+            while (c.moveToNext()) out += com.mochi.guide.domain.Recap.Row(c.getLong(0), c.getString(1), c.getInt(2), c.getLong(3))
+            out
+        }
+
+    // ───────────── Datos de fuentes externas ─────────────
+
+    /** IDs de AniList ya guardados → id local de su franquicia. */
+    fun anilistIndex(): Map<Int, Long> {
+        val m = HashMap<Int, Long>()
+        readableDatabase.rawQuery("SELECT anilist_id, franchise_id, parts FROM production WHERE anilist_id IS NOT NULL", null).use { c ->
+            while (c.moveToNext()) {
+                m[c.getInt(0)] = c.getLong(1)
+                decodeParts(c.str(2)).forEach { m[it.anilistId] = c.getLong(1) }
+            }
+        }
+        return m
+    }
+
+    /**
+     * Guarda una franquicia traída de una fuente. Si ya existe (por ID), actualiza los datos de catálogo y agrega
+     * lo nuevo, sin tocar nunca el seguimiento personal ni las producciones creadas a mano.
+     */
+    fun upsertRemote(existingId: Long?, r: RemoteFranchise): Long {
+        val w = writableDatabase
+        val now = System.currentTimeMillis()
+        w.beginTransaction()
+        try {
+            val fid = if (existingId == null) {
+                w.insertOrThrow("franchise", null, ContentValues().apply {
+                    put("title", r.title)
+                    put("alt_titles", r.altTitles)
+                    put("synopsis", r.synopsis)
+                    put("genres", r.genres)
+                    put("anilist_id", r.anilistId)
+                    put("synced_at", now)
+                    put("created_at", now)
+                    put("updated_at", now)
+                })
+            } else {
+                // El nombre que editaste a mano se respeta; solo se unifica la forma («SPY x FAMILY» → «SPY×FAMILY»).
+                val actual = w.rawQuery("SELECT title FROM franchise WHERE id = ?", arrayOf(existingId.toString())).use { c ->
+                    if (c.moveToFirst()) c.getString(0) else null
+                }
+                w.update("franchise", ContentValues().apply {
+                    if (actual != null && actual != r.title && com.mochi.guide.domain.Nombres.mismoNombre(actual, r.title)) put("title", r.title)
+                    put("alt_titles", r.altTitles)
+                    put("genres", r.genres)
+                    put("anilist_id", r.anilistId)
+                    put("synced_at", now)
+                    // La sinopsis solo se completa si estaba vacía: si la escribiste o la trajo TMDB, se respeta.
+                }, "id = ?", arrayOf(existingId.toString()))
+                w.execSQL("UPDATE franchise SET synopsis = ? WHERE id = ? AND synopsis = ''", arrayOf<Any>(r.synopsis, existingId))
+                existingId
+            }
+            val local = HashMap<Int, Long>()
+            w.rawQuery("SELECT anilist_id, id FROM production WHERE franchise_id = ? AND anilist_id IS NOT NULL", arrayOf(fid.toString())).use { c ->
+                while (c.moveToNext()) local[c.getInt(0)] = c.getLong(1)
+            }
+            r.productions.forEachIndexed { index, p ->
+                val cv = ContentValues().apply {
+                    put("kind", p.kind.name)
+                    put("total_episodes", p.totalEpisodes)
+                    put("relation", p.relation.name)
+                    put("start_date", p.startDate)
+                    put("season", p.season)
+                    put("airing_status", p.airingStatus)
+                    if (p.nextAiringAt == null) putNull("next_airing_at") else put("next_airing_at", p.nextAiringAt)
+                    if (p.nextEpisode == null) putNull("next_episode") else put("next_episode", p.nextEpisode)
+                    put("parts", encodeParts(p.parts))
+                }
+                mergeParts(w, p, local)
+                val id = local[p.anilistId]
+                if (id == null) {
+                    cv.put("synopsis", p.synopsis)
+                    cv.put("franchise_id", fid)
+                    cv.put("title", p.title)
+                    cv.put("anilist_id", p.anilistId)
+                    cv.put("sort_order", index + 1)
+                    local[p.anilistId] = w.insertOrThrow("production", null, cv)
+                } else {
+                    w.update("production", cv, "id = ?", arrayOf(id.toString()))
+                    w.execSQL("UPDATE production SET synopsis = ? WHERE id = ? AND synopsis = ''", arrayOf<Any>(p.synopsis, id))
+                }
+            }
+            // Relaciones («Secuela de …») con los IDs locales.
+            r.productions.forEach { p ->
+                val me = local[p.anilistId] ?: return@forEach
+                val parent = p.relatedAnilistId?.let { local[it] }
+                w.execSQL("UPDATE production SET related_to = ? WHERE id = ?", arrayOf<Any?>(parent, me))
+            }
+            // IDs cruzados oficiales: AniList informa el de MyAnimeList de cada producción y parte.
+            r.productions.forEach { p ->
+                val me = local[p.anilistId] ?: return@forEach
+                p.malIds.forEach { (aid, mal) ->
+                    val part = if (p.parts.size > 1) aid else 0
+                    w.insertWithOnConflict("external_id", null, ContentValues().apply {
+                        put("production_id", me)
+                        put("source", "mal")
+                        put("part_anilist_id", part)
+                        put("value", mal.toString())
+                        put("method", "oficial")
+                        put("confidence", 1.0)
+                        put("linked_at", now)
+                    }, SQLiteDatabase.CONFLICT_REPLACE)
+                }
+            }
+            // Puntuación de AniList (0–100), aparte de las de otras fuentes.
+            r.productions.forEach { p ->
+                val me = local[p.anilistId] ?: return@forEach
+                val sc = p.anilistScore ?: return@forEach
+                w.insertWithOnConflict("score", null, ContentValues().apply {
+                    put("production_id", me); put("source", "AniList"); put("value", sc.toDouble()); put("scale", 100)
+                    put("fetched_at", now)
+                }, SQLiteDatabase.CONFLICT_REPLACE)
+            }
+            // El progreso nunca queda por encima del total (si la fuente corrigió el total).
+            w.execSQL(
+                """UPDATE tracking SET episode = (SELECT total_episodes FROM production p WHERE p.id = tracking.production_id)
+                   WHERE production_id IN (SELECT id FROM production WHERE franchise_id = ? AND total_episodes IS NOT NULL)
+                   AND episode > (SELECT total_episodes FROM production p WHERE p.id = tracking.production_id)""",
+                arrayOf<Any>(fid),
+            )
+            w.setTransactionSuccessful()
+            return fid
+        } finally {
+            w.endTransaction()
+        }
+    }
+
+    /** Portada y color de una producción por su ID de AniList (solo si no tiene una elegida a mano). */
+    fun setRemoteProductionCover(anilistId: Int, path: String, tint: Int) {
+        writableDatabase.execSQL(
+            "UPDATE production SET cover_path = ?, tint = ? WHERE anilist_id = ? AND cover_path IS NULL",
+            arrayOf<Any>(path, tint, anilistId),
+        )
+    }
+
+    fun setSynopsis(franchiseId: Long, text: String) {
+        writableDatabase.execSQL("UPDATE franchise SET synopsis = ? WHERE id = ?", arrayOf<Any>(text, franchiseId))
+    }
+
+    /** Actualiza solo la próxima emisión (para el calendario). */
+    fun updateAiring(productionId: Long, status: String?, nextAt: Long?, nextEp: Int?, total: Int?) {
+        writableDatabase.execSQL(
+            "UPDATE production SET airing_status = ?, next_airing_at = ?, next_episode = ?, total_episodes = COALESCE(?, total_episodes) WHERE id = ?",
+            arrayOf<Any?>(status, nextAt, nextEp, total, productionId),
+        )
+    }
+
+    /**
+     * Si una temporada ahora viene unida (Cour 1 + Cour 2) y antes estaban guardadas por separado, junta su progreso
+     * en una sola fila y borra las otras. Ejemplo: 12/12 y 13/13 pasan a 25/25.
+     */
+    private fun mergeParts(w: SQLiteDatabase, p: RemoteProduction, local: HashMap<Int, Long>) {
+        if (p.parts.size < 2) return
+        val rows = p.parts.map { it to local[it.anilistId] }
+        val existing = rows.mapNotNull { it.second }.distinct()
+        if (existing.size < 2 && local[p.anilistId] != null) return
+        if (existing.isEmpty()) return
+        val headRow = local[p.anilistId] ?: existing.first().also {
+            w.execSQL("UPDATE production SET anilist_id = ? WHERE id = ?", arrayOf<Any>(p.anilistId, it))
+            local[p.anilistId] = it
+        }
+        // Progreso combinado, parte por parte en orden.
+        var episode = 0
+        var any = false
+        var allDone = true
+        var started: Long? = null
+        var finished: Long? = null
+        var updated = 0L
+        for ((part, row) in rows) {
+            val t = row?.let { readTracking(w, it) }
+            if (t == null) { allDone = false; break }
+            any = true
+            started = listOfNotNull(started, t.startedAt).minOrNull()
+            updated = maxOf(updated, t.updatedAt)
+            val eps = part.episodes
+            if (t.status == Status.COMPLETED || (eps != null && t.episode >= eps)) {
+                episode += eps ?: t.episode
+                finished = t.finishedAt ?: finished
+            } else {
+                episode += t.episode
+                allDone = false
+                break
+            }
+        }
+        rows.mapNotNull { it.second }.filter { it != headRow }.distinct().forEach { id ->
+            w.delete("production", "id = ?", arrayOf(id.toString()))
+        }
+        rows.forEach { (part, _) -> if (part.anilistId != p.anilistId) local.remove(part.anilistId) }
+        w.delete("episode", "production_id = ?", arrayOf(headRow.toString())) // se vuelven a pedir unidos
+        if (any) {
+            w.insertWithOnConflict("tracking", null, ContentValues().apply {
+                put("production_id", headRow)
+                put("status", (if (allDone) Status.COMPLETED else Status.WATCHING).name)
+                put("episode", episode)
+                put("notes", "")
+                put("favorite", 0)
+                if (started == null) putNull("started_at") else put("started_at", started)
+                if (!allDone || finished == null) putNull("finished_at") else put("finished_at", finished)
+                put("updated_at", if (updated > 0) updated else System.currentTimeMillis())
+            }, SQLiteDatabase.CONFLICT_REPLACE)
+        }
+    }
+
+    private fun readTracking(w: SQLiteDatabase, productionId: Long): Tracking? =
+        w.rawQuery(
+            "SELECT status, episode, started_at, finished_at, updated_at FROM tracking WHERE production_id = ?",
+            arrayOf(productionId.toString()),
+        ).use { c ->
+            if (!c.moveToFirst()) null else Tracking(
+                Status.parse(c.getString(0)), c.getInt(1), null, "", false, c.long(2), c.long(3), c.getLong(4),
+            )
+        }
+
+    private fun encodeParts(parts: List<Part>): String? {
+        if (parts.isEmpty()) return null
+        val arr = org.json.JSONArray()
+        parts.forEach { p ->
+            arr.put(org.json.JSONObject().apply {
+                put("id", p.anilistId)
+                put("title", p.title)
+                p.season?.let { put("season", it) }
+                p.episodes?.let { put("episodes", it) }
+                p.startDate?.let { put("start", it) }
+            })
+        }
+        return arr.toString()
+    }
+
+    private fun decodeParts(s: String?): List<Part> {
+        if (s.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = org.json.JSONArray(s)
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                Part(
+                    o.getInt("id"), o.optString("title"),
+                    o.optString("season").takeIf { it.isNotEmpty() },
+                    if (o.has("episodes")) o.getInt("episodes") else null,
+                    o.optString("start").takeIf { it.isNotEmpty() },
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun setTmdbId(franchiseId: Long, tmdbId: Int) {
+        writableDatabase.execSQL("UPDATE franchise SET tmdb_id = ? WHERE id = ?", arrayOf<Any>(tmdbId, franchiseId))
+    }
+
+    fun setFranchiseSynopsis(franchiseId: Long, text: String) {
+        writableDatabase.update("franchise", ContentValues().apply { put("synopsis", text) }, "id = ?", arrayOf(franchiseId.toString()))
+    }
+
+    fun setProductionSynopsis(productionId: Long, text: String) {
+        writableDatabase.execSQL("UPDATE production SET synopsis = ? WHERE id = ?", arrayOf<Any>(text, productionId))
+    }
+
+    fun episodes(productionId: Long): List<Episode> {
+        val out = ArrayList<Episode>()
+        readableDatabase.rawQuery(
+            "SELECT number, title, synopsis, image_url, air_date, source FROM episode WHERE production_id = ? ORDER BY number",
+            arrayOf(productionId.toString()),
+        ).use { c -> while (c.moveToNext()) out += Episode(c.getInt(0), c.getString(1), c.getString(2), c.str(3), c.str(4), c.str(5) ?: "") }
+        return out
+    }
+
+    fun saveEpisodes(productionId: Long, list: List<Episode>) {
+        val w = writableDatabase
+        w.beginTransaction()
+        try {
+            w.delete("episode", "production_id = ?", arrayOf(productionId.toString()))
+            list.forEach { e ->
+                w.insertOrThrow("episode", null, ContentValues().apply {
+                    put("production_id", productionId)
+                    put("number", e.number)
+                    put("title", e.title)
+                    put("synopsis", e.synopsis)
+                    put("image_url", e.imageUrl)
+                    put("air_date", e.airDate)
+                    put("source", e.source)
+                })
+            }
+            w.setTransactionSuccessful()
+        } finally {
+            w.endTransaction()
+        }
+    }
+
+    private fun Cursor.str(i: Int): String? = if (isNull(i)) null else getString(i)
+    private fun Cursor.int(i: Int): Int? = if (isNull(i)) null else getInt(i)
+    private fun Cursor.long(i: Int): Long? = if (isNull(i)) null else getLong(i)
+}

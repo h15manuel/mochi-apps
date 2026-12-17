@@ -1,0 +1,545 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
+package com.mochi.guide
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.runtime.remember
+import com.mochi.guide.ui.focusRing
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import androidx.lifecycle.lifecycleScope
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mochi.guide.data.AppGraph
+import com.mochi.guide.ui.AnimeBackground
+import com.mochi.guide.ui.AppIcons
+import com.mochi.guide.ui.AppTheme
+import com.mochi.guide.ui.CalendarScreen
+import com.mochi.guide.ui.RecapScreen
+import com.mochi.guide.ui.SyncProgressDialog
+import com.mochi.guide.ui.DetailScreen
+import com.mochi.guide.ui.ExploreScreen
+import com.mochi.guide.ui.HomeScreen
+import com.mochi.guide.ui.LibraryScreen
+import com.mochi.guide.ui.LocalGraph
+import com.mochi.guide.ui.LocalMotion
+import com.mochi.guide.ui.Motion
+import com.mochi.guide.ui.Pal
+import com.mochi.guide.ui.SettingsScreen
+
+class MainActivity : ComponentActivity() {
+    /** Un aviso tocado pide abrir algo (una ficha o «Próximamente»). */
+    private fun handleOpen(i: android.content.Intent?) {
+        val pedido = i?.getStringExtra(com.mochi.guide.notif.Avisos.EXTRA_OPEN) ?: return
+        if (pedido == "importar") { importarQa(); return }
+        AppGraph.get(this).ui.pendingOpen = pedido
+    }
+
+    /**
+     * Capturas automáticas y pruebas: importa el respaldo que se dejó en la carpeta PRIVADA de la app
+     * (`qa-import.json`; ninguna otra app puede escribir ahí) por el MISMO camino que «Importar» de Respaldo: en segundo
+     * plano, con aviso. No necesita la pantalla (funciona con la tele apagada). Al terminar deja `qa-import.done`.
+     */
+    private fun importarQa() {
+        val ctx = applicationContext
+        val dir = ctx.getExternalFilesDir(null) ?: return
+        val f = java.io.File(dir, "qa-import.json")
+        if (!f.exists()) return
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO).launch {
+            val bytes = f.readBytes()
+            f.delete()
+            java.io.File(dir, "qa-import.done").delete()
+            if (!com.mochi.guide.data.Importar.empezar(ctx, bytes)) return@launch
+            kotlinx.coroutines.delay(1500)
+            // Espera el final del trabajo y deja la marca con el resumen.
+            val fin = com.mochi.guide.data.Importar.estado(ctx).first { it != null && it.state.isFinished }!!
+            val resumen = fin.outputData.getString(com.mochi.guide.data.Importar.RESUMEN)
+                ?: ("error: " + (fin.outputData.getString(com.mochi.guide.data.Importar.ERROR) ?: fin.state.name))
+            java.io.File(dir, "qa-import.done").writeText(resumen)
+        }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        handleOpen(intent)
+    }
+
+    /** Anota la última flecha del control (para que «elegir al pasar» solo actúe con ← →). */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.action == android.view.KeyEvent.ACTION_DOWN) com.mochi.guide.ui.TeclaTele.registrar(event.keyCode)
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Al salir de la app: copia en Drive en un minuto, por si cambiaste algo (si nada cambió, no escribe).
+        com.mochi.guide.data.CopiaNube.pronto(this)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val graph = AppGraph.get(this)
+        com.mochi.guide.notif.Avisos.schedule(this)
+        com.mochi.guide.data.CopiaNube.programar(this)
+        lifecycleScope.launch { runCatching { graph.sync.unificarNombres() } }
+        // Logos de los títulos (tipografía de cada serie): si hay clave de TMDB (tuya o la que viene con la app) y alguna
+        // ficha no tiene logo, se buscan solos una vez al día. Así la tele los tiene igual que el teléfono.
+        lifecycleScope.launch {
+            val marca = getSharedPreferences("tareas", MODE_PRIVATE)
+            val hoy = java.time.LocalDate.now().toString()
+            if (graph.sync.hasTmdb() && marca.getString("logos", "") != hoy) {
+                kotlinx.coroutines.delay(8000)
+                runCatching { graph.sync.fillLogos() }
+                marca.edit().putString("logos", hoy).apply()
+            }
+            // Una vez al día: portadas que falten de tu biblioteca, y las viejas (JPEG/PNG) pasadas a WebP chico.
+            if (marca.getString("portadas", "") != hoy) {
+                kotlinx.coroutines.delay(4000)
+                graph.sync.portadasBiblioteca()
+                runCatching { graph.covers.achicarViejas() }
+                runCatching { graph.sync.recortarPortadas() }
+                marca.edit().putString("portadas", hoy).apply()
+            }
+        }
+        handleOpen(intent)
+        setContent {
+            CompositionLocalProvider(LocalGraph provides graph) {
+                AppTheme { AnimeApp(graph) }
+            }
+        }
+    }
+}
+
+enum class Tab(val label: String, val icon: ImageVector) {
+    HOME("Inicio", AppIcons.Home),
+    EXPLORE("Explorar", AppIcons.Explore),
+    CALENDAR("Calendario", AppIcons.Calendar),
+    LIBRARY("Biblioteca", AppIcons.Library),
+}
+
+@Composable
+fun AnimeApp(graph: AppGraph) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val store = graph.store
+    val prefs = graph.prefs
+    LaunchedEffect(Unit) { store.refresh() }
+
+    // Permiso de avisos (Android 13+): se pide una sola vez.
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val askNotif = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { ok -> if (ok) com.mochi.guide.notif.Avisos.checkNow(ctx) }
+    LaunchedEffect(Unit) {
+        val sp = ctx.getSharedPreferences("ajustes", android.content.Context.MODE_PRIVATE)
+        if (android.os.Build.VERSION.SDK_INT >= 33 && !com.mochi.guide.notif.Avisos.canNotify(ctx) && !sp.getBoolean("notif_asked", false)) {
+            sp.edit().putBoolean("notif_asked", true).apply()
+            askNotif.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
+    var detailId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var settings by rememberSaveable { mutableStateOf(false) }
+    var recap by rememberSaveable { mutableStateOf(false) }
+
+    // Color del fondo: el de la ficha abierta o, si no, el del anime que estás viendo.
+    val detailTint = detailId?.let { store.franchise(it)?.tint }
+    val watchingTint = store.continueWatching()?.let { it.tint ?: store.franchise(it.franchiseId)?.tint }
+    val homeTint = if (!settings && detailId == null && tab == Tab.HOME) graph.ui.homeTint else null
+    // Tono del fondo (Personalización): el del anime, uno fijo o dinámico. En la ficha manda siempre el color de su anime.
+    val dinamico = com.mochi.guide.ui.tonoDinamico(prefs.tonoModo == 1, store.coloresViendo(), prefs.tonoCada)
+    val general = when (prefs.tonoModo) {
+        1 -> dinamico ?: homeTint ?: watchingTint
+        2 -> prefs.tonoFijo
+        else -> homeTint ?: watchingTint
+    }
+    val tint = (detailTint ?: general)?.let { Color(it) } ?: Pal.Sakura
+    val intensity = if (prefs.tintEnabled) prefs.intensity else 0f
+
+    // Tele: en Inicio bajado, Atrás primero sube al carrusel con el foco en «Ficha» (como las apps de tele); el
+    // siguiente Atrás ya sale de la app.
+    val teleAtras = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
+    BackHandler(enabled = teleAtras && tab == Tab.HOME && !recap && !settings && detailId == null && graph.ui.homeScrolled) {
+        graph.ui.subirInicio++
+        graph.ui.bajarInicio++
+    }
+    BackHandler(enabled = recap || settings || detailId != null || tab != Tab.HOME) {
+        when {
+            detailId != null -> detailId = null
+            recap -> recap = false
+            settings && graph.ui.settingsPage != null -> graph.ui.settingsPage = null
+            settings -> settings = false
+            detailId != null -> detailId = null
+            else -> tab = Tab.HOME
+        }
+    }
+
+    // Tele: si no se pidió una temporada en particular, la ficha se abre en la que estás viendo de esa serie (desde
+    // Explorar, el Calendario o Tu Recap también: menos flechas para llegar al «+»).
+    val teleAbrir = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
+    val open: (Long) -> Unit = { fid ->
+        if (teleAbrir && graph.ui.produccionPedida == null) {
+            graph.ui.produccionPedida = store.productionsOf(fid)
+                .filter { it.tracking?.status == com.mochi.guide.data.Status.WATCHING || it.tracking?.status == com.mochi.guide.data.Status.REWATCHING }
+                .maxByOrNull { it.tracking!!.updatedAt }?.id
+        }
+        detailId = fid
+    }
+
+    // Lo que pidió abrir un aviso.
+    val pending = graph.ui.pendingOpen
+    LaunchedEffect(pending) {
+        when {
+            pending == null -> {}
+            // «ficha:F» o «ficha:F:P» (desde un aviso de episodio: en la tele se abre directo en esa temporada P).
+            pending.startsWith("ficha:") -> pending.removePrefix("ficha:").split(":").let { partes ->
+                partes.getOrNull(1)?.toLongOrNull()?.let { graph.ui.produccionPedida = it }
+                partes.firstOrNull()?.toLongOrNull()?.let { recap = false; settings = false; detailId = it }
+            }
+            pending == "proximamente" -> { recap = false; settings = false; detailId = null; graph.ui.calendarTab = 2; tab = Tab.CALENDAR }
+            // Para las capturas automáticas (y accesos directos): abrir una pestaña, un grupo de Ajustes o el Calendario.
+            pending.startsWith("tab:") -> Tab.entries.firstOrNull { it.name == pending.removePrefix("tab:") }?.let {
+                recap = false; settings = false; detailId = null; tab = it
+            }
+            pending == "ajustes" || pending.startsWith("ajustes:") -> {
+                recap = false; detailId = null; settings = true
+                graph.ui.settingsPage = pending.substringAfter("ajustes:", "").ifBlank { null }
+            }
+            pending == "recap" -> { settings = false; detailId = null; recap = true }
+            pending.startsWith("buscar:") -> {
+                recap = false; settings = false; detailId = null
+                graph.ui.pendingSearch = pending.removePrefix("buscar:"); tab = Tab.EXPLORE
+            }
+            pending.startsWith("calendario:") -> pending.removePrefix("calendario:").toIntOrNull()?.let {
+                recap = false; settings = false; detailId = null; graph.ui.calendarTab = it; tab = Tab.CALENDAR
+            }
+        }
+        graph.ui.pendingOpen = null
+    }
+
+    val motion = Motion(prefs.animSpeed, prefs.reduceMotion)
+    // Tele: Android TV mueve las listas para dejar lo elegido a un tercio de la pantalla («pivote»), lo que corría
+    // Inicio y la ficha apenas tenían foco. Acá solo se mueve lo justo, dejando lugar arriba para la barra.
+    val densidad = androidx.compose.ui.platform.LocalDensity.current
+    val desplazamiento = remember(densidad) {
+        val arriba = with(densidad) { 96.dp.toPx() }
+        val abajo = with(densidad) { 48.dp.toPx() }
+        object : androidx.compose.foundation.gestures.BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                val inicio = offset - arriba
+                val fin = offset + size - (containerSize - abajo)
+                return when {
+                    size + arriba + abajo > containerSize -> if (inicio < 0f || fin > 0f) inicio else 0f
+                    inicio < 0f -> inicio
+                    fin > 0f -> fin
+                    else -> 0f
+                }
+            }
+        }
+    }
+    CompositionLocalProvider(LocalMotion provides motion, androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides desplazamiento) {
+    AnimeBackground(tint, intensity, prefs.reduceMotion, transicionMs = if (prefs.tonoModo == 1 && detailId == null) 3000 else 700) {
+        // Pantalla ancha (tele, tablet): menú al costado en vez de la barra de abajo.
+        val ancho = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
+        val conMenu = !settings && !recap && detailId == null
+        val screen = when {
+            detailId != null -> "detail"
+            recap -> "recap"
+            settings -> "settings"
+            else -> tab.name
+        }
+        AnimatedContent(
+            targetState = screen,
+            transitionSpec = {
+                val fade = motion.ms(260)
+                val tabs = Tab.entries.map { it.name }
+                val from = tabs.indexOf(initialState)
+                val to = tabs.indexOf(targetState)
+                when {
+                    // Ficha y ajustes suben desde abajo, como una hoja.
+                    to < 0 -> (slideInVertically(motion.intOffset()) { it / 4 } + fadeIn(tween(fade))) togetherWith
+                        (fadeOut(tween(fade)) + scaleOut(tween(fade), targetScale = 0.94f))
+                    from < 0 -> (fadeIn(tween(fade)) + scaleIn(tween(fade), initialScale = 0.94f)) togetherWith
+                        (slideOutVertically(motion.intOffset()) { it / 4 } + fadeOut(tween(fade)))
+                    // Entre pestañas se desliza hacia el lado de la pestaña elegida.
+                    else -> {
+                        val dir = if (to > from) 1 else -1
+                        (slideInHorizontally(motion.intOffset()) { dir * it / 5 } + fadeIn(tween(fade))) togetherWith
+                            (slideOutHorizontally(motion.intOffset()) { -dir * it / 5 } + fadeOut(tween(fade)))
+                    }
+                }
+            },
+            label = "screen",
+            // Tele: la barra va arriba. En Inicio el carrusel pasa por debajo; en las demás el contenido empieza bajo la barra.
+            // y margen de seguridad a los costados (muchas teles recortan el borde de la imagen).
+            modifier = Modifier.fillMaxSize().padding(
+                top = if (ancho && conMenu && tab != Tab.HOME) 84.dp else 0.dp,
+                start = if (ancho && conMenu && tab != Tab.HOME) 32.dp else 0.dp,
+                end = if (ancho && conMenu && tab != Tab.HOME) 32.dp else 0.dp,
+            ).then(
+                // Tele: lo que sube por debajo de la barra se desvanece (sin corte duro ni franja). En Inicio, solo
+                // cuando bajaste: así las filas no se leen detrás de «Mochi Guide» y de las pestañas.
+                if (ancho && conMenu && (tab != Tab.HOME || graph.ui.homeScrolled)) Modifier
+                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        if (tab == Tab.HOME) {
+                            val desde = 72.dp.toPx() / size.height
+                            val hasta = 112.dp.toPx() / size.height
+                            drawRect(Brush.verticalGradient(0f to Color.Transparent, desde to Color.Transparent, hasta to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                        } else {
+                            val borde = 28.dp.toPx() / size.height
+                            drawRect(Brush.verticalGradient(0f to Color.Transparent, borde to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                        }
+                    }
+                else Modifier
+            ),
+        ) { s ->
+            when (s) {
+                "settings" -> SettingsScreen(onBack = { graph.ui.settingsPage = null; settings = false })
+                "recap" -> RecapScreen(onBack = { recap = false }, onOpen = open)
+                "detail" -> detailId?.let { DetailScreen(it, onBack = { detailId = null }, onOpenOther = { other -> detailId = other }) }
+                Tab.HOME.name -> HomeScreen(onOpen = open, onExplore = { tab = Tab.EXPLORE }, onSettings = { settings = true }, onLibrary = { tab = Tab.LIBRARY })
+                Tab.EXPLORE.name -> ExploreScreen(onOpen = open)
+                Tab.CALENDAR.name -> CalendarScreen(onOpen = open)
+                else -> LibraryScreen(onOpen = open, onRecap = { recap = true })
+            }
+        }
+        // Cápsula «Armando la franquicia»: no bloquea, va sobre la barra de abajo.
+        Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp)) { SyncProgressDialog() }
+        if (ancho) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = conMenu,
+                enter = slideInVertically(motion.intOffset()) { -it } + fadeIn(),
+                exit = slideOutVertically(motion.intOffset()) { -it } + fadeOut(),
+                modifier = Modifier.align(Alignment.TopCenter),
+            ) {
+                TvTopBar(tab, solid = tab != Tab.HOME || graph.ui.homeScrolled, onSelect = { tab = it }, onSettings = { settings = true }, onEntrar = { if (tab == Tab.HOME) graph.ui.subirInicio++ }, onBajarInicio = { graph.ui.bajarInicio++ })
+            }
+        } else {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = conMenu,
+                enter = slideInVertically(motion.intOffset()) { it } + fadeIn(),
+                exit = slideOutVertically(motion.intOffset()) { it } + fadeOut(),
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
+                BottomBar(tab, onSelect = { tab = it })
+            }
+        }
+    }
+    }
+}
+
+/**
+ * Barra de la tele, arriba como en las apps de tele: el nombre a la izquierda, las pestañas al centro y Ajustes a la
+ * derecha. Todo se maneja con las flechas (foco visible) y deja libre el ancho de la pantalla para el contenido.
+ */
+@Composable
+private fun TvTopBar(current: Tab, solid: Boolean, onSelect: (Tab) -> Unit, onSettings: () -> Unit, onEntrar: () -> Unit, onBajarInicio: () -> Unit) {
+    // Sobre la portada de Inicio la barra es un degradado; con contenido pasando por debajo, un vidrio oscuro parejo.
+    val fondo by androidx.compose.animation.core.animateFloatAsState(if (solid) 1f else 0f, label = "barra")
+    // Las pestañas guardan su foco: si la pestaña abierta cambia (por ejemplo, desde un aviso), el foco la sigue.
+    val focos = remember { Tab.entries.associateWith { androidx.compose.ui.focus.FocusRequester() } }
+    val ajustesFoco = remember { androidx.compose.ui.focus.FocusRequester() }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    var barraConFoco by remember { mutableStateOf(false) }
+    val barraScope = androidx.compose.runtime.rememberCoroutineScope()
+    var salida by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    // Al entrar a la barra (o si la pestaña cambia estando ahí) el foco cae en la pestaña abierta.
+    var entrada by remember { mutableStateOf(false) }
+    LaunchedEffect(current, entrada) { if (barraConFoco) runCatching { focos.getValue(current).requestFocus() } }
+    // Al cambiar de pestaña desde afuera de la barra (un atajo, «Atrás», un aviso) el foco se perdería con la pantalla
+    // vieja: queda en la pestaña nueva, así ↓ entra al contenido. Inicio pone el foco en su carrusel.
+    LaunchedEffect(current) {
+        if (current != Tab.HOME && !barraConFoco) { kotlinx.coroutines.delay(300); if (!barraConFoco) runCatching { focos.getValue(current).requestFocus() } }
+    }
+    Box(
+        Modifier.fillMaxWidth()
+            // Sin franja: solo una sombra suave arriba para que se lea sobre la portada o la lista que pasa por debajo.
+            .background(Brush.verticalGradient(listOf(Color(0xB30D0E13).copy(alpha = 0.45f + 0.35f * fondo), Color.Transparent)))
+            // Al pasar de una pestaña a otra la barra pierde el foco por un instante: eso NO es salir. Antes contaba como
+            // «entrar de nuevo» y devolvía el foco a la pestaña abierta, así que ← → quedaban anuladas (TV-Box real).
+            // Solo cuenta como salida si sigue sin foco un momento después.
+            .onFocusChanged {
+                if (it.hasFocus) {
+                    salida?.cancel(); salida = null
+                    if (!barraConFoco) { barraConFoco = true; entrada = !entrada; onEntrar() }
+                } else if (barraConFoco && salida == null) {
+                    salida = barraScope.launch { kotlinx.coroutines.delay(150); barraConFoco = false; salida = null }
+                }
+            }
+            .padding(start = 40.dp, end = 40.dp, top = 16.dp, bottom = 22.dp),
+    ) {
+        Text(
+            "Mochi Guide ✦", fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, color = Pal.Text,
+            modifier = Modifier.align(Alignment.CenterStart),
+        )
+        // Las pestañas van en una cápsula de vidrio, como la barra de abajo del teléfono.
+        Row(
+            Modifier.align(Alignment.Center)
+                .clip(RoundedCornerShape(28.dp))
+                .background(Pal.Bar)
+                .border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(28.dp))
+                .padding(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Tab.entries.forEach { t ->
+                val selected = t == current
+                val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                val i = Tab.entries.indexOf(t)
+                Surface(
+                    // OK sobre la pestaña que ya está abierta baja al contenido (antes no hacía nada y parecía trabada).
+                    onClick = { if (!selected) onSelect(t) else if (t == Tab.HOME) onBajarInicio() else focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) },
+                    shape = RoundedCornerShape(22.dp),
+                    // La pestaña abierta: vidrio claro (no el lila relleno).
+                    color = if (selected) Color(0x40FFFFFF) else Color.Transparent,
+                    contentColor = if (selected) Color.White else Pal.Text.copy(alpha = 0.8f),
+                    border = if (selected) androidx.compose.foundation.BorderStroke(1.dp, Color(0x59FFFFFF)) else null,
+                    interactionSource = source,
+                    modifier = Modifier.height(44.dp).focusRequester(focos.getValue(t))
+                        // En la TV-Box real ← → no pasaban de una pestaña a otra (el foco quedaba pegado en la abierta):
+                        // se mueve a mano a la de al lado, y desde la última a Ajustes.
+                        .onPreviewKeyEvent { e ->
+                            if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                            when (e.key) {
+                                androidx.compose.ui.input.key.Key.DirectionRight -> {
+                                    runCatching { if (i < Tab.entries.size - 1) focos.getValue(Tab.entries[i + 1]).requestFocus() else ajustesFoco.requestFocus() }; true
+                                }
+                                androidx.compose.ui.input.key.Key.DirectionLeft -> {
+                                    if (i > 0) { runCatching { focos.getValue(Tab.entries[i - 1]).requestFocus() }; true } else false
+                                }
+                                // En Inicio ↓ no llegaba al carrusel (TV-Box real): se lleva el foco a «Ficha» a mano.
+                                androidx.compose.ui.input.key.Key.DirectionDown -> if (current == Tab.HOME) { onBajarInicio(); true } else false
+                                else -> false
+                            }
+                        }
+                        .focusRing(source, RoundedCornerShape(22.dp)).semantics { contentDescription = t.label },
+                ) {
+                    Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(t.icon, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Text(t.label, fontSize = 15.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+            }
+        }
+        val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        Surface(
+            onClick = onSettings, shape = CircleShape, color = Pal.Bar, contentColor = Pal.Text,
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x24FFFFFF)),
+            interactionSource = source,
+            modifier = Modifier.align(Alignment.CenterEnd).size(48.dp).focusRequester(ajustesFoco)
+                .onPreviewKeyEvent { e ->
+                    if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.DirectionLeft) {
+                        runCatching { focos.getValue(Tab.entries.last()).requestFocus() }; true
+                    } else false
+                }
+                .focusRing(source, CircleShape).semantics { contentDescription = "Ajustes" },
+        ) {
+            Box(contentAlignment = Alignment.Center) { Icon(AppIcons.Settings, contentDescription = null, modifier = Modifier.size(20.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun BottomBar(current: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(26.dp),
+        color = Pal.Bar,
+        border = androidx.compose.foundation.BorderStroke(1.dp, Pal.Border),
+        modifier = modifier
+            .navigationBarsPadding()
+            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+            .fillMaxWidth()
+            .height(68.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.SpaceAround,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Tab.entries.forEach { t ->
+                val selected = t == current
+                Surface(
+                    onClick = { onSelect(t) },
+                    shape = RoundedCornerShape(22.dp),
+                    // La pestaña abierta en vidrio claro (antes, lila relleno), igual que en la tele.
+                    color = if (selected) Color(0x40FFFFFF) else Color.Transparent,
+                    contentColor = if (selected) Color.White else Pal.Muted,
+                    border = if (selected) androidx.compose.foundation.BorderStroke(1.dp, Color(0x66FFFFFF)) else null,
+                    modifier = Modifier.height(44.dp).animateContentSize(LocalMotion.current.bouncy()).semantics { contentDescription = t.label },
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxHeight().padding(horizontal = if (selected) 14.dp else 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+                            Icon(t.icon, contentDescription = null, modifier = Modifier.size(21.dp))
+                        }
+                        if (selected) {
+                            Text(t.label, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

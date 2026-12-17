@@ -1,0 +1,58 @@
+package com.mochi.twitch.tele;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.Service;
+import android.content.Intent;
+import android.os.IBinder;
+import android.os.PowerManager;
+
+import rikka.shizuku.Shizuku;
+
+/** Servicio permanente: arranca al encender la tele y mantiene vivo al «cerebro». */
+public class HijaService extends Service {
+    static volatile Core core;
+    private PowerManager.WakeLock wakeLock;
+    private final Shizuku.OnBinderReceivedListener onBinder = () -> Log.i("SHIZUKU", "Llave lista: " + (Shell.ready() ? "con permiso" : "SIN permiso"));
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        nm.createNotificationChannel(new NotificationChannel("hija", "Mochi Hija", NotificationManager.IMPORTANCE_MIN));
+        Notification n = new Notification.Builder(this, "hija").setContentTitle("Mochi Hija")
+                .setContentText("Controlando la tele").setSmallIcon(R.drawable.banner).setOngoing(true).build();
+        startForeground(1, n);   // targetSdk 33: sin tipo obligatorio
+        wakeLock = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hija:core");
+        wakeLock.acquire();
+        Shizuku.addBinderReceivedListenerSticky(onBinder);
+        if (core == null) {
+            core = new Core(this);
+            core.start();
+            new Lan(core, core.store.cfg.optInt("lan_port", 8767)).start();
+            new Touchpad(core).start();
+            Log.i("INICIO", "Mochi Hija " + Core.VERSION + " · motivo de arranque: " + core.device.bootReason());
+        }
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        // avisos del navegador de Twitch (TwitchWeb, otro proceso de esta misma app)
+        if (intent != null && TwitchWeb.ACTION_EVENT.equals(intent.getAction()) && core != null) {
+            String ev = intent.getStringExtra("ev");
+            core.pool.execute(() -> core.twitchEvent(ev));
+        }
+        return START_STICKY;
+    }
+
+    @Override
+    public void onDestroy() {
+        Shizuku.removeBinderReceivedListener(onBinder);
+        if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
+        super.onDestroy();
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) { return null; }
+}

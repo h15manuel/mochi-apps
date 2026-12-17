@@ -1,0 +1,198 @@
+# Mochi Hija 2.7 — una sola app para el Chromecast y la TV-Box de la pieza
+
+> **3.0 (versionCode 38), 17/12/2026: paquete nuevo `com.mochi.twitch.tele`** (antes `com.casita.hija`), junto con
+> **Mochi TV 5.0 → `com.mochi.twitch`** (antes `com.casita.tele`). Trae todo lo de la 2.26 / 4.13; sin cambios de funciones ni de protocolo.
+> Android las toma como apps nuevas: cada una se instala una vez a mano y la vieja se desinstala.
+> Mochi TV 5.0 sigue hablando con la Hija 2.26, pero **no** le manda la 3.0 encima (quedarían dos Hijas en la
+> misma tele): en Inicio avisa «Mochi Hija con el paquete viejo».
+>
+> ### Cómo pasar todo sin perder nada (en este orden)
+> **A. Celular (Mamá)**
+> 1. En la Mochi TV vieja: Ajustes → **Exportar copia cifrada** (guarda el archivo y la contraseña).
+> 2. Instala Mochi TV 5.0 (queda al lado de la vieja). Ábrela → **Importar copia cifrada**. Si no tienes la copia:
+>    «Traer las claves desde mi tele» y, en la tele, «Vincular un celular».
+> 3. En la Mochi TV nueva, para **cada tele**: Ajustes → Esta tele → Copia de ajustes → **Guardar** (la Hija 2.26
+>    todavía responde; así quedan las listas, el despertador y los horarios en el celular nuevo).
+> 4. Desinstala la Mochi TV vieja (`com.casita.tele`).
+>
+> **B. Cada tele** (por ADB). Desde la 2.26 la depuración inalámbrica queda cerrada mientras Shizuku anda: primero
+> ábrela por un rato con `/adb 60` en el bot de esa tele, y después `adb connect <IP de la tele>:<puerto>`.
+> ```
+> adb install MochiHija-3.0-b<n>.apk
+> adb uninstall com.casita.hija
+> adb shell pm grant com.mochi.twitch.tele android.permission.WRITE_SECURE_SETTINGS
+> adb shell am broadcast -n com.mochi.twitch.tele/.SetupReceiver --es shizuku_auth <código de Shizuku → Automatización>
+> adb shell monkey -p com.mochi.twitch.tele 1
+> ```
+> Primero se desinstala la vieja y recién después se abre la nueva, para que nunca haya dos Hijas en el mismo bot.
+> En la tele, Mochi Hija pide el **permiso de Shizuku** (acéptalo) y muestra el código para vincular.
+>
+> **C. Claves y ajustes de cada tele** (desde la Mochi TV nueva, en el Wi‑Fi de casa)
+> - **Tele principal (Chromecast):** Ajustes → Vincular → **Vincular tele nueva** y escribe el código. Recibe las
+>   mismas claves que tenía. Después: Esta tele → Copia de ajustes → **Restaurar**.
+> - **TV-Box de la pieza:** Ajustes → Teles → **Agregar otra tele**, con el token de su bot (está en @BotFather) y el
+>   código. Queda como tele nueva: en ella, Copia de ajustes → trae las listas y el despertador de la **TV-Box vieja**;
+>   activa otra vez **Tele compartida**, el guardián de memoria y el nombre; y al final quita la TV-Box vieja de la lista.
+> - Prueba en cada una: `/estado` en su bot, abrir un directo y una captura.
+
+---
+
+> **2.24 (versionCode 35): Twitch en el navegador de Mochi** (`twitch_web`, por aparato). La app de Twitch para TV no
+> contaba bien la racha ni los puntos; ahora los directos se pueden ver en `TwitchWeb`, un navegador propio que carga
+> twitch.tv como un Chrome de escritorio con tu sesión. Activarlo: Mochi TV → Ajustes → Esta tele, o `/navegador on`.
+> Por defecto **modo celular** (m.twitch.tv) y **sin chat**; se cambia en Mochi TV o con `/navegador celular|escritorio|chat|sinchat`.
+> No reclama el cofre ni toca botones de Twitch: solo **escucha** los avisos de Twitch (racha, puntos, cofre, Drops) y se los
+> pasa a Mochi TV (aviso `twitch`). Registro: logcat `I/hija [TWITCH WEB]`.
+>
+> **Sesión de Twitch.** Twitch no deja iniciar sesión dentro de la tele (su control antibots no termina en un WebView).
+> Se trae de otro navegador, una sola vez (hasta que Twitch cierre la sesión):
+> 1. En el teléfono, con twitch.tv abierto y la sesión iniciada: Cookie-Editor → Export → JSON (queda en el portapapeles).
+> 2. Guardarla en un archivo sin pegarla en ningún chat: en Termux `cat > /sdcard/Download/twitch-sesion.txt`, pegar, Enter, Ctrl+D.
+> 3. Pasarla a la tele y borrar el archivo (no se muestra nunca):
+>    `B=$(base64 -w0 < archivo); adb shell "am start -n com.mochi.twitch.tele/.TwitchWeb -d https://www.twitch.tv/ --es session_b64 $B"`,
+>    después sobrescribir y borrar el archivo. Para cerrar la sesión: `--ez clear_session true`.
+> Solo se aceptan cookies de twitch.tv y nunca se registran los valores. Depurar la página: `--ez devtools true` y
+> `adb forward tcp:9222 localabstract:webview_devtools_remote_<pid de com.mochi.twitch.tele:web>`.
+
+> **2.22 (versionCode 33): si Shizuku se cae, la tele funciona normal y la Hija intenta revivirlo.**
+> Una sola vez por aparato, por ADB:
+> ```
+> adb shell pm grant com.mochi.twitch.tele android.permission.WRITE_SECURE_SETTINGS
+> adb shell am broadcast -n com.mochi.twitch.tele/.SetupReceiver --es shizuku_auth <código de Shizuku → Automatización>
+> ```
+> Con Tele compartida y Shizuku caído >90 s: One Touch Play en 1 (el control y Google Home prenden la tele); al volver
+> Shizuku, otra vez en 0. Reintentos de inicio a los 2, 4, 8 y cada 15 min (registro `SHIZUKU`).
+>
+> **2.9 (versionCode 20):** capturas con Kick en pantalla. Kick protege su video y la captura lo deja como un
+> recuadro gris; ahora ese recuadro se rellena con la miniatura del directo que publica Kick (se renueva cada ~1 min), con el
+> cartel «Vista previa (~1 min) · 🔊/🔇». Se respetan los controles y el chat que están encima, y si algo falla sale la
+> captura de siempre. Vale para `/captura`, la captura de Mochi TV y la tarjeta «en vivo».
+>
+> **2.8 (versionCode 19):** arregla la vinculación con código, que fallaba con «Round1 payload already created for
+> mochi-hija». En cada ronda del J‑PAKE la Hija ahora crea su parte antes de validar la del celular, que es el orden que
+> exige BouncyCastle. Mochi TV no cambia.
+
+Versión **2.7** (versionCode **18**), protocolo **8**. Mismo paquete (`com.mochi.twitch.tele`) y misma llave `casita`:
+se instala **encima** de la 2.6 sin perder datos. En el Chromecast todo sigue igual: lo nuevo viene apagado y se
+enciende por aparato.
+
+## Qué cambió
+
+### 1. Modo pieza (ajuste por aparato)
+- **Apagado** en el Chromecast, **encendido** en la TV-Box (`pieza_mode`).
+- Con la tele apagada, la TV-Box hace lo mismo que el Chromecast: Twitch/Kick automático, capturas, tarjetas, etc.
+- **Nunca prende la tele.** En Modo pieza la Hija no toca HDMI‑CEC (no lo apaga ni lo prende), no manda
+  «One Touch Play», el despertador y «volumen de la TV» quedan desactivados, y cada 10 minutos revisa que
+  `hdmi_control_one_touch_play_enabled` siga en 0 (si alguien lo vuelve a 1, lo apaga y lo anota en el registro).
+  Solo cambia ese ajuste hacia «apagado»; nunca lo activa.
+- **Cómo se da cuenta de que prendieron la tele** (solo escuchando, cada ~5 s):
+  - mensajes HDMI‑CEC que la tele le manda a la TV-Box: eligió esta entrada (Set Stream Path / Routing Change /
+    Routing Information), apretaron el control de la tele estando en la TV-Box, la tele pregunta quién es la fuente y la
+    TV-Box lo es;
+  - Android marca la TV-Box como fuente activa;
+  - la TV-Box se despertó sin que la Hija la despertara.
+- **Cuando prenden la tele:** sale de Twitch o Kick al inicio, cierra todas las apps abiertas (menos Mochi Hija,
+  Shizuku, Monet, Mochi Home Box, el teclado, el launcher y los servicios de Google/sistema) y no abre más
+  directos mientras la tele siga prendida. Te avisa por el bot.
+- **Cuando apagan la tele** (Standby de la tele, otra entrada, la TV-Box se durmió, o 3 min sin ser la fuente
+  activa): elegí con el ajuste `pieza_resume`:
+  - `auto` (**por defecto**): vuelve sola al automático al minuto (el minuto de gracia evita saltos si solo cambian
+    de entrada);
+  - `wait`: espera a que se lo pidas con `/auto reanudar`.
+  Como en tu pedido quedó «[ELEGIR]», dejé **auto** por defecto; se cambia con `/pieza espera` o `/pieza auto`.
+- Si la detección se equivoca: `/pieza libre` marca la tele como apagada. `/cec` muestra lo que la TV-Box ve por
+  HDMI‑CEC (solo lectura).
+
+### 2. Kick
+- Lista de Kick **aparte** de la de Twitch (`kick_channels`, hasta 10, por prioridad).
+- Automático: igual que Twitch (abre el primero en vivo, cambia por prioridad, reintenta, aviso de fin, tarjeta con
+  captura). **Twitch tiene prioridad:** Kick se usa cuando no hay nadie de la lista de Twitch en vivo; si aparece uno de
+  Twitch, cambia a Twitch.
+- Abre los canales en la app **Kick para Android TV** (`com.kick.mobile`) con el enlace `https://kick.com/<canal>`.
+  Si tu app de Kick usa otro paquete: `set kick_package`.
+- Quién está en vivo: con la **API oficial de Kick**. Para eso creá una app de desarrollador en
+  https://kick.com/settings/developer y cargá `kick_client_id` y `kick_client_secret` (abajo). Sin esas claves la Hija
+  prueba la página de Kick, que a veces bloquea las consultas.
+- Se maneja desde el bot: `/kick`, `/kick_agregar canal`, `/kick_quitar canal`, `/kick_abrir canal`.
+  También `open_url` con un enlace `kick.com/<canal>`.
+- **Desde Mochi TV 4.5:** Canales → «Mi lista de Kick» (agregar, ordenar, quitar, abrir), para la tele que elijas.
+
+### 3. Bot propio para la TV-Box
+- Cada aparato lee **su propio bot**. El token se carga con `SetupReceiver` y queda cifrado en el aparato, como siempre.
+- Si dos aparatos usan el mismo token, la 2.7 lo detecta (Telegram responde «409 Conflict»), lo anota en el registro
+  y lo muestra en `/estado`.
+- Para que **no se pisen**, cargá en la TV-Box una `mailbox_key` **distinta** a la del Chromecast: así ninguna orden
+  firmada para el Chromecast le sirve a la TV-Box (ni por Wi‑Fi ni por el buzón). Si no usás buzón en la TV-Box, no cargues
+  `mailbox_channel` (o cargalo en 0).
+- Los avisos llevan el id del aparato (`from`) y las órdenes del buzón aceptan `to` (para cuando Mochi TV maneje
+  las dos teles).
+- El bot de la TV-Box entiende (y aparecen en el menú «/»):
+  `/estado`, `/captura`, `/twitch`, `/twitch_agregar`, `/twitch_quitar`, `/twitch_abrir`, `/kick`, `/kick_agregar`,
+  `/kick_quitar`, `/kick_abrir`, `/auto on|off|reanudar`, `/pieza on|off|auto|espera|libre`,
+  `/memoria on|off|<n>|cuidar <paquete>`, `/cec`, `/ayuda`. Solo responde a tu chat (`owner_chat`).
+- Con **Mochi TV 4.5** se vincula con el código de 6 dígitos eligiendo **«Es otra tele»**: Mochi TV le da una clave nueva y el
+  bot que escribas para ella (no el del Chromecast). Con «Reemplaza a…» (o con una Mochi TV vieja) le copiaría las claves del
+  Chromecast, con su mismo bot: no lo uses para la TV-Box.
+
+### 4. Guardián de memoria (ajuste por aparato)
+- Apagado en el Chromecast, encendido en la TV-Box (`memory_guard`, máximo `memory_guard_max` = 3).
+- Una vez por minuto mira las apps abiertas (`dumpsys activity lru`). Si hay más de 3 en segundo plano, cierra las que
+  se usaron hace más tiempo.
+- Nunca cierra: Mochi Hija, Shizuku, Monet (`com.klevico.monet`), Mochi Home Box (`com.casita.box`), los teclados, el
+  launcher predeterminado, Play Store y los servicios de Google, ni procesos del sistema. Tampoco cierra la app que está en
+  pantalla ni una que esté sonando (música). Para cuidar otra: `/memoria cuidar <paquete>`.
+
+### Otros
+- Los avisos y la tarjeta de reinicio usan el nombre del aparato (`device_name`) en vez de «el Chromecast».
+- Todo lo de la 2.6 sigue igual (Twitch, EventSub, despertador del Chromecast, capturas, instalación de APK, registro
+  de 48 h, vinculación, touchpad…).
+
+## Mochi TV 4.5: manejar las dos teles
+
+- Arriba de la app aparecen las teles (Chromecast, TV-Box pieza…): tocá una para manejarla. Tocá la elegida para cambiarle
+  el nombre o quitarla.
+- **Agregar la TV-Box:** Ajustes → Teles → «Agregar otra tele» (o el aviso «Tele nueva encontrada» en Inicio). Ponele nombre,
+  pegá el **token del bot nuevo** (queda cifrado en tu celular y en la tele) y escribí el código de 6 dígitos que muestra la
+  TV-Box. Después agregá ese bot nuevo como **administrador del canal privado**, así la manejás también fuera de casa.
+- Ajustes → «Esta tele»: Modo pieza, qué hace al apagar la tele y guardián de memoria de la tele elegida.
+- Inicio muestra si la tele de la pieza está prendida (con «Está apagada» por si la detección se equivoca).
+- Los avisos dicen de qué tele son.
+
+## Instalar en la TV-Box (MundoGoTV) — por Mochi TV o por ADB
+
+**Por Mochi TV 4.5 (lo más fácil):** instalá Mochi Hija 2.7 en la TV-Box, abrila, dale el permiso de Shizuku y seguí
+«Agregar otra tele» (arriba). Después, en Ajustes → «Esta tele», encendé Modo pieza y el guardián de memoria.
+
+**Por ADB (respaldo):**
+
+1. Instalá la APK (misma llave `casita`; en el Chromecast se instala encima de la 2.6 desde Mochi TV → Apps).
+2. Abrí Mochi Hija una vez y dale el permiso de Shizuku.
+3. Cargá las claves **de la TV-Box** por ADB (el bot nuevo, una `mailbox_key` nueva y los ajustes del aparato):
+
+```sh
+adb shell am broadcast -n com.mochi.twitch.tele/.SetupReceiver \
+  --es telegram_token "<TOKEN DEL BOT NUEVO>" \
+  --el owner_chat <TU ID DE TELEGRAM> \
+  --es mailbox_key "$(openssl rand -hex 32)" \
+  --es twitch_client_id "<…>" --es twitch_client_secret "<…>" \
+  --es kick_client_id "<…>" --es kick_client_secret "<…>" \
+  --ez pieza_mode true --ez memory_guard true --es device_name "TV-Box pieza"
+```
+
+   Responde `ok: …` con los nombres de lo que se guardó (nunca los valores).
+4. En Telegram, escribile `/estado` al bot nuevo. Agregá canales con `/twitch_agregar` y `/kick_agregar`, y encendé el
+   automático con `/auto on`.
+5. Probá el Modo pieza: con Twitch abierto, prendé la tele con su control → en unos segundos la TV-Box sale de Twitch,
+   cierra las apps y te avisa. Si no reacciona, mandá `/cec` y pasame lo que responde.
+
+## Lo que no pude probar
+Esto se compiló, pero no se probó en los aparatos. Puede hacer falta un ajuste fino en:
+- el formato del historial CEC de `dumpsys hdmi_control` en la MundoGoTV (Amlogic). `/cec` y el registro (`PIEZA`)
+  muestran lo que se ve;
+- que la app de Kick para TV abra el canal con `https://kick.com/<canal>`. Si `/kick_abrir` dice que no reproduce, contame
+  qué aparece en pantalla.
+
+## Compilar
+Lo compila GitHub Actions (`.github/workflows/mochi-hija.yml`) con la llave `mochi` (desde la 3.0; antes `casita`). Al unir en `main` se publica como
+`mochi-hija-2.7-b<n>` y Mochi TV la ofrece como actualización. Si la compilación se lanza a mano desde otra rama, queda como
+prerelease `prueba-mochi-hija-…`, que Mochi TV no ofrece.

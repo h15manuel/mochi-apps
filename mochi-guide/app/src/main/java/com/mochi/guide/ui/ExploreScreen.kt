@@ -1,0 +1,322 @@
+package com.mochi.guide.ui
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mochi.guide.data.Franchise
+import com.mochi.guide.data.Kind
+import com.mochi.guide.domain.Franchising
+import com.mochi.guide.domain.Progress
+import com.mochi.guide.domain.SourceMedia
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.text.Normalizer
+import java.time.LocalDate
+
+/** Busca sin importar mayúsculas ni tildes. */
+fun normalize(s: String): String =
+    Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+
+private fun currentSeasonCode(today: LocalDate): String =
+    when (today.monthValue) { in 1..3 -> "WINTER"; in 4..6 -> "SPRING"; in 7..9 -> "SUMMER"; else -> "FALL" }
+
+@Composable
+fun ExploreScreen(onOpen: (Long) -> Unit) {
+    // En pantalla ancha (tele) dos tarjetas por fila; en el teléfono, una.
+    val cols = if (anchoTele()) 2 else 1
+    val g = LocalGraph.current
+    val store = g.store
+    val sync = g.sync
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var query by rememberSaveable { mutableStateOf("") }
+    // Búsqueda pedida desde afuera (capturas automáticas).
+    LaunchedEffect(g.ui.pendingSearch) { g.ui.pendingSearch?.let { query = it; g.ui.pendingSearch = null } }
+    var adding by remember { mutableStateOf<String?>(null) }
+    var online by remember { mutableStateOf<List<List<SourceMedia>>>(emptyList()) }
+    var season by remember { mutableStateOf(sync.seasonCache ?: emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    val q = normalize(query.trim())
+    // Orden: primero lo que estás viendo, después lo que tocaste hace menos (con cientos de series, lo que buscás queda
+    // arriba). Antes salían en el orden en que se guardaron.
+    val orden = remember(store.productions) {
+        val viendo = store.productions.filter { it.tracking?.status == com.mochi.guide.data.Status.WATCHING || it.tracking?.status == com.mochi.guide.data.Status.REWATCHING }
+            .map { it.franchiseId }.toSet()
+        val ultima = store.productions.groupBy { it.franchiseId }.mapValues { (_, ps) -> ps.maxOfOrNull { it.tracking?.updatedAt ?: 0L } ?: 0L }
+        compareByDescending<com.mochi.guide.data.Franchise> { it.id in viendo }.thenByDescending { ultima[it.id] ?: 0L }
+    }
+    val local = (if (q.isEmpty()) store.franchises else {
+        val byProduction = store.productions.filter { normalize(it.title).contains(q) }.map { it.franchiseId }.toSet()
+        store.franchises.filter { normalize(it.title).contains(q) || normalize(it.altTitles).contains(q) || it.id in byProduction }
+    }).sortedWith(orden)
+    // IDs de AniList que ya están en el catálogo → franquicia local.
+    val known = store.productions.mapNotNull { p -> p.anilistId?.let { it to p.franchiseId } }.toMap()
+
+    LaunchedEffect(query) {
+        val text = query.trim()
+        error = null
+        if (text.length < 2) {
+            online = emptyList()
+            loading = false
+            return@LaunchedEffect
+        }
+        delay(650) // espera a que termines de escribir
+        loading = true
+        try {
+            online = sync.search(text)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.message
+        } finally {
+            loading = false
+        }
+    }
+    LaunchedEffect(Unit) {
+        if (season.isEmpty()) {
+            try {
+                season = sync.currentSeason()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.message
+            }
+        }
+    }
+
+    val openGroup: (List<SourceMedia>) -> Unit = { group ->
+        val localId = group.firstNotNullOfOrNull { known[it.id] }
+        if (localId != null) {
+            onOpen(localId)
+        } else {
+            scope.launch {
+                try {
+                    onOpen(sync.importGroup(group))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    toast(context, e.message ?: "No se pudo importar")
+                }
+            }
+        }
+    }
+
+    val tele = anchoTele()
+    val teclado = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focos = androidx.compose.ui.platform.LocalFocusManager.current
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().statusBarsPadding(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item {
+            CampoTele(RoundedCornerShape(26.dp)) { campoMod ->
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Buscar anime en AniList") },
+                leadingIcon = { Icon(AppIcons.Search, contentDescription = null, tint = Pal.Muted) },
+                trailingIcon = {
+                    if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                },
+                singleLine = true,
+                // Tele: el teclado aparece con OK (no al pasar por encima con las flechas) y «Buscar» baja a los resultados.
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    imeAction = androidx.compose.ui.text.input.ImeAction.Search,
+                ),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = {
+                    teclado?.hide()
+                    focos.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)
+                }),
+                shape = RoundedCornerShape(26.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = Color(0x14FFFFFF),
+                    unfocusedContainerColor = Color(0x14FFFFFF),
+                    unfocusedBorderColor = Color(0x1AFFFFFF),
+                    focusedBorderColor = Color(0xB3FFFFFF),
+                ),
+                modifier = Modifier.fillMaxWidth().then(campoMod),
+            )
+            }
+        }
+        val err = error
+        if (err != null) {
+            item { Text("$err. Lo que ya tenés guardado sigue disponible.", color = Color(0xFFFFB4B4), fontSize = 12.sp) }
+        }
+
+        if (local.isNotEmpty()) {
+            item { SectionTitle(if (q.isEmpty()) "Tu catálogo" else "En tu catálogo") }
+            items(local.chunked(cols), key = { "l${it.first().id}" }) { row ->
+                FilaDe(cols, row) { f -> Box(Modifier.appear(local.indexOf(f))) { LocalCard(f, onOpen) } }
+            }
+        }
+
+        if (query.trim().length >= 2) {
+            val fresh = online.filter { group -> group.none { known.containsKey(it.id) } }
+            if (fresh.isNotEmpty()) {
+                item { SectionTitle("Encontré esto en AniList ✨") }
+                items(fresh.chunked(cols), key = { "r${it.first().first().id}" }) { row ->
+                    FilaDe(cols, row) { group -> Box(Modifier.appear(fresh.indexOf(group))) { SourceCard(group, onClick = { openGroup(group) }) } }
+                }
+            } else if (!loading && err == null && local.isEmpty()) {
+                item {
+                    EmptyNote("Sin resultados", "No encontré «${query.trim()}» en AniList. Probá con el nombre en japonés (romaji) o en inglés.")
+                }
+            } else if (!loading && err == null && online.isNotEmpty()) {
+                // Hubo resultados, pero ya están todos en tu catálogo: decirlo, en vez de no mostrar nada.
+                item {
+                    Text(
+                        "Todo lo que encontré en AniList ya está en tu catálogo ✓", color = Pal.Muted, fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                    )
+                }
+            }
+        } else if (season.isNotEmpty()) {
+            item {
+                val today = LocalDate.now()
+                SectionTitle("Estrenos de " + (Franchising.seasonLabel(currentSeasonCode(today), today.year) ?: "esta temporada"))
+            }
+            items(season.take(20).chunked(cols), key = { "s${it.first().first().id}" }) { row ->
+                FilaDe(cols, row) { group ->
+                    Box(Modifier.appear(season.indexOf(group))) {
+                        SourceCard(group, inCatalog = group.any { known.containsKey(it.id) }, onClick = { openGroup(group) })
+                    }
+                }
+            }
+        }
+
+        item {
+            BotonTexto(onClick = { adding = query.trim() }) {
+                Text("¿No está en AniList? Agregalo a mano", color = Pal.Muted, fontSize = 13.sp)
+            }
+        }
+        item { Text("Datos de anime: AniList (anilist.co).", color = Pal.Muted, fontSize = 11.sp) }
+    }
+
+
+    adding?.let { initial ->
+        FranchiseDialog(
+            existing = null,
+            initialTitle = initial,
+            onDismiss = { adding = null },
+            onSave = { title, alt, synopsis ->
+                adding = null
+                scope.launch {
+                    val id = store.write { it.addFranchise(title, alt, synopsis) }
+                    onOpen(id)
+                }
+            },
+        )
+    }
+}
+
+/** Un resultado de la fuente: un grupo de obras de la misma franquicia, mostrado por su obra principal. */
+@Composable
+private fun SourceCard(group: List<SourceMedia>, inCatalog: Boolean = false, onClick: () -> Unit) {
+    val root = Franchising.pickRoot(group)
+    val tint = Franchising.parseColor(root.coverColor)
+    GlassCard(Modifier.fillMaxWidth(), radius = 24.dp, onClick = onClick) {
+        Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            RemoteCover(root.coverUrl, tint, root.displayTitle, Modifier.width(72.dp).height(102.dp).clip(RoundedCornerShape(16.dp)))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(root.displayTitle, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val other = root.romaji?.takeIf { it != root.displayTitle }
+                if (other != null) Text(other, color = Pal.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val meta = listOfNotNull(
+                    Franchising.kindOf(root.format).label,
+                    root.startYear?.toString(),
+                    root.episodes?.let { "$it ep." },
+                ).joinToString(" · ")
+                Text(meta, fontSize = 12.sp, color = Pal.Text.copy(alpha = 0.85f))
+                if (group.size > 1) {
+                    Text("${group.size} obras de la franquicia en estos resultados", fontSize = 12.sp, color = Pal.Muted)
+                }
+                if (inCatalog) Text("En tu catálogo", fontSize = 12.sp, color = Pal.Ok)
+            }
+        }
+    }
+}
+
+/** Portada desde internet (resultados todavía no guardados), con caché en memoria. */
+@Composable
+fun RemoteCover(url: String?, tint: Int?, title: String, modifier: Modifier) {
+    val covers = LocalGraph.current.covers
+    var bmp by remember(url) { mutableStateOf(url?.let { covers.cached(it) }) }
+    LaunchedEffect(url) { if (url != null && bmp == null) bmp = covers.loadRemote(url) }
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Cover(null, tint, title, Modifier.matchParentSize(), initialsSize = 22)
+        val b = bmp
+        if (b != null) Image(b, contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+    }
+}
+
+@Composable
+private fun LocalCard(f: Franchise, onOpen: (Long) -> Unit) {
+    val store = LocalGraph.current.store
+    val prods = store.productionsOf(f.id)
+    val summary = Progress.summary(prods)
+    GlassCard(Modifier.fillMaxWidth(), radius = 24.dp, onClick = { onOpen(f.id) }) {
+        Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Cover(f.coverPath, f.tint, f.title, Modifier.width(72.dp).height(102.dp).clip(RoundedCornerShape(16.dp)))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("FRANQUICIA", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = f.titleColorOrDefault())
+                TitleLogo(f, maxHeight = 40.dp, fontSize = 17)
+                val counts = Kind.entries.mapNotNull { k ->
+                    val n = prods.count { it.kind == k }
+                    if (n > 0) k.count(n) else null
+                }
+                Text(
+                    if (counts.isEmpty()) "Sin producciones todavía" else counts.joinToString(" · "),
+                    fontSize = 12.sp, color = Pal.Text.copy(alpha = 0.85f),
+                )
+                if (summary.inLibrary > 0) {
+                    Text("En tu biblioteca · ${summary.completed} de ${summary.total} completadas", fontSize = 12.sp, color = Pal.Ok)
+                }
+            }
+        }
+    }
+}
+
