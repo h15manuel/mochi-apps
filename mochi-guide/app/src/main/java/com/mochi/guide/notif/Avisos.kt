@@ -25,6 +25,7 @@ import com.mochi.guide.R
 import com.mochi.guide.data.AppGraph
 import com.mochi.guide.data.Status
 import com.mochi.guide.domain.Calendario
+import com.mochi.guide.domain.intentar
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -158,7 +159,7 @@ object Avisos {
                 }
             }
         }
-        runCatching { g.sync.refreshAiring(force = true) }
+        intentar { g.sync.refreshAiring(force = true) }
         g.store.refresh()
 
         // Temporadas que esperabas: ¿ya se estrenaron?
@@ -179,7 +180,7 @@ object Avisos {
         if (g.prefs.notifyPremieres && now - g.prefs.lastPremiereDigest > 6 * 24 * 3600_000L) {
             val today = LocalDate.now(ZONE)
             val from = today.atStartOfDay(ZONE).toEpochSecond()
-            val week = runCatching { g.sync.calendarWeek(from) }.getOrNull()
+            val week = intentar { g.sync.calendarWeek(from) }.getOrNull()
             if (week != null) {
                 val known = g.store.productions.flatMap { p -> listOfNotNull(p.anilistId) + p.parts.map { it.anilistId } }.toSet()
                 val fmt = DateTimeFormatter.ofPattern("EEE d", Locale.forLanguageTag("es-CL"))

@@ -14,6 +14,9 @@ import java.util.zip.ZipOutputStream
  * Exportar e importar tu biblioteca (fase 6). Nunca incluye claves. Importar combina: agrega lo que falta, aplica
  * seguimiento donde no había, y lo que choca se informa sin pisarlo.
  */
+/** El archivo no se pudo leer como respaldo (no es ZIP/JSON/CSV de Mochi Guide o está dañado). */
+class RespaldoIlegible(cause: Throwable) : Exception(cause.message, cause)
+
 class RespaldoIo(private val g: AppGraph) {
     data class Report(
         val applied: Int, val same: Int, val imported: Int, val created: Int,
@@ -141,7 +144,8 @@ class RespaldoIo(private val g: AppGraph) {
 
     /** Importa un respaldo (ZIP, JSON o CSV) combinándolo con lo que ya tenés. */
     suspend fun import(bytes: ByteArray, onProgress: (texto: String, hecho: Int, total: Int) -> Unit = { _, _, _ -> }): Report {
-        val parsed = parse(bytes)
+        // Si no se puede leer, el archivo no sirve (no es un respaldo): se distingue de un error a mitad de camino.
+        val parsed = try { parse(bytes) } catch (e: Exception) { throw RespaldoIlegible(e) }
         g.store.refresh()
         // Primero lo que estás viendo y lo último que tocaste (es lo primero que vas a buscar); después el resto.
         val plan = Respaldo.ordenImportar(Respaldo.plan(entries(), parsed.entries))

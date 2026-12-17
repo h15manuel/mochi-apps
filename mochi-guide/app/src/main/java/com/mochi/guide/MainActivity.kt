@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.runtime.remember
 import com.mochi.guide.ui.focusRing
+import com.mochi.guide.domain.intentar
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.Column
@@ -97,8 +98,10 @@ class MainActivity : ComponentActivity() {
      * Capturas automáticas y pruebas: importa el respaldo que se dejó en la carpeta PRIVADA de la app
      * (`qa-import.json`; ninguna otra app puede escribir ahí) por el MISMO camino que «Importar» de Respaldo: en segundo
      * plano, con aviso. No necesita la pantalla (funciona con la tele apagada). Al terminar deja `qa-import.done`.
+     * Solo existe en depuración y en la APK de los emuladores de las capturas (`QA_IMPORTAR`): la de los aparatos no lo hace.
      */
     private fun importarQa() {
+        if (!BuildConfig.DEBUG && !BuildConfig.QA_IMPORTAR) return
         val ctx = applicationContext
         val dir = ctx.getExternalFilesDir(null) ?: return
         val f = java.io.File(dir, "qa-import.json")
@@ -140,7 +143,7 @@ class MainActivity : ComponentActivity() {
         val graph = AppGraph.get(this)
         com.mochi.guide.notif.Avisos.schedule(this)
         com.mochi.guide.data.CopiaNube.programar(this)
-        lifecycleScope.launch { runCatching { graph.sync.unificarNombres() } }
+        lifecycleScope.launch { intentar { graph.sync.unificarNombres() } }
         // Logos de los títulos (tipografía de cada serie): si hay clave de TMDB (tuya o la que viene con la app) y alguna
         // ficha no tiene logo, se buscan solos una vez al día. Así la tele los tiene igual que el teléfono.
         lifecycleScope.launch {
@@ -148,15 +151,15 @@ class MainActivity : ComponentActivity() {
             val hoy = java.time.LocalDate.now().toString()
             if (graph.sync.hasTmdb() && marca.getString("logos", "") != hoy) {
                 kotlinx.coroutines.delay(8000)
-                runCatching { graph.sync.fillLogos() }
+                intentar { graph.sync.fillLogos() }
                 marca.edit().putString("logos", hoy).apply()
             }
             // Una vez al día: portadas que falten de tu biblioteca, y las viejas (JPEG/PNG) pasadas a WebP chico.
             if (marca.getString("portadas", "") != hoy) {
                 kotlinx.coroutines.delay(4000)
                 graph.sync.portadasBiblioteca()
-                runCatching { graph.covers.achicarViejas() }
-                runCatching { graph.sync.recortarPortadas() }
+                intentar { graph.covers.achicarViejas() }
+                intentar { graph.sync.recortarPortadas() }
                 marca.edit().putString("portadas", hoy).apply()
             }
         }

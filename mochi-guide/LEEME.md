@@ -8,6 +8,19 @@ temporadas, películas, OVAs y especiales, y cada producción lleva **su propio 
 - Especificación completa: `docs/ESPECIFICACION.md`. Decisiones técnicas: `docs/DECISIONES.md`.
 
 
+## 0.54 — 17/12/2026: no perder datos por un error
+- **Episodios**: si una fuente falla (sin conexión, no responde), ya no se reemplaza la lista guardada por una más corta
+  o con menos títulos y sinopsis: se mantiene lo que tenías y se completa con lo nuevo. La ficha avisa que la búsqueda
+  quedó a medias y puedes reintentar con «Recargar episodios».
+- **Copia en Drive**: la copia se arma y se revisa antes de tocar el archivo; la copia diaria con la app cerrada ya no
+  sale vacía (antes podía pisar la buena) y con la biblioteca vacía no reemplaza sola la copia que había.
+- **Importar**: «No pude leer ese archivo» solo cuando el archivo de verdad no sirve. Si algo falla a mitad de camino,
+  se reintenta solo y, si no resulta, te dice que se cortó (lo que alcanzó a entrar queda guardado).
+- Al cerrar una pantalla o cortar un trabajo en segundo plano, las tareas se detienen de verdad (antes se tomaba como
+  un error de la fuente).
+- La importación automática de las capturas (`qa-import.json`) solo funciona en depuración y en la APK de los
+  emuladores de GitHub; la APK de los aparatos ya no la trae.
+
 ## 0.53 — 17/12/2026: paquete nuevo `com.mochi.guide`
 - Antes `com.casita.anime` (Anime Tracker). Android la toma como **otra app**: antes de desinstalar la vieja (o de
   formatear el teléfono), haz **Ajustes → Copia en Drive** o **Exportar respaldo**, y en la nueva **Importar**.

@@ -91,6 +91,7 @@ import com.mochi.guide.data.Relation
 import com.mochi.guide.data.Status
 import com.mochi.guide.data.Tracking
 import com.mochi.guide.domain.Progress
+import com.mochi.guide.domain.intentar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.io.File
@@ -123,11 +124,11 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
         return
     }
     LaunchedEffect(franchiseId) {
-        runCatching { g.sync.sinopsisFranquicia(f) }
+        intentar { g.sync.sinopsisFranquicia(f) }
         // Portadas de sus temporadas, películas y OVAs: se bajan recién ahora (no al importar), en segundo plano.
         g.sync.portadasDeFicha(franchiseId)
         // Sinopsis de cada temporada en español desde que abrís la ficha (antes, solo al abrir la temporada).
-        runCatching { g.sync.sinopsisTemporadas(franchiseId) }
+        intentar { g.sync.sinopsisTemporadas(franchiseId) }
     }
     val prods = store.productionsOf(franchiseId)
     val summary = Progress.summary(prods.filter { it.kind != Kind.OTHER })
@@ -205,11 +206,11 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
     LaunchedEffect(franchiseId) {
         val last = f.syncedAt ?: 0L
         if (f.anilistId != null && System.currentTimeMillis() - last > 12 * 60 * 60 * 1000L) {
-            runCatching { g.sync.refresh(franchiseId) }
+            intentar { g.sync.refresh(franchiseId) }
         }
     }
     // Puntuación, estudio y clasificación de MyAnimeList (si hay client ID), sin bloquear la pantalla.
-    LaunchedEffect(franchiseId) { runCatching { g.sync.enrichFromMal(franchiseId) } }
+    LaunchedEffect(franchiseId) { intentar { g.sync.enrichFromMal(franchiseId) } }
     val collapsed by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
     val wideCols = anchoTele()
     // Tele: al abrir la ficha el foco arranca en el botón principal (si no, en la flecha de volver de arriba).
@@ -905,7 +906,7 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
     var traduciendo by remember(p.id) { mutableStateOf(g.sync.pareceIngles(p.synopsis)) }
     LaunchedEffect(p.id) {
         if (traduciendo) {
-            runCatching { g.sync.sinopsisProduccion(p) }
+            intentar { g.sync.sinopsisProduccion(p) }
             traduciendo = false
         }
     }
@@ -1047,6 +1048,13 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
         g.sync.episodeReport[p.id]?.takeIf { missing && !refreshing && it.isNotBlank() }?.let {
             Text("Fuentes: $it", color = Pal.Muted, fontSize = 11.sp, lineHeight = 15.sp)
         }
+        // La última búsqueda quedó a medias (falló la conexión con alguna fuente): se avisa y se puede reintentar.
+        if (wantsEpisodes && g.sync.episodiosConFallo[p.id] == true && !refreshing && !loading) {
+            Text(
+                "Algunas fuentes no respondieron 📡 Se mantuvo lo que ya tenías guardado. Puedes reintentar con «Recargar episodios».",
+                color = Pal.Muted, fontSize = 11.sp, lineHeight = 15.sp,
+            )
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GhostButton("Editar", AppIcons.Edit, onClick = onEdit)
             if (wantsEpisodes && !loading) {
@@ -1187,7 +1195,7 @@ private fun ServiciosEnFila(franchiseId: Long, title: String) {
     val g = LocalGraph.current
     val context = LocalContext.current
     var where by remember(franchiseId) { mutableStateOf<com.mochi.guide.net.Tmdb.WhereToWatch?>(null) }
-    LaunchedEffect(franchiseId) { where = runCatching { g.sync.whereToWatch(franchiseId)?.second }.getOrNull() }
+    LaunchedEffect(franchiseId) { where = intentar { g.sync.whereToWatch(franchiseId)?.second }.getOrNull() }
     val provs = where?.providers.orEmpty()
     com.mochi.guide.domain.Servicios.disponibles(provs.map { it.name to it.type }, g.prefs.hiddenServices).forEach { s ->
         val logo = provs.firstOrNull { s.es(it.name) }?.logoUrl

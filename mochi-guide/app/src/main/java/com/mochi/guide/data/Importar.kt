@@ -122,7 +122,7 @@ class ImportarWorker(context: Context, params: WorkerParameters) : CoroutineWork
         val ctx = applicationContext
         val bytes = Importar.leer(ctx) ?: return Result.failure(workDataOf(Importar.ERROR to "No encontré el respaldo para importar"))
         // En primer plano: Android no la corta al salir de la app. Si no se puede (raro), sigue igual mientras la app viva.
-        runCatching { setForeground(Importar.foreground(ctx, "Leyendo el respaldo…", 0, 0)) }
+        com.mochi.guide.domain.intentar { setForeground(Importar.foreground(ctx, "Leyendo el respaldo…", 0, 0)) }
         return try {
             val graph = AppGraph.get(ctx)
             val r = RespaldoIo(graph).import(bytes) { texto, hecho, total ->
@@ -137,11 +137,20 @@ class ImportarWorker(context: Context, params: WorkerParameters) : CoroutineWork
             // Recién ahora la copia de Drive (si está activa) se pone al día con todo lo importado.
             CopiaNube.pronto(ctx, 1)
             Result.success(workDataOf(Importar.RESUMEN to r.summary))
-        } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
+        } catch (e: RespaldoIlegible) {
+            // El archivo no sirve: se descarta (reintentar daría lo mismo).
             Importar.borrar(ctx)
             val msg = "No pude leer ese archivo 😵 Tiene que ser un respaldo de Mochi Guide (ZIP o JSON) o una planilla CSV."
             Importar.avisoFinal(ctx, "No se pudo importar", msg)
+            Result.failure(workDataOf(Importar.ERROR to msg))
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            // El archivo estaba bien pero algo falló a mitad de camino: se guarda para volver a intentarlo. Lo que ya
+            // entró no se duplica (la importación combina con lo que hay).
+            if (runAttemptCount < 2) return Result.retry()
+            val msg = "La importación se cortó a la mitad 😵 Lo que alcanzó a entrar quedó guardado. " +
+                "Vuelve a importar el mismo archivo para terminar (lo repetido no se duplica)."
+            Importar.avisoFinal(ctx, "No se pudo terminar de importar", msg)
             Result.failure(workDataOf(Importar.ERROR to msg))
         }
     }

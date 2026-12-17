@@ -72,15 +72,46 @@ object CopiaNube {
         val uri = g.prefs.cloudUri?.let(Uri::parse) ?: return false
         // Mientras se importa un respaldo no se sube nada: la copia de Drive quedaría con la biblioteca a medias.
         if (Importar.enCurso(context)) return false
+        // La copia diaria corre aunque la app esté cerrada: sin cargar la base, saldría vacía y pisaría la buena.
+        if (!g.store.loaded) g.store.refresh()
         val json = RespaldoIo(g).toJson()
         // La hora de exportación cambia siempre: no cuenta para saber si hubo cambios.
         val hash = sha256(json.replace(Regex("\"exportado\":\\s*\\d+"), ""))
         if (!forzar && hash == g.prefs.cloudHash) return false
+        // Todo armado y revisado ANTES de tocar el archivo: abrirlo para escribir borra lo que tenía.
+        val bytes = json.toByteArray()
+        val entradas = try {
+            org.json.JSONObject(json).getJSONArray("entradas").length()
+        } catch (e: org.json.JSONException) {
+            g.prefs.cloudFailed("No pude armar la copia: dejé la anterior como estaba")
+            throw IllegalStateException("Copia inválida", e)
+        }
+        if (bytes.isEmpty()) {
+            g.prefs.cloudFailed("No pude armar la copia: dejé la anterior como estaba")
+            throw IllegalStateException("Copia vacía")
+        }
+        // Biblioteca vacía y ya había una copia: no se reemplaza sola (con «Copiar ahora» sí).
+        if (entradas == 0 && !forzar && g.prefs.cloudHash != null) {
+            g.prefs.cloudFailed("Tu biblioteca está vacía: no reemplacé la copia de Drive")
+            return false
+        }
         try {
             withContext(Dispatchers.IO) {
-                // «wt»: reemplaza el contenido (sin «t» quedaría basura del archivo anterior al final).
-                context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(json.toByteArray()) }
+                // «wt»: reemplaza el contenido (sin «t» quedaría basura del archivo anterior al final). Se escribe de
+                // una vez, con los datos ya listos, para que el archivo quede vacío el menor tiempo posible.
+                val out = context.contentResolver.openOutputStream(uri, "wt")
+                    ?: throw java.io.IOException("No pude abrir el archivo de la copia")
+                out.use { it.write(bytes); it.flush() }
             }
+            // Se revisa que no haya quedado vacío; si quedó así, falla y el trabajo lo vuelve a intentar. (No se compara
+            // el tamaño exacto: algunos proveedores devuelven un momento la versión anterior.)
+            val escrito = try {
+                withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                null // algunos proveedores no dejan leer enseguida: no se toma como error
+            }
+            if (escrito != null && escrito.isEmpty()) throw java.io.IOException("la copia quedó vacía")
             g.prefs.cloudDone(hash)
             return true
         } catch (e: SecurityException) {

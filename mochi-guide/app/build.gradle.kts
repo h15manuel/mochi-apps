@@ -16,12 +16,16 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("MOCHI_BUILD")?.toIntOrNull() ?: 0) + 100
-        versionName = "0.53"
+        versionName = "0.54"
         // Claves incluidas (TMDB y MyAnimeList): llegan de los secretos de GitHub al compilar, nunca del repo.
         // Sin secreto quedan vacías y la app pide la clave como antes.
         fun clave(n: String) = (System.getenv(n) ?: "").filter { it.isLetterOrDigit() || it == '.' || it == '_' || it == '-' }
         buildConfigField("String", "TMDB_KEY", "\"${clave("TMDB_API_KEY")}\"")
         buildConfigField("String", "MAL_CLIENT_ID", "\"${clave("MAL_CLIENT_ID")}\"")
+        // Importar `qa-import.json` (capturas automáticas): solo en depuración y en la APK de los emuladores de GitHub
+        // (la que se compila con ABIS x86 y nunca se publica). La APK de los aparatos (ARM) no lo trae.
+        val qaImportar = (System.getenv("ABIS") ?: "").contains("x86")
+        buildConfigField("boolean", "QA_IMPORTAR", qaImportar.toString())
         // Solo los procesadores reales (teléfono A55 de 64 bits y TV-Box de 32 bits): el traductor trae su parte nativa
         // para cada uno y con los cuatro la app pesaba 65 MB. Los emuladores de las capturas reciben su propia APK (ABIS).
         ndk { abiFilters += (System.getenv("ABIS") ?: "armeabi-v7a,arm64-v8a").split(",").map { it.trim() } }

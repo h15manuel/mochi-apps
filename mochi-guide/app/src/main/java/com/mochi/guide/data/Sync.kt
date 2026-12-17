@@ -10,6 +10,7 @@ import com.mochi.guide.domain.MatchBy
 import com.mochi.guide.domain.Franchising
 import com.mochi.guide.domain.RemoteFranchise
 import com.mochi.guide.domain.SourceMedia
+import com.mochi.guide.domain.intentar
 import com.mochi.guide.net.AniList
 import com.mochi.guide.net.Http
 import com.mochi.guide.net.Jikan
@@ -327,6 +328,9 @@ class Sync(
     /** Qué encontró cada fuente en la última búsqueda de episodios de cada producción (para mostrar si algo falta). */
     val episodeReport = androidx.compose.runtime.mutableStateMapOf<Long, String>()
 
+    /** Producciones cuya última búsqueda de episodios quedó incompleta porque alguna fuente falló (para avisar y reintentar). */
+    val episodiosConFallo = androidx.compose.runtime.mutableStateMapOf<Long, Boolean>()
+
     /**
      * Episodios de una temporada o extra, compuestos de varias fuentes. Cada parte se resuelve por separado (si
      * una no tiene datos, las demás igual aparecen):
@@ -354,15 +358,17 @@ class Sync(
             // TMDB (toda la serie) se baja una vez y en paralelo con las fuentes de cada parte.
             val tv = tvId
             val notes = java.util.concurrent.ConcurrentLinkedQueue<String>()
+            // Si alguna fuente falla (red, cuota, error), el resultado puede venir incompleto.
+            val fallo = java.util.concurrent.atomic.AtomicBoolean(false)
             val results = kotlinx.coroutines.coroutineScope {
                 val tmdbAll = async {
                     if (key == null || tv == null) return@async emptyList<EpSource>()
-                    runCatching {
+                    intentar {
                         val (_, all) = showCache[tv] ?: Tmdb.allEpisodes(key, tv).also { showCache[tv] = it }
                         all.map { EpSource(it.number, it.title, it.overview, it.still, it.airDate) }
-                    }.getOrElse { notes += "TMDB: ${why(it)}"; emptyList() }
+                    }.getOrElse { fallo.set(true); notes += "TMDB: ${why(it)}"; emptyList() }
                 }
-                parts.map { part -> async { partEpisodes(p, part, parts.size > 1, key, tv, tmdbAll, notes) } }.map { it.await() }
+                parts.map { part -> async { partEpisodes(p, part, parts.size > 1, key, tv, tmdbAll, notes, fallo) } }.map { it.await() }
             }
             if (key == null) notes += "TMDB: falta tu clave"
             else if (tv == null && p.kind != Kind.MOVIE) notes += "TMDB: no encontré la serie"
@@ -370,8 +376,17 @@ class Sync(
 
             val out = ArrayList<Episode>()
             results.forEach { list -> list.forEach { e -> out += e.copy(number = out.size + 1) } }
-            val final = traducirEpisodios(out, nombresDe(store.franchise(p.franchiseId)) + p.title)
-            if (final.isNotEmpty()) store.read { it.saveEpisodes(p.id, final) }
+            val nuevos = traducirEpisodios(out, nombresDe(store.franchise(p.franchiseId)) + p.title)
+            // Nunca se pierde lo bueno ya guardado por un error de red: con una fuente caída se completa uno con otro.
+            val guardados = if (fallo.get()) store.read { it.episodes(p.id) } else emptyList()
+            val final = if (guardados.isNotEmpty()) protegerGuardados(guardados, nuevos) else nuevos
+            if (fallo.get()) {
+                episodiosConFallo[p.id] = true
+                episodeReport[p.id] = (notes.distinct() + ("búsqueda incompleta" + if (guardados.isNotEmpty()) ", se mantuvo lo guardado" else "")).joinToString(" · ")
+            } else {
+                episodiosConFallo.remove(p.id)
+            }
+            if (final.isNotEmpty() && final != guardados) store.read { it.saveEpisodes(p.id, final) }
             return final
         } catch (e: Exception) {
             throw report(e)
@@ -381,6 +396,7 @@ class Sync(
     private suspend fun partEpisodes(
         p: Production, part: Part, isSplit: Boolean, key: String?, tvId: Int?,
         tmdbAllD: kotlinx.coroutines.Deferred<List<EpSource>>, notes: MutableCollection<String>,
+        fallo: java.util.concurrent.atomic.AtomicBoolean,
     ): List<Episode> = kotlinx.coroutines.coroutineScope {
         val partKey = if (isSplit) part.anilistId else 0
         val limit = part.episodes
@@ -399,28 +415,28 @@ class Sync(
         fun took(name: String, n: Int) = android.util.Log.d("AnimeTracker", "episodios $name$tag: $n en ${System.currentTimeMillis() - t0} ms")
         val kitsuD = async {
             if (part.anilistId == 0) return@async emptyList<EpSource>()
-            runCatching {
-                val id = kitsuIdFor(p, part, partKey) ?: return@runCatching emptyList<EpSource>().also { notes += "Kitsu$tag: no está" }
+            intentar {
+                val id = kitsuIdFor(p, part, partKey) ?: return@intentar emptyList<EpSource>().also { notes += "Kitsu$tag: no está" }
                 Kitsu.episodes(id, limit ?: 200).map { EpSource(it.number, it.title, it.synopsis, it.thumb, it.airDate) }
-            }.getOrElse { notes += "Kitsu$tag: ${why(it)}"; emptyList() }.cut().also { took("Kitsu", it.size) }
+            }.getOrElse { fallo.set(true); notes += "Kitsu$tag: ${why(it)}"; emptyList() }.cut().also { took("Kitsu", it.size) }
         }
         val datesD = async {
-            if (part.anilistId == 0) emptyMap() else runCatching { AniList.airingDates(part.anilistId) }.getOrDefault(emptyMap())
+            if (part.anilistId == 0) emptyMap() else intentar { AniList.airingDates(part.anilistId) }.getOrElse { fallo.set(true); emptyMap() }
         }
         val jikanD = async {
             if (!prefs.jikanEnabled) return@async emptyList<EpSource>()
             val mal = store.read { it.externalId(p.id, "mal", partKey) }?.toIntOrNull()
                 ?: return@async emptyList<EpSource>().also { notes += "MyAnimeList$tag: sin ID" }
-            runCatching { Jikan.episodes(mal).map { EpSource(it.number, it.title, "", it.image, it.airDate) } }
-                .getOrElse { if (it !is kotlinx.coroutines.CancellationException) notes += "MyAnimeList$tag: ${why(it)}"; emptyList() }.also { took("MyAnimeList", it.size) }
+            intentar { Jikan.episodes(mal).map { EpSource(it.number, it.title, "", it.image, it.airDate) } }
+                .getOrElse { fallo.set(true); notes += "MyAnimeList$tag: ${why(it)}"; emptyList() }.also { took("MyAnimeList", it.size) }
         }
         // TMDB recortado a esta parte por fecha de estreno (sirve aunque la base no tenga fechas).
         val tmdbPartD = async {
             if (key == null || tvId == null) return@async emptyList<EpSource>()
             tmdbAllD.await()
-            runCatching {
+            intentar {
                 byAirDate(key, tvId, listOf(part), p).map { EpSource(it.number, it.title, it.synopsis, it.imageUrl, it.airDate) }
-            }.getOrDefault(emptyList()).also { took("TMDB", it.size) }
+            }.getOrElse { fallo.set(true); emptyList() }.also { took("TMDB", it.size) }
         }
 
         val dates = datesD.await()
@@ -430,7 +446,7 @@ class Sync(
         // MyAnimeList es respaldo: si ya hay base de Kitsu o TMDB, no se lo espera más de 2,5 s.
         val jikan = if (kitsu.isEmpty() && tmdbPart.isEmpty()) jikanD.await()
             else kotlinx.coroutines.withTimeoutOrNull(2_500) { jikanD.await() } ?: emptyList<EpSource>().also {
-                jikanD.cancel(); notes += "MyAnimeList$tag: tardó demasiado, se omitió"
+                jikanD.cancel(); fallo.set(true); notes += "MyAnimeList$tag: tardó demasiado, se omitió"
             }
         val tmdbAll = tmdbAllD.await()
         took("total", 0)
@@ -475,7 +491,7 @@ class Sync(
         }
         // Último recurso: AniList (títulos de las plataformas).
         if (part.anilistId != 0) {
-            val list = runCatching { AniList.streamingEpisodes(part.anilistId) }.getOrDefault(emptyList())
+            val list = intentar { AniList.streamingEpisodes(part.anilistId) }.getOrElse { fallo.set(true); emptyList() }
             if (list.isNotEmpty()) {
                 return@coroutineScope list.mapIndexed { i, (title, thumb) ->
                     val clean = title.replace(Regex("^(?i)episode\\s*\\d+\\s*[-:]\\s*"), "")
@@ -595,6 +611,27 @@ class Sync(
     private fun nombresDe(f: Franchise?): List<String> =
         if (f == null) emptyList() else listOf(f.title) + f.altTitles.split(", ")
 
+    /**
+     * Con alguna fuente caída, lo nuevo no puede empeorar lo guardado. Si trae menos episodios, se queda lo guardado
+     * tal cual. Si trae los mismos o más, se usa lo nuevo y cada campo vacío se completa con el guardado del mismo
+     * número (solo si las fechas no se contradicen, para no mezclar episodios distintos).
+     */
+    private fun protegerGuardados(guardados: List<Episode>, nuevos: List<Episode>): List<Episode> {
+        if (nuevos.size < guardados.size) return guardados
+        val porNumero = guardados.associateBy { it.number }
+        return nuevos.map { e ->
+            val o = porNumero[e.number]
+            if (o == null || (e.airDate != null && o.airDate != null && e.airDate != o.airDate)) e
+            else e.copy(
+                title = e.title.ifBlank { o.title },
+                synopsis = e.synopsis.ifBlank { o.synopsis },
+                imageUrl = e.imageUrl ?: o.imageUrl,
+                airDate = e.airDate ?: o.airDate,
+                source = e.source.ifBlank { o.source },
+            )
+        }
+    }
+
     private suspend fun traducirEpisodios(list: List<Episode>, nombres: List<String>): List<Episode> = list.map { e ->
         if (looksEnglish(e.synopsis)) com.mochi.guide.net.Traductor.aEspanol(e.synopsis, nombres)?.let { e.copy(synopsis = it) } ?: e else e
     }
@@ -691,7 +728,7 @@ class Sync(
         if (faltan.isEmpty()) return
         var cambio = false
         faltan.chunked(50).forEach { lote ->
-            val medios = runCatching { AniList.byIds(lote) }.getOrDefault(emptyList())
+            val medios = intentar { AniList.byIds(lote) }.getOrDefault(emptyList())
             medios.filter { it.coverUrl != null }.forEach { m ->
                 runCatching { Http.download(m.coverUrl!!) }.getOrNull()?.let { bytes ->
                     covers.saveRemoteCover(bytes, "p${m.id}", Franchising.parseColor(m.coverColor))?.let { r ->
