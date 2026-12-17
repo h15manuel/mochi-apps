@@ -1,6 +1,24 @@
 # Mochi Player — reproductor de streams para la tele (com.mochi.player)
 
-## Versión actual: 4.0 (versionCode 25) — 09/12/2026
+## Versión actual: 4.1 (versionCode 26) — 17/12/2026
+Arreglos de seguridad, sin cambios de funciones a la vista:
+- **Listas IPTV protegidas:** `ListsProvider` ahora pide el permiso `com.mochi.player.permission.LISTS` (de firma):
+  solo lo leen las apps firmadas con la llave `mochi`. **Mochi Home necesita declarar ese permiso** para seguir
+  mostrando «Canales» (ver «Canales en el Panel Casita» abajo). Solo entrega listas que tengas guardadas.
+- **Enlaces desde otras apps:** solo se aceptan `http`, `https`, `rtsp`, `rtmp` y `ftp` (nada de `file://` ni
+  `content://`). Las cabeceras (`headers` o `url|Cabecera=valor`), `iptv_list` y `enqueue` solo valen si el enlace
+  viene de una app `com.mochi.*` con la misma llave, del propio reproductor o de `adb`.
+- **FTP:** se rechazan enlaces con saltos de línea escondidos (`%0D`/`%0A`) en la ruta, el usuario o la clave.
+- **Cartelera de Muvix:** el WebView invisible solo carga cosas de `muvix.cl` (y subdominios) y de unas pocas
+  bibliotecas públicas (jQuery, Bootstrap, cdnjs, jsDelivr, unpkg); lo demás se bloquea y nunca mezcla `http` en
+  páginas `https`. Si la cartelera deja de armarse: `adb logcat -s MuvixRender` muestra qué se bloqueó.
+- **Revisar señal:** usa 6 hilos (y 4 en la segunda pasada) en vez de 10 + 6, y se corta al cerrar la app o al
+  borrar la lista que se estaba revisando.
+- **Importar:** se saltan los archivos con nombres raros (`..`, `/`) o que apunten fuera de la carpeta.
+- `allowBackup="false"`: los datos de esta app ya no salen con `adb backup`. El paso de la 3.2.2 a la 4.0 no cambia
+  (respalda la app vieja `com.casita.player` y los datos entran por la carpeta `importar`).
+
+## Versión 4.0 (versionCode 25) — 09/12/2026
 - **Paquete nuevo: `com.mochi.player`** (antes `com.casita.player`) y **firma `casita`**, como las demás Mochi Apps
   (antes tenía llave propia). Android la toma como otra app: hay que **desinstalar la vieja una vez**.
 - **Trae tus datos de la versión anterior:** listas, favoritos, historial, «Seguir viendo», logos y ajustes se pasan
@@ -237,6 +255,10 @@ Pendiente: SMB, mostrar los canales IPTV dentro del Panel Casita, audio AC3/DTS 
 
 ## Canales en el Panel Casita
 - `ListsProvider` (`content://com.mochi.player.lists/lists|groups|channels`) entrega las listas IPTV guardadas; el panel (v6.4, página «Canales» dentro de Aplicaciones) las muestra y abre el canal aquí con los extras `iptv_list` e `iptv_group`.
+- Desde la 4.1 el proveedor pide el permiso de firma `com.mochi.player.permission.LISTS`. Mochi Home (firmada con
+  la misma llave `mochi`) debe tener en su manifiesto
+  `<uses-permission android:name="com.mochi.player.permission.LISTS"/>`. Si Home se instaló antes que el
+  reproductor 4.1, hay que reinstalar (o actualizar) Home después para que Android le dé el permiso.
 - **TCL bloquea el arranque en segundo plano:** sin `adb shell appops set com.mochi.player APP_AUTO_START allow` el panel no puede leer los canales si el reproductor está cerrado.
 - El panel ahora se compila desde `/root/atajo` (`sh build.sh` → `out/Panel.apk`, misma llave `debug.keystore`).
 

@@ -5,10 +5,17 @@ import android.content.Context;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.net.Uri;
+import android.util.Log;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import java.io.ByteArrayInputStream;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -21,6 +28,22 @@ final class MuvixRender {
     private MuvixRender() { }
 
     private static boolean suffixDone;
+
+    /**
+     * Fuera de muvix.cl (y sus subdominios) solo se dejan pasar estas bibliotecas públicas de JavaScript/CSS, por si la
+     * página las usa para armarse. Todo lo demás (publicidad, rastreo, otros sitios) se bloquea. Si algún día la
+     * cartelera deja de armarse, mira qué se bloqueó con «adb logcat -s MuvixRender» y agrega aquí el dominio.
+     */
+    static final Set<String> CDN = new HashSet<>(Arrays.asList(
+            "code.jquery.com", "ajax.googleapis.com", "cdnjs.cloudflare.com", "cdn.jsdelivr.net", "unpkg.com",
+            "maxcdn.bootstrapcdn.com", "stackpath.bootstrapcdn.com", "netdna.bootstrapcdn.com"));
+
+    static boolean allowed(Uri u) {
+        String sc = u.getScheme() == null ? "" : u.getScheme().toLowerCase();
+        if (!sc.equals("http") && !sc.equals("https")) return sc.equals("data") || sc.equals("blob") || sc.equals("about");
+        String host = u.getHost() == null ? "" : u.getHost().toLowerCase();
+        return host.equals("muvix.cl") || host.endsWith(".muvix.cl") || CDN.contains(host);
+    }
 
     static final String HOME_COUNT = "(function(){return document.querySelectorAll('#home-now-showing .movie-container').length+','+"
             + "document.querySelectorAll('#home-coming-soon .movie-container').length;})()";
@@ -61,6 +84,7 @@ final class MuvixRender {
         s.setLoadsImagesAutomatically(false);
         s.setBlockNetworkImage(true);
         s.setAllowFileAccess(false); s.setAllowContentAccess(false);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         final long start = System.currentTimeMillis();
         final int[] last = { -1 }, stable = { 0 };
         final boolean[] started = { false }, picked = { false };
@@ -102,6 +126,13 @@ final class MuvixRender {
             /** Solo se queda en muvix.cl. */
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !"muvix.cl".equals(r.getUrl().getHost()); }
             @Override public void onPageFinished(WebView v, String u) { startPoll.run(); }
+            /** Lo que pide la página (scripts, datos, estilos): solo muvix.cl y las bibliotecas de CDN de arriba. */
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                Uri u = r.getUrl();
+                if (u == null || allowed(u)) return null;
+                Log.i("MuvixRender", "Bloqueado: " + u.getHost());
+                return new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
+            }
         });
         w.loadUrl(url);
         // por si la página nunca termina de cargar

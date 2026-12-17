@@ -3,7 +3,11 @@
 Menú que aparece al **mantener Home** en la tele (antes «Panel Casita», paquete `com.casita.atajo`).
 Páginas: inicio, cámara, apps, hora, clima, sistema, búsqueda, IPTV… con Airi animada.
 
-## Versión actual: 7.0 (versionCode 26) — 17/12/2026
+## Versión actual: 7.1 (versionCode 27) — 17/12/2026
+- Pide el permiso de firma para leer las listas IPTV de **Mochi Player 4.1** (antes cualquier app de la tele podía
+  leerlas, con usuario y clave incluidos). Sin cambios de funciones.
+
+## 7.0 (versionCode 26) — 17/12/2026
 - **Paquete nuevo: `com.mochi.home`** (antes `com.casita.atajo`), parte del paso de todas las Mochi Apps a
   `com.mochi.*`. Trae todo lo de la 6.17. Android la toma como **otra app**: hay que desinstalar la vieja una vez.
   La vieja no guardaba copia (`allowBackup="false"`), así que se vuelven a cargar a mano: cámara (IP, usuario y clave),

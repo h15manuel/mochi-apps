@@ -44,6 +44,8 @@ final class FtpDataSource extends BaseDataSource {
         return reply();
     }
 
+    private static boolean hasNewline(String x) { return x != null && (x.indexOf('\r') >= 0 || x.indexOf('\n') >= 0 || x.indexOf('\0') >= 0); }
+
     private static void expect(String r, String... codes) throws IOException {
         for (String c : codes) if (r.startsWith(c)) return;
         throw new IOException("FTP: " + r);
@@ -63,6 +65,8 @@ final class FtpDataSource extends BaseDataSource {
         }
         String path = uri.getPath();
         if (host == null || path == null) throw new IOException("FTP: enlace incompleto");
+        // Un salto de línea (%0D / %0A) en la ruta, el usuario o la clave colaría otro comando FTP
+        if (hasNewline(path) || hasNewline(user) || hasNewline(pass)) throw new IOException("FTP: enlace no válido");
         ctrl = new Socket();
         ctrl.connect(new InetSocketAddress(host, port), 12000);
         ctrl.setSoTimeout(20000);

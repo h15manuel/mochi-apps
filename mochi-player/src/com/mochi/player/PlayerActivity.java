@@ -6,6 +6,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -186,6 +187,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     @Override protected void onDestroy() {
         h.removeCallbacksAndMessages(null);
+        Checker.cancel(); // que la revisión de señal no siga andando sin nadie mirando
         stopPlayback();
         super.onDestroy();
     }
@@ -196,14 +198,26 @@ public class PlayerActivity extends Activity implements Player.Listener {
         else if (i.getData() != null) u = i.getDataString();
         else if (i.hasExtra("url")) u = i.getStringExtra("url");
         if (u == null || u.trim().isEmpty()) { if (url == null) showHome(); return; }
-        if (url != null && (i.getBooleanExtra("enqueue", false) || "1".equals(i.getStringExtra("enqueue")))) {
+        // Cualquier app puede mandar enlaces: solo las Mochi (misma llave) o adb pueden pasar cabeceras, lista o cola
+        final boolean trusted = trustedCaller(i);
+        if (!allowedLink(u, trusted)) {
+            Log.w(TAG, "Enlace rechazado (esquema no permitido)");
+            if (url == null) showHome();
+            toast("Ese tipo de enlace no se puede abrir");
+            return;
+        }
+        if (!trusted) {
+            int bar = u.indexOf('|'); // «url|Cabecera=valor»: cabeceras escondidas en el enlace
+            if (bar > 0) u = u.substring(0, bar);
+        }
+        if (trusted && url != null && (i.getBooleanExtra("enqueue", false) || "1".equals(i.getStringExtra("enqueue")))) {
             int n = addLinks(u);
             toast(n > 0 ? "Añadido a la lista" : "Eso no parece un enlace");
             return;
         }
         Map<String, String> hd = new LinkedHashMap<>();
         try {
-            String js = i.getStringExtra("headers");
+            String js = trusted ? i.getStringExtra("headers") : null;
             if (js != null && !js.isEmpty()) {
                 JSONObject o = new JSONObject(js);
                 for (Iterator<String> it = o.keys(); it.hasNext();) { String k = it.next(); hd.put(k, o.getString(k)); }
@@ -216,7 +230,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         nextTcp = i.getBooleanExtra("rtsp_tcp", false);
         nextPrivate = i.getBooleanExtra("no_history", false);
         // Canal elegido desde el Panel Casita: se carga su lista para poder cambiar de canal con CH+ / CH−
-        final String il = i.getStringExtra("iptv_list");
+        final String il = trusted ? i.getStringExtra("iptv_list") : null;
         if (il != null) {
             final String ig = i.getStringExtra("iptv_group"), fu = u.trim(), ft = i.getStringExtra("title");
             final Map<String, String> fhd = hd;
@@ -235,6 +249,33 @@ public class PlayerActivity extends Activity implements Player.Listener {
             return;
         }
         open(u.trim(), i.getStringExtra("title"), hd, m == null ? "auto" : m, pos, hint);
+    }
+
+    /** Esquemas que acepta de cualquier app: los de los intent-filter (http, https, rtsp, ftp) y rtmp. */
+    static boolean allowedLink(String u, boolean trusted) {
+        String l = u.trim().toLowerCase(Locale.ROOT);
+        if (l.startsWith("http://") || l.startsWith("https://") || l.startsWith("rtsp://") || l.startsWith("rtmp://")
+                || l.startsWith("ftp://") || l.startsWith("www.")) return true;
+        // Las apps Mochi pueden mandar otros canales de una lista IPTV (udp://, rtp://…), pero nunca archivos del equipo
+        if (!trusted) return false;
+        return !(l.startsWith("file:") || l.startsWith("content:") || l.startsWith("android.resource:")
+                || l.startsWith("javascript:") || l.startsWith("data:"));
+    }
+
+    /** ¿Lo abrió el propio reproductor, adb (shell) o una app com.mochi.* firmada con nuestra misma llave? */
+    boolean trustedCaller(Intent i) {
+        try {
+            // getReferrer() devuelve primero estos extras, que cualquier app puede inventar: si vienen, no se confía
+            if (i.hasExtra(Intent.EXTRA_REFERRER) || i.hasExtra(Intent.EXTRA_REFERRER_NAME)) return false;
+            Uri ref = getReferrer(); // lo pone el sistema con el paquete que lanzó la actividad
+            String pkg = ref != null && "android-app".equals(ref.getScheme()) ? ref.getHost() : null;
+            if (pkg == null) return false;
+            if (pkg.equals(getPackageName()) || pkg.equals("com.android.shell")) return true;
+            if (!pkg.startsWith("com.mochi.")) return false;
+            return getPackageManager().checkSignatures(getPackageName(), pkg) == PackageManager.SIGNATURE_MATCH;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     static String firstUrl(String text) {
@@ -3520,6 +3561,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             List<Item> c = new ArrayList<>();
             c.add(new Item("No, dejarla", false, null));
             c.add(new Item("Sí, borrar «" + listName(u) + "»", false, () -> {
+                if (u.equals(Checker.running)) Checker.cancel();
                 Iptv.remove(this, prefs, u);
                 Checker.file(this, u).delete();
                 listCache.remove(u); listStamp.remove(u); listIndex.remove(u);

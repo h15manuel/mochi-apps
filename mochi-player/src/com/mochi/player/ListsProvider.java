@@ -16,6 +16,10 @@ import org.json.JSONObject;
  * content://com.mochi.player.lists/lists            -> name, url, count
  * content://com.mochi.player.lists/groups?u=URL     -> name, count
  * content://com.mochi.player.lists/channels?u=URL&g=GRUPO -> name, grp, url
+ *
+ * Protegido con el permiso de firma com.mochi.player.permission.LISTS (manifiesto): solo lo leen las apps firmadas
+ * con la llave «mochi» (Mochi Home). Los enlaces van completos, con usuario y clave si los traen, porque Mochi Home
+ * abre el canal con ese mismo enlace y la lista se identifica por su URL.
  */
 public class ListsProvider extends ContentProvider {
     static String cachedUrl;
@@ -45,7 +49,7 @@ public class ListsProvider extends ContentProvider {
             }
             return c;
         }
-        if (u == null) return null;
+        if (u == null || !isSaved(u)) return null; // solo listas guardadas
         if (path.equals("/groups")) {
             Map<String, Integer> g = new LinkedHashMap<>();
             for (Iptv.Ch ch : channels(u)) { Integer n = g.get(ch.group); g.put(ch.group, n == null ? 1 : n + 1); }
@@ -61,6 +65,15 @@ public class ListsProvider extends ContentProvider {
             return c;
         }
         return null;
+    }
+
+    boolean isSaved(String u) {
+        JSONArray arr = Iptv.saved(getContext().getSharedPreferences("p", 0));
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject x = arr.optJSONObject(i);
+            if (x != null && u.equals(x.optString("u"))) return true;
+        }
+        return false;
     }
 
     @Override public String getType(Uri uri) { return null; }

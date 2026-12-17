@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.json.JSONObject;
@@ -93,42 +94,82 @@ final class Checker {
         void finished(Result r);
     }
 
-    /** Revisa todos los canales (en paralelo) y guarda el resultado. */
+    // Revisión en curso: «gen» sube al cancelar o al empezar otra, y así la anterior deja de avisar y de guardar.
+    private static int gen;
+    private static ExecutorService pool;
+
+    private static synchronized boolean current(int my) { return gen == my; }
+
+    /** Pool nuevo para la revisión «my» (null si ya se canceló). */
+    private static synchronized ExecutorService newPool(int my, int threads) {
+        if (gen != my) return null;
+        pool = Executors.newFixedThreadPool(threads);
+        return pool;
+    }
+
+    /** Corta la revisión en curso (al cerrar la app o borrar la lista): no avisa ni guarda nada a medias. */
+    static synchronized void cancel() {
+        gen++;
+        if (pool != null) pool.shutdownNow();
+        pool = null;
+        running = null;
+    }
+
+    /** Revisa todos los canales (en paralelo, pocos hilos para no ahogar la tele) y guarda el resultado. */
     static void run(final Context ctx, final String listUrl, final List<Iptv.Ch> chs, final Listener l) {
         if (listUrl.equals(running)) return;
-        running = listUrl;
+        final int my;
+        synchronized (Checker.class) { my = ++gen; running = listUrl; }
+        final Context app = ctx.getApplicationContext();
         new Thread(() -> {
             final Result r = new Result();
             final int total = chs.size();
             final AtomicInteger done = new AtomicInteger(), alive = new AtomicInteger();
             final java.util.List<Iptv.Ch> retry = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
-            ExecutorService ex = Executors.newFixedThreadPool(10);
-            for (final Iptv.Ch ch : chs) ex.execute(() -> {
-                boolean ok = probe(ch, 5000);
-                synchronized (r) { r.s.put(ch.url, ok ? 1 : 0); }
-                if (ok) alive.incrementAndGet(); else retry.add(ch);
-                int d = done.incrementAndGet();
-                if (d % 8 == 0 || d == total) { final int fd = d, fa = alive.get(); main.post(() -> l.progress(fd, total, fa)); }
-            });
+            ExecutorService ex = newPool(my, 6);
+            if (ex == null) return;
+            try {
+                for (final Iptv.Ch ch : chs) ex.execute(() -> {
+                    if (!current(my)) return;
+                    boolean ok = probe(ch, 5000);
+                    synchronized (r) { r.s.put(ch.url, ok ? 1 : 0); }
+                    if (ok) alive.incrementAndGet(); else retry.add(ch);
+                    int d = done.incrementAndGet();
+                    if (d % 8 == 0 || d == total) {
+                        final int fd = d, fa = alive.get();
+                        main.post(() -> { if (current(my)) l.progress(fd, total, fa); });
+                    }
+                });
+            } catch (RejectedExecutionException e) { return; } // se canceló mientras se encolaba
             ex.shutdown();
-            try { ex.awaitTermination(15, TimeUnit.MINUTES); } catch (InterruptedException ignored) { }
+            try { ex.awaitTermination(15, TimeUnit.MINUTES); } catch (InterruptedException e) { ex.shutdownNow(); return; }
+            if (!current(my)) return;
             // segunda oportunidad, más lenta, para los que fallaron
-            ExecutorService ex2 = Executors.newFixedThreadPool(6);
-            for (final Iptv.Ch ch : retry) ex2.execute(() -> {
-                if (probe(ch, 10000)) { synchronized (r) { r.s.put(ch.url, 1); } alive.incrementAndGet(); }
-            });
+            ExecutorService ex2 = newPool(my, 4);
+            if (ex2 == null) return;
+            try {
+                for (final Iptv.Ch ch : retry) ex2.execute(() -> {
+                    if (!current(my)) return;
+                    if (probe(ch, 10000)) { synchronized (r) { r.s.put(ch.url, 1); } alive.incrementAndGet(); }
+                });
+            } catch (RejectedExecutionException e) { return; }
             ex2.shutdown();
-            try { ex2.awaitTermination(10, TimeUnit.MINUTES); } catch (InterruptedException ignored) { }
+            try { ex2.awaitTermination(10, TimeUnit.MINUTES); } catch (InterruptedException e) { ex2.shutdownNow(); return; }
+            if (!current(my)) return;
             r.time = System.currentTimeMillis();
             try {
                 JSONObject s = new JSONObject();
                 synchronized (r) { for (Map.Entry<String, Integer> e : r.s.entrySet()) s.put(e.getKey(), e.getValue()); }
-                File f = file(ctx, listUrl), tmp = new File(f.getPath() + ".tmp");
+                File f = file(app, listUrl), tmp = new File(f.getPath() + ".tmp");
                 try (FileOutputStream o = new FileOutputStream(tmp)) { o.write(new JSONObject().put("t", r.time).put("s", s).toString().getBytes("UTF-8")); }
                 tmp.renameTo(f);
             } catch (Exception ignored) { }
-            running = null;
-            main.post(() -> l.finished(r));
+            synchronized (Checker.class) {
+                if (gen != my) return;
+                running = null;
+                pool = null;
+            }
+            main.post(() -> { if (current(my)) l.finished(r); });
         }, "iptv-check").start();
     }
 }

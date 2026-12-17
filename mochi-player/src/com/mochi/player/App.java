@@ -7,6 +7,7 @@ import android.util.Log;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 
@@ -39,7 +40,10 @@ public final class App extends Application {
             File[] xs = sp.listFiles();
             if (xs != null) for (File x : xs) {
                 if (!x.isFile() || !x.getName().endsWith(".xml") || x.getName().equals("secrets.xml")) continue;
-                copy(x, new File(dst, x.getName()));
+                if (!safeName(x.getName()) || !inside(sp, x)) { Log.w(TAG, "Se salta un nombre raro: " + x.getName()); continue; }
+                File y = new File(dst, x.getName());
+                if (!inside(dst, y)) continue;
+                copy(x, y);
                 n++;
             }
         }
@@ -54,11 +58,29 @@ public final class App extends Application {
         File[] xs = from.listFiles();
         if (xs == null) return 0;
         for (File x : xs) {
+            // nada de «..», «/» ni enlaces que lleven fuera de la carpeta: todo queda dentro de los datos de la app
+            if (!safeName(x.getName()) || !inside(from, x)) { Log.w(TAG, "Se salta un nombre raro: " + x.getName()); continue; }
             File y = new File(to, x.getName());
+            if (!inside(to, y)) continue;
             if (x.isDirectory()) n += copyTree(x, y);
             else if (x.isFile()) { copy(x, y); n++; }
         }
         return n;
+    }
+
+    /** Un solo nombre de archivo, sin «..», «/», «\\» ni caracteres nulos. */
+    static boolean safeName(String n) {
+        return n != null && !n.isEmpty() && !n.contains("..") && n.indexOf('/') < 0 && n.indexOf('\\') < 0 && n.indexOf('\0') < 0;
+    }
+
+    /** ¿f queda de verdad dentro de dir (resolviendo enlaces)? */
+    static boolean inside(File dir, File f) {
+        try {
+            String d = dir.getCanonicalPath() + File.separator;
+            return f.getCanonicalPath().startsWith(d);
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     private static void copy(File from, File to) throws Exception {
