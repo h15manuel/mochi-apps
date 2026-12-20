@@ -93,6 +93,7 @@ public final class Nucleo {
             try { token = handoff(core); } catch (Throwable t) { android.util.Log.w(TAG, "Entrega: " + t.getClass().getSimpleName()); }
             if (token != null) {
                 fails = 0;
+                foreground();
                 final Object lock = new Object();
                 try {
                     token.linkToDeath(() -> { synchronized (lock) { lock.notifyAll(); } }, 0);
@@ -109,6 +110,18 @@ public final class Nucleo {
                 sleep(Math.min(30_000L, 1000L << Math.min(fails, 5)));
             }
         }
+    }
+
+    /**
+     * Le pide a Android el servicio de la Hija en primer plano. Lo hace el núcleo (shell) porque hay teles (la TCL) que
+     * no dejan que la app lo pida si arrancó sola, y la congelan sin él. Orden fija, solo para el paquete de la Hija.
+     */
+    private static void foreground() {
+        try {
+            Process p = new ProcessBuilder("/system/bin/am", "start-foreground-service", "-n", PKG + "/.HijaService")
+                    .redirectErrorStream(true).redirectOutput(new File("/dev/null")).start();
+            p.waitFor(10, TimeUnit.SECONDS);
+        } catch (Exception e) { android.util.Log.w(TAG, "Primer plano: " + e.getClass().getSimpleName()); }
     }
 
     private static IBinder handoff(Binder core) throws Exception {

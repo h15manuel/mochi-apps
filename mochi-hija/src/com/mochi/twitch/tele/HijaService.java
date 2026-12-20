@@ -19,13 +19,7 @@ public class HijaService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
-        NotificationManager nm = getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel("hija", "Mochi Hija", NotificationManager.IMPORTANCE_MIN));
-        Notification n = new Notification.Builder(this, "hija").setContentTitle("Mochi Hija")
-                .setContentText("Controlando la tele").setSmallIcon(R.drawable.banner).setOngoing(true).build();
-        // targetSdk 33: sin tipo obligatorio. 3.3: hay aparatos (la TCL) que bloquean la notificación fija si la Hija
-        // arrancó sola; entonces sigue igual sin ella (el núcleo la vuelve a abrir si Android la cierra).
-        try { startForeground(1, n); } catch (Exception e) { Log.w("INICIO", "Sin notificación fija: " + e.getClass().getSimpleName()); }
+        goForeground();
         wakeLock = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hija:core");
         wakeLock.acquire();
         Shizuku.addBinderReceivedListenerSticky(onBinder);
@@ -49,8 +43,22 @@ public class HijaService extends Service {
         catch (Exception e) { ctx.startForegroundService(i); }
     }
 
+    /**
+     * Notificación fija (servicio en primer plano). targetSdk 33: sin tipo obligatorio. 3.3: hay aparatos (la TCL) que
+     * la bloquean si la Hija arrancó sola y además congelan las apps sin ella; entonces el núcleo (shell) vuelve a pedir
+     * el servicio con «am start-foreground-service», que sí se permite, y aquí se pide otra vez la notificación.
+     */
+    private void goForeground() {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        nm.createNotificationChannel(new NotificationChannel("hija", "Mochi Hija", NotificationManager.IMPORTANCE_MIN));
+        Notification n = new Notification.Builder(this, "hija").setContentTitle("Mochi Hija")
+                .setContentText("Controlando la tele").setSmallIcon(R.drawable.banner).setOngoing(true).build();
+        try { startForeground(1, n); } catch (Exception e) { Log.w("INICIO", "Sin notificación fija: " + e.getClass().getSimpleName()); }
+    }
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent == null || !TwitchWeb.ACTION_EVENT.equals(intent.getAction())) goForeground();
         // avisos del navegador de Twitch (TwitchWeb, otro proceso de esta misma app)
         if (intent != null && TwitchWeb.ACTION_EVENT.equals(intent.getAction()) && core != null) {
             String ev = intent.getStringExtra("ev");

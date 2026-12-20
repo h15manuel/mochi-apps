@@ -27,7 +27,8 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <service android:name=".HijaService" android:exported="false"/>
+        <!-- 3.3: solo el shell (permiso DUMP: el núcleo) puede abrirlo desde afuera, para pedir la notificación fija en teles que la bloquean -->
+        <service android:name=".HijaService" android:exported="true" android:permission="android.permission.DUMP"/>
         <!-- Puente para abrir canales en Kick TV: sin pantalla; solo el shell (permiso DUMP) puede abrirlo -->
         <activity android:name=".KickPuente" android:exported="true" android:permission="android.permission.DUMP"
             android:theme="@android:style/Theme.NoDisplay" android:excludeFromRecents="true"
