@@ -164,6 +164,10 @@ public class Servicio extends Service {
             }
             case "info":
                 return Modulos.resumen(this);
+            case "teles":   // 1.3: módulo Mochi TV
+                return Tele.pedir(this, "teles", null);
+            case "tele":
+                return Tele.pedir(this, "orden", a);
         }
         throw new IllegalArgumentException("Orden desconocida: " + op + " (actualiza Mochi Puente)");
     }

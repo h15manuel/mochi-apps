@@ -10,8 +10,9 @@ import { DurableObject } from "cloudflare:workers";
 import * as mochy from "./modulos/mochy.js";
 import * as youtube from "./modulos/youtube.js";
 import * as puente from "./modulos/puente.js";
+import * as tele from "./modulos/tele.js";
 
-const MODULOS = [puente, mochy, youtube];
+const MODULOS = [puente, mochy, youtube, tele];
 const VERSION = "1.1.0";
 const PROTOCOLOS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const ESPERA_MS = 25_000;
@@ -75,8 +76,10 @@ async function responder(m, env) {
     case "prompts/list": return ok({ prompts: [] });
     case "tools/call": {
       try {
-        const texto = await usarHerramienta(env, m.params && m.params.name, (m.params && m.params.arguments) || {});
-        return ok({ content: [{ type: "text", text: String(texto ?? "Listo.") }] });
+        const r = await usarHerramienta(env, m.params && m.params.name, (m.params && m.params.arguments) || {});
+        if (r && typeof r === "object" && r.imagen)   // captura de la tele
+          return ok({ content: [{ type: "image", data: r.imagen, mimeType: "image/jpeg" }, { type: "text", text: String(r.texto || "") }] });
+        return ok({ content: [{ type: "text", text: String(r ?? "Listo.") }] });
       } catch (e) {
         return ok({ content: [{ type: "text", text: "No se pudo: " + (e && e.message ? e.message : String(e)) }], isError: true });
       }

@@ -4,13 +4,14 @@
 de Hola Soy Germán») y Claude maneje las apps del celular, sin ADB ni depuración.
 
 - Paquete `com.mochi.puente` · Celular (A55) · Android 12 o más nuevo.
-- Versión **1.2** (en prueba, rama `claude/mochi-puente`).
+- Versión **1.3** (en prueba, rama `claude/mochi-puente`).
 
 ## Cómo funciona
 ```
 Claude ──MCP──▶ Conector en Cloudflare (mochi-puente/worker) ──WebSocket──▶ Mochi Puente (celular)
                                                                               ├─▶ Mochy Music (control remoto por 127.0.0.1)
-                                                                              └─▶ Mochi Tube (abre enlaces de YouTube)
+                                                                              ├─▶ Mochi Tube (abre enlaces de YouTube)
+                                                                              └─▶ Mochi TV ─▶ teles (Mochi Hija)
 ```
 - **Mochy Music no se toca.** Mochi Puente se vincula con ella como un dispositivo más, con el código de
   «Añadir dispositivo», y usa su propio control remoto (el que usa para la tele y el computador).
@@ -72,6 +73,11 @@ Contexto para Claude Code: `claude-code/CLAUDE.md` (cópialo a `~/CLAUDE.md` en 
   arregla `worker/src/modulos/ytmusic.js`.
 
 ## Cambios
+- **1.3** — Módulo **Mochi TV**: Claude maneja las teles (`teles`, `estado_tele`, `captura_tele`, `abrir_en_tele`,
+  `apps_tele`, `tecla_tele`, `volumen_tele`, `encender_tele`, `apagar_tele`, `automatico_tele`). Mochi Puente le pasa cada
+  pedido a Mochi TV 5.3 (proveedor protegido con permiso de firma: solo apps con la llave `mochi`), que lo manda a la tele
+  por Wi‑Fi o Telegram. Lista cerrada de uso diario: Mochi TV y Mochi Hija la vuelven a revisar; nunca claves, vincular,
+  instalar ni ajustes. Se corta con «Claude (Mochi Puente)» en Ajustes de Mochi TV.
 - **1.2** — Mochi Tube se reconoce con su paquete nuevo `com.mochi.tube` (y el viejo). En el conector, `que_suena`
   muestra bien las próximas canciones.
 - **1.1** — Pantalla de módulos (ícono de cada app y si está en línea); herramienta `estado_puente`;

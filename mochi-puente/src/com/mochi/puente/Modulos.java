@@ -33,7 +33,9 @@ final class Modulos {
         "Música: qué suena, la cola, controles, buscar, tus favoritas, lo que más escuchas y tus playlists.", Mochy.PAQUETE);
     static final Modulo TUBE = new Modulo("mochitube", "Mochi Tube",
         "Videos de YouTube: Claude busca el video y Mochi Tube abre el enlace.", "com.mochi.tube", "com.mochii.tube");
-    static final Modulo[] TODOS = {MOCHY, TUBE};
+    static final Modulo TELE = new Modulo("mochitv", "Mochi TV",
+        "Teles: Claude abre canales, apps y videos, aprieta teclas, cambia el volumen, prende, apaga y saca capturas, a través de Mochi TV.", Tele.PAQUETE);
+    static final Modulo[] TODOS = {MOCHY, TUBE, TELE};
 
     private Modulos() {}
 
@@ -74,6 +76,15 @@ final class Modulos {
         if (m == TUBE) {
             if (!abreYoutube(c)) return new Estado(AVISO, "No abre los enlaces de YouTube");
             return new Estado(EN_LINEA, "En línea");
+        }
+        if (m == TELE) {
+            try {
+                JSONObject r = Tele.pedir(c, "teles", null);
+                int n = r.optJSONArray("teles") == null ? 0 : r.optJSONArray("teles").length();
+                return new Estado(EN_LINEA, "En línea · " + n + (n == 1 ? " tele" : " teles"));
+            } catch (Exception e) {
+                return new Estado(AVISO, e.getMessage() == null ? "Sin respuesta de Mochi TV" : e.getMessage());
+            }
         }
         return new Estado(FUERA, "Desconocido");
     }
