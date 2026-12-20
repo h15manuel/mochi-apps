@@ -9,7 +9,10 @@ import java.lang.reflect.Method;
 import rikka.shizuku.Shizuku;
 
 /**
- * Órdenes de Android con permisos de ADB, prestados por Shizuku (la «llave»).
+ * Órdenes de Android con permisos de ADB (la «llave»). Dos caminos, se elige solo:
+ *  - Shizuku, como siempre (Chromecast, TV-Box: ADB de puerto dinámico).
+ *  - 3.2: ADB local en puerto fijo (AdbLocal), para teles como la TCL que tienen «adb tcpip» en el 5555: no necesita Shizuku.
+ * Si Shizuku responde se usa Shizuku; si no, el ADB local cuando la tele lo tiene.
  * Cada orden es un proceso «sh -c» propio: sin sesión compartida, nada se mezcla.
  */
 final class Shell {
@@ -26,12 +29,24 @@ final class Shell {
     private static Method newProcess;
     static volatile long lastLatencyMs = -1;
 
-    static boolean ready() {
+    static boolean shizukuReady() {
         try {
             return Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED;
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    /** ¿Hay llave? Shizuku o, si no, ADB local en puerto fijo (si no está conectado, intenta conectarse en otro hilo). */
+    static boolean ready() { return shizukuReady() || AdbLocal.ready(); }
+
+    /** "shizuku", "adb" (puerto fijo) o "" si no hay llave. */
+    static String mode() { return shizukuReady() ? "shizuku" : AdbLocal.alive() ? "adb" : ""; }
+
+    /** Nombre de la llave para avisos y estado. */
+    static String modeText() {
+        String m = mode();
+        return m.equals("shizuku") ? "Shizuku" : m.equals("adb") ? "ADB fijo (puerto " + AdbLocal.port + ")" : "sin llave";
     }
 
     private static synchronized Method method() throws Exception {
@@ -60,7 +75,13 @@ final class Shell {
     }
 
     private static Result run(String command, int timeoutSec, java.io.File input, int big) {
-        if (!ready()) return new Result(255, "Shizuku no responde".getBytes());
+        if (!shizukuReady()) {
+            if (!AdbLocal.ready()) return new Result(255, "Sin llave: Shizuku no responde".getBytes());
+            long t0 = System.currentTimeMillis();
+            Result r = AdbLocal.run(command, timeoutSec, input, big);
+            if (r.code != 255) lastLatencyMs = System.currentTimeMillis() - t0;
+            return r;
+        }
         long started = System.currentTimeMillis();
         Process p = null;
         try {
@@ -108,7 +129,10 @@ final class Shell {
      * termina o cuando el receptor devuelve false. Sin límite de tiempo: usar solo en un hilo propio.
      */
     static void stream(String command, Lines sink) throws Exception {
-        if (!ready()) return;
+        if (!shizukuReady()) {
+            if (AdbLocal.ready()) AdbLocal.stream(command, sink);
+            return;
+        }
         Process p = (Process) method().invoke(null, new String[]{"sh", "-c", command}, null, null);
         try {
             p.getOutputStream().close();

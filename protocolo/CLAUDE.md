@@ -6,7 +6,7 @@ Son **dos apps que trabajan juntas** y es la única parte del repo con esa regla
 | Carpeta | App | Paquete | Dónde corre |
 |---|---|---|---|
 | `mochi-tv/` | Mochi TV («Mamá»): cerebro y cara | `com.mochi.twitch` | Celular (Samsung A55, Android 16) |
-| `mochi-hija/` | Mochi Hija: ejecutor en la tele | `com.mochi.twitch.tele` | Chromecast con Google TV (Android 14) **y** TV-Box MundoGoTV de la pieza (Amlogic, Android 14, 2 GB) |
+| `mochi-hija/` | Mochi Hija: ejecutor en la tele | `com.mochi.twitch.tele` | Chromecast con Google TV (Android 14) **y** TV-Box MundoGoTV de la pieza (Amlogic, Android 14, 2 GB) **y** la TCL (Android TV 11, ADB en puerto fijo, sin Shizuku; desde la 3.2) |
 | `protocolo/` | El contrato entre las dos (`PROTOCOLO.md`) | — | — |
 
 Este archivo vale además del `CLAUDE.md` general (raíz del repo). **Regla de oro: si cambias una, adaptas la otra

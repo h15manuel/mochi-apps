@@ -82,6 +82,7 @@ final class Bot {
                 if (a0.equals("off")) { core.action("set", new JSONObject().put("share_streams", false)); return "🔀 Reparto desactivado: el automático no mira qué muestran las otras teles."; }
                 return "🔀 Reparto entre teles: " + core.peers.text() + "\nUsá /reparto on o /reparto off.";
             }
+            case "/llave": return core.action("shizuku", new JSONObject()).optString("message");   // 3.2: Shizuku o ADB fijo
             case "/adb": {   // 2.26: la depuración inalámbrica queda cerrada; esto la abre un rato para mantenimiento
                 if (a0.equals("cerrar") || a0.equals("0") || a0.equals("off")) { core.adbOpen(0); return "🔒 Depuración inalámbrica cerrada."; }
                 int min = a0.matches("\\d{1,3}") ? Integer.parseInt(a0) : 60;
@@ -132,6 +133,7 @@ final class Bot {
                 + "/twitch — lista · /twitch_agregar canal · /twitch_quitar canal · /twitch_abrir canal\n"
                 + "/kick — lista · /kick_agregar canal · /kick_quitar canal · /kick_abrir canal\n"
                 + "/auto on|off|reanudar\n"
+                + "/llave — qué llave usa la tele (Shizuku o ADB fijo)\n"
                 + "/adb [minutos|cerrar] — abre la depuración inalámbrica un rato\n"
                 + "/compartida on|off|auto|espera|libre\n"
                 + "/reparto on|off — no repetir el directo de otra tele\n"

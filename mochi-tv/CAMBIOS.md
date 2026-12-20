@@ -1,5 +1,9 @@
 # Cambios de Mochi TV
 
+## 5.2
+
+Protocolo 14 (Mochi Hija 3.2). En Inicio, la llave de la tele se muestra como «Shizuku» o «ADB fijo» (teles como la TCL, que la Hija maneja por ADB de puerto fijo sin Shizuku). El aviso de llave caída dice qué hacer en cada caso. Con una Hija vieja todo se ve como antes.
+
 ## 5.1
 
 Arreglos de seguridad y de estabilidad. El protocolo con Mochi Hija no cambia (sigue siendo el 13 y funciona con la Hija 3.0).

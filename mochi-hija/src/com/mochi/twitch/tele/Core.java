@@ -14,9 +14,9 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "3.1";
+    static final String VERSION = "3.2";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
-    static final int PROTO = 13;
+    static final int PROTO = 14;
     final Store store;
     final Twitch twitch;
     final Kick kick;
@@ -47,6 +47,7 @@ final class Core {
         Log.init(ctx.getFilesDir());
         Log.i("ARRANQUE", "Mochi Hija " + VERSION + " · " + android.os.Build.MODEL + " · Android " + android.os.Build.VERSION.RELEASE);
         store = new Store(ctx);
+        AdbLocal.init(store);   // 3.2: llave sin Shizuku en teles con ADB de puerto fijo
         twitch = new Twitch(store);
         device = new Device(ctx);
         device.setStore(store);
@@ -130,32 +131,42 @@ final class Core {
                 + (guard.enabled() ? "🧹 Memoria: máximo " + guard.max() + " apps · " + (guard.lastText.isEmpty() ? "revisando…" : guard.lastText) + "\n" : "")
                 + "🔀 Reparto entre teles: " + peers.text() + "\n"
                 + "🌡 Chip: " + temp + "\n"
-                + "Shizuku: " + (Shell.ready() ? "listo" : "no responde" + (llave.normal() ? " · tele normal (el control y Google Home la prenden)" : ""))
+                + "Llave: " + (Shell.ready() ? Shell.modeText() + " ✓" : "no responde" + (llave.normal() ? " · tele normal (el control y Google Home la prenden)" : ""))
                 + (System.currentTimeMillis() / 1000 - conflict < 3600 ? "\n⚠️ Otro aparato está usando este mismo bot de Telegram" : "");
     }
 
     private void notify(String text) { telegram.text(text); }
 
     // ── señal de vida y aviso de reinicio ───────────────────────────────────
+    /** Última llave que funcionó: "shizuku" o "adb" (puerto fijo). */
+    private volatile String lastMode = "";
+
     private void aliveLoop() {
         long downSince = 0;
         boolean warned = false;
         while (running) {
             store.setState("last_alive_at", System.currentTimeMillis() / 1000);
             boolean ok = Shell.ready();
+            String mode = Shell.mode();
+            if (ok && !mode.equals(lastMode)) {
+                if (!lastMode.isEmpty() || mode.equals("adb")) Log.i("LLAVE", "La llave ahora es " + Shell.modeText());
+                lastMode = mode;
+            }
             if (!ok && downSince == 0) downSince = System.currentTimeMillis();
             if (!ok && !warned && System.currentTimeMillis() - downSince > 90_000) {
                 warned = true;
-                try { telegram.event("shizuku", new JSONObject().put("ok", false)); } catch (Exception ignored) { }
-                notify("⚠️ Shizuku no responde: la tele no se puede controlar."
+                try { telegram.event("shizuku", new JSONObject().put("ok", false).put("mode", lastMode)); } catch (Exception ignored) { }
+                notify("adb".equals(lastMode)
+                        ? "⚠️ Se cortó el ADB de la tele (puerto " + AdbLocal.port + "): no se puede controlar. Si la tele se reinició, vuelve a activar la depuración por red (ADB) en sus opciones de desarrollador."
+                        : "⚠️ Shizuku no responde: la tele no se puede controlar."
                         + (store.secrets.optString("shizuku_auth", "").isEmpty() ? "" : " Intento iniciarlo solo;")
-                        + " si no vuelve, en la tele abrí Shizuku y tocá «Iniciar».");
+                        + " si no vuelve, en la tele abre Shizuku y toca «Iniciar».");
             }
             try { llave.tick(ok, ok ? 0 : System.currentTimeMillis() - downSince); } catch (Exception e) { Log.w("SHIZUKU", "llave: " + e); }
             if (ok) {
                 if (warned) {
-                    try { telegram.event("shizuku", new JSONObject().put("ok", true)); } catch (Exception ignored) { }
-                    notify("✅ Shizuku volvió: la tele se puede controlar de nuevo.");
+                    try { telegram.event("shizuku", new JSONObject().put("ok", true).put("mode", Shell.mode())); } catch (Exception ignored) { }
+                    notify("✅ Volvió la llave (" + Shell.modeText() + "): la tele se puede controlar de nuevo.");
                 }
                 downSince = 0;
                 warned = false;
@@ -980,7 +991,8 @@ final class Core {
         long hourAgo = System.currentTimeMillis() / 1000 - 3600;
         for (int i = 0; all != null && i < all.length(); i++) if (all.getJSONArray(i).getLong(0) >= hourAgo) hist.put(all.get(i));
         out.put("temp", new JSONObject().put("history", hist).put("limit", 88));
-        out.put("shizuku", new JSONObject().put("ok", Shell.ready()).put("ms", Shell.lastLatencyMs));
+        out.put("shizuku", new JSONObject().put("ok", Shell.ready()).put("ms", Shell.lastLatencyMs)
+                .put("mode", Shell.mode()).put("adb_port", AdbLocal.port).put("adb_kind", AdbLocal.kind));   // 3.2 (proto 14)
         out.put("result", st.optString("last_result"));
         // 2.7 (proto 8): Kick, tele compartida, guardián de memoria y quién es este aparato
         JSONArray kchans = new JSONArray();
@@ -1079,8 +1091,11 @@ final class Core {
                 return new JSONObject().put("message", "▶️ Abriendo la app en la tele.");
             }
             case "shizuku":
-                return new JSONObject().put("message", Shell.ready() ? "Shizuku responde (" + Shell.lastLatencyMs + " ms por orden)."
-                        : "Shizuku no responde. En la tele abrí Shizuku y tocá «Iniciar».");
+                if (!Shell.ready()) AdbLocal.retryNow();
+                return new JSONObject().put("message", Shell.ready() ? "La llave responde: " + Shell.modeText() + " (" + Shell.lastLatencyMs + " ms por orden)."
+                        : "dinamico".equals(AdbLocal.kind) || AdbLocal.kind.isEmpty() || "cerrado".equals(AdbLocal.kind)
+                        ? "Shizuku no responde. En la tele abre Shizuku y toca «Iniciar»."
+                        : "La tele tiene ADB en puerto fijo, pero falta aceptar el aviso «¿Permitir la depuración?» en la tele (marca «Permitir siempre»).");
             case "log": return new JSONObject().put("log", Log.tail(60));   // con «hours» va como archivo (Lan/Telegram)
             case "set": return setConfig(a);
             case "rotate_key": throw new IllegalStateException("La clave solo se cambia por el Wi-Fi de casa");
@@ -1202,6 +1217,13 @@ final class Core {
                 case "memory_guard_max":
                     store.setCfg(k, Math.max(1, Math.min(10, a.getInt(k))));
                     break;
+                case "adb_port": {   // 3.2 (proto 14): otro puerto fijo de ADB para la llave sin Shizuku (0 = automático)
+                    int p = a.getInt(k);
+                    if (p < 0 || p > 65535) throw new IllegalArgumentException("Puerto de ADB inválido");
+                    store.setCfg(k, p);
+                    AdbLocal.retryNow();
+                    break;
+                }
                 case "guard_keep": {
                     JSONArray in = a.getJSONArray(k), out = new JSONArray();
                     for (int i = 0; i < in.length() && i < 30; i++) out.put(Apps.checkPkg(in.getString(i).trim()));
@@ -1817,6 +1839,7 @@ final class Core {
      * Con «adb_lock» en false vuelve el comportamiento de antes (siempre abierta).
      */
     private void keepWirelessDebugging() {
+        if (Shell.mode().equals("adb")) return;   // 3.2: con ADB de puerto fijo no se toca nada: esa conexión es la llave
         String[] v = Shell.run("settings get global adb_enabled; settings get global adb_wifi_enabled", 6).text().split("\\s+");
         if (v.length < 2) return;
         if (!v[0].equals("1")) Shell.run("settings put global adb_enabled 1", 6);

@@ -127,8 +127,11 @@ final class Avisos implements Transport.EventListener {
                 }
                 case "shizuku": {
                     boolean ok = d.optBoolean("ok");
-                    post(CH_TV, ok ? "✅ Shizuku volvió" : "⚠️ Shizuku no responde",
-                            ok ? "La tele se puede controlar de nuevo" : "En la tele abrí Shizuku y tocá «Iniciar»", null, null, null);
+                    boolean adb = "adb".equals(d.optString("mode"));   // Hija 3.2: llave por ADB de puerto fijo
+                    if (adb) post(CH_TV, ok ? "✅ Volvió el ADB de la tele" : "⚠️ Se cortó el ADB de la tele",
+                            ok ? "La tele se puede controlar de nuevo" : "Si la tele se reinició, activa otra vez la depuración por red (ADB) en sus opciones de desarrollador", null, null, null);
+                    else post(CH_TV, ok ? "✅ Shizuku volvió" : "⚠️ Shizuku no responde",
+                            ok ? "La tele se puede controlar de nuevo" : "En la tele abre Shizuku y toca «Iniciar»", null, null, null);
                     break;
                 }
                 case "installed": {

@@ -65,17 +65,21 @@ fun HomeScreen(app: AppState, actions: Actions) {
     val playing = now.optBoolean("playing") || (onKick && (kn?.optBoolean("playing") ?: true))
     val channel = if (onKick) kn?.optString("name").orEmpty().ifEmpty { kickNow } else now.optString("channel").takeUnless { it == "null" }.orEmpty()
 
-    // ── chips: camino, temperatura, Shizuku ──
+    // ── chips: camino, temperatura, llave (Shizuku o ADB fijo) ──
     val hist = s.optJSONObject("temp")?.optJSONArray("history")
     val temp = if (hist != null && hist.length() > 0) hist.optJSONArray(hist.length() - 1)?.optDouble(1) ?: Double.NaN else Double.NaN
-    val shizOk = s.optJSONObject("shizuku")?.optBoolean("ok") != false
+    val shz = s.optJSONObject("shizuku")
+    val shizOk = shz?.optBoolean("ok") != false
+    // Hija 3.2: la llave puede ser ADB de puerto fijo (TCL) en vez de Shizuku
+    val adbFijo = shz?.optString("mode") == "adb" || (shz?.optString("mode").isNullOrEmpty() && shz?.optString("adb_kind") == "fijo")
+    val llave = if (adbFijo) "ADB fijo" else "Shizuku"
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         FilterChip(
             when { app.loading && !app.fresh -> "Conectando…"; app.route == "wifi" -> "Wi‑Fi"; app.route == "telegram" -> "Telegram"; else -> "Tele" },
             selected = true, icon = if (app.route == "telegram") Ic.send else Ic.wifi,
         ) { app.launch { app.refresh() } }
         if (!temp.isNaN()) FilterChip("${Math.round(temp)} °C", app.showSys, dot = if (app.showSys) null else tempColor(temp)) { app.showSys = !app.showSys }
-        FilterChip(if (shizOk) "Shizuku" else "Shizuku caído", false, dot = if (shizOk) p.ok else p.live) { app.checkShizuku() }
+        FilterChip(if (shizOk) llave else "$llave caído", false, dot = if (shizOk) p.ok else p.live) { app.checkShizuku() }
         if (!app.fresh) FilterChip("Guardado", false, icon = Ic.refresh) { app.launch { app.refresh() } }
     }
     Gap(14.dp)

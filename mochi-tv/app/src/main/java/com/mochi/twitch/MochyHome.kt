@@ -73,7 +73,11 @@ fun MochyHome(app: AppState, actions: Actions) {
     // ── estado en una sola píldora: camino, temperatura, Shizuku (tocar = detalle del sistema) ──
     val hist = s.optJSONObject("temp")?.optJSONArray("history")
     val temp = if (hist != null && hist.length() > 0) hist.optJSONArray(hist.length() - 1)?.optDouble(1) ?: Double.NaN else Double.NaN
-    val shizOk = s.optJSONObject("shizuku")?.optBoolean("ok") != false
+    val shz = s.optJSONObject("shizuku")
+    val shizOk = shz?.optBoolean("ok") != false
+    // Hija 3.2: la llave puede ser ADB de puerto fijo (TCL) en vez de Shizuku
+    val adbFijo = shz?.optString("mode") == "adb" || (shz?.optString("mode").isNullOrEmpty() && shz?.optString("adb_kind") == "fijo")
+    val llave = if (adbFijo) "ADB fijo" else "Shizuku"
     Row(
         Modifier.enter(0).clip(RoundedCornerShape(50)).background(p.surf).tap { app.showSys = !app.showSys }.padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -82,7 +86,7 @@ fun MochyHome(app: AppState, actions: Actions) {
         Text(if (app.route == "telegram") "Fuera de casa" else if (app.loading && !app.fresh) "Conectando" else "En casa", color = p.on, fontFamily = Fonts.semi, fontSize = 14.sp)
         if (!temp.isNaN()) { Dot(tempColor(temp)); Text("${Math.round(temp)}°", color = p.on, fontFamily = Fonts.semi, fontSize = 14.sp) }
         Dot(if (shizOk) p.ok else p.live)
-        Text(if (shizOk) "Shizuku" else "Sin Shizuku", color = if (shizOk) p.onVar else p.live, fontFamily = Fonts.semi, fontSize = 14.sp)
+        Text(if (shizOk) llave else "Sin $llave", color = if (shizOk) p.onVar else p.live, fontFamily = Fonts.semi, fontSize = 14.sp)
     }
     AnimatedVisibility(app.showSys, enter = expandVertically(springSoft()) + fadeIn(), exit = shrinkVertically() + fadeOut()) {
         Column { Gap(12.dp); SystemPanel(s) }

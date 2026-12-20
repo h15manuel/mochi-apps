@@ -118,7 +118,7 @@ public class MainActivity extends Activity {
     private void tick() {
         Core c = HijaService.core;
         showPairing(c);
-        status.setText("Versión " + Core.VERSION + "\nShizuku: " + (Shell.ready() ? "listo ✓ (" + Shell.lastLatencyMs + " ms)" : "sin llave")
+        status.setText("Versión " + Core.VERSION + "\nLlave: " + (Shell.ready() ? Shell.modeText() + " ✓ (" + Shell.lastLatencyMs + " ms)" : "sin llave") + (AdbLocal.fingerprint.isEmpty() || Shell.mode().equals("shizuku") ? "" : "\nHuella ADB: " + AdbLocal.fingerprint)
                 + "\nWi‑Fi: puerto " + (c == null ? "—" : c.store.cfg.optInt("lan_port", 8767))
                 + "\nAutomático: " + (c != null && c.store.cfg.optBoolean("auto_enabled") ? "activado" : "desactivado"));
         log.setText(Log.tail(14));

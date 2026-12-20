@@ -1,5 +1,28 @@
 # Mochi Hija 2.7 — una sola app para el Chromecast y la TV-Box de la pieza
 
+> **3.2 (versionCode 40), 19/12/2026: la Hija funciona sin Shizuku en teles con ADB de puerto fijo** (pedido de Nacho, para
+> instalarla también en la TCL). Protocolo 14, junto con Mochi TV 5.2.
+> - **Detecta sola qué ADB tiene la tele.** Se conecta por ADB a su propia tele (`127.0.0.1`), al puerto que diga Android
+>   (`service.adb.tcp.port`), al de `adb_port` si está puesto, y al 5555:
+>   - **puerto fijo** (responde ADB normal, como la TCL con la depuración por red): maneja la tele por ahí, sin Shizuku ni su código;
+>   - **puerto dinámico** (pide TLS: depuración inalámbrica de Android 11+) o cerrado: sigue con Shizuku, igual que antes.
+>   Si Shizuku responde se usa Shizuku, así el Chromecast y la TV-Box no cambian en nada.
+> - **La primera vez** la tele muestra «¿Permitir la depuración?»: marca **«Permitir siempre»** y toca Permitir (la huella
+>   sale en la pantalla de la Hija). La llave RSA se crea en la tele y se guarda cifrada (Vault); nunca se registra.
+> - Con ADB fijo la Hija no toca la depuración inalámbrica (esa conexión es su llave). Si la tele se reinicia y pierde el
+>   ADB por red, la Hija avisa por el bot: hay que volver a activarlo en las opciones de desarrollador.
+> - Estado: «Llave: ADB fijo (puerto 5555)» en `/estado`, en la pantalla de la Hija y en Mochi TV. Orden nueva **`/llave`**.
+>
+> **Instalar en la TCL** (una sola vez, por ADB desde otro equipo):
+> ```
+> adb connect <IP de la TCL>:5555
+> adb install MochiHija-3.2-b<n>.apk
+> adb shell pm grant com.mochi.twitch.tele android.permission.WRITE_SECURE_SETTINGS
+> adb shell monkey -p com.mochi.twitch.tele 1
+> ```
+> Acepta el aviso de depuración en la tele y vincúlala desde Mochi TV: Ajustes → Teles → **Agregar otra tele** (con su
+> propio bot de Telegram) y el código. No hace falta instalar Shizuku ni darle `shizuku_auth`.
+
 > **3.1 (versionCode 39), 17/12/2026: arreglos de seguridad**, sin cambios de funciones ni de protocolo (sigue hablando igual con Mochi TV 5.0).
 > - **Touchpad (puerto 8769):** el saludo tiene tope (256 bytes y 5 s en total); cada conexión va en su propio hilo,
 >   como mucho 2 a la vez, así alguien sin la clave ya no deja colgado al celular. Primero revisa la firma y después el id.
