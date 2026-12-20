@@ -40,6 +40,8 @@ public class PuenteProvider extends ContentProvider {
         Bundle out = new Bundle();
         try {
             Context ctx = getContext();
+            // La permission de firma deja pasar a cualquier app con la llave mochi: aquí solo Mochi Puente.
+            if (!"com.mochi.puente".equals(getCallingPackage())) throw new SecurityException("Solo Mochi Puente");
             if (!enabled(ctx)) throw new SecurityException("Claude está desactivado en Mochi TV (Ajustes › Claude)");
             Transport t = Transport.get(ctx);
             if ("teles".equals(method)) {

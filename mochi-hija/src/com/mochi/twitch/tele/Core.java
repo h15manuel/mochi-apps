@@ -1035,6 +1035,12 @@ final class Core {
                 Log.w("PUENTE", "Rechazada: " + name + " (no está en la lista de Mochi Puente)");
                 throw new SecurityException("Mochi Puente no puede pedir eso");
             }
+            if (name.equals("open_app")) {   // nada que pueda cambiar ajustes, instalar o tocar la llave
+                String p = a.optString("package").toLowerCase(java.util.Locale.ROOT);
+                if (p.contains("settings") || p.contains("packageinstaller") || p.startsWith("moe.shizuku")
+                        || p.startsWith("com.mochi.twitch") || p.equals("com.android.shell") || p.contains("adb"))
+                    throw new SecurityException("Mochi Puente no puede abrir esa app");
+            }
             if (!name.equals("state")) Log.i("PUENTE", "Orden de Claude por Mochi Puente: " + name);
         }
         switch (name) {
