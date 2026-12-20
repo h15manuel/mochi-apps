@@ -19,6 +19,7 @@ public class HijaService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        Acceso.activar(this);   // 3.4: antes de pedir el primer plano (la TCL lo permite solo con accesibilidad)
         goForeground();
         wakeLock = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hija:core");
         wakeLock.acquire();

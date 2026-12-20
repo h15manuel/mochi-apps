@@ -187,7 +187,10 @@ final class NucleoLauncher {
 
     private NucleoLauncher() { }
 
+    private static Context app;
+
     static void init(Context ctx) {
+        app = ctx.getApplicationContext();
         apk = ctx.getApplicationInfo().sourceDir;
         uid = android.os.Process.myUid();
         try {
@@ -209,6 +212,8 @@ final class NucleoLauncher {
         String pkg = "com.mochi.twitch.tele";
         StringBuilder done = new StringBuilder();
         if (Shell.run("pm grant " + pkg + " android.permission.WRITE_SECURE_SETTINGS", 10).ok()) done.append("ajustes ");
+        // 3.4: con WRITE_SECURE_SETTINGS ya puesto, la accesibilidad vacía (TCL: primer plano y sin congelar). Por la API, no por shell.
+        if (app != null && Acceso.activar(app)) done.append("accesibilidad ");
         if (!Shell.run("dumpsys deviceidle whitelist", 10).text().contains(pkg)
                 && Shell.run("dumpsys deviceidle whitelist +" + pkg + " >/dev/null", 10).ok()) done.append("batería ");
         Shell.run("am set-standby-bucket " + pkg + " active", 10);

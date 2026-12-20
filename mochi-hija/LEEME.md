@@ -1,5 +1,16 @@
 # Mochi Hija 2.7 — una sola app para el Chromecast y la TV-Box de la pieza
 
+> **3.4 (versionCode 43), 20/12/2026: la TCL ya no bloquea ni congela a la Hija.** Sin cambios de protocolo.
+> - **El problema:** en la TCL, `TclAppBoot` no dejaba que la Hija pusiera su notificación fija si había arrancado sola
+>   (`start_foreground`, motivo `default_forbid`), y a los pocos minutos `FreezeManager` la congelaba. Congelada, no lanzaba el núcleo.
+> - **La causa** (leída en el código de la tele, `tcl-service.jar`): las dos cosas se saltan si el paquete figura en
+>   `enabled_accessibility_services`. La lista blanca normal de TCL llega desde su nube y no se puede tocar.
+> - **El arreglo:** la Hija trae un servicio de accesibilidad **vacío** (`Acceso`): no recibe eventos, no lee la pantalla,
+>   no hace gestos ni teclas, y solo el sistema lo puede conectar. La Hija se activa sola con `WRITE_SECURE_SETTINGS`
+>   (al abrir su servicio y cuando el núcleo le da los permisos), por la API de ajustes y sin tocar las otras apps de la lista.
+> - Probado a mano en la TCL antes de programarlo: con la Hija en la lista, `isForeground=true` y sin congelarse.
+> - En las otras teles no cambia nada: el ajuste no les molesta y el sistema solo abre la Hija al encender.
+
 > **3.3 (versionCode 42), 20/12/2026: núcleo propio, la Hija deja de necesitar Shizuku** (pedido de Nacho). Protocolo 14
 > (solo se agregan datos al estado; Mochi TV no cambia todavía). Plan completo en `docs/NUCLEO-MOCHI-HIJA.md`.
 > - **El núcleo** es un proceso de la propia Hija que corre con los permisos de ADB (usuario shell), como hacía el servidor
