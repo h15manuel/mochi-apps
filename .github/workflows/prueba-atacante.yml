@@ -1,9 +1,14 @@
 name: Prueba de seguridad (app atacante)
 
-# Solo a mano. Compila la app de prueba que intenta usar Mochi Hija sin permiso (pruebas/atacante).
+# A mano, o al subir cambios de la prueba a una rama (nunca en main). Compila la app de prueba que intenta usar Mochi Hija sin permiso (pruebas/atacante).
 # Se firma con una llave de prueba creada en el momento (nunca con mochi) y queda como artefacto, sin release.
 on:
   workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths:
+      - "pruebas/atacante/**"
+      - ".github/workflows/prueba-atacante.yml"
 
 permissions:
   contents: read
