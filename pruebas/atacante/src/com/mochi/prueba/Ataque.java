@@ -16,7 +16,7 @@ import java.net.Socket;
 
 /**
  * Prueba de seguridad del núcleo (docs/NUCLEO-MOCHI-HIJA.md, 6). Se dispara con:
- *   adb shell am broadcast -n com.mochi.prueba.atacante/.Ataque
+ *   adb shell am broadcast -n com.mochi.prueba.atacante/com.mochi.prueba.Ataque
  * y escribe en logcat (etiqueta «ATAQUE») una línea por intento: BLOQUEADO es lo esperado, FALLA_SEGURIDAD es un problema.
  */
 public class Ataque extends BroadcastReceiver {
