@@ -130,8 +130,16 @@ de Mochi Puente. La Hija acepta órdenes **solo** de dos emisores:
 - Ninguna de las dos llega como shell libre: la Hija traduce cada acción a una orden fija con argumentos validados
   (paquetes con `Apps.checkPkg`, números con rango, enlaces con lista blanca), y recién eso pasa al núcleo.
 - Cada orden de Puente queda en el registro de la Hija con su origen («Puente»), y Mamá puede ver las últimas.
-- **Por decidir con Nacho:** las órdenes que hoy escribe él directo en el bot de Telegram de cada tele (`/estado`,
-  `/llave`…). Con la regla «nadie más», quedarían solo las de consulta o pasarían por Mamá.
+- **Decidido con Nacho (20/12/2026): las órdenes escritas a mano en el bot de Telegram no se usan.** Nacho maneja todo
+  desde Mochi TV; Telegram es solo uno de los canales por donde Mamá le habla a la Hija (junto con el Wi-Fi), y las
+  órdenes viajan firmadas. Por eso, en la Fase 1:
+  - `Bot.java` deja de ejecutar órdenes escritas por una persona (`/apagar`, `/encender`, `/adb`, `/llave`, `/twitch_agregar`,
+    `/auto`, etc.; hoy son unas 25). Si alguien escribe en el chat, la Hija no hace nada: como mucho responde que
+    ahora todo se maneja desde Mochi TV.
+  - Se mantiene solo lo que usa Mamá: los mensajes firmados y cifrados (órdenes, estado, capturas, avisos).
+  - Así, quien consiga el token del bot o entre al chat ya no puede manejar la tele a mano. El único camino son los
+    mensajes firmados con la `mailbox_key`, que solo tienen Mamá y, con su clave propia, el módulo de Puente.
+  - Si algún día hace falta una consulta a mano (`/estado`), se agrega aparte y de solo lectura.
 
 ## 4. Fases (ninguna tele queda sin control)
 
@@ -156,7 +164,7 @@ Todo lo que toca Hija, Mamá y protocolo va en **un solo commit**, como pide `pr
 | B | `NucleoProvider.java`, `NucleoClient.java` (nuevos), manifiesto | Entrega del Binder, revisión de uid, `linkToDeath`, `NucleoProcess extends Process`. |
 | C | `NucleoLauncher.java` (nuevo), `AdbLocal.java` | Orden de lanzamiento 0 → 1 → 2 → 3. `AdbLocal` pasa a lanzador (con modo transporte de respaldo). |
 | D | `Shell.java`, `Touchpad.java`, `Teclas.java` | Orden de caminos, `newProcess(argv)`, textos «Núcleo». |
-| E | `Core.java`, `Llave.java`, `Bot.java`, `MainActivity.java`, `HijaService.java` | Estado `llave`, ajuste `nucleo`, avisos, revisión diaria de llaves, versión y `LEEME.md`. |
+| E | `Core.java`, `Llave.java`, `Bot.java`, `MainActivity.java`, `HijaService.java` | Estado `llave`, ajuste `nucleo`, avisos, revisión diaria de llaves, `Bot.java` sin órdenes escritas a mano (3.7), versión y `LEEME.md`. |
 | F | `AdbTls.java`, `AdbPair.java`, `Spake2.java`, `Der.java` (nuevos), `Lan.java` | TLS, certificado DER, SPAKE2, orden `adb_pair` solo por Wi-Fi, vectores de BoringSSL en Actions. |
 | G | `mochi-tv/` (`AppState.kt`, `HomeScreen.kt`, `MochyHome.kt`, `Avisos.java`, `SettingsScreen.kt`, `LlaveSheet.kt` nuevo) | Estado, interruptor, hoja «Activar la llave», avisos, `PROTO`. |
 | H | `protocolo/PROTOCOLO.md`, `protocolo/CLAUDE.md` | Protocolo 15, `state.llave`, `set nucleo`, `adb_pair`, regla «sin órdenes libres», emisor «Puente» con su lista de acciones. |
