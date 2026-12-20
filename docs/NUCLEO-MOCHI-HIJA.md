@@ -16,8 +16,8 @@ Antes de tocar código, leer también `protocolo/CLAUDE.md`: el cambio toca Moch
 - **TCL, `start_foreground` bloqueado (`TclAppBoot`, `default_forbid`) y la Hija congelada (`FreezeManager`): causa
   encontrada y arreglo en la Hija 3.4.** Las dos cosas se saltan si el paquete está en `enabled_accessibility_services`
   (código de `tcl-service.jar`; la lista blanca normal viene de la nube de TCL). La Hija trae un servicio de accesibilidad
-  vacío (`Acceso`) y se activa sola. Probado a mano en la tele: primer plano permitido y sin congelar. Falta probarlo
-  con un reinicio.
+  vacío (`Acceso`) y se activa sola. **✅ Probado con reinicio (Hija 3.4 b88, 20/12/2026):** tras encender, la Hija
+  vuelve sola, el núcleo se lanza solo y a los 8 min sigue en primer plano y sin congelar; ningún `default_forbid`.
 - **Las IP de las teles cambian** (DHCP): el 20/12/2026 la TCL pasó de 192.168.1.8 a 192.168.1.5. Pendiente: que Mochi TV
   no dependa de la IP guardada (`cfg_lan`) y la vuelva a encontrar sola. Las IP de esta tabla son solo de referencia.
 - **Pruebas:** se hacen en la TCL y la TV-Box. El Chromecast queda para la **prueba final**: se formatea y se prueba
@@ -209,7 +209,7 @@ Riesgos y mitigaciones:
 
 ## 4. Fases (ninguna tele queda sin control)
 
-Estado: **Fase 1 en curso** (Hija 3.3 b87 y Mamá 5.3 probados en TCL y TV-Box; Hija 3.4 arregla el `start_foreground` de la TCL, falta probarla con reinicio).
+Estado: **Fase 1 en curso** (Hija 3.3 b87 y Mamá 5.3 probados en TCL y TV-Box; Hija 3.4 arregla el `start_foreground` de la TCL, probada con reinicio).
 Fase 0 en curso (P1 a P4 hechas, P5 y P6 pendientes). Ninguna fase está cerrada todavía.
 
 | Fase | Versión | Qué llega | Dónde se prueba |
