@@ -17,7 +17,7 @@ Para Mochi Hija 3.3 (núcleo propio, sin Shizuku). El protocolo sigue en el 14: 
   código de 6 números de la tele; las claves nunca pasan por ADB ni salen en la respuesta. Mismo camino que la pantalla
   (J-PAKE + AES-GCM, solo Wi‑Fi de casa e IPs privadas). Sin IP busca la tele en el Wi‑Fi. Contesta «ok: vinculada …»
   o «error: …». `vincular_modo`: `dar` (tele nueva) o `traer` (claves desde tu tele). Con `dar`, si ya tienes una tele,
-  la nueva se agrega sin bot (solo Wi‑Fi):
+  la nueva se agrega sin bot (solo Wi‑Fi). No uses `--foreground` en el broadcast (el límite baja a 10 s):
   `adb shell am broadcast -n com.mochi.twitch/.SetupReceiver -a com.mochi.twitch.VINCULAR --es vincular_codigo 123456 --es vincular_modo dar [--es vincular_ip 192.168.1.20]`
 
 ## 5.2

@@ -247,6 +247,8 @@ object Vincular {
      * Sin [ip] busca la tele en el Wi‑Fi (mDNS y, si no aparece, recorriendo la red). Devuelve «ok: …» o «error: …».
      */
     fun headless(ctx: Context, code: String, ip: String?, give: Boolean): String {
+        // Tope de 50 s en total: el broadcast en segundo plano muere a los 60 s. Antes de cada paso largo revisas lo que queda.
+        val deadline = System.currentTimeMillis() + 50_000
         val label = if (give) "dar" else "traer"
         return try {
             if (!code.matches(Regex("\\d{6}"))) throw Exception("El código tiene 6 números")
@@ -254,7 +256,8 @@ object Vincular {
             val t = Transport.get(ctx)
             val slot = t.activeSlot()
             val h = t.on(slot) {
-                val addr = if (ip.isNullOrBlank()) findTele(ctx, if (give) "recibir" else "entregar") else parseAddress(ip)
+                val addr = if (ip.isNullOrBlank()) findTele(ctx, if (give) "recibir" else "entregar", deadline) else parseAddress(ip)
+                checkTime(deadline)
                 // igual que «Vincular tele nueva»: si ya hay una tele con claves, la nueva se AGREGA (sin bot: solo Wi‑Fi)
                 val add = give && t.on(Transport.MAIN) { t.pref("key").length >= 32 }
                 pairWith(t, give, addr, code, add, "", "") { }
@@ -263,14 +266,21 @@ object Vincular {
             Bitacora.i("VINCULAR", "por ADB ($label): vinculada " + h.name)   // solo el resultado, nunca claves
             "ok: vinculada " + h.name
         } catch (e: Exception) {
-            val why = (e.message ?: "No se pudo vincular").take(160)
+            // si la respuesta de la tele no es JSON válido, no repites nada de lo que mandó
+            val why = if (e is org.json.JSONException) "respuesta inválida de la tele" else (e.message ?: "No se pudo vincular").take(160)
             Bitacora.w("VINCULAR", "por ADB ($label) falló: $why")
             "error: $why"
         }
     }
 
+    /** Si quedan menos de 5 s del tope de [headless], corta con un error claro. */
+    private fun checkTime(deadline: Long) {
+        if (deadline - System.currentTimeMillis() < 5000) throw Exception("se acabó el tiempo, prueba otra vez con vincular_ip")
+    }
+
     /** Busca UNA tele que muestre código en [mode]. Si hay más de una, no adivina: pide la IP. */
-    private fun findTele(ctx: Context, mode: String): String {
+    private fun findTele(ctx: Context, mode: String, deadline: Long): String {
+        checkTime(deadline)
         val found = java.util.concurrent.ConcurrentHashMap<String, Tele>()
         val f = Finder(ctx) { tele -> if (tele.mode == mode) found[tele.address] = tele }
         f.start()
@@ -279,7 +289,7 @@ object Vincular {
             while (found.isEmpty() && System.currentTimeMillis() < until) Thread.sleep(250)
             Thread.sleep(if (found.isEmpty()) 0 else 1000)   // un ratito más, por si hay otra
         } finally { f.stop() }
-        if (found.isEmpty()) sweep(ctx) { tele -> if (tele.mode == mode) found[tele.address] = tele }
+        if (found.isEmpty()) { checkTime(deadline); sweep(ctx) { tele -> if (tele.mode == mode) found[tele.address] = tele } }
         return when (found.size) {
             0 -> throw Exception(if (mode == "recibir") "no encontré una tele nueva mostrando código (pásame vincular_ip)" else "no encontré la tele mostrando código (en la tele toca «Vincular un celular» o pásame vincular_ip)")
             1 -> found.keys.first()
