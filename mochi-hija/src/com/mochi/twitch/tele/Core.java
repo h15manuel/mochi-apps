@@ -157,7 +157,9 @@ final class Core {
             if (!ok && !warned && System.currentTimeMillis() - downSince > 90_000) {
                 warned = true;
                 try { telegram.event("shizuku", new JSONObject().put("ok", false).put("mode", lastMode)); } catch (Exception ignored) { }
-                notify("adb".equals(lastMode)
+                notify("nucleo".equals(lastMode)
+                        ? "⚠️ Se cayó el núcleo de la tele: intento encenderlo otra vez solo (con el ADB de la tele o Shizuku)."
+                        : "adb".equals(lastMode)
                         ? "⚠️ Se cortó el ADB de la tele (puerto " + AdbLocal.port + "): no se puede controlar. Si la tele se reinició, vuelve a activar la depuración por red (ADB) en sus opciones de desarrollador."
                         : "⚠️ Shizuku no responde: la tele no se puede controlar."
                         + (store.secrets.optString("shizuku_auth", "").isEmpty() ? "" : " Intento iniciarlo solo;")
@@ -967,7 +969,7 @@ final class Core {
         out.put("security", new JSONObject().put("adb_open_until", st.optLong("adb_open_until") / 1000)
                 .put("adb_lock", cfg.optBoolean("adb_lock", true)).put("sealed", true)
                 .put("nucleo", cfg.optBoolean("nucleo", true)).put("nucleo_on", NucleoClient.alive())
-                .put("nucleo_via", NucleoLauncher.via));   // 3.3 (proto 15)
+                .put("nucleo_via", NucleoLauncher.via).put("bot_orders", cfg.optBoolean("bot_orders", false)));   // 3.3
         out.put("now", now);
         out.put("twitch_web", twitchWebState());
         out.put("lista_at", cfg.optLong("lista_at"));

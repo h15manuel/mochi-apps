@@ -1,5 +1,14 @@
 # Cambios de Mochi TV
 
+## 5.3
+
+Para Mochi Hija 3.3 (núcleo propio, sin Shizuku). El protocolo sigue en el 14: todo es agregado y funciona con Hijas viejas.
+
+- En Inicio la llave dice **«Núcleo»** cuando la tele usa el motor propio de Mochi Hija.
+- En Ajustes de la tele (solo con Hija 3.3 o más nueva): **«Núcleo propio»** (encendido por defecto; al apagarlo vuelve
+  Shizuku) y **«Órdenes escritas en el bot»** (apagado: el bot de Telegram de la tele solo manda avisos).
+- Aviso nuevo: «Se cayó el núcleo de la tele» / «Volvió el núcleo de la tele».
+
 ## 5.2
 
 Protocolo 14 (Mochi Hija 3.2). En Inicio, la llave de la tele se muestra como «Shizuku» o «ADB fijo» (teles como la TCL, que la Hija maneja por ADB de puerto fijo sin Shizuku). El aviso de llave caída dice qué hacer en cada caso. Con una Hija vieja todo se ve como antes.

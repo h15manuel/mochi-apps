@@ -726,7 +726,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     }
 
     // ajustes propios de cada aparato: no se pasan de una tele a otra
-    private val ownKeys = listOf("device_name", "pieza_mode", "pieza_resume", "memory_guard", "memory_guard_max", "guard_keep", "kick_package", "twitch_web", "twitch_web_mode", "twitch_web_chat")
+    private val ownKeys = listOf("device_name", "pieza_mode", "pieza_resume", "memory_guard", "memory_guard_max", "guard_keep", "kick_package", "twitch_web", "twitch_web_mode", "twitch_web_chat", "nucleo", "bot_orders")
     private var restoreArmed = ""
     private var restoreArmedAt = 0L
 

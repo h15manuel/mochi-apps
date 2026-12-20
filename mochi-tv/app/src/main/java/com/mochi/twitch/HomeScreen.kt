@@ -72,7 +72,7 @@ fun HomeScreen(app: AppState, actions: Actions) {
     val shizOk = shz?.optBoolean("ok") != false
     // Hija 3.2: la llave puede ser ADB de puerto fijo (TCL) en vez de Shizuku
     val adbFijo = shz?.optString("mode") == "adb" || (shz?.optString("mode").isNullOrEmpty() && shz?.optString("adb_kind") == "fijo")
-    val llave = if (adbFijo) "ADB fijo" else "Shizuku"
+    val llave = if (shz?.optString("mode") == "nucleo" || shz?.optBoolean("nucleo") == true) "Núcleo" else if (adbFijo) "ADB fijo" else "Shizuku"   // Hija 3.3
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         FilterChip(
             when { app.loading && !app.fresh -> "Conectando…"; app.route == "wifi" -> "Wi‑Fi"; app.route == "telegram" -> "Telegram"; else -> "Tele" },

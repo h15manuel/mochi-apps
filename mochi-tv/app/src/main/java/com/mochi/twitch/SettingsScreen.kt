@@ -117,6 +117,7 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
     val pz = s?.optJSONObject("pieza")
     val g = s?.optJSONObject("guard")
     val peers = s?.optJSONObject("peers")   // Hija 2.11+
+    val sec = s?.optJSONObject("security")   // Hija 3.3+: trae «nucleo» y «nucleo_on»
     val tw = s?.optJSONObject("twitch_web")   // Hija 2.24+
     if (pz != null && g != null) {
         Section(
@@ -235,6 +236,15 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
                     var max by remember(g.optInt("max", 3)) { mutableIntStateOf(g.optInt("max", 3)) }
                     MSlider("Apps en segundo plano", max, 1..6, "", { max = it }) { app.setCfg("memory_guard_max", max, "Máximo $max apps en segundo plano") }
                     if (g.optString("text").isNotEmpty()) Sub("Ahora: " + g.optString("text"), maxLines = 3)
+                }
+                if (sec != null && sec.has("nucleo")) {   // Mochi Hija 3.3+
+                    OptionRow("Núcleo propio", "La tele se maneja con el motor propio de Mochi Hija, sin Shizuku. " +
+                        (if (sec.optBoolean("nucleo_on")) "Funcionando." else "Todavía no arranca.")) {
+                        MSwitch(app.cfg("nucleo", sec.optBoolean("nucleo", true))) { on -> app.setCfg("nucleo", on, if (on) "Núcleo propio activado" else "Núcleo propio desactivado: vuelve Shizuku") }
+                    }
+                    OptionRow("Órdenes escritas en el bot", "Si está apagado, el bot de Telegram de esta tele solo manda avisos: todo se maneja desde aquí (y con Claude por Mochi Puente).") {
+                        MSwitch(app.cfg("bot_orders", sec.optBoolean("bot_orders", false))) { on -> app.setCfg("bot_orders", on, if (on) "El bot acepta órdenes escritas" else "El bot solo manda avisos") }
+                    }
                 }
                 if (app.canBackup) {
                     Gap(14.dp)
