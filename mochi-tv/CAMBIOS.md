@@ -13,6 +13,12 @@ Para Mochi Hija 3.3 (núcleo propio, sin Shizuku). El protocolo sigue en el 14: 
   enlaces, buscar, teclas, volumen, prender, apagar, automático y capturas. Nunca claves, vincular, instalar ni ajustes.
   Solo puede pedirlo una app firmada con la llave `mochi`, y la tele vuelve a revisar la lista. Interruptor
   **«Claude (Mochi Puente)»** en Ajustes.
+- **Vincular por ADB, sin tocar la pantalla del celular.** Solo el shell puede mandarlo (permiso DUMP). Entra solo el
+  código de 6 números de la tele; las claves nunca pasan por ADB ni salen en la respuesta. Mismo camino que la pantalla
+  (J-PAKE + AES-GCM, solo Wi‑Fi de casa e IPs privadas). Sin IP busca la tele en el Wi‑Fi. Contesta «ok: vinculada …»
+  o «error: …». `vincular_modo`: `dar` (tele nueva) o `traer` (claves desde tu tele). Con `dar`, si ya tienes una tele,
+  la nueva se agrega sin bot (solo Wi‑Fi):
+  `adb shell am broadcast -n com.mochi.twitch/.SetupReceiver -a com.mochi.twitch.VINCULAR --es vincular_codigo 123456 --es vincular_modo dar [--es vincular_ip 192.168.1.20]`
 
 ## 5.2
 

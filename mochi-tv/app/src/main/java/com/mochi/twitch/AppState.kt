@@ -1083,40 +1083,12 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         pairBusy = true; pairDone = false; pairMsg = "Conectando con la tele…"
         scope.launch {
             try {
-                var newSlot: String? = null
-                val msg = withContext(Dispatchers.IO) {
-                    val addr = Vincular.parseAddress(address)
-                    val hi = Vincular.hello(addr)
-                    if (give && hi.optString("mode") != "recibir") throw Exception("Esa tele ya tiene claves. Para pasárselas a este celular usá «Traer las claves desde mi tele».")
-                    if (!give && hi.optString("mode") != "entregar") throw Exception("En la tele tocá «Vincular un celular» para que muestre el código.")
-                    if (give && add) {
-                        // OTRA tele: su propio bot y su propia clave del buzón; se agrega a la lista sin tocar las demás
-                        val bundle = Vincular.bundleForExtraTv(t, botToken)
-                        val name = addName.trim().ifEmpty { hi.optString("device").ifEmpty { "Tele " + (devices.size + 1) } }
-                        val r = Vincular.exchange(addr, code, JSONObject().put("claves", bundle)) { m -> scope.launch { pairMsg = m } }
-                        val slot = t.addDevice(name)
-                        Vincular.afterGiveExtra(t, slot, bundle, r.optString("address").ifEmpty { addr })
-                        t.on(slot) { notePairedHija(r.optString("version"), trusted = true) }
-                        t.renameDevice(slot, name)
-                        newSlot = slot
-                        if (bundle.optString("telegram_token").isEmpty()) "$name agregada ✦ Funciona por Wi‑Fi. Para usarla fuera de casa le falta su bot."
-                        else "$name agregada ✦ Con su propio bot. Agregá ese bot como administrador del canal privado para manejarla fuera de casa."
-                    } else if (give) {
-                        val bundle = Vincular.bundleForNewTv(t)
-                        if (bundle.optString("mailbox_key").length < 32) throw Exception("Este celular no tiene claves para darle a la tele")
-                        val r = Vincular.exchange(addr, code, JSONObject().put("claves", bundle)) { m -> scope.launch { pairMsg = m } }
-                        Vincular.afterGive(t, r.optString("address").ifEmpty { addr })
-                        notePairedHija(r.optString("version"), trusted = true)
-                        if (bundle.optString("telegram_token").isEmpty()) "Tele vinculada ✦ Funciona por Wi‑Fi. Para que funcione fuera de casa, primero copiá las claves de tu tele actual (le falta el bot de la tele)."
-                        else "Tele vinculada ✦ Ya tiene todas sus claves y quedó funcionando."
-                    } else {
-                        val r = Vincular.exchange(addr, code, JSONObject().put("pedir", true)) { m -> scope.launch { pairMsg = m } }
-                        Vincular.afterReceive(t, r.getJSONObject("claves"), r.optString("address").ifEmpty { addr })
-                        notePairedHija(hi.optString("name"), trusted = false)
-                        if (t.telegramReady()) "Listo ✦ Este celular tiene las claves de la tele."
-                        else "Listo ✦ Ya funciona en casa. Para usarlo fuera de casa importá tu copia cifrada (trae el bot de Mochi TV)."
-                    }
+                // 5.3: el mismo camino que usa la vinculación por ADB (Vincular.pairWith)
+                val h = withContext(Dispatchers.IO) {
+                    Vincular.pairWith(t, give, address, code, add, addName, botToken) { m -> scope.launch { pairMsg = m } }
                 }
+                val msg = h.msg
+                val newSlot = h.newSlot
                 pairMsg = msg; pairDone = true
                 teles = emptyMap()
                 devices = t.devices()
@@ -1128,16 +1100,6 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
             }
             pairBusy = false
         }
-    }
-
-    /**
-     * 5.1: la vinculación dice qué Mochi Hija es. Desde la 2.26 (protocolo 13) entiende el sobre cifrado: así la primera
-     * orden después de vincular ya va cifrada, sin esperar a que un «state» sin cifrar diga el protocolo.
-     * trusted: viene del mensaje final cifrado con el código (`version`); el nombre de «hola» no, y solo puede subirlo.
-     */
-    private fun notePairedHija(version: String, trusted: Boolean) {
-        val v = version.removePrefix("Mochi Hija").removePrefix("hija").trim()
-        if (v.isNotEmpty() && v[0].isDigit() && Updater.cmp(v, "2.26") >= 0) t.noteProto(Transport.SEAL_PROTO, trusted)
     }
 
     // ── copia cifrada ────────────────────────────────────────────────────────
