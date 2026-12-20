@@ -14,7 +14,7 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "3.5.0";
+    static final String VERSION = "3.5.1";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
     static final int PROTO = 15;
     final Store store;
@@ -382,8 +382,27 @@ final class Core {
      * Es una orden explícita, así que vale también con «Tele compartida»: despierta el aparato y le pide a la tele que
      * se prenda en esta entrada (One Touch Play). En el Chromecast activa HDMI‑CEC si hacía falta y lo apaga después.
      */
+    /** 3.5.1: ¿la Hija corre en la propia tele (TCL)? Ahí no hay HDMI-CEC hacia sí misma: se usan las teclas. */
+    static boolean soyLaTele() {
+        if (soyLaTele == null) {
+            String t = "";
+            try { t = String.valueOf(Class.forName("android.os.SystemProperties").getMethod("get", String.class).invoke(null, "ro.hdmi.device_type")); }
+            catch (Exception ignored) { }
+            soyLaTele = t.equals("0") || t.startsWith("0,");
+        }
+        return soyLaTele;
+    }
+    private static Boolean soyLaTele;
+
     void tvOn(String why) {
         if (tvOnBusy || alarmBusy) return;
+        if (soyLaTele()) {
+            Device.lastWakeAt = android.os.SystemClock.elapsedRealtime();
+            Shell.run("input keyevent 224", 5);   // KEYCODE_WAKEUP
+            Log.i("PRENDER", "Pantalla prendida (" + why + ")");
+            result("📺 Tele prendida (" + why + ")");
+            return;
+        }
         tvOnBusy = true;
         tvOnAt = android.os.SystemClock.elapsedRealtime();
         pieza.holdFor(75_000);   // despertar + orden (hasta ~25 s) + espera (30 s) + arranque de la tele
@@ -442,6 +461,18 @@ final class Core {
      */
     void tvOff(String why) {
         if (tvOnBusy || alarmBusy) return;
+        if (soyLaTele()) {
+            device.home();                      // que no quede un directo sonando detrás
+            peers.clearMine();
+            synchronized (store) { store.st.remove("confirmed_channel"); store.st.remove("kick_confirmed"); }
+            store.saveState();
+            Device.lastSleepAt = android.os.SystemClock.elapsedRealtime();
+            Shell.run("input keyevent 223", 5);   // KEYCODE_SLEEP
+            if (!pieza.enabled()) pauseForManualUse();
+            Log.i("APAGAR", "Tele apagada (" + why + ")");
+            result("🌙 Tele apagada (" + why + ")");
+            return;
+        }
         tvOnBusy = true;
         try {
             synchronized (device.lock) {

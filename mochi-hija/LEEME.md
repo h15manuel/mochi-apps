@@ -1,5 +1,9 @@
 # Mochi Hija 2.7 — una sola app para el Chromecast y la TV-Box de la pieza
 
+> **3.5.1 (versionCode 48), 20/12/2026: prender y apagar en la propia tele.** En una tele con Android (TCL,
+> `ro.hdmi.device_type=0`) no hay HDMI-CEC hacia sí misma: `tv_on`/`tv_off` usan WAKEUP/SLEEP directo. Antes `apagar_tele`
+> decía «Apagando…» y no hacía nada.
+
 > **3.5.0 (versionCode 47, proto 15), 20/12/2026: Puente directo (en prueba).** Ver `docs/PUENTE-DIRECTO.md`.
 > - La tele se conecta sola al conector de Mochi Puente (Cloudflare) si Mochi TV le dio un **boleto** firmado
 >   (`puente_boleto`). Su llave ECDSA vive en el Keystore de la tele (`puente_pub` la entrega); nunca sale.
