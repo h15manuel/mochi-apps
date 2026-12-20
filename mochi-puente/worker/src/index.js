@@ -9,9 +9,10 @@
 import { DurableObject } from "cloudflare:workers";
 import * as mochy from "./modulos/mochy.js";
 import * as youtube from "./modulos/youtube.js";
+import * as puente from "./modulos/puente.js";
 
-const MODULOS = [mochy, youtube];
-const VERSION = "1.0.0";
+const MODULOS = [puente, mochy, youtube];
+const VERSION = "1.1.0";
 const PROTOCOLOS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const ESPERA_MS = 25_000;
 

@@ -163,7 +163,7 @@ public class Servicio extends Service {
                 return new JSONObject();
             }
             case "info":
-                return new JSONObject().put("version", BuildInfo.VERSION).put("mochy", Mochy.vinculado(this));
+                return Modulos.resumen(this);
         }
         throw new IllegalArgumentException("Orden desconocida: " + op + " (actualiza Mochi Puente)");
     }

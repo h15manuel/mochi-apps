@@ -124,6 +124,17 @@ final class Mochy {
         throw new IOException("Mochy Music no respondió. Ábrelo una vez a mano.");
     }
 
+    /** Prueba si el control remoto de Mochy contesta, sin abrir Mochy. */
+    static Respuesta probar(Context c) throws Exception {
+        if (!vinculado(c)) throw new IOException("Sin vincular");
+        Respuesta r = firmada(c, puerto(c), "GET", "/now", null);
+        if (r.estado == 401 && "clock".equals(r.cabeceras.get("x-mochy-reason")) && r.cabeceras.get("x-mochy-time") != null) {
+            desfase = Long.parseLong(r.cabeceras.get("x-mochy-time")) - System.currentTimeMillis();
+            r = firmada(c, puerto(c), "GET", "/now", null);
+        }
+        return r;
+    }
+
     private static int puerto(Context c) { return prefs(c).getInt("mochy_puerto", PUERTO_MOCHY); }
 
     private static Respuesta firmada(Context c, int puerto, String metodo, String ruta, byte[] cuerpo) throws IOException {

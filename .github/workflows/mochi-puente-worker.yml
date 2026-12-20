@@ -1,14 +1,15 @@
 name: Mochi Puente (conector en Cloudflare)
 
 # Publica el conector MCP (mochi-puente/worker) en Cloudflare Workers.
-# Solo desde main o a mano. Usa estos secretos de GitHub (Settings › Secrets › Actions):
+# Desde main y desde la rama de prueba (sin secretos solo avisa y no publica). configurar.sh lo vuelve a correr
+# con «gh run rerun» después de guardar los secretos. Usa estos secretos de GitHub (Settings › Secrets › Actions):
 #   CLOUDFLARE_API_TOKEN   token de Cloudflare con la plantilla «Edit Cloudflare Workers»
 #   CLOUDFLARE_ACCOUNT_ID  id de tu cuenta de Cloudflare
 #   MOCHI_PUENTE_MCP_KEY   clave larga y al azar que va en la dirección del conector de Claude
 #   MOCHI_PUENTE_PHONE_KEY clave larga y al azar que se escribe en la app Mochi Puente
 on:
   push:
-    branches: [main]
+    branches: [main, "claude/mochi-puente"]
     paths:
       - "mochi-puente/worker/**"
       - ".github/workflows/mochi-puente-worker.yml"

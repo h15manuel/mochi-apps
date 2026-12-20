@@ -4,7 +4,7 @@
 de Hola Soy Germán») y Claude maneje las apps del celular, sin ADB ni depuración.
 
 - Paquete `com.mochi.puente` · Celular (A55) · Android 12 o más nuevo.
-- Versión **1.0** (en prueba, rama `claude/mochi-puente`).
+- Versión **1.1** (en prueba, rama `claude/mochi-puente`).
 
 ## Cómo funciona
 ```
@@ -32,22 +32,29 @@ Claude ──MCP──▶ Conector en Cloudflare (mochi-puente/worker) ──Web
 | `mis_favoritas`, `mas_escuchadas`, `artistas_favoritos`, `mis_playlists`, `canciones_de_playlist`, `historial`, `buscar_en_mi_biblioteca` | |
 
 ## Ponerlo en marcha (una vez)
-1. **Cloudflare** (gratis): crea una cuenta. En *My Profile › API Tokens* crea un token con la plantilla
-   **Edit Cloudflare Workers**. Copia también tu *Account ID* (aparece en la página de Workers).
-2. **Secretos de GitHub** (Settings › Secrets and variables › Actions), nunca en el repo:
-   - `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID`.
-   - `MOCHI_PUENTE_MCP_KEY`: una clave larga al azar (mínimo 24 caracteres).
-   - `MOCHI_PUENTE_PHONE_KEY`: otra clave larga al azar, distinta.
-3. En Actions corre **«Mochi Puente (conector en Cloudflare)»** (o se corre solo al llegar a `main`).
-   El aviso final dice la dirección, algo como `https://mochi-puente.tu-cuenta.workers.dev`.
-4. **En Claude:** Ajustes › Conectores › Agregar conector personalizado, con la dirección
-   `https://mochi-puente.tu-cuenta.workers.dev/mcp/<MOCHI_PUENTE_MCP_KEY>`.
-5. **En el celular:** instala Mochi Puente, escribe la dirección del Worker y la `MOCHI_PUENTE_PHONE_KEY`, Guardar.
-6. **Vincular con Mochy:** en Mochy, *Integración de dispositivos › Añadir dispositivo*; escribe el
-   «Código de modo vinculación» en Mochi Puente › Vincular.
-7. Activa los permisos de la pantalla (notificaciones, **mostrar sobre otras apps** para que pueda abrir
-   Mochy y Mochi Tube solo, batería sin restricciones) y toca **Encender el puente**.
-8. Para videos: en Android, Mochi Tube tiene que estar como app para abrir los enlaces de YouTube.
+Con Claude Code en Termux (Ubuntu + ADB conectado al mismo celular):
+1. Crea en Cloudflare (gratis) un token con la plantilla **Edit Cloudflare Workers** y copia tu *Account ID*.
+2. Baja el script y córrelo **tú** (no Claude): pide las claves sin mostrarlas y hace todo lo demás.
+   ```
+   curl -fsSL https://raw.githubusercontent.com/h15manuel/mochi-apps/claude/mochi-puente/mochi-puente/configurar.sh -o ~/configurar.sh
+   bash ~/configurar.sh
+   ```
+   Guarda los 4 secretos en GitHub, publica el conector, instala la app por ADB, le carga la dirección y la
+   clave directo a la bóveda (receptor `Configurar`, solo para el shell de ADB) y deja la dirección para
+   Claude en *Descargas › mochi-puente-conector.txt*.
+3. En Claude: *Ajustes › Conectores › Agregar conector personalizado* con esa dirección. Borra el archivo.
+4. En Mochy: *Integración de dispositivos › Añadir dispositivo*; en Mochi Puente toca el módulo
+   **Mochy Music** y escribe el código. Activa los permisos que falten.
+5. En Android, Mochi Tube tiene que abrir los enlaces de YouTube (el módulo te lleva al ajuste).
+
+Contexto para Claude Code: `claude-code/CLAUDE.md` (cópialo a `~/CLAUDE.md` en el Ubuntu).
+
+## La pantalla
+- **Conector de Claude**: punto verde si está en línea; encender o apagar el puente.
+- **Módulos**: una tarjeta por app con su ícono y un punto (verde en línea, ámbar con aviso, rojo fuera).
+  Al tocarla se abre el detalle: vincular Mochy, probar, o el ajuste de enlaces de Mochi Tube.
+  Claude ve lo mismo con la herramienta `estado_puente`.
+- Para sumar una app: agregarla en `Modulos.java` y crear su módulo en `worker/src/modulos/`.
 
 ## Seguridad
 - Sin la `MCP_KEY` nadie puede usar el conector (la dirección responde 404); sin la `PHONE_KEY` nadie puede
@@ -65,5 +72,7 @@ Claude ──MCP──▶ Conector en Cloudflare (mochi-puente/worker) ──Web
   arregla `worker/src/modulos/ytmusic.js`.
 
 ## Cambios
+- **1.1** — Pantalla de módulos (ícono de cada app y si está en línea); herramienta `estado_puente`;
+  `configurar.sh` deja todo listo por ADB sin que las claves pasen por Claude; contexto para Claude Code.
 - **1.0** — Primera versión: conector MCP con módulos Mochy Music y Mochi Tube; app con vinculación,
   conexión WebSocket, firma del enlace de Mochy y copia de la biblioteca.
