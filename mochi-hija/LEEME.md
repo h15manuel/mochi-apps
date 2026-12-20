@@ -20,6 +20,7 @@
 >   Para volver a tenerlas: ajuste `bot_orders` en true.
 > - **Mochi Puente (Claude):** las órdenes que llegan de Puente vienen por Mochi TV marcadas «puente»; la Hija solo
 >   acepta las de uso diario (estado, abrir, teclas, volumen, prender/apagar, capturas) y anota cada una en el registro.
+> - Órdenes nuevas `media_volume` y `brightness` (porcentaje, 0 a 100): volumen del aparato y brillo por comando, sin abrir Ajustes.
 > - Ajuste `nucleo` (encendido por defecto). Para apagarlo: `--ez nucleo false` en `SetupReceiver`.
 > - Estado: «Llave: núcleo propio» en la pantalla de la Hija; `security.nucleo_on` / `nucleo_via` en el estado.
 >

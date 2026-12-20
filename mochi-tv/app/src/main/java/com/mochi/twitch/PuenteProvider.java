@@ -30,7 +30,7 @@ public class PuenteProvider extends ContentProvider {
     static final String ENABLED = "enabled";
     static final Set<String> OK = new HashSet<>(Arrays.asList(
             "state", "open", "open_kick", "open_url", "open_app", "apps", "search", "key", "tv_on", "tv_off", "tv_volume",
-            "toggle", "resume_auto", "shot"));
+            "media_volume", "brightness", "toggle", "resume_auto", "shot"));
 
     static boolean enabled(Context ctx) { return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(ENABLED, true); }
     static void setEnabled(Context ctx, boolean on) { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(ENABLED, on).apply(); }

@@ -1027,7 +1027,7 @@ final class Core {
      */
     static final java.util.Set<String> PUENTE_OK = new java.util.HashSet<>(java.util.Arrays.asList(
             "state", "open", "open_kick", "open_url", "open_app", "apps", "search", "key", "tv_on", "tv_off", "tv_volume",
-            "toggle", "resume_auto", "shot"));
+            "media_volume", "brightness", "toggle", "resume_auto", "shot"));
 
     JSONObject action(String name, JSONObject a) throws Exception {
         if ("puente".equals(a.optString("_via"))) {
@@ -1123,6 +1123,24 @@ final class Core {
             case "set": return setConfig(a);
             case "rotate_key": throw new IllegalStateException("La clave solo se cambia por el Wi-Fi de casa");
             case "twitch_session": throw new IllegalStateException("La sesión de Twitch solo se pasa por el Wi-Fi de casa");
+            case "media_volume": {   // 3.3: volumen del aparato (no HDMI-CEC), en porcentaje. Orden fija con número validado.
+                int level = a.getInt("level");
+                if (level < 0 || level > 100) throw new IllegalArgumentException("Volumen inválido (0 a 100)");
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\[0\\.\\.(\\d+)\\]")
+                        .matcher(Shell.run("cmd media_session volume --stream 3 --get", 8).text());
+                int max = m.find() ? Integer.parseInt(m.group(1)) : 15;
+                int v = Math.round(level * max / 100f);
+                if (!Shell.run("cmd media_session volume --stream 3 --set " + v, 8).ok()) throw new RuntimeException("Android no aceptó el volumen");
+                return new JSONObject().put("message", "🔊 Volumen del aparato en " + level + "% (" + v + " de " + max + ")");
+            }
+            case "brightness": {   // 3.3: brillo de la pantalla en porcentaje (en teles que lo permiten)
+                int level = a.getInt("level");
+                if (level < 0 || level > 100) throw new IllegalArgumentException("Brillo inválido (0 a 100)");
+                int v = Math.max(1, Math.round(level * 255 / 100f));
+                Shell.run("settings put system screen_brightness_mode 0", 6);
+                if (!Shell.run("settings put system screen_brightness " + v, 6).ok()) throw new RuntimeException("Android no aceptó el brillo");
+                return new JSONObject().put("message", "🔆 Brillo en " + level + "%");
+            }
             case "tv_volume": {
                 if (pieza.enabled()) throw new IllegalStateException("Con «Tele compartida» activado no se usa HDMI-CEC");
                 int level = a.getInt("level");
