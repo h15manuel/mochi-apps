@@ -12,6 +12,7 @@ Son **dos apps que trabajan juntas** y es la única parte del repo con esa regla
 Este archivo vale además del `CLAUDE.md` general (raíz del repo). **Regla de oro: si cambias una, adaptas la otra
 para que la entienda** (ver «Lo que SÍ cruza apps: el protocolo»). El historial de cambios está en
 `docs/HISTORIAL-MOCHI-TWITCH.md`.
+**En curso (20/12/2026):** reemplazar Shizuku por un núcleo propio de la Hija; plan y fases en `docs/NUCLEO-MOCHI-HIJA.md`.
 
 **Una sola Mochi Hija para todos los aparatos.** Lo que cambia entre aparatos son ajustes guardados en cada uno
 (`pieza_mode`, `memory_guard`, `device_name`…; ver `protocolo/PROTOCOLO.md` sección 6), nunca otra APK ni otro paquete.

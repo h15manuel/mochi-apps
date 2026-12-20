@@ -1,0 +1,171 @@
+# Núcleo de Mochi Hija: la Hija hace sola lo que hoy hace Shizuku
+
+Plan acordado con Nacho el 20/12/2026. Etapas 1 (idea) y 2 (diseño) del `CLAUDE.md` general.
+Antes de tocar código, leer también `protocolo/CLAUDE.md`: el cambio toca Mochi Hija **y** Mochi TV (Mamá).
+
+## 1. Idea
+
+**Problema de Nacho:** cada tele nueva obliga a instalar Shizuku, darle permiso, configurarlo y cuidar que arranque.
+Mucho tanteo.
+
+**Meta:** en una tele nueva solo se hace esto:
+1. Instalar Mochi Hija.
+2. Darle el permiso de ADB **una sola vez** (aviso «¿Permitir la depuración?» o código de vinculación).
+3. Poner el token del bot de Telegram y el código de vinculación de Mochi TV.
+
+Nada más. Sin Shizuku. La Hija tiene que seguir haciendo **todo** lo que hace hoy con Shizuku.
+
+**Prioridad 1, seguridad:** solo Mochi Hija puede usar los permisos de ADB. Ninguna otra app (ni el proceso `:web`
+de la misma Hija) puede usarlos, imitarla ni robarle la llave. Esta tele también la va a manejar Claude a través de
+Mochi Puente, así que nada de lo que entra por la red se ejecuta como orden libre.
+
+## 2. Qué hace Shizuku de verdad (verificado en los aparatos)
+
+Shizuku **no** crea un puerto falso. Usa ADB una vez por encendido para lanzar un proceso propio, `shizuku_server`, que
+corre como el usuario `shell` (los mismos permisos que ADB). Las apps le piden cosas a ese proceso. Después apaga la
+depuración inalámbrica y el proceso sigue vivo hasta el próximo reinicio.
+
+| Aparato | Android | Lo que se vio (20/12/2026) |
+|---|---|---|
+| TV-Box MundoGoTV (192.168.1.15) | 14, 32 bits, 2 GB | `shizuku_server` = `/system/bin/app_process32` como `shell`, 5 s después del arranque. ADB en 5555 desde el arranque, `adb_wifi_enabled=0`. El historial de ajustes muestra que **Shizuku** escribió `adb_wifi_enabled=0`, `adb_enabled=1` y `adb_allowed_connection_time=0` (las autorizaciones de ADB nunca vencen). Entra por ADB normal con su llave RSA «shizuku». La Hija instalada es la vieja `com.casita.hija` 2.26. |
+| TCL (192.168.1.8) | 11, 32 bits | ADB en 5555. Mochi Hija 3.2.1 (rama `hija-llave-adb-fijo`) ya maneja la tele sin Shizuku por ADB a `127.0.0.1:5555`: «Llave: ADB fijo (puerto 5555) ✓». |
+| Chromecast (192.168.1.5) | 14 | Sin 5555. Depuración USB prendida, inalámbrica apagada por Shizuku. **Se deja para después.** |
+
+Conclusión: lo más probable es que el fork de thedjchi, en cada encendido, prenda la depuración inalámbrica, se conecte
+con la llave que se vinculó una vez con el código, abra `tcpip 5555`, lance su servidor y apague la inalámbrica. Por eso
+la Hija necesita lo mismo: **lanzar su proceso con permisos y, cuando no hay puerto fijo, la vinculación con código.**
+Falta confirmarlo con la prueba P1 (sección 6).
+
+## 3. Diseño
+
+### 3.1 El núcleo (`mochi_nucleo`)
+- Un proceso que la Hija lanza **desde su propio APK** con permisos de `shell`, como `shizuku_server`:
+  `CLASSPATH=<apk> setsid app_process /system/bin --nice-name=mochi_nucleo com.mochi.twitch.tele.Nucleo --uid=<uid> --v=<versionCode>`.
+- Vive hasta el próximo reinicio. Sobrevive a que la Hija se cierre, se fuerce a detener o se actualice.
+  **Muere si se reinicia adbd** (`tcpip`, `usb`, apagar la depuración USB): mientras el núcleo viva, nunca se hace eso.
+  Apagar `adb_wifi_enabled` sí se puede.
+- **Actualizar la Hija no necesita ADB:** el núcleo instala el APK nuevo, la Hija nueva le pide `UPGRADE`, el núcleo viejo
+  lanza al nuevo y recién cuando el nuevo responde se apaga. La tele nunca queda sin llave.
+- Termina solo si la Hija se desinstala o se reinstala (cambia el uid) o si se lo pide la Hija (`EXIT`).
+- No escribe registros de órdenes. Solo usa `android.util.Log` con la etiqueta `mochi-nucleo`, sin órdenes ni claves.
+- Límites pensados para teles de 32 bits: pocos procesos a la vez, búferes chicos, sin juntar salidas grandes en memoria.
+
+### 3.2 Cómo hablan la Hija y el núcleo: Binder, como Shizuku
+- La Hija declara un `NucleoProvider` que solo el uid `shell` (2000) o `root` puede llamar. El núcleo lo llama al
+  arrancar y le entrega su Binder. Cada lado vigila al otro (`linkToDeath`): si el núcleo muere, la Hija se entera al
+  instante y lo relanza.
+- Operaciones: `HELLO` (versión, uid, pid), `EXEC` (orden con stdin/stdout por tuberías, código de salida, matar con
+  `KILL`), `UPGRADE`, `EXIT`.
+- Del lado de la Hija, `Shell.java` cambia una línea: el núcleo pasa a ser el primer camino (núcleo → Shizuku → ADB local).
+  `Touchpad` y `Teclas` usan `Shell.newProcess(...)`. De paso se arregla el touchpad de la TCL, que hoy llama a Shizuku
+  directo (`Touchpad.java:149-151`).
+- Semántica igual a la de hoy: stderr descartado, stdin cerrado si no hay entrada, salida binaria tal cual (capturas),
+  códigos 124 (tiempo agotado) y 255 (sin llave).
+- Por verificar en P3: si SELinux dejara a una app conectarse a un socket local de `shell`, sería una alternativa más
+  simple; se asume que no (por eso Shizuku usa Binder).
+
+### 3.3 Seguridad del núcleo (lo central)
+1. **Solo Mochi Hija:** cada `EXEC` exige `getCallingUid()` = uid de la Hija (no se puede falsificar) **y** que el proceso
+   que llama sea `com.mochi.twitch.tele` (no `:web`, el navegador de Twitch, que tiene el mismo uid).
+2. **Nadie más lo puede pedir:** el provider solo responde al uid `shell`/`root`. Otra app no recibe el Binder.
+3. **Sin red:** el núcleo no abre puertos. Se revisa con `ss -ltn` en cada prueba.
+4. **Llave ADB de la Hija:** se crea en la tele y vive cifrada en `Vault` (`adb_local_key`). Nunca sale de la tele, ni
+   en registros, avisos, Telegram ni copias de ajustes.
+5. **Sin órdenes libres:** nada que llegue de Mamá, Telegram o Mochi Puente se ejecuta como shell libre; solo acciones
+   con argumentos validados. Esta regla se agrega a `protocolo/CLAUDE.md`.
+6. **Revisión diaria de llaves autorizadas:** como Shizuku dejó `adb_allowed_connection_time=0` (las autorizaciones nunca
+   vencen), el núcleo revisa una vez al día qué llaves tiene autorizadas adbd y la Hija avisa a Mamá si aparece una
+   desconocida (`need=llave_extra`). No se cambia ese ajuste: con el vencimiento de 7 días la Hija perdería su permiso.
+7. **Limpieza al final:** en cada tele, Opciones de desarrollador → «Revocar autorizaciones de depuración» (borra la
+   llave «shizuku» y la de computadores viejos) y se vuelve a autorizar solo la Hija.
+8. **Puerto 5555 abierto (riesgo aceptado, anotado):** en la TCL y la TV-Box el ADB queda abierto a la red local hasta el
+   reinicio. Lo protege la autorización RSA, pero cualquiera en la red puede hacer aparecer el aviso. Cerrarlo reinicia
+   adbd y mata el núcleo. La Hija **no** copia el truco de abrir `tcpip 5555` (queda como ajuste por tele `adb_tcp`,
+   apagado por defecto).
+
+### 3.4 Cómo se lanza el núcleo en cada encendido (se elige solo)
+0. **¿Ya hay núcleo vivo?** No se hace nada.
+1. **Atajo por puerto fijo:** si hay ADB normal en `127.0.0.1` (`adb_port`, `service.adb.tcp.port`,
+   `persist.adb.tcp.port`, 5555), entra con la llave de la Hija (`AdbLocal`, ya probado en la TCL), lanza el núcleo y
+   **cierra la conexión**. Si el núcleo no aparece, sigue como la 3.2.1 (ADB local para cada orden).
+2. **Depuración inalámbrica con TLS** (Android 11+, lo que hace Shizuku):
+   1. `adb_wifi_enabled=1` con `WRITE_SECURE_SETTINGS`.
+   2. Busca el puerto (propiedad `service.adb.tls.port` o NSD `_adb-tls-connect._tcp`, solo con la IP propia).
+   3. Conecta por TLS 1.3 con el certificado de la Hija (armado en DER con su misma llave RSA).
+   4. Lanza el núcleo, espera su Binder (máx. 15 s) y vuelve a `adb_wifi_enabled=0`.
+   La puerta inalámbrica queda abierta unos 10–20 s por encendido.
+   Si adbd dice que la llave no está autorizada: `need=pairing` y Mamá pide el código.
+3. **Shizuku**, solo mientras dure la transición: si responde, lanza el núcleo con él.
+
+Reintentos: 0 s, 30 s, 2, 4, 8 min y después cada 15 min, y al instante si el núcleo muere.
+
+### 3.5 La vinculación con código (una sola vez por tele)
+- Protocolo de AOSP: TLS 1.3 al puerto de vinculación, material exportado de la conexión, SPAKE2 sobre Ed25519
+  (compatible con BoringSSL), HKDF + AES-128-GCM, y se le entrega a adbd la llave pública de la Hija.
+- **En Java plano con `BigInteger`** (unas 250 líneas), sin librerías nuevas: no hace falta otra excepción de
+  BouncyCastle. Se prueba contra vectores generados con BoringSSL en GitHub Actions.
+- **El código se escribe en Mochi TV**, no en la tele: si la Hija se pone delante, la pantalla del código se cierra y la
+  vinculación se corta. La interfaz de la Hija sigue mínima.
+- Orden nueva `adb_pair`: **solo por Wi-Fi** (por Telegram se rechaza), cifrada como `twitch_session`
+  (clave SHA-256(`"mochi-adb-pair-v1|"` + `mailbox_key`), dato asociado `"adbpair|"` + id). El código nunca se registra.
+  Por eso primero se vincula la tele con Mochi TV y después se le pasa el código de ADB.
+
+### 3.6 Cambios en Mochi TV (Mamá)
+- Muestra la llave de cada tele: «Núcleo · ADB fijo / TLS / Shizuku» y qué falta (`need`).
+- Interruptor por tele «Llave propia (núcleo)» mientras dure la transición.
+- Hoja «Activar la llave» con los pasos (Opciones de desarrollador → Depuración inalámbrica → Vincular con código) y el
+  campo para el código.
+- Avisos nuevos: llave caída según el caso, falta vincular, llave desconocida autorizada.
+
+## 4. Fases (ninguna tele queda sin control)
+
+| Fase | Versión | Qué llega | Dónde se prueba |
+|---|---|---|---|
+| 0 | — | Pruebas en los aparatos (sección 6). Migrar la TV-Box de `com.casita.hija` 2.26 a `com.mochi.twitch.tele`. | TV-Box, TCL |
+| 1 | Hija 3.3 + Mamá 5.3, protocolo 15 | Núcleo, Binder, atajo por puerto fijo, lanzamiento por Shizuku, TLS + vinculación con código, `adb_pair`, estado `llave` y pantallas de Mamá. Núcleo **apagado por defecto** (`set nucleo`). Shizuku sigue instalado como respaldo. | TCL, después TV-Box |
+| 2 | Hija 3.4 | Núcleo prendido por defecto. Las teles se vinculan por TLS. El núcleo le da `WRITE_SECURE_SETTINGS` a la Hija solo (una tele nueva ya no necesita ese paso). | TCL, TV-Box |
+| 3 | — | Se desactiva el arranque de Shizuku (sin desinstalar): TV-Box primero, después la TCL. Dos semanas con reinicios. Después se desinstala Shizuku y se hace la limpieza de llaves (3.3, punto 7). | TV-Box, TCL |
+| 4 | Hija 3.6 + Mamá 5.6, protocolo 17 | Se borra todo lo de Shizuku: `libs/*.jar` de Shizuku, `ShizukuProvider` y permisos del manifiesto, la lógica START de `Llave`, `shizuku_auth`, el botón de `MainActivity`. | Todas |
+| — | — | Chromecast: cuando se pueda conectar, igual que la TV-Box (TLS + código). | Chromecast |
+
+Para pasar de fase: una semana por tele con reinicios, autoactualización de la Hija y la tele con poca memoria.
+Cada fase pasa por las etapas 4 (compilación), 5 (pruebas) y 6 (seguridad) del `CLAUDE.md` general.
+
+## 5. Piezas de código (para repartir entre agentes)
+Todo lo que toca Hija, Mamá y protocolo va en **un solo commit**, como pide `protocolo/CLAUDE.md`.
+
+| Pieza | Archivos | Qué |
+|---|---|---|
+| A | `mochi-hija/.../Nucleo.java` (nuevo) | El proceso con permisos: `main`, Binder, `EXEC`/`KILL`, límites, revisión de uid y proceso, `UPGRADE`/`EXIT`. Sin `Context`. |
+| B | `NucleoProvider.java`, `NucleoClient.java` (nuevos), manifiesto | Entrega del Binder, revisión de uid, `linkToDeath`, `NucleoProcess extends Process`. |
+| C | `NucleoLauncher.java` (nuevo), `AdbLocal.java` | Orden de lanzamiento 0 → 1 → 2 → 3. `AdbLocal` pasa a lanzador (con modo transporte de respaldo). |
+| D | `Shell.java`, `Touchpad.java`, `Teclas.java` | Orden de caminos, `newProcess(argv)`, textos «Núcleo». |
+| E | `Core.java`, `Llave.java`, `Bot.java`, `MainActivity.java`, `HijaService.java` | Estado `llave`, ajuste `nucleo`, avisos, revisión diaria de llaves, versión y `LEEME.md`. |
+| F | `AdbTls.java`, `AdbPair.java`, `Spake2.java`, `Der.java` (nuevos), `Lan.java` | TLS, certificado DER, SPAKE2, orden `adb_pair` solo por Wi-Fi, vectores de BoringSSL en Actions. |
+| G | `mochi-tv/` (`AppState.kt`, `HomeScreen.kt`, `MochyHome.kt`, `Avisos.java`, `SettingsScreen.kt`, `LlaveSheet.kt` nuevo) | Estado, interruptor, hoja «Activar la llave», avisos, `PROTO`. |
+| H | `protocolo/PROTOCOLO.md`, `protocolo/CLAUDE.md` | Protocolo 15, `state.llave`, `set nucleo`, `adb_pair`, regla «sin órdenes libres». |
+
+## 6. Pruebas
+
+### Antes de programar (fase 0)
+- **P1, quién abre el 5555 en la TV-Box:** `pm disable-user --user 0 moe.shizuku.privileged.api`, reiniciar, esperar
+  2 min sin tocar nada y probar `adb connect 192.168.1.15:5555`. Después `pm enable moe.shizuku.privileged.api`.
+  Si el 5555 no vuelve, confirmado: lo abre Shizuku y la TV-Box necesita TLS.
+- **P2, cómo arranca Shizuku:** con Shizuku activo, reiniciar y mirar
+  `logcat -d | grep -iE 'adbd|AdbDebugging|tls|tcpip|shizuku'`.
+- **P3, núcleo de prueba:** lanzar a mano `app_process` desde el APK de la Hija como `shell` en la TCL y la TV-Box, y
+  revisar en logcat si SELinux rechaza algo (`avc`).
+- **P4:** ¿`dumpsys adb` muestra las llaves autorizadas en Android 11 y 14?
+- **P5:** con el núcleo vivo, apagar y prender la inalámbrica (debe sobrevivir); `tcpip 5555` (debe morir).
+
+### Con cada versión, en cada tele
+- `/estado` dice «Núcleo · …». Captura, instalar APK, autoactualización de la Hija (pasa por `UPGRADE` sin ADB),
+  touchpad, teclas, Tele compartida, guardián de memoria.
+- 3 reinicios (uno con corte de luz). Forzar el cierre de la Hija (el núcleo sigue). Matar el núcleo (se relanza en
+  menos de 1 min).
+
+### Seguridad (agentes de ECC, obligatorio en cada fase)
+- **Agente atacante:** una APK de prueba que intenta llamar al provider, conseguir el Binder, hacerse pasar por la Hija
+  y leer su llave. Todo tiene que fallar con `SecurityException` o sin datos.
+- **Revisión de código** (`security-reviewer` + `code-reviewer`) antes de instalar en una tele.
+- `logcat | grep mochi-nucleo` sin órdenes ni claves. `ss -ltn` sin puertos nuevos.
