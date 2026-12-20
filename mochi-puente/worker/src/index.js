@@ -175,7 +175,7 @@ export class Telefono extends DurableObject {
   async entrarTele(t) {
     const ahora = Math.floor(Date.now() / 1000);
     const clave = "nonce:" + t.nonce;
-    const atributos = { id: t.id, nombre: t.nombre, n: t.n, hasta: t.hasta, defecto: t.defecto, apps_ok: t.apps_ok, seq: 0 };
+    const atributos = { id: t.id, nombre: t.nombre, n: t.n, hasta: t.hasta, defecto: t.defecto, apps_ok: t.apps_ok, seq: 0, desde: ahora };
     if (JSON.stringify(atributos).length > 1900) return new Response("No", { status: 401 });
     // nonce de un solo uso (vale 30 s: se guarda 2 min) y n que solo sube; se revisa todo antes de gastar nada
     if (await this.ctx.storage.get(clave)) return new Response("No", { status: 401 });
@@ -219,16 +219,28 @@ export class Telefono extends DurableObject {
   }
 
   /** Teles conectadas directo (lo que Claude puede ver de cada una). */
+  // viva = abierta y con ping hace < 150 s (la Hija hace ping cada 60–120 s). Una que la tele cerró puede seguir
+  // en la lista del DO como abierta; si no hay ping, se cierra aquí.
+  viva(ws) {
+    if (ws.readyState !== 1) return false;
+    const at = ws.deserializeAttachment() || {};
+    let ultimo = (at.desde || 0) * 1000;
+    try { const t = this.ctx.getWebSocketAutoResponseTimestamp(ws); if (t) ultimo = Math.max(ultimo, t.getTime()); } catch {}
+    if (Date.now() - ultimo < 150_000) return true;
+    try { ws.close(4408, "sin ping"); } catch {}
+    return false;
+  }
+
   async telesDirecto() {
     const ahora = Math.floor(Date.now() / 1000);
     // solo las abiertas: una que la tele ya cerró puede seguir un rato en la lista
-    return this.ctx.getWebSockets("tele").filter((ws) => ws.readyState === 1).map((ws) => ws.deserializeAttachment() || {})
+    return this.ctx.getWebSockets("tele").filter((ws) => this.viva(ws)).map((ws) => ws.deserializeAttachment() || {})
       .filter((at) => at.id && at.hasta > ahora)
       .map(({ id, nombre, defecto, hasta, apps_ok }) => ({ id, nombre, defecto, hasta, apps_ok }));
   }
 
   async ejecutarTele(id, cmd, args) {
-    const ws = this.ctx.getWebSockets("tele:" + id).filter((x) => x.readyState === 1).pop();
+    const ws = this.ctx.getWebSockets("tele:" + id).filter((x) => this.viva(x)).pop();
     const at = ws && ws.deserializeAttachment();
     if (!ws || !at || at.hasta <= Math.floor(Date.now() / 1000)) return { ok: false, error: "Esa tele no está conectada directo." };
     const seq = (at.seq || 0) + 1;
