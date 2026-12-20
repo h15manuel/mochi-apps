@@ -1021,7 +1021,22 @@ final class Core {
     }
 
     // ── órdenes (las mismas que entiende el bot de Python) ─────────────────
+    /**
+     * 3.3: lo único que Mochi Puente (Claude) puede pedir, a través de Mochi TV: uso diario. Nunca vincular, claves,
+     * instalar, ajustes, la llave ni el núcleo (docs/NUCLEO-MOCHI-HIJA.md, 3.7). «shot» lo atienden Lan y Telegram.
+     */
+    static final java.util.Set<String> PUENTE_OK = new java.util.HashSet<>(java.util.Arrays.asList(
+            "state", "open", "open_kick", "open_url", "open_app", "apps", "search", "key", "tv_on", "tv_off", "tv_volume",
+            "toggle", "resume_auto", "shot"));
+
     JSONObject action(String name, JSONObject a) throws Exception {
+        if ("puente".equals(a.optString("_via"))) {
+            if (!PUENTE_OK.contains(name)) {
+                Log.w("PUENTE", "Rechazada: " + name + " (no está en la lista de Mochi Puente)");
+                throw new SecurityException("Mochi Puente no puede pedir eso");
+            }
+            if (!name.equals("state")) Log.i("PUENTE", "Orden de Claude por Mochi Puente: " + name);
+        }
         switch (name) {
             case "state": return state();
             case "open": {

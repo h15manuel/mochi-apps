@@ -8,6 +8,11 @@ Para Mochi Hija 3.3 (núcleo propio, sin Shizuku). El protocolo sigue en el 14: 
 - En Ajustes de la tele (solo con Hija 3.3 o más nueva): **«Núcleo propio»** (encendido por defecto; al apagarlo vuelve
   Shizuku) y **«Órdenes escritas en el bot»** (apagado: el bot de Telegram de la tele solo manda avisos).
 - Aviso nuevo: «Se cayó el núcleo de la tele» / «Volvió el núcleo de la tele».
+- **Claude maneja las teles (módulo de Mochi Puente).** Mochi Puente le pide acciones a Mochi TV y Mochi TV se las pasa a
+  la tele (por Wi‑Fi o Telegram, como siempre). Solo una lista cerrada de uso diario: estado, abrir apps, canales y
+  enlaces, buscar, teclas, volumen, prender, apagar, automático y capturas. Nunca claves, vincular, instalar ni ajustes.
+  Solo puede pedirlo una app firmada con la llave `mochi`, y la tele vuelve a revisar la lista. Interruptor
+  **«Claude (Mochi Puente)»** en Ajustes.
 
 ## 5.2
 

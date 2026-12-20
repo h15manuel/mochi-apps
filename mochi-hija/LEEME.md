@@ -18,6 +18,8 @@
 > - **El bot de Telegram ya no acepta órdenes escritas** (todo se maneja desde Mochi TV, y con Claude por Mochi Puente):
 >   contesta que las órdenes se dan desde Mochi TV y el menú «/» queda vacío. Los avisos y sus botones siguen igual.
 >   Para volver a tenerlas: ajuste `bot_orders` en true.
+> - **Mochi Puente (Claude):** las órdenes que llegan de Puente vienen por Mochi TV marcadas «puente»; la Hija solo
+>   acepta las de uso diario (estado, abrir, teclas, volumen, prender/apagar, capturas) y anota cada una en el registro.
 > - Ajuste `nucleo` (encendido por defecto). Para apagarlo: `--ez nucleo false` en `SetupReceiver`.
 > - Estado: «Llave: núcleo propio» en la pantalla de la Hija; `security.nucleo_on` / `nucleo_via` en el estado.
 >

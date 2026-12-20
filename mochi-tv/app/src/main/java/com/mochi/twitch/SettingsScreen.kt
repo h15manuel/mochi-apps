@@ -237,6 +237,13 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
                     MSlider("Apps en segundo plano", max, 1..6, "", { max = it }) { app.setCfg("memory_guard_max", max, "Máximo $max apps en segundo plano") }
                     if (g.optString("text").isNotEmpty()) Sub("Ahora: " + g.optString("text"), maxLines = 3)
                 }
+                run {   // 5.3: Claude maneja las teles por Mochi Puente (lista cerrada de acciones)
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    var claude by remember { mutableStateOf(PuenteProvider.enabled(ctx)) }
+                    OptionRow("Claude (Mochi Puente)", "Claude puede manejar tus teles con Mochi Puente: abrir apps, canales y videos, teclas, volumen, prender, apagar y capturas. Nunca claves, instalar ni ajustes.") {
+                        MSwitch(claude) { on -> claude = on; PuenteProvider.setEnabled(ctx, on); app.snack(if (on) "Claude puede manejar tus teles" else "Claude ya no puede manejar tus teles") }
+                    }
+                }
                 if (sec != null && sec.has("nucleo")) {   // Mochi Hija 3.3+
                     OptionRow("Núcleo propio", "La tele se maneja con el motor propio de Mochi Hija, sin Shizuku. " +
                         (if (sec.optBoolean("nucleo_on")) "Funcionando." else "Todavía no arranca.")) {

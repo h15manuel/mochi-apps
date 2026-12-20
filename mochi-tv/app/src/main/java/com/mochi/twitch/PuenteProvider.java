@@ -1,0 +1,82 @@
+package com.mochi.twitch;
+
+import android.content.ContentProvider;
+import android.content.ContentValues;
+import android.content.Context;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Bundle;
+import android.util.Base64;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
+
+/**
+ * Módulo «Mochi TV» de Mochi Puente (5.3): por aquí Claude maneja las teles, a través de Mochi Puente.
+ *
+ * - Solo lo puede llamar una app firmada con la misma llave que Mochi TV (permiso com.mochi.twitch.permission.PUENTE,
+ *   nivel «signature»): Mochi Puente. Ninguna otra app del celular.
+ * - Lista cerrada de acciones de uso diario (igual que Core.PUENTE_OK en la Hija, que la vuelve a revisar). Nunca
+ *   vincular, claves, instalar APK, ajustes, la llave ni el núcleo. Nada de órdenes libres.
+ * - Se corta con el interruptor «Claude (Mochi Puente)» de Ajustes, sin tocar nada más.
+ * - Cada orden va a la Hija marcada «_via: puente» y queda anotada en el registro de Mochi TV y en el de la tele.
+ */
+public class PuenteProvider extends ContentProvider {
+    static final String PREFS = "puente";
+    static final String ENABLED = "enabled";
+    static final Set<String> OK = new HashSet<>(Arrays.asList(
+            "state", "open", "open_kick", "open_url", "open_app", "apps", "search", "key", "tv_on", "tv_off", "tv_volume",
+            "toggle", "resume_auto", "shot"));
+
+    static boolean enabled(Context ctx) { return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(ENABLED, true); }
+    static void setEnabled(Context ctx, boolean on) { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(ENABLED, on).apply(); }
+
+    @Override
+    public Bundle call(String method, String arg, Bundle extras) {
+        Bundle out = new Bundle();
+        try {
+            Context ctx = getContext();
+            if (!enabled(ctx)) throw new SecurityException("Claude está desactivado en Mochi TV (Ajustes › Claude)");
+            Transport t = Transport.get(ctx);
+            if ("teles".equals(method)) {
+                JSONArray a = new JSONArray();
+                for (Transport.Dev d : t.devices()) a.put(new JSONObject().put("slot", d.slot).put("name", d.name));
+                out.putString("json", new JSONObject().put("teles", a).toString());
+                return out;
+            }
+            if (!"orden".equals(method) || extras == null) throw new IllegalArgumentException("pedido desconocido");
+            String cmd = extras.getString("cmd", "");
+            if (!OK.contains(cmd)) throw new SecurityException("Mochi Puente no puede pedir «" + cmd + "»");
+            String slot = extras.getString("slot", "");
+            if (slot.isEmpty()) slot = t.activeSlot();
+            boolean known = false;
+            for (Transport.Dev d : t.devices()) if (d.slot.equals(slot)) known = true;
+            if (!known) throw new IllegalArgumentException("No conozco esa tele");
+            String raw = extras.getString("args", "{}");
+            if (raw.length() > 4000) throw new IllegalArgumentException("pedido demasiado largo");
+            JSONObject args = new JSONObject(raw);
+            args.remove("_via");
+            args.put("_via", "puente");
+            if (!cmd.equals("state")) Bitacora.i("PUENTE", "Claude pidió " + cmd + " en " + t.deviceName(slot));
+            Transport.Result r = t.callOn(slot, cmd, args);
+            JSONObject j = r.json != null ? r.json : new JSONObject();
+            j.put("route", r.route);
+            if (r.bytes != null) out.putString("jpg_b64", Base64.encodeToString(r.bytes, Base64.NO_WRAP));
+            out.putString("json", j.toString());
+        } catch (Exception e) {
+            out.putString("error", e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+        }
+        return out;
+    }
+
+    @Override public boolean onCreate() { return true; }
+    @Override public Cursor query(Uri u, String[] p, String s, String[] a, String o) { return null; }
+    @Override public String getType(Uri u) { return null; }
+    @Override public Uri insert(Uri u, ContentValues v) { return null; }
+    @Override public int delete(Uri u, String s, String[] a) { return 0; }
+    @Override public int update(Uri u, ContentValues v, String s, String[] a) { return 0; }
+}
