@@ -1,5 +1,13 @@
 # Cambios de Mochi TV
 
+## 5.4
+
+- **Bot de Mochi TV desde la pantalla.** Ajustes → Vincular → «Poner el bot de Mochi TV» (o «Cambiar…»). Antes solo
+  entraba importando la copia cifrada, así que sin copia quedaba «Fuera de casa: Falta el bot» sin forma de arreglarlo.
+  Se escribe el token (oculto) y el canal privado (viene puesto si ya está guardado). Antes de guardar se revisa con
+  Telegram que el token valga y que el bot sea **administrador** del canal; si no, dice qué falta. No acepta el bot de
+  la tele. El token queda cifrado en el celular y nunca va al registro.
+
 ## 5.3
 
 Para Mochi Hija 3.3 (núcleo propio, sin Shizuku). El protocolo sigue en el 14: todo es agregado y funciona con Hijas viejas.

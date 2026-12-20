@@ -45,6 +45,8 @@ sealed class Sheet {
     data object Devices : Sheet()
     data class Backup(val export: Boolean) : Sheet()
     object AddAdb : Sheet()
+    /** 5.4: poner o cambiar el bot de Mochi TV (para manejar las teles fuera de casa). */
+    object Bot : Sheet()
 }
 
 /** Otro aparato manejado directo por ADB (por ejemplo la TCL), guardado en el celular. */
@@ -847,6 +849,38 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     }
 
     /** Conecta con un aparato nuevo; la primera vez la tele pregunta si permite la depuración. */
+    // ── 5.4: bot de Mochi TV ──
+    var botMsg by mutableStateOf<String?>(null)
+    var botBusy by mutableStateOf(false)
+
+    /** Prueba el bot con Telegram (token válido y administrador del canal) y recién ahí lo guarda cifrado. */
+    fun saveBot(tokenText: String, channelText: String) {
+        if (botBusy) return
+        val token = tokenText.trim()
+        val channel = channelText.trim().toLongOrNull()
+        if (channel == null) { botMsg = "El canal es un número, como -100…"; return }
+        val teleBot = Vincular.teleBundle(transport).optString("telegram_token")
+        if (token.isNotEmpty() && token == teleBot) { botMsg = "Ese es el bot de la tele: Mochi TV necesita su propio bot"; return }
+        botBusy = true
+        botMsg = "Probando con Telegram…"
+        scope.launch {
+            try {
+                val who = withContext(Dispatchers.IO) {
+                    val w = transport.checkBot(token, channel)
+                    if (!transport.configure(token, null, channel, null)) throw Exception("No pude guardar el token cifrado en este celular")
+                    w
+                }
+                Bitacora.i("BOT", "Bot de Mochi TV guardado: $who")
+                botMsg = null
+                sheet = null
+                snack("Bot listo ✦ $who")
+            } catch (e: Exception) {
+                Bitacora.w("BOT", "No se guardó el bot: " + e.javaClass.simpleName)
+                botMsg = e.message ?: "No pude probar el bot"
+            } finally { botBusy = false }
+        }
+    }
+
     fun addAdb(ip: String, portText: String) {
         if (adbBusy) return
         val port = portText.trim().ifEmpty { "5555" }.toIntOrNull()

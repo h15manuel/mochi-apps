@@ -491,6 +491,7 @@ private fun sheetKey(s: Sheet): String = when (s) {
     is Sheet.Pair -> "pair:" + s.give
     is Sheet.Backup -> "backup:" + s.export
     Sheet.AddAdb -> "adb"
+    Sheet.Bot -> "bot"
     is Sheet.Tele -> "tele:" + s.slot
     Sheet.Devices -> "devices"
 }

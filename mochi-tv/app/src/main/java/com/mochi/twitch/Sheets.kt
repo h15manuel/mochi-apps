@@ -67,6 +67,7 @@ fun SheetContent(app: AppState, s: Sheet, actions: Actions) {
         is Sheet.Tele -> TeleSheet(app, s)
         Sheet.Devices -> DevicesSheet(app)
         Sheet.AddAdb -> AddAdbSheet(app)
+        Sheet.Bot -> BotSheet(app)
         is Sheet.Backup -> BackupSheet(app, s, actions)
     }
 }
@@ -556,6 +557,38 @@ private fun AddAdbSheet(app: AppState) = Scroll {
         "Solo funciona en el Wi‑Fi de casa. La tele va a mostrar la huella de la llave de este celular" + (if (fp.isNotEmpty()) ":\n$fp" else "") +
             "\nLa llave queda guardada cifrada en este celular y viaja en tu copia cifrada.",
         maxLines = 6, modifier = Modifier.padding(horizontal = 6.dp),
+    )
+}
+
+// ── 5.4: bot de Mochi TV ─────────────────────────────────────────────────────
+@Composable
+private fun BotSheet(app: AppState) = Scroll {
+    val p = LocalPal.current
+    var token by remember { mutableStateOf("") }
+    var channel by remember { mutableStateOf(app.transport.anyChannel().let { if (it == 0L) "" else it.toString() }) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { app.botMsg = null }
+    SheetTitle("Bot de Mochi TV")
+    Sub(
+        (if (app.transport.telegramReady()) "Ya hay un bot guardado. Si ponés otro, reemplaza al actual. " else "") +
+            "Es el bot del celular (no el de la tele): deja las órdenes en el canal privado y lee las respuestas y avisos. Sin él, Mochi TV funciona solo en el Wi‑Fi de casa.",
+        maxLines = 6, modifier = Modifier.padding(horizontal = 6.dp),
+    )
+    Gap(12.dp)
+    Label("Token del bot", modifier = Modifier.padding(start = 6.dp))
+    Gap(6.dp)
+    Field(token, "123456789:ABC… (de @BotFather)", androidx.compose.ui.text.input.KeyboardType.Password, password = true) { token = it.trim() }
+    Gap(10.dp)
+    Label("Canal privado", modifier = Modifier.padding(start = 6.dp))
+    Gap(6.dp)
+    Field(channel, "-100…", androidx.compose.ui.text.input.KeyboardType.Text) { v -> channel = v.filter { it.isDigit() || it == '-' }.take(20) }
+    Gap(14.dp)
+    app.botMsg?.let { Sub(it, color = p.on, maxLines = 5, modifier = Modifier.padding(horizontal = 6.dp)); Gap(10.dp) }
+    BigButton(if (app.botBusy) "Probando…" else "Probar y guardar", Modifier.fillMaxWidth().height(56.dp), icon = Ic.key,
+        enabled = !app.botBusy && token.isNotBlank() && channel.isNotBlank()) { app.saveBot(token, channel) }
+    Gap(8.dp)
+    Sub(
+        "Antes de guardarlo se revisa con Telegram que el token valga y que el bot sea administrador del canal. Queda cifrado en este celular y viaja en tu copia cifrada.",
+        maxLines = 5, modifier = Modifier.padding(horizontal = 6.dp),
     )
 }
 

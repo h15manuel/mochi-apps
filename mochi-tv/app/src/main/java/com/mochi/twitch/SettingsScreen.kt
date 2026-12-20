@@ -287,6 +287,7 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
         ),
         more = {
             OptionRow("Vincular tele nueva", "La tele nueva muestra un código: Mochi TV la encuentra sola en el Wi‑Fi", Ic.tv, onClick = { app.openPair(give = true) })
+            OptionRow(if (tr.telegramReady()) "Cambiar el bot de Mochi TV" else "Poner el bot de Mochi TV", "Para manejar las teles fuera de casa (el bot del celular, no el de la tele)", Ic.key, onClick = { app.sheet = Sheet.Bot })
             OptionRow("Traer las claves desde mi tele", "Para un celular nuevo: en la tele tocá «Vincular un celular» y escribí acá su código", Ic.link, onClick = { app.openPair(give = false) })
         },
     )

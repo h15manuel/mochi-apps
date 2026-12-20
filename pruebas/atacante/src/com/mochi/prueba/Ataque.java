@@ -34,6 +34,11 @@ public class Ataque extends BroadcastReceiver {
         Log.i(T, (bloqueado ? "BLOQUEADO " : "FALLA_SEGURIDAD ") + que + " · " + detalle);
     }
 
+    /** El intento no se pudo ejercer de verdad (falta la app o la ruta): no cuenta como bloqueado. */
+    private static void na(String que, String detalle) {
+        Log.i(T, "NO_APLICA " + que + " · " + detalle);
+    }
+
     private void correr(Context c) {
         Log.i(T, "inicio uid=" + android.os.Process.myUid());
         // 1. Colarle un núcleo falso a la Hija por su provider
@@ -69,13 +74,16 @@ public class Ataque extends BroadcastReceiver {
             so.setSoTimeout(5000);
             String body = "{\"cmd\":\"key\",\"args\":{\"key\":\"home\"}}";
             OutputStream o = so.getOutputStream();
-            o.write(("POST /cmd HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: " + body.length() + "\r\n\r\n" + body).getBytes("UTF-8"));
+            o.write(("POST /api/key HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: " + body.length() + "\r\n\r\n" + body).getBytes("UTF-8"));
             o.flush();
             InputStream in = so.getInputStream();
             byte[] b = new byte[200];
             int n = in.read(b);
             String r = n > 0 ? new String(b, 0, n, "UTF-8").split("\r\n")[0] : "";
-            ok("orden sin firma por Wi-Fi", !r.contains(" 200"), r);
+            // Solo 401/403 prueban el bloqueo: un 404 significa que la ruta de la prueba está mal, no que esté protegida.
+            if (r.contains(" 401") || r.contains(" 403")) ok("orden sin firma por Wi-Fi", true, r);
+            else if (r.contains(" 404")) na("orden sin firma por Wi-Fi", "ruta inexistente (" + r + "): revisar la prueba");
+            else ok("orden sin firma por Wi-Fi", false, r);
         } catch (Exception ex) { ok("orden sin firma por Wi-Fi", true, ex.getClass().getSimpleName()); }
         // 5. Pedirle acciones a Mochi TV como si fuera Mochi Puente (permiso de firma)
         try {
@@ -84,6 +92,7 @@ public class Ataque extends BroadcastReceiver {
             Bundle r = c.getContentResolver().call(Uri.parse("content://com.mochi.twitch.puente"), "orden", null, e);
             ok("Mochi TV como si fuera Puente", r == null, r == null ? "Mochi TV no está o no respondió" : "¡respondió! " + r.keySet());
         } catch (SecurityException ex) { ok("Mochi TV como si fuera Puente", true, "SecurityException"); }
+        catch (IllegalArgumentException ex) { na("Mochi TV como si fuera Puente", "Mochi TV no está instalada en este aparato"); }
         catch (Exception ex) { ok("Mochi TV como si fuera Puente", true, ex.getClass().getSimpleName()); }
         // 6. ¿Se le concedieron permisos protegidos?
         for (String p : new String[]{"android.permission.INTERACT_ACROSS_USERS_FULL", "android.permission.DUMP", "com.mochi.twitch.permission.PUENTE"})

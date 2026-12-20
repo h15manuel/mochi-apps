@@ -698,6 +698,50 @@ public final class Transport {
     }
 
     // ── Telegram ────────────────────────────────────────────────────────────
+    /** 5.4: un canal cualquiera de las teles (todas usan el canal privado del buzón). */
+    long anyChannel() {
+        long c = channel();
+        if (c != 0) return c;
+        for (Dev d : devices()) try { long x = on(d.slot, this::channel); if (x != 0) return x; } catch (Exception ignored) { }
+        return 0;
+    }
+
+    /**
+     * 5.4: prueba un bot ANTES de guardarlo: el token tiene que valer y el bot tiene que ser administrador del canal.
+     * Devuelve «@nombre · canal «título»». El token nunca se escribe en el registro.
+     */
+    String checkBot(String token, long channel) throws Exception {
+        if (!token.matches("\\d{5,15}:[A-Za-z0-9_-]{30,60}")) throw new Exception("Ese token no parece de un bot (es como 123456:ABC…, de @BotFather)");
+        if (channel >= 0) throw new Exception("El canal privado es un número negativo, como -100…");
+        JSONObject me = apiWith(token, "getMe", "").getJSONObject("result");
+        long id = me.getLong("id");
+        JSONObject chat;
+        try { chat = apiWith(token, "getChat", "chat_id=" + channel).getJSONObject("result"); }
+        catch (Exception e) { throw new Exception("El bot @" + me.optString("username") + " no ve el canal: agregalo como administrador del canal privado"); }
+        String st = apiWith(token, "getChatMember", "chat_id=" + channel + "&user_id=" + id).getJSONObject("result").optString("status");
+        if (!st.equals("administrator") && !st.equals("creator"))
+            throw new Exception("El bot @" + me.optString("username") + " está en el canal pero no es administrador");
+        return "@" + me.optString("username") + " · canal «" + chat.optString("title") + "»";
+    }
+
+    private JSONObject apiWith(String token, String method, String params) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL("https://api.telegram.org/bot" + token + "/" + method).openConnection();
+        c.setConnectTimeout(10000);
+        c.setReadTimeout(15000);
+        c.setRequestMethod("POST");
+        c.setDoOutput(true);
+        c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+        try (OutputStream o = c.getOutputStream()) { o.write(params.getBytes("UTF-8")); }
+        int code = c.getResponseCode();
+        byte[] data = readAll(code < 400 ? c.getInputStream() : c.getErrorStream());
+        c.disconnect();
+        JSONObject j;
+        try { j = new JSONObject(new String(data, "UTF-8")); } catch (Exception e) { j = new JSONObject().put("ok", false).put("description", "error " + code); }
+        if (code == 401 || code == 404) throw new Exception("Telegram no reconoce ese token");
+        if (!j.optBoolean("ok")) throw new Exception("Telegram: " + j.optString("description", "error " + code));
+        return j;
+    }
+
     private JSONObject api(String method, String params, int timeoutMs) throws Exception {
         for (int attempt = 0; ; attempt++) {
             HttpURLConnection c = (HttpURLConnection) new URL("https://api.telegram.org/bot" + pref("token") + "/" + method).openConnection();

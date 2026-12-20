@@ -175,7 +175,26 @@ final class Core {
                 downSince = 0;
                 warned = false;
             }
-            sleep(60_000);
+            napAlive(60_000);
+        }
+    }
+
+    // 3.4.2: la vuelta de aliveLoop se puede adelantar (si el núcleo se cae, no se espera el minuto entero).
+    private static final Object ALIVE_WAKE = new Object();
+    private static boolean aliveWakeFlag;
+
+    /** Despierta aliveLoop ya (lo usa NucleoLauncher.kick). */
+    static void wakeAlive() { synchronized (ALIVE_WAKE) { aliveWakeFlag = true; ALIVE_WAKE.notifyAll(); } }
+
+    private void napAlive(long ms) {
+        synchronized (ALIVE_WAKE) {
+            long end = System.currentTimeMillis() + ms;
+            while (!aliveWakeFlag && running) {
+                long left = end - System.currentTimeMillis();
+                if (left <= 0) break;
+                try { ALIVE_WAKE.wait(left); } catch (InterruptedException e) { break; }
+            }
+            aliveWakeFlag = false;
         }
     }
 

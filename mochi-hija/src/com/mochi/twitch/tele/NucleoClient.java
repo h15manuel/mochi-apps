@@ -48,10 +48,14 @@ final class NucleoClient {
         coreVersion = v;
         secret = s;
         generation++;
+        final long since = System.currentTimeMillis();
         try {
             b.linkToDeath(() -> {
-                synchronized (NucleoClient.class) { if (core == b) core = null; }
+                boolean wasCurrent;
+                synchronized (NucleoClient.class) { wasCurrent = core == b; if (wasCurrent) core = null; }
                 Log.w("NUCLEO", "El núcleo se cerró");
+                // 3.4.2: relanzar ya, sin esperar la vuelta de un minuto. Si murió al nacer (< 60 s), manda la espera normal.
+                if (wasCurrent && System.currentTimeMillis() - since > 60_000) NucleoLauncher.kick();
             }, 0);
         } catch (RemoteException e) {
             core = null;
@@ -180,7 +184,7 @@ final class NucleoLauncher {
     private static String apk;
     private static int uid;
     private static volatile boolean launching;
-    private static long nextTry;
+    private static volatile long nextTry;
     private static int fails;
     /** Con qué llave se lanzó: "adb", "shizuku" o "nucleo" (lo relanzó el anterior, p. ej. al actualizar). */
     static volatile String via = "";
@@ -250,6 +254,21 @@ final class NucleoLauncher {
 
     /** Pide revisar ya (p. ej. desde /llave o al cambiar el ajuste). */
     static void retryNow() { nextTry = 0; }
+
+    /**
+     * 3.4.2: el núcleo se cayó. Reabre el ADB local (si es la llave) y adelanta la vuelta de aliveLoop.
+     * No lanza nada por su cuenta: el lanzamiento sigue pasando solo por tick() → launch().
+     */
+    static void kick() {
+        new Thread(() -> {
+            if (!Shell.shizukuReady()) {
+                AdbLocal.retryNow();
+                for (int i = 0; i < 20 && !AdbLocal.ready(); i++) Core.sleep(500);   // ready() abre la conexión; espera hasta 10 s
+            }
+            nextTry = 0;
+            Core.wakeAlive();
+        }, "nucleo-kick").start();
+    }
 
     private static void launch() {
         try {

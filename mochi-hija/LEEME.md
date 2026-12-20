@@ -1,5 +1,11 @@
 # Mochi Hija 2.7 — una sola app para el Chromecast y la TV-Box de la pieza
 
+> **3.4.2 (versionCode 45), 20/12/2026: el núcleo vuelve en segundos si se cae.** Sin cambios de protocolo.
+> - Antes, si el núcleo moría, la Hija esperaba su vuelta de 60 s; en esa vuelta recién reabría el ADB local y lanzaba
+>   en la siguiente (115 s medidos en la TV-Box). Ahora, al caerse, reabre el ADB local y adelanta la vuelta: se relanza
+>   en segundos. El lanzamiento sigue pasando solo por el mismo camino (nada de afuera entra a la orden).
+> - Si el núcleo muere antes de 60 s de vida, se respeta la espera normal (no hay bucle de relanzamientos).
+
 > **3.4.1 (versionCode 44), 20/12/2026: la TCL ya no bloquea ni congela a la Hija.** Sin cambios de protocolo.
 > - **El problema:** en la TCL, `TclAppBoot` no dejaba que la Hija pusiera su notificación fija si había arrancado sola
 >   (`start_foreground`, motivo `default_forbid`), y a los pocos minutos `FreezeManager` la congelaba. Congelada, no lanzaba el núcleo.
