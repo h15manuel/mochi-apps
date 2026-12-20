@@ -135,3 +135,23 @@ Cuando Nacho apaga «Claude» para una tele:
   repetido, orden fuera de lista (`key`, `shot`), app fuera de `apps_ok`, abrir sobre pantalla sensible, ráfaga, `_via` falso en JSON,
   mensaje gigante. Todo debe fallar.
 - Revisión `security-reviewer` + `code-reviewer` de ECC antes de instalar.
+
+## 4. Resultados (20/12/2026)
+
+Versiones: Conector 1.2.0, Mochi Hija 3.5.0 (TCL «Pieza» y TV-Box), Mochi TV 5.5. Revisión `security-reviewer` de ECC
+del conector y de la Hija: sin críticos; altos y medios corregidos antes de instalar.
+
+- ✅ La TCL se conecta sola con el boleto que firmó Mochi TV (`[PUENTE] Conectada directo`).
+- ✅ `teles` muestra «conectada directo (por defecto)»; `estado_tele` sin nombre va a la por defecto, sin el celular.
+- ✅ App fuera de `apps_ok` (Play Store): rechazada en el conector, la tele no hace nada.
+- ✅ **Veto:** apagar «Claude puede manejar esta tele» → la Hija corta al tiro; por el celular también se niega
+  («Mochi TV no deja que Claude maneje Pieza»). La TV-Box sigue normal.
+  - Falla encontrada y arreglada: el DO seguía listando la tele como conectada después de que ella cerró. Ahora una
+    tele sin ping en 150 s se da por desconectada (`viva()` con `getWebSocketAutoResponseTimestamp`).
+- ✅ El camino viejo por el celular (Mochy Music, Mochi Tube, Mochi TV) sigue igual.
+- **Prueba de atacante 3** (`pruebas/atacante/conector.py`, desde fuera): 10/11 bloqueados (nonce por GET, sin
+  boleto, boleto inventado con firmas falsas, nonce inventado, boleto gigante, sin WebSocket, celular sin clave o con
+  clave falsa, MCP con clave falsa, ruta inventada).
+  - ⚠️ El tope por IP (`[[ratelimits]]`) no frenó 40 pedidos seguidos de nonce. Riesgo bajo: el nonce no toca el
+    DO ni da acceso a nada; la entrada de una tele igual exige las dos firmas. Pendiente revisar el binding.
+- Pendiente: prueba de standby de la TCL con la conexión directa (≥ 10 min).
