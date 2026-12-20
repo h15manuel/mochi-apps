@@ -82,10 +82,19 @@ jobs:
           V=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
           N="MochiTV-$V-b${{ github.run_number }}.apk"
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/$N"
-          gh release create "mochi-tv-$V-b${{ github.run_number }}" "$RUNNER_TEMP/$N" \
-            --title "Mochi TV $V (compilación ${{ github.run_number }})" \
-            --notes "Commit ${{ github.sha }}. Firmado con la llave casita: se instala encima de la versión anterior." \
-            --latest
+          if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            gh release create "mochi-tv-$V-b${{ github.run_number }}" "$RUNNER_TEMP/$N" \
+              --title "Mochi TV $V (compilación ${{ github.run_number }})" \
+              --notes "Commit ${{ github.sha }}. Firmado con la llave mochi: se instala encima de la versión anterior." \
+              --latest
+          else
+            # Compilación desde otra rama: solo para probar, como prerelease con etiqueta «prueba-»
+            # (Mochi TV no se actualiza sola con estas).
+            gh release create "prueba-mochi-tv-$V-b${{ github.run_number }}" "$RUNNER_TEMP/$N" \
+              --title "PRUEBA Mochi TV $V (rama ${{ github.ref_name }}, compilación ${{ github.run_number }})" \
+              --notes "Commit ${{ github.sha }} de la rama ${{ github.ref_name }}. Para probar a mano; no es una actualización automática." \
+              --prerelease --target "${{ github.sha }}"
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
