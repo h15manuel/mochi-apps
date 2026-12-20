@@ -51,6 +51,8 @@ jobs:
               -storepass android -keypass android -dname "CN=Mochi debug PR" >/dev/null 2>&1
             echo "KS=$RUNNER_TEMP/debug.keystore" >> "$GITHUB_ENV"
             echo "KEY_ALIAS=debug" >> "$GITHUB_ENV"
+            echo "KS_PASS=android" >> "$GITHUB_ENV"   # clave de la llave de depuración descartable
+            echo "KEY_PASS=android" >> "$GITHUB_ENV"   # clave de la llave de depuración descartable
             echo "::notice::PR: firmado con llave de DEPURACIÓN (no se instala encima de la versión firmada)"
             exit 0
           elif [ -n "$KS_B64" ]; then
