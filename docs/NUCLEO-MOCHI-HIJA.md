@@ -3,6 +3,29 @@
 Plan acordado con Nacho el 20/12/2026. Etapas 1 (idea) y 2 (diseño) del `CLAUDE.md` general.
 Antes de tocar código, leer también `protocolo/CLAUDE.md`: el cambio toca Mochi Hija **y** Mochi TV (Mamá).
 
+## 0. Estado al 20/12/2026
+
+- **Hija 3.3 (build b87)** con núcleo propio corriendo en:
+  - **TCL** (192.168.1.8, Android 11): lanzado por ADB fijo en 5555.
+  - **TV-Box** (Android 14): lanzado por ADB fijo en 5555.
+- **Autoconcesión de permisos** por la Hija: `WRITE_SECURE_SETTINGS`, `deviceidle`, `standby` y `appops`, incluido un
+  barrido genérico de `AUTO_START`, `BOOT` y `RUN_*`.
+- **Si Android mata la Hija, el núcleo la vuelve a abrir.**
+- **Arranque en primer plano:** el núcleo pide `am start-foreground-service` para `HijaService`. El servicio solo
+  queda exportado con `DUMP`.
+- **Pendiente en la TCL:** sigue bloqueando `start_foreground` (`TclAppBoot`, motivo `default_forbid`). En investigación.
+- **Prueba de atacante** (`pruebas/atacante`, workflow `prueba-atacante.yml`), corrida en la TV-Box: **10 de 10
+  intentos BLOQUEADOS.** Probados: core falso por provider, búsqueda en `ServiceManager`, claves de `SetupReceiver`,
+  orden Wi-Fi sin firma (401), Puente falso y permisos `INTERACT_ACROSS_USERS_FULL`, `DUMP` y `PUENTE` (denegados).
+- **Wi-Fi:** una orden sin firma o con firma falsa da 401 en las dos teles.
+- **Módulo de Puente:**
+  - Mochi TV tiene `PuenteProvider`, protegido con permiso de firma y solo para el paquete `com.mochi.puente`.
+  - Lista cerrada de acciones en Mamá y en la Hija.
+  - `open_app` no puede abrir ajustes, instalador, Shizuku ni Mochi.
+  - Worker `tele.js` con 12 herramientas.
+- **Vinculación sin pantalla:** Mochi TV 5.3 puede vincular una tele por ADB sin interfaz (`SetupReceiver`,
+  `VINCULAR`); solo pide el código de 6 dígitos.
+
 ## 1. Idea
 
 **Problema de Nacho:** cada tele nueva obliga a instalar Shizuku, darle permiso, configurarlo y cuidar que arranque.
@@ -104,8 +127,10 @@ Reintentos: 0 s, 30 s, 2, 4, 8 min y después cada 15 min, y al instante si el n
 ### 3.5 La vinculación con código (una sola vez por tele)
 - Protocolo de AOSP: TLS 1.3 al puerto de vinculación, material exportado de la conexión, SPAKE2 sobre Ed25519
   (compatible con BoringSSL), HKDF + AES-128-GCM, y se le entrega a adbd la llave pública de la Hija.
-- **En Java plano con `BigInteger`** (unas 250 líneas), sin librerías nuevas: no hace falta otra excepción de
-  BouncyCastle. Se prueba contra vectores generados con BoringSSL en GitHub Actions.
+- **Corrección (20/12/2026):** antes se decía «sin librerías nuevas». Falso: `bcprov` no trae TLS. Hacen falta
+  `bctls` y `bcutil` 1.78.1, fijadas por SHA-256. SPAKE2 sigue escrito a mano (unas 250 líneas, con `BigInteger`).
+  Se prueba contra vectores generados con BoringSSL en GitHub Actions (`pruebas/spake2`).
+- Detalle de los pasos en la sección 3.8.
 - **El código se escribe en Mochi TV**, no en la tele: si la Hija se pone delante, la pantalla del código se cierra y la
   vinculación se corta. La interfaz de la Hija sigue mínima.
 - Orden nueva `adb_pair`: **solo por Wi-Fi** (por Telegram se rechaza), cifrada como `twitch_session`
@@ -143,16 +168,50 @@ de Mochi Puente. La Hija acepta órdenes **solo** de dos emisores:
     mensajes firmados con la `mailbox_key`, que solo tienen Mamá y, con su clave propia, el módulo de Puente.
   - Si algún día hace falta una consulta a mano (`/estado`), se agrega aparte y de solo lectura.
 
+### 3.8 Plan de la fase 1b (Chromecast: lanzador propio, TLS + SPAKE2)
+Corrección: las librerías son `bctls` y `bcutil` 1.78.1 (fijadas por SHA-256); `bcprov` no trae TLS.
+
+Pasos:
+1. **Vinculación (una vez):**
+   - Busca el servicio NSD `_adb-tls-pairing._tcp`.
+   - TLS 1.3 con el certificado RSA de la Hija.
+   - Material exportado (EKM) con etiqueta `"adb-label"`, 64 bytes.
+   - Contraseña = código ASCII + EKM.
+   - Paquetes `[versión=1][tipo][largo, big-endian]`.
+   - SPAKE2 con los nombres `"adb pair client\0"` y `"adb pair server\0"`.
+   - HKDF-SHA256 con info `"adb pairing_auth aes-128-gcm key"` (16 bytes).
+   - AES-128-GCM con nonces de contador.
+   - Se envía `PeerInfo` de 8192 bytes, tipo 0, con la llave RSA.
+2. **Conexión en cada encendido:**
+   - `adb_wifi_enabled=1`.
+   - Busca `_adb-tls-connect._tcp`, solo en la IP propia.
+   - `CNXN` → `STLS` → TLS 1.3 → `CNXN`.
+   - Ejecuta `app_process`, espera el Binder hasta 15 s y al final pone `adb_wifi_enabled=0`.
+   - Se reconecta cada 3 días para no vencer el `adb_allowed_connection_time` de 7 días.
+
+Archivos (unas 1000 líneas, +150 a 350 KB de dex):
+- `AdbTls` (~220), `AdbPair` (~200), `Spake2` (~250, escrito a mano; interoperabilidad en CI contra BoringSSL en
+  `pruebas/spake2`), `Der` (~50), `AdbMdns` (~90).
+- Cambios en `AdbLocal`, `NucleoLauncher` y `Lan`; hoja «Activar la llave» en Mamá.
+
+Riesgos y mitigaciones:
+- La orden `adb_pair` solo llega cifrada por Wi-Fi; expira a los 2 min; máximo 1 intento por minuto; el código nunca se registra.
+- La llave queda solo en `Vault`. La Hija siempre es cliente.
+- La revisión diaria de llaves debe incluir las llaves vinculadas por Wi-Fi.
+
 ## 4. Fases (ninguna tele queda sin control)
+
+Estado: **Fase 1 en curso** (Hija 3.3 b87 y Mamá 5.3 probados en TCL y TV-Box; queda el `start_foreground` de la TCL).
+Fase 0 en curso (P1 a P4 hechas, P5 y P6 pendientes). Ninguna fase está cerrada todavía.
 
 | Fase | Versión | Qué llega | Dónde se prueba |
 |---|---|---|---|
 | 0 | — | Pruebas en los aparatos (sección 6). Migrar la TV-Box de `com.casita.hija` 2.26 a `com.mochi.twitch.tele`. | TV-Box, TCL |
 | 1 | Hija 3.3 + Mamá 5.3, protocolo 15 | Núcleo, Binder, lanzamiento por puerto fijo (TCL y TV-Box) y por Shizuku (respaldo), estado `llave`, pantallas de Mamá, bot sin órdenes escritas, módulo de Puente. Núcleo **apagado por defecto** (`set nucleo`). Shizuku sigue instalado como respaldo. **Sin TLS ni vinculación con código.** | TCL, después TV-Box |
 | 2 | Hija 3.4 | Núcleo prendido por defecto. El núcleo le da `WRITE_SECURE_SETTINGS` a la Hija solo (una tele nueva ya no necesita ese paso). | TCL, TV-Box |
-| 3 | — | Se desactiva el arranque de Shizuku (sin desinstalar): TV-Box primero, después la TCL. Dos semanas con reinicios. Después se desinstala Shizuku y se hace la limpieza de llaves (3.3, punto 7). | TV-Box, TCL |
-| 4 | Hija 3.6 + Mamá 5.6, protocolo 17 | Se borra todo lo de Shizuku: `libs/*.jar` de Shizuku, `ShizukuProvider` y permisos del manifiesto, la lógica START de `Llave`, `shizuku_auth`, el botón de `MainActivity`. | Todas |
-| 1b | Hija 3.3.x + Mamá 5.3.x | **Solo para el Chromecast** (y como respaldo): lanzamiento por depuración inalámbrica TLS, vinculación con código (`adb_pair`, solo Wi-Fi), hoja «Activar la llave» en Mamá. Pieza F. Antes hay que revisar el Chromecast. | Chromecast |
+| 3 | — | Se desactiva el arranque de Shizuku (sin desinstalar): TV-Box primero, después la TCL. Dos semanas con reinicios. **El Chromecast queda fuera de esta fase.** Después se desinstala Shizuku y se hace la limpieza de llaves (3.3, punto 7). | TV-Box, TCL |
+| 4 | Hija 3.6 + Mamá 5.6, protocolo 17 | **Variante segura:** Shizuku deja de ser camino de órdenes: se quitan `Shell.run`/`newProcess`/`stream`, el uso directo en `Touchpad`, los textos y el botón. Queda un `ShizukuLanzador` chico (~80 líneas: ping, pedir permiso una sola vez y lanzar **solo el núcleo**), con el ajuste por tele `llave_shizuku`. Mamá avisa si una tele perdería su lanzador. **No se publica la fase 4 en teles con `via=shizuku` hasta que la 1b haya funcionado una semana.** | Todas |
+| 1b | Hija 3.3.x + Mamá 5.3.x | **Solo para el Chromecast** (y como respaldo): lanzamiento por depuración inalámbrica TLS, vinculación con código (`adb_pair`, solo Wi-Fi), hoja «Activar la llave» en Mamá. Pieza F. Detalle en 3.8. Antes hay que revisar el Chromecast. | Chromecast |
 
 Para pasar de fase: una semana por tele con reinicios, autoactualización de la Hija y la tele con poca memoria.
 Cada fase pasa por las etapas 4 (compilación), 5 (pruebas) y 6 (seguridad) del `CLAUDE.md` general.
@@ -181,8 +240,8 @@ Todo lo que toca Hija, Mamá y protocolo va en **un solo commit**, como pide `pr
   de ADB escritos por Shizuku. Con eso basta; no se repite.
 - **P3, lanzar `app_process` desde el APK de la Hija como `shell`: ✅ pasó en la TCL (Android 11) y en la TV-Box
   (Android 14).** Cargó clases del APK; los únicos rechazos de SELinux son lecturas de propiedades del sistema
-  (`device_config_runtime_native_boot_prop`), iguales a las de cualquier proceso de ADB. Falta repetirlo con el
-  núcleo real (Binder y provider).
+  (`device_config_runtime_native_boot_prop`), iguales a las de cualquier proceso de ADB. Desde el 20/12/2026 el
+  núcleo real (Binder y provider) corre en ambas teles.
 - **P4, ¿`dumpsys adb` muestra las llaves autorizadas?: ✅ sí, en Android 11 y 14.** Entrega las llaves en base64 y
   `last_key_received` con la huella MD5 (en la TCL coincide con la huella de la Hija). La revisión diaria de llaves
   (3.3, punto 6) es viable. Además `shell` tiene el grupo `readproc` (3009), necesario para revisar el proceso que llama.
@@ -199,5 +258,8 @@ Todo lo que toca Hija, Mamá y protocolo va en **un solo commit**, como pide `pr
 ### Seguridad (agentes de ECC, obligatorio en cada fase)
 - **Agente atacante:** una APK de prueba que intenta llamar al provider, conseguir el Binder, hacerse pasar por la Hija
   y leer su llave. Todo tiene que fallar con `SecurityException` o sin datos.
+  - **Resultado 20/12/2026 (TV-Box): ✅ 10 de 10 BLOQUEADOS** (código en `pruebas/atacante`, workflow
+    `prueba-atacante.yml`). Ver lista en la sección 0.
+  - Pendiente: repetirla en la TCL y después de cada cambio del núcleo.
 - **Revisión de código** (`security-reviewer` + `code-reviewer`) antes de instalar en una tele.
 - `logcat | grep mochi-nucleo` sin órdenes ni claves. `ss -ltn` sin puertos nuevos.
