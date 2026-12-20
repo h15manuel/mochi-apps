@@ -1,5 +1,10 @@
 # Mochi Hija 2.7 — una sola app para el Chromecast y la TV-Box de la pieza
 
+> **3.4.3 (versionCode 46), 20/12/2026: sin Shizuku instalado, la Hija ya no abre la depuración inalámbrica.**
+> - El código de «revivir Shizuku» (`Llave.revive`) encendía la inalámbrica cada vez que la Hija pasaba 90 s sin llave,
+>   aunque Shizuku ya no estuviera (visto en la TV-Box al revocar las llaves ADB: salió «¿Permitir la depuración
+>   inalámbrica en esta red?»). Ahora solo lo hace si Shizuku está instalado.
+
 > **3.4.2 (versionCode 45), 20/12/2026: el núcleo vuelve en segundos si se cae.** Sin cambios de protocolo.
 > - Antes, si el núcleo moría, la Hija esperaba su vuelta de 60 s; en esa vuelta recién reabría el ADB local y lanzaba
 >   en la siguiente (115 s medidos en la TV-Box). Ahora, al caerse, reabre el ADB local y adelanta la vuelta: se relanza

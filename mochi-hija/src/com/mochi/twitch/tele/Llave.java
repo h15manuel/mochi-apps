@@ -26,7 +26,12 @@ final class Llave {
     private volatile boolean normal;
     private long nextTry;
     private int tries;
-    private boolean warnedNoGrant, warnedNoAuth, askedPermission;
+    private boolean warnedNoGrant, warnedNoAuth, askedPermission, warnedNoShizuku;
+
+    private boolean shizukuInstalled() {
+        try { core.ctx.getPackageManager().getPackageInfo(Apps.SHIZUKU, 0); return true; }
+        catch (Exception e) { return false; }
+    }
 
     Llave(Core core) {
         this.core = core;
@@ -94,6 +99,12 @@ final class Llave {
 
     /** Depuración encendida + orden de inicio a Shizuku. */
     private void revive() {
+        // 3.4.3: sin Shizuku instalado no hay nada que revivir: no se abre la depuración inalámbrica (la llave es el núcleo
+        // o el ADB fijo, que no la necesitan; abrirla solo deja un puerto más y un aviso en la tele).
+        if (!shizukuInstalled()) {
+            if (!warnedNoShizuku) { warnedNoShizuku = true; Log.i("SHIZUKU", "Shizuku no está instalado: no abro la depuración inalámbrica"); }
+            return;
+        }
         if (canWrite()) {
             put("adb_enabled", 1);
             put("adb_wifi_enabled", 1);
