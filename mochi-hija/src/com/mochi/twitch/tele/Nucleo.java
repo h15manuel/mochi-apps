@@ -102,7 +102,7 @@ public final class Nucleo {
             } else {
                 fails++;
                 boolean gone = apk != null && !new File(apk).exists();
-                if (fails >= 20 || (gone && fails >= 3)) {
+                if (gone && fails >= 3) {   // solo si desinstalaron la Hija; si no, sigue esperando (p. ej. la TCL bloquea el autoinicio)
                     android.util.Log.i(TAG, "La Hija no aparece: me apago");
                     quit();
                 }

@@ -21,7 +21,12 @@ public class NucleoProvider extends ContentProvider {
         if (!"nucleo".equals(method) || extras == null) return null;
         IBinder b = extras.getBinder("nucleo");
         if (b == null) return null;
-        NucleoClient.offer(b, extras.getInt("v", 0), extras.getByteArray("s"));
+        if (!NucleoClient.offer(b, extras.getInt("v", 0), extras.getByteArray("s"))) return null;
+        // El núcleo pudo despertar la app solo por este provider (la Hija estaba cerrada): se echa a andar el servicio.
+        if (HijaService.core == null) {
+            try { getContext().startForegroundService(new android.content.Intent(getContext(), HijaService.class)); }
+            catch (Exception e) { Log.w("NUCLEO", "No pude abrir el servicio: " + e.getClass().getSimpleName()); }
+        }
         Bundle r = new Bundle();
         r.putInt("uid", android.os.Process.myUid());
         r.putBinder("token", NucleoClient.TOKEN);

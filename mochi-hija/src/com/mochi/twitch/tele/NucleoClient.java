@@ -34,15 +34,16 @@ final class NucleoClient {
     static int generation() { return generation; }
 
     /** Llega un Binder desde NucleoProvider (solo el uid shell o root pueden mandarlo). */
-    static synchronized void offer(IBinder b, int v, byte[] s) {
-        if (s == null || s.length != 32) return;
+    /** false = rechazado: el provider no le contesta y ese núcleo, sin Hija, termina apagándose solo. */
+    static synchronized boolean offer(IBinder b, int v, byte[] s) {
+        if (s == null || s.length != 32) return false;   // núcleo viejo o falso: sin clave de sesión
         IBinder old = core;
         if (old != null && old != b && old.isBinderAlive()) {
             // Ya hay uno vivo: se queda el de la versión de esta Hija; al otro se le pide apagarse.
-            if (coreVersion == myVersion || v != myVersion) { exit(b, s); return; }
+            if (coreVersion == myVersion || v != myVersion) { exit(b, s); return false; }
             exit(old, secret);
         }
-        if (old == b) return;
+        if (old == b) return true;
         core = b;
         coreVersion = v;
         secret = s;
@@ -54,9 +55,10 @@ final class NucleoClient {
             }, 0);
         } catch (RemoteException e) {
             core = null;
-            return;
+            return false;
         }
         Log.i("NUCLEO", "Núcleo conectado (versión " + v + ")");
+        return true;
     }
 
     /** Pide apagar el núcleo actual (p. ej. si se desactiva el ajuste «nucleo»). */
@@ -193,7 +195,44 @@ final class NucleoLauncher {
         } catch (Exception e) { NucleoClient.myVersion = 1; }
     }
 
+    private static volatile boolean granted;
+
+    /**
+     * Una vez por arranque, con el núcleo: la Hija se deja sola todo lo que necesita para volver a abrirse en cualquier
+     * aparato, sin lista de marcas. Revisa qué le bloquea Android en ESTE aparato y lo desbloquea:
+     *  - permisos estándar (WRITE_SECURE_SETTINGS, fuera del ahorro de batería, segundo plano, grupo «activa»);
+     *  - cualquier permiso propio del fabricante que suene a autoinicio o segundo plano y esté negado (la TCL tiene
+     *    APP_AUTO_START; otras marcas usan otros nombres: se buscan por nombre, no por marca).
+     * Siempre para su propio paquete y con nombres validados; nada que venga de afuera. Anota en el registro qué cambió.
+     */
+    private static void selfGrants() {
+        granted = true;
+        String pkg = "com.mochi.twitch.tele";
+        StringBuilder done = new StringBuilder();
+        if (Shell.run("pm grant " + pkg + " android.permission.WRITE_SECURE_SETTINGS", 10).ok()) done.append("ajustes ");
+        if (!Shell.run("dumpsys deviceidle whitelist", 10).text().contains(pkg)
+                && Shell.run("dumpsys deviceidle whitelist +" + pkg + " >/dev/null", 10).ok()) done.append("batería ");
+        Shell.run("am set-standby-bucket " + pkg + " active", 10);
+        for (String op : new String[]{"RUN_IN_BACKGROUND", "RUN_ANY_IN_BACKGROUND", "START_FOREGROUND"}) Shell.run("appops set " + pkg + " " + op + " allow", 10);
+        // Permisos del fabricante: todo op negado cuyo nombre hable de autoinicio, arranque o segundo plano.
+        String ops = Shell.run("appops get " + pkg, 10).text();
+        for (String line : ops.split("\n")) {
+            int c = line.indexOf(':');
+            if (c <= 0) continue;
+            String op = line.substring(0, c).trim();
+            String mode = line.substring(c + 1).trim();
+            if (!op.matches("[A-Z0-9_]{3,60}")) continue;   // solo nombres de op normales (nada raro entra a la orden)
+            boolean blocked = mode.startsWith("ignore") || mode.startsWith("deny") || mode.startsWith("errored");
+            boolean relevant = op.contains("AUTO_START") || op.contains("AUTOSTART") || op.contains("BOOT")
+                    || op.contains("BACKGROUND") || op.contains("START_FOREGROUND") || op.contains("WAKE");
+            if (blocked && relevant && Shell.run("appops set " + pkg + " " + op + " allow", 10).ok()) done.append(op).append(' ');
+        }
+        Log.i("NUCLEO", "Permisos para volver sola en " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL + ": "
+                + (done.length() == 0 ? "ya estaban" : done.toString().trim()));
+    }
+
     static void tick(Store store) {
+        if (NucleoClient.alive() && !granted) new Thread(NucleoLauncher::selfGrants, "nucleo-permisos").start();
         if (!store.cfg.optBoolean("nucleo", true)) {
             if (NucleoClient.alive()) { Log.i("NUCLEO", "Ajuste «nucleo» apagado: apago el núcleo"); NucleoClient.exitCurrent(); }
             return;

@@ -10,6 +10,11 @@
 >   había lanzado; si la Hija se actualiza, el núcleo nuevo reemplaza al viejo.
 > - Todo lo de la Hija pasa por el núcleo cuando está: órdenes, `getevent` del control y el touchpad (que antes solo
 >   andaba con Shizuku).
+> - **Se deja sola lo que necesita para volver a abrirse, en cualquier aparato y sin lista de marcas:** con el núcleo
+>   revisa qué le bloquea Android ahí y lo desbloquea para su propio paquete: WRITE_SECURE_SETTINGS, fuera del ahorro
+>   de batería, segundo plano, y cualquier permiso del fabricante negado que hable de autoinicio o segundo plano (en la
+>   TCL, `APP_AUTO_START`, que impedía que la Hija volviera sola). El registro dice qué cambió en cada aparato.
+> - Si la Hija se cierra, el núcleo la vuelve a abrir (y arranca su servicio).
 > - Ajuste `nucleo` (encendido por defecto). Para apagarlo: `--ez nucleo false` en `SetupReceiver`.
 > - Estado: «Llave: núcleo propio» en la pantalla de la Hija; `security.nucleo_on` / `nucleo_via` en el estado.
 >
