@@ -117,7 +117,7 @@ export async function usar(nombre, a, ctx) {
         s.temp && s.temp.history && s.temp.history.length ? "Temperatura: " + Math.round(s.temp.history[s.temp.history.length - 1][1]) + " °C" : null,
         sys.ram_free_mb ? "RAM libre: " + sys.ram_free_mb + " MB" : null,
         "Llave: " + (sh.mode === "nucleo" ? "núcleo propio" : sh.mode || "?") + (sh.ok === false ? " (caída)" : ""),
-        "Camino: " + (s.route === "wifi" ? "Wi-Fi" : s.route || "?"),
+        "Camino: " + (s.route === "wifi" ? "Wi-Fi" : s.route || "directo"),
       ];
       return partes.filter(Boolean).join("\n");
     }

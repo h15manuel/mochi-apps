@@ -221,13 +221,14 @@ export class Telefono extends DurableObject {
   /** Teles conectadas directo (lo que Claude puede ver de cada una). */
   async telesDirecto() {
     const ahora = Math.floor(Date.now() / 1000);
-    return this.ctx.getWebSockets("tele").map((ws) => ws.deserializeAttachment() || {})
+    // solo las abiertas: una que la tele ya cerró puede seguir un rato en la lista
+    return this.ctx.getWebSockets("tele").filter((ws) => ws.readyState === 1).map((ws) => ws.deserializeAttachment() || {})
       .filter((at) => at.id && at.hasta > ahora)
       .map(({ id, nombre, defecto, hasta, apps_ok }) => ({ id, nombre, defecto, hasta, apps_ok }));
   }
 
   async ejecutarTele(id, cmd, args) {
-    const ws = this.ctx.getWebSockets("tele:" + id)[0];
+    const ws = this.ctx.getWebSockets("tele:" + id).filter((x) => x.readyState === 1).pop();
     const at = ws && ws.deserializeAttachment();
     if (!ws || !at || at.hasta <= Math.floor(Date.now() / 1000)) return { ok: false, error: "Esa tele no está conectada directo." };
     const seq = (at.seq || 0) + 1;
