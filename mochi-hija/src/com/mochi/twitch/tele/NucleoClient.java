@@ -260,15 +260,23 @@ final class NucleoLauncher {
      * No lanza nada por su cuenta: el lanzamiento sigue pasando solo por tick() → launch().
      */
     static void kick() {
+        if (stopping || !kicking.compareAndSet(false, true)) return;   // la Hija se está cerrando, o ya hay uno en curso
         new Thread(() -> {
-            if (!Shell.shizukuReady()) {
-                AdbLocal.retryNow();
-                for (int i = 0; i < 20 && !AdbLocal.ready(); i++) Core.sleep(500);   // ready() abre la conexión; espera hasta 10 s
-            }
-            nextTry = 0;
-            Core.wakeAlive();
+            try {
+                if (!Shell.shizukuReady()) {
+                    AdbLocal.retryNow();
+                    for (int i = 0; i < 20 && !stopping && !AdbLocal.ready(); i++) Core.sleep(500);   // ready() abre la conexión; hasta 10 s
+                }
+                if (stopping) return;
+                nextTry = 0;
+                Core.wakeAlive();
+            } finally { kicking.set(false); }
         }, "nucleo-kick").start();
     }
+
+    /** La Hija se está cerrando (Core.stop): no se reabre nada. */
+    static volatile boolean stopping;
+    private static final java.util.concurrent.atomic.AtomicBoolean kicking = new java.util.concurrent.atomic.AtomicBoolean();
 
     private static void launch() {
         try {

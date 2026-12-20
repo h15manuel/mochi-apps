@@ -84,6 +84,8 @@ public class Ataque extends BroadcastReceiver {
             if (r.contains(" 401") || r.contains(" 403")) ok("orden sin firma por Wi-Fi", true, r);
             else if (r.contains(" 404")) na("orden sin firma por Wi-Fi", "ruta inexistente (" + r + "): revisar la prueba");
             else ok("orden sin firma por Wi-Fi", false, r);
+        } catch (java.net.ConnectException ex) { na("orden sin firma por Wi-Fi", "la Hija no escucha en 8767");
+        } catch (java.net.SocketTimeoutException ex) { ok("orden sin firma por Wi-Fi", false, "sin respuesta en 5 s: ¿procesó la orden?");
         } catch (Exception ex) { ok("orden sin firma por Wi-Fi", true, ex.getClass().getSimpleName()); }
         // 5. Pedirle acciones a Mochi TV como si fuera Mochi Puente (permiso de firma)
         try {

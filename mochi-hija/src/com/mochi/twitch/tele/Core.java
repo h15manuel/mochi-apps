@@ -906,7 +906,7 @@ final class Core {
         return Cards.live(device.screenshot(), av, info == null ? ch : info.optString("name", ch), info == null ? "" : info.optString("game"), info == null ? 0 : info.optInt("viewers"));
     }
 
-    void stop() { running = false; wakeUp(); pool.shutdownNow(); }
+    void stop() { running = false; NucleoLauncher.stopping = true; wakeUp(); wakeAlive(); pool.shutdownNow(); }
 
     private void thread(String name, Runnable r) {
         Thread t = new Thread(() -> {

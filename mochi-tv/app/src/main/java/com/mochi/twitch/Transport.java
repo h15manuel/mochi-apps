@@ -300,9 +300,10 @@ public final class Transport {
         boolean ok = true;
         if (token != null) ok &= setPref("token", token);
         if (key != null) ok &= setPref("key", key);
+        if (!ok) return false;   // 5.4: si una clave no se pudo cifrar, no se cambia nada más
         if (channel != 0) prefs.edit().putLong(sk("channel"), channel).apply();
         if (lan != null) prefs.edit().putString(sk("lan"), lan).apply();
-        return ok;
+        return true;
     }
 
     // ── firma ────────────────────────────────────────────────────────────────
@@ -718,13 +719,33 @@ public final class Transport {
         JSONObject chat;
         try { chat = apiWith(token, "getChat", "chat_id=" + channel).getJSONObject("result"); }
         catch (Exception e) { throw new Exception("El bot @" + me.optString("username") + " no ve el canal: agregalo como administrador del canal privado"); }
-        String st = apiWith(token, "getChatMember", "chat_id=" + channel + "&user_id=" + id).getJSONObject("result").optString("status");
-        if (!st.equals("administrator") && !st.equals("creator"))
-            throw new Exception("El bot @" + me.optString("username") + " está en el canal pero no es administrador");
+        for (Dev d : devices()) {
+            // Ningún bot de tele (se compara el id del bot, así sirve aunque el token se haya renovado)
+            String tb;
+            try { tb = new JSONObject(on(d.slot, () -> pref("tele_bundle")).isEmpty() ? "{}" : on(d.slot, () -> pref("tele_bundle"))).optString("telegram_token"); }
+            catch (Exception e) { tb = ""; }
+            if (!tb.isEmpty() && tb.substring(0, Math.max(0, tb.indexOf(':'))).equals(String.valueOf(id)))
+                throw new Exception("Ese es el bot de la tele «" + d.name + "»: Mochi TV necesita su propio bot");
+        }
+        java.util.LinkedHashSet<Long> chans = new java.util.LinkedHashSet<>();
+        chans.add(channel);
+        for (Dev d : devices()) try { long x = on(d.slot, this::channel); if (x != 0) chans.add(x); } catch (Exception ignored) { }
+        for (long ch : chans) {
+            String st;
+            try { st = apiWith(token, "getChatMember", "chat_id=" + ch + "&user_id=" + id).getJSONObject("result").optString("status"); }
+            catch (Exception e) { st = ""; }
+            if (!st.equals("administrator") && !st.equals("creator"))
+                throw new Exception("El bot @" + me.optString("username") + (ch == channel ? "" : " (canal de otra tele, " + ch + ")") + " no es administrador del canal");
+        }
         return "@" + me.optString("username") + " · canal «" + chat.optString("title") + "»";
     }
 
     private JSONObject apiWith(String token, String method, String params) throws Exception {
+        try { return apiWithRaw(token, method, params); }
+        catch (java.io.IOException e) { throw new Exception("Sin conexión con Telegram (" + e.getClass().getSimpleName() + ")"); }
+    }
+
+    private JSONObject apiWithRaw(String token, String method, String params) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL("https://api.telegram.org/bot" + token + "/" + method).openConnection();
         c.setConnectTimeout(10000);
         c.setReadTimeout(15000);
