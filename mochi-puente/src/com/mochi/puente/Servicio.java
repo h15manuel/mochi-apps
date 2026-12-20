@@ -23,7 +23,6 @@ import org.json.JSONObject;
 public class Servicio extends Service {
     private static final String CANAL = "puente";
     private static final int AVISO = 1;
-    private static final String MOCHI_TUBE = "com.mochii.tube";
 
     private volatile boolean encendido;
     private volatile Socket socket;
@@ -156,7 +155,8 @@ public class Servicio extends Service {
                 Uri uri = Uri.parse(a.optString("url"));
                 if (!"https".equals(uri.getScheme())) throw new IllegalArgumentException("Solo enlaces https");
                 Intent i = new Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                if ("mochitube".equals(a.optString("app")) && getPackageManager().getLaunchIntentForPackage(MOCHI_TUBE) != null) i.setPackage(MOCHI_TUBE);
+                String tube = "mochitube".equals(a.optString("app")) ? Modulos.paquete(this, Modulos.TUBE) : null;
+                if (tube != null) i.setPackage(tube);
                 if (!Mochy.puedeAbrirseSolo(this)) throw new IllegalStateException("Android no deja abrir apps desde segundo plano: en Mochi Puente, activa «Mostrar sobre otras apps».");
                 startActivity(i);
                 Registro.anotar("Abrí un enlace");

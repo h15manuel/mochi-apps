@@ -4,7 +4,7 @@
 de Hola Soy Germán») y Claude maneje las apps del celular, sin ADB ni depuración.
 
 - Paquete `com.mochi.puente` · Celular (A55) · Android 12 o más nuevo.
-- Versión **1.1** (en prueba, rama `claude/mochi-puente`).
+- Versión **1.2** (en prueba, rama `claude/mochi-puente`).
 
 ## Cómo funciona
 ```
@@ -72,6 +72,8 @@ Contexto para Claude Code: `claude-code/CLAUDE.md` (cópialo a `~/CLAUDE.md` en 
   arregla `worker/src/modulos/ytmusic.js`.
 
 ## Cambios
+- **1.2** — Mochi Tube se reconoce con su paquete nuevo `com.mochi.tube` (y el viejo). En el conector, `que_suena`
+  muestra bien las próximas canciones.
 - **1.1** — Pantalla de módulos (ícono de cada app y si está en línea); herramienta `estado_puente`;
   `configurar.sh` deja todo listo por ADB sin que las claves pasen por Claude; contexto para Claude Code.
 - **1.0** — Primera versión: conector MCP con módulos Mochy Music y Mochi Tube; app con vinculación,

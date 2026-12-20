@@ -128,7 +128,8 @@ export async function usar(nombre, a, ctx) {
           ` · aleatorio ${d.shuffle ? "sí" : "no"} · repetir ${["no", "una", "todo"][d.repeat] || "no"}${d.liked ? " · tiene me gusta" : ""}`,
         `Posición en la cola: ${(d.index ?? 0) + 1} · id: ${c.id}`,
       ];
-      const prox = (d.upNext || []).slice(0, 5);
+      // cada próxima viene como { index, song }
+      const prox = (d.upNext || []).map((x) => (x && x.song ? x.song : x)).filter((x) => x && x.id).slice(0, 5);
       if (prox.length) t.push("Después vienen:\n" + listado(prox));
       await ctx.recordar([c, ...prox]);
       return t.join("\n");

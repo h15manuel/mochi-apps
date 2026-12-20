@@ -22,27 +22,35 @@ final class Modulos {
     }
 
     static final class Modulo {
-        final String id, nombre, paquete, descripcion;
-        Modulo(String id, String nombre, String paquete, String descripcion) {
-            this.id = id; this.nombre = nombre; this.paquete = paquete; this.descripcion = descripcion;
+        final String id, nombre, descripcion;
+        final String[] paquetes; // el primero instalado es el que vale (Mochi Tube cambió de paquete)
+        Modulo(String id, String nombre, String descripcion, String... paquetes) {
+            this.id = id; this.nombre = nombre; this.descripcion = descripcion; this.paquetes = paquetes;
         }
     }
 
-    static final Modulo MOCHY = new Modulo("mochy", "Mochy Music", Mochy.PAQUETE,
-        "Música: qué suena, la cola, controles, buscar, tus favoritas, lo que más escuchas y tus playlists.");
-    static final Modulo TUBE = new Modulo("mochitube", "Mochi Tube", "com.mochii.tube",
-        "Videos de YouTube: Claude busca el video y Mochi Tube abre el enlace.");
+    static final Modulo MOCHY = new Modulo("mochy", "Mochy Music",
+        "Música: qué suena, la cola, controles, buscar, tus favoritas, lo que más escuchas y tus playlists.", Mochy.PAQUETE);
+    static final Modulo TUBE = new Modulo("mochitube", "Mochi Tube",
+        "Videos de YouTube: Claude busca el video y Mochi Tube abre el enlace.", "com.mochi.tube", "com.mochii.tube");
     static final Modulo[] TODOS = {MOCHY, TUBE};
 
     private Modulos() {}
 
-    static boolean instalada(Context c, Modulo m) {
-        try { c.getPackageManager().getPackageInfo(m.paquete, 0); return true; }
-        catch (PackageManager.NameNotFoundException e) { return false; }
+    /** El paquete instalado de ese módulo, o null si no está. */
+    static String paquete(Context c, Modulo m) {
+        for (String p : m.paquetes) {
+            try { c.getPackageManager().getPackageInfo(p, 0); return p; }
+            catch (PackageManager.NameNotFoundException ignorada) { }
+        }
+        return null;
     }
 
+    static boolean instalada(Context c, Modulo m) { return paquete(c, m) != null; }
+
     static Drawable icono(Context c, Modulo m) {
-        try { return c.getPackageManager().getApplicationIcon(m.paquete); } catch (Exception e) { return null; }
+        String p = paquete(c, m);
+        try { return p == null ? null : c.getPackageManager().getApplicationIcon(p); } catch (Exception e) { return null; }
     }
 
     /** Revisa el estado real. Puede tardar un poco (Mochy por red local): llamar fuera del hilo de la pantalla. */
@@ -74,7 +82,7 @@ final class Modulos {
     static boolean abreYoutube(Context c) {
         Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=dQw4w9WgXcQ"));
         ResolveInfo r = c.getPackageManager().resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY);
-        return r != null && r.activityInfo != null && TUBE.paquete.equals(r.activityInfo.packageName);
+        return r != null && r.activityInfo != null && java.util.Arrays.asList(TUBE.paquetes).contains(r.activityInfo.packageName);
     }
 
     /** Para que Claude sepa qué módulos están listos (herramienta estado_puente). */
