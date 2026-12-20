@@ -20,6 +20,8 @@ final class NucleoClient {
     static final Binder TOKEN = new Binder();
     private static volatile IBinder core;
     private static volatile int coreVersion;
+    /** Clave de la sesión del núcleo actual: solo en memoria, nunca en disco ni en el registro. */
+    private static volatile byte[] secret;
     private static volatile int generation;
     /** versionCode de esta Hija: un núcleo de otra versión se reemplaza. */
     static volatile int myVersion;
@@ -32,16 +34,18 @@ final class NucleoClient {
     static int generation() { return generation; }
 
     /** Llega un Binder desde NucleoProvider (solo el uid shell o root pueden mandarlo). */
-    static synchronized void offer(IBinder b, int v) {
+    static synchronized void offer(IBinder b, int v, byte[] s) {
+        if (s == null || s.length != 32) return;
         IBinder old = core;
         if (old != null && old != b && old.isBinderAlive()) {
             // Ya hay uno vivo: se queda el de la versión de esta Hija; al otro se le pide apagarse.
-            if (coreVersion == myVersion || v != myVersion) { exit(b); return; }
-            exit(old);
+            if (coreVersion == myVersion || v != myVersion) { exit(b, s); return; }
+            exit(old, secret);
         }
         if (old == b) return;
         core = b;
         coreVersion = v;
+        secret = s;
         generation++;
         try {
             b.linkToDeath(() -> {
@@ -56,12 +60,13 @@ final class NucleoClient {
     }
 
     /** Pide apagar el núcleo actual (p. ej. si se desactiva el ajuste «nucleo»). */
-    static void exitCurrent() { IBinder b = core; if (b != null) exit(b); }
+    static synchronized void exitCurrent() { IBinder b = core; if (b != null) exit(b, secret); }
 
-    private static void exit(IBinder b) {
+    private static void exit(IBinder b, byte[] s) {
         Parcel d = Parcel.obtain(), r = Parcel.obtain();
         try {
             d.writeInterfaceToken(Nucleo.DESCRIPTOR);
+            d.writeByteArray(s);
             b.transact(Nucleo.EXIT, d, r, 0);
         } catch (Exception ignored) {
         } finally { d.recycle(); r.recycle(); }
@@ -69,11 +74,14 @@ final class NucleoClient {
 
     /** Lanza un proceso con permisos de shell. Se usa como un Process normal (streams, waitFor, destroy). */
     static Process exec(String[] argv) throws Exception {
-        IBinder b = core;
-        if (b == null) throw new IllegalStateException("sin núcleo");
+        IBinder b;
+        byte[] s;
+        synchronized (NucleoClient.class) { b = core; s = secret; }
+        if (b == null || s == null) throw new IllegalStateException("sin núcleo");
         Parcel d = Parcel.obtain(), r = Parcel.obtain();
         try {
             d.writeInterfaceToken(Nucleo.DESCRIPTOR);
+            d.writeByteArray(s);
             d.writeStringArray(argv);
             d.writeStrongBinder(TOKEN);
             b.transact(Nucleo.EXEC, d, r, 0);
@@ -82,7 +90,7 @@ final class NucleoClient {
             ParcelFileDescriptor out = r.readFileDescriptor();
             IBinder ctl = r.readStrongBinder();
             if (in == null || out == null || ctl == null) throw new IllegalStateException("respuesta incompleta del núcleo");
-            return new NucleoProcess(in, out, ctl);
+            return new NucleoProcess(in, out, ctl, s);
         } finally { d.recycle(); r.recycle(); }
     }
 }
@@ -90,12 +98,14 @@ final class NucleoClient {
 /** Un proceso que corre en el núcleo, visto como java.lang.Process. */
 final class NucleoProcess extends Process {
     private final IBinder ctl;
+    private final byte[] secret;
     private final OutputStream os;
     private final InputStream is;
     private volatile int exit = Integer.MIN_VALUE;
 
-    NucleoProcess(ParcelFileDescriptor in, ParcelFileDescriptor out, IBinder ctl) {
+    NucleoProcess(ParcelFileDescriptor in, ParcelFileDescriptor out, IBinder ctl, byte[] secret) {
         this.ctl = ctl;
+        this.secret = secret;
         this.os = new ParcelFileDescriptor.AutoCloseOutputStream(in);
         this.is = new ParcelFileDescriptor.AutoCloseInputStream(out);
     }
@@ -107,7 +117,7 @@ final class NucleoProcess extends Process {
     @Override
     public int waitFor() throws InterruptedException {
         while (true) {
-            int rc = waitMs(30_000);
+            int rc = waitMs(2000);
             if (rc != -1) return rc;
             if (Thread.interrupted()) throw new InterruptedException();
         }
@@ -118,6 +128,7 @@ final class NucleoProcess extends Process {
         if (exit != Integer.MIN_VALUE) return exit;
         Parcel d = Parcel.obtain(), r = Parcel.obtain();
         try {
+            d.writeByteArray(secret);
             d.writeLong(ms);
             ctl.transact(Nucleo.WAIT, d, r, 0);
             r.readException();
@@ -131,6 +142,19 @@ final class NucleoProcess extends Process {
     }
 
     @Override
+    public boolean waitFor(long timeout, java.util.concurrent.TimeUnit unit) throws InterruptedException {
+        long end = System.currentTimeMillis() + unit.toMillis(timeout);
+        while (true) {
+            long left = end - System.currentTimeMillis();
+            if (waitMs(Math.max(0, Math.min(2000, left))) != -1) return true;
+            if (left <= 0) return false;
+            if (Thread.interrupted()) throw new InterruptedException();
+        }
+    }
+
+    @Override public boolean isAlive() { return waitMs(0) == -1; }
+
+    @Override
     public int exitValue() {
         if (exit == Integer.MIN_VALUE) throw new IllegalThreadStateException("sigue corriendo");
         return exit;
@@ -139,7 +163,7 @@ final class NucleoProcess extends Process {
     @Override
     public void destroy() {
         Parcel d = Parcel.obtain(), r = Parcel.obtain();
-        try { ctl.transact(Nucleo.KILL, d, r, 0); } catch (Exception ignored) {
+        try { d.writeByteArray(secret); ctl.transact(Nucleo.KILL, d, r, 0); } catch (Exception ignored) {
         } finally { d.recycle(); r.recycle(); }
         try { os.close(); } catch (Exception ignored) { }
         try { is.close(); } catch (Exception ignored) { }

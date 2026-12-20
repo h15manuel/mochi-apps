@@ -16,6 +16,11 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -50,6 +55,9 @@ public final class Nucleo {
     private static String apk;
     private static final long SINCE = System.currentTimeMillis();
     private static final AtomicInteger procs = new AtomicInteger();
+    /** Clave de esta sesión: solo la recibe el proceso principal de la Hija (en el provider) y va en cada pedido. */
+    private static final byte[] SECRET = new byte[32];
+    private static final Set<Control> live = Collections.synchronizedSet(new HashSet<>());
 
     private Nucleo() { }
 
@@ -66,6 +74,7 @@ public final class Nucleo {
             android.util.Log.e(TAG, "Argumentos o usuario inválidos: no arranco");
             System.exit(1);
         }
+        new SecureRandom().nextBytes(SECRET);
         Looper.prepareMainLooper();
         final Binder core = new CoreBinder();
         Thread t = new Thread(() -> handoffLoop(core), "nucleo-entrega");
@@ -95,7 +104,7 @@ public final class Nucleo {
                 boolean gone = apk != null && !new File(apk).exists();
                 if (fails >= 20 || (gone && fails >= 3)) {
                     android.util.Log.i(TAG, "La Hija no aparece: me apago");
-                    System.exit(0);
+                    quit();
                 }
                 sleep(Math.min(30_000L, 1000L << Math.min(fails, 5)));
             }
@@ -115,11 +124,12 @@ public final class Nucleo {
             Bundle extras = new Bundle();
             extras.putBinder("nucleo", core);
             extras.putInt("v", version);
+            extras.putByteArray("s", SECRET);
             Bundle r = call(provider, extras);
             if (r == null) return null;
             if (r.getInt("uid", -1) != appUid) {
                 android.util.Log.i(TAG, "La Hija cambió (otro uid): me apago");
-                System.exit(0);
+                quit();
             }
             return r.getBinder("token");
         } finally {
@@ -155,9 +165,16 @@ public final class Nucleo {
     }
 
     // ── quién puede pedir ───────────────────────────────────────────────────
-    /** Solo el proceso principal de la Hija: mismo uid y nombre de proceso exacto (así queda fuera «:web»). */
-    private static boolean allowed() {
+    /**
+     * Solo el proceso principal de la Hija: mismo uid, la clave de la sesión (solo la tiene ese proceso), llamada
+     * normal (no «oneway», para que el pid siga vivo al revisarlo) y nombre de proceso exacto (así queda fuera «:web»).
+     */
+    private static boolean allowed(Parcel data, int flags) {
+        if ((flags & IBinder.FLAG_ONEWAY) != 0) return false;
         if (Binder.getCallingUid() != appUid) return false;
+        byte[] got;
+        try { got = data.createByteArray(); } catch (Exception e) { return false; }
+        if (got == null || !MessageDigest.isEqual(got, SECRET)) return false;
         int pid = Binder.getCallingPid();
         try (FileInputStream f = new FileInputStream("/proc/" + pid + "/cmdline")) {
             byte[] b = new byte[128];
@@ -175,7 +192,7 @@ public final class Nucleo {
         protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) throws RemoteException {
             if (code < HELLO || code > EXIT) return super.onTransact(code, data, reply, flags);
             data.enforceInterface(DESCRIPTOR);
-            if (!allowed()) {
+            if (!allowed(data, flags)) {
                 android.util.Log.w(TAG, "Pedido rechazado (uid " + Binder.getCallingUid() + ")");
                 throw new SecurityException("Solo Mochi Hija");
             }
@@ -193,7 +210,7 @@ public final class Nucleo {
                         return true;
                     case EXIT:
                         reply.writeNoException();
-                        Thread t = new Thread(() -> { sleep(300); android.util.Log.i(TAG, "Me apago (lo pidió la Hija)"); System.exit(0); });
+                        Thread t = new Thread(() -> { sleep(300); android.util.Log.i(TAG, "Me apago (lo pidió la Hija)"); quit(); });
                         t.start();
                         return true;
                     default:
@@ -217,6 +234,8 @@ public final class Nucleo {
             procs.decrementAndGet();
             throw new IllegalStateException("demasiados procesos");
         }
+        ParcelFileDescriptor[] in = ParcelFileDescriptor.createPipe();    // la Hija escribe en [1]; el proceso lee de [0]
+        ParcelFileDescriptor[] out = ParcelFileDescriptor.createPipe();   // el proceso escribe en [1]; la Hija lee de [0]
         Process p;
         try {
             // setsid: el proceso queda en su propio grupo, así KILL corta también a sus hijos (p. ej. «screencap | base64»)
@@ -228,10 +247,9 @@ public final class Nucleo {
             p = pb.start();
         } catch (Exception e) {
             procs.decrementAndGet();
+            for (ParcelFileDescriptor f : new ParcelFileDescriptor[]{in[0], in[1], out[0], out[1]}) close(f);
             throw e;
         }
-        ParcelFileDescriptor[] in = ParcelFileDescriptor.createPipe();    // la Hija escribe en [1]; el proceso lee de [0]
-        ParcelFileDescriptor[] out = ParcelFileDescriptor.createPipe();   // el proceso escribe en [1]; la Hija lee de [0]
         pump(new ParcelFileDescriptor.AutoCloseInputStream(in[0]), p.getOutputStream(), "nucleo-in");
         pump(p.getInputStream(), new ParcelFileDescriptor.AutoCloseOutputStream(out[1]), "nucleo-out");
         Control c = new Control(p, client);
@@ -251,6 +269,7 @@ public final class Nucleo {
         Control(Process p, IBinder client) {
             this.p = p;
             this.client = client;
+            live.add(this);
             if (client != null) try { client.linkToDeath(this, 0); } catch (RemoteException e) { kill(); }
             Thread w = new Thread(() -> {
                 try { p.waitFor(); } catch (Exception ignored) { }
@@ -263,6 +282,7 @@ public final class Nucleo {
         private void finish() {
             if (done.compareAndSet(false, true)) {
                 procs.decrementAndGet();
+                live.remove(this);
                 if (client != null) try { client.unlinkToDeath(this, 0); } catch (Exception ignored) { }
             }
         }
@@ -271,6 +291,7 @@ public final class Nucleo {
         @Override public void binderDied() { kill(); }
 
         void kill() {
+            if (done.get()) return;   // ya terminó: su pid pudo pasar a otro proceso
             try {
                 Field f = p.getClass().getDeclaredField("pid");
                 f.setAccessible(true);
@@ -283,9 +304,9 @@ public final class Nucleo {
         @Override
         protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) throws RemoteException {
             if (code != WAIT && code != KILL) return super.onTransact(code, data, reply, flags);
-            if (!allowed()) throw new SecurityException("Solo Mochi Hija");
+            if (!allowed(data, flags)) throw new SecurityException("Solo Mochi Hija");
             if (code == WAIT) {
-                long ms = Math.max(0, Math.min(60_000, data.readLong()));
+                long ms = Math.max(0, Math.min(2000, data.readLong()));   // corto: no ocupa los hilos de Binder
                 int rc = -1;
                 try { if (p.waitFor(ms, TimeUnit.MILLISECONDS)) rc = p.exitValue(); } catch (InterruptedException ignored) { }
                 reply.writeNoException();
@@ -312,6 +333,14 @@ public final class Nucleo {
         }, name);
         t.setDaemon(true);
         t.start();
+    }
+
+    /** Se apaga matando antes lo que lanzó (si no, quedarían huérfanos en su propia sesión). */
+    private static void quit() {
+        Control[] all;
+        synchronized (live) { all = live.toArray(new Control[0]); }
+        for (Control c : all) c.kill();
+        System.exit(0);
     }
 
     private static void close(Closeable c) { try { c.close(); } catch (Exception ignored) { } }

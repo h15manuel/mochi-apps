@@ -21,7 +21,7 @@ public class NucleoProvider extends ContentProvider {
         if (!"nucleo".equals(method) || extras == null) return null;
         IBinder b = extras.getBinder("nucleo");
         if (b == null) return null;
-        NucleoClient.offer(b, extras.getInt("v", 0));
+        NucleoClient.offer(b, extras.getInt("v", 0), extras.getByteArray("s"));
         Bundle r = new Bundle();
         r.putInt("uid", android.os.Process.myUid());
         r.putBinder("token", NucleoClient.TOKEN);
