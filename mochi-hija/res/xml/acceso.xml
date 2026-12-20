@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 3.4: accesibilidad vacía (ver Acceso.java). Sin eventos, sin leer ventanas, sin gestos ni teclas. -->
+<!-- 3.4: accesibilidad vacía (ver Acceso.java). Sin eventos, sin leer ventanas, sin gestos ni teclas.
+     Solo su propio paquete, por si un cambio futuro le activara eventos por error. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/acceso_desc"
+    android:packageNames="com.mochi.twitch.tele"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagDefault"
     android:canRetrieveWindowContent="false"

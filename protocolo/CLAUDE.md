@@ -117,6 +117,9 @@ Ejemplo: «música en Spotify» → la Hija necesita saber abrir enlaces `open.s
   de Mochi TV, o por ADB con `SetupReceiver` (permiso `DUMP`) como respaldo. Mochi Hija no es depurable.
   No agregar otra forma de cargar claves. Nunca registrar códigos ni claves.
 - Tokens de Telegram/Twitch y la clave del buzón NO van al repo: viven dentro de cada app en su dispositivo.
+- **Accesibilidad de la Hija (`Acceso`, desde 3.4):** está vacía a propósito y queda activada para siempre (la Hija se
+  activa sola). Cualquier cambio a `mochi-hija/res/xml/acceso.xml` o a `Acceso.java` que le dé capacidades (eventos,
+  leer ventanas, gestos, filtrar teclas, `setServiceInfo`) pasa sí o sí por revisión de seguridad.
 
 
 ## Estilo
