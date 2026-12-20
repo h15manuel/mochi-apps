@@ -1,0 +1,190 @@
+package com.mochi.puente;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.ServiceInfo;
+import android.net.Uri;
+import android.os.IBinder;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.json.JSONObject;
+
+/**
+ * Mantiene abierta la conexión con el conector (Cloudflare) y hace lo que pide cada orden.
+ * El celular solo sabe hacer tres cosas genéricas: «http» (llamada firmada a Mochy), «sql» (leer la
+ * copia de la biblioteca) y «abrir» (un enlace, por ejemplo de YouTube para Mochi Tube).
+ */
+public class Servicio extends Service {
+    private static final String CANAL = "puente";
+    private static final int AVISO = 1;
+
+    private volatile boolean encendido;
+    private volatile Socket socket;
+    private Thread hilo;
+    private final ExecutorService trabajo = Executors.newFixedThreadPool(3);
+
+    static SharedPreferences ajustes(Context c) { return c.getSharedPreferences("ajustes", Context.MODE_PRIVATE); }
+
+    static void encender(Context c) {
+        ajustes(c).edit().putBoolean("encendido", true).apply();
+        c.startForegroundService(new Intent(c, Servicio.class));
+    }
+
+    static void apagar(Context c) {
+        ajustes(c).edit().putBoolean("encendido", false).apply();
+        c.stopService(new Intent(c, Servicio.class));
+    }
+
+    @Override public IBinder onBind(Intent i) { return null; }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        System.setProperty("http.keepAlive", "false");
+        aviso("Conectando…");
+        if (!encendido) {
+            encendido = true;
+            Mochy.iniciarSaludo(this);
+            hilo = new Thread(this::bucle, "puente");
+            hilo.start();
+        }
+        return START_STICKY;
+    }
+
+    @Override
+    public void onDestroy() {
+        encendido = false;
+        Socket s = socket;
+        if (s != null) s.close();
+        if (hilo != null) hilo.interrupt();
+        trabajo.shutdownNow();
+        Registro.estado("Apagado", null);
+        super.onDestroy();
+    }
+
+    private void bucle() {
+        long espera = 2000;
+        while (encendido) {
+            String base = ajustes(this).getString("conector", "");
+            String clave = Boveda.leer(this, "clave_celular");
+            if (base.isEmpty() || clave == null) {
+                Registro.estado("Falta la dirección o la clave del conector", null);
+                aviso("Falta configurar el conector");
+                dormir(15_000);
+                continue;
+            }
+            try {
+                Socket s = Socket.abrir(direccionSocket(base), "Bearer " + clave, 75_000);
+                socket = s;
+                espera = 2000;
+                Registro.estado("Conectado", null);
+                Registro.anotar("Conectado al conector");
+                aviso("Conectado · listo para Claude");
+                Thread latido = new Thread(() -> {
+                    while (encendido && s.abierto()) {
+                        try { s.enviar("ping"); } catch (Exception e) { s.close(); break; }
+                        dormir(30_000);
+                    }
+                }, "latido");
+                latido.setDaemon(true);
+                latido.start();
+                s.escuchar(new Socket.Oyente() {
+                    @Override public void mensaje(String texto) { if (!"pong".equals(texto)) recibir(s, texto); }
+                    @Override public void cerrado(String motivo) { if (encendido) Registro.anotar("Se cortó: " + motivo); }
+                });
+            } catch (Exception e) {
+                String m = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                if (m.contains("401")) m = "el conector no aceptó la clave del celular";
+                Registro.anotar("No se pudo conectar: " + m);
+            }
+            socket = null;
+            if (!encendido) break;
+            Registro.estado("Reconectando…", null);
+            aviso("Reconectando…");
+            dormir(espera);
+            espera = Math.min(espera * 2, 60_000);
+        }
+    }
+
+    /** https://x.workers.dev → wss://x.workers.dev/telefono */
+    static String direccionSocket(String base) {
+        String b = base.trim().replaceAll("/+$", "");
+        if (b.startsWith("https://")) b = "wss://" + b.substring(8);
+        else if (b.startsWith("http://")) b = "ws://" + b.substring(7);
+        else if (!b.startsWith("ws")) b = "wss://" + b;
+        return b + "/telefono";
+    }
+
+    private void recibir(Socket s, String texto) {
+        final JSONObject orden;
+        try { orden = new JSONObject(texto); } catch (Exception e) { return; }
+        if (!"cmd".equals(orden.optString("t"))) return;
+        trabajo.execute(() -> {
+            JSONObject res = new JSONObject();
+            try {
+                res.put("t", "res").put("id", orden.optString("id"));
+                try {
+                    res.put("ok", true).put("data", ejecutar(orden.optString("op"), orden.optJSONObject("args")));
+                } catch (Exception e) {
+                    res.put("ok", false).put("error", e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+                    Registro.anotar("Orden «" + orden.optString("op") + "» falló: " + res.optString("error"));
+                }
+                s.enviar(res.toString());
+            } catch (Exception ignorada) { }
+        });
+    }
+
+    private JSONObject ejecutar(String op, JSONObject a) throws Exception {
+        if (a == null) a = new JSONObject();
+        switch (op) {
+            case "http": {
+                if (!"mochy".equals(a.optString("app"))) throw new IllegalArgumentException("App desconocida");
+                Mochy.Respuesta r = Mochy.http(this, a.optString("method", "GET"), a.optString("path"), a.isNull("body") ? null : a.optString("body"));
+                return new JSONObject().put("status", r.estado).put("text", r.texto);
+            }
+            case "sql": {
+                if (!"mochy".equals(a.optString("app"))) throw new IllegalArgumentException("App desconocida");
+                return Mochy.sql(this, a.optString("sql"), a.optJSONArray("args"));
+            }
+            case "abrir": {
+                Uri uri = Uri.parse(a.optString("url"));
+                if (!"https".equals(uri.getScheme())) throw new IllegalArgumentException("Solo enlaces https");
+                Intent i = new Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                String tube = "mochitube".equals(a.optString("app")) ? Modulos.paquete(this, Modulos.TUBE) : null;
+                if (tube != null) i.setPackage(tube);
+                if (!Mochy.puedeAbrirseSolo(this)) throw new IllegalStateException("Android no deja abrir apps desde segundo plano: en Mochi Puente, activa «Mostrar sobre otras apps».");
+                startActivity(i);
+                Registro.anotar("Abrí un enlace");
+                return new JSONObject();
+            }
+            case "info":
+                return Modulos.resumen(this);
+            case "teles":   // 1.3: módulo Mochi TV
+                return Tele.pedir(this, "teles", null);
+            case "tele":
+                return Tele.pedir(this, "orden", a);
+        }
+        throw new IllegalArgumentException("Orden desconocida: " + op + " (actualiza Mochi Puente)");
+    }
+
+    private void aviso(String texto) {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (nm.getNotificationChannel(CANAL) == null) {
+            NotificationChannel ch = new NotificationChannel(CANAL, "Puente activo", NotificationManager.IMPORTANCE_MIN);
+            ch.setShowBadge(false);
+            nm.createNotificationChannel(ch);
+        }
+        PendingIntent abrir = PendingIntent.getActivity(this, 0, new Intent(this, Principal.class), PendingIntent.FLAG_IMMUTABLE);
+        Notification n = new Notification.Builder(this, CANAL)
+            .setSmallIcon(R.drawable.ic_puente).setContentTitle("Mochi Puente").setContentText(texto)
+            .setContentIntent(abrir).setOngoing(true).setShowWhen(false).build();
+        startForeground(AVISO, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+    }
+
+    private static void dormir(long ms) { try { Thread.sleep(ms); } catch (InterruptedException ignorada) { } }
+}
