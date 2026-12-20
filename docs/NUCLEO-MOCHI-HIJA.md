@@ -117,6 +117,22 @@ Reintentos: 0 s, 30 s, 2, 4, 8 min y después cada 15 min, y al instante si el n
   campo para el código.
 - Avisos nuevos: llave caída según el caso, falta vincular, llave desconocida autorizada.
 
+### 3.7 Quién le puede dar órdenes a la Hija: Mochi TV y Mochi Puente, nadie más
+Regla de Nacho (20/12/2026, también en el `CLAUDE.md` general, sección 8): toda app Mochi se maneja con Claude a través
+de Mochi Puente. La Hija acepta órdenes **solo** de dos emisores:
+
+| Emisor | Cómo se autentica | Qué puede pedir |
+|---|---|---|
+| **Mochi TV (Mamá)** | Como hoy: vinculación J-PAKE y `mailbox_key` (Wi-Fi firmado con HMAC, Telegram firmado). | Todo lo del protocolo. Es la dueña: vincula, cambia claves, instala APK, `adb_pair`. |
+| **Módulo de Mochi Puente** | Identidad propia: Mamá la autoriza para cada tele (como agregar un dispositivo), con su propia clave guardada cifrada en la Hija y en Puente. Se puede revocar desde Mamá sin tocar la vinculación de Mamá. | Solo una lista cerrada de acciones de uso diario: abrir una app o un canal, poner música o un video (Mochy, Mochi Tube, YouTube…), teclas del control, volumen, prender/apagar, captura y estado. **Nunca:** vincular, cambiar claves, instalar o desinstalar APK, `adb_pair`, ajustes de la llave ni nada del núcleo. |
+
+- Cualquier otra cosa (otra app de la tele, otro aparato de la red, alguien con el bot) se rechaza y se anota en el registro.
+- Ninguna de las dos llega como shell libre: la Hija traduce cada acción a una orden fija con argumentos validados
+  (paquetes con `Apps.checkPkg`, números con rango, enlaces con lista blanca), y recién eso pasa al núcleo.
+- Cada orden de Puente queda en el registro de la Hija con su origen («Puente»), y Mamá puede ver las últimas.
+- **Por decidir con Nacho:** las órdenes que hoy escribe él directo en el bot de Telegram de cada tele (`/estado`,
+  `/llave`…). Con la regla «nadie más», quedarían solo las de consulta o pasarían por Mamá.
+
 ## 4. Fases (ninguna tele queda sin control)
 
 | Fase | Versión | Qué llega | Dónde se prueba |
@@ -143,7 +159,8 @@ Todo lo que toca Hija, Mamá y protocolo va en **un solo commit**, como pide `pr
 | E | `Core.java`, `Llave.java`, `Bot.java`, `MainActivity.java`, `HijaService.java` | Estado `llave`, ajuste `nucleo`, avisos, revisión diaria de llaves, versión y `LEEME.md`. |
 | F | `AdbTls.java`, `AdbPair.java`, `Spake2.java`, `Der.java` (nuevos), `Lan.java` | TLS, certificado DER, SPAKE2, orden `adb_pair` solo por Wi-Fi, vectores de BoringSSL en Actions. |
 | G | `mochi-tv/` (`AppState.kt`, `HomeScreen.kt`, `MochyHome.kt`, `Avisos.java`, `SettingsScreen.kt`, `LlaveSheet.kt` nuevo) | Estado, interruptor, hoja «Activar la llave», avisos, `PROTO`. |
-| H | `protocolo/PROTOCOLO.md`, `protocolo/CLAUDE.md` | Protocolo 15, `state.llave`, `set nucleo`, `adb_pair`, regla «sin órdenes libres». |
+| H | `protocolo/PROTOCOLO.md`, `protocolo/CLAUDE.md` | Protocolo 15, `state.llave`, `set nucleo`, `adb_pair`, regla «sin órdenes libres», emisor «Puente» con su lista de acciones. |
+| I | `mochi-puente/` (rama `claude/mochi-puente`) + Hija + Mamá | Módulo «Mochi Hija» en Puente: autorización desde Mamá, clave propia, herramientas MCP para la tele (solo la lista de 3.7). |
 
 ## 6. Pruebas
 

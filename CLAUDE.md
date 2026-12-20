@@ -83,6 +83,15 @@ Cada app las aplica según lo que hace (Mochi Ebook no tiene red; Mochi Twitch m
 - Cada cambio sube la versión de su app (`versionName` y `versionCode`, o el número de compilación según la app) y
   anota el cambio en su `LEEME.md`.
 
+## 8. Mochi Puente: todas las apps se pueden manejar con Claude
+- **Toda app Mochi tiene que ser compatible con Mochi Puente** (app puente en el celular + conector MCP en Cloudflare,
+  rama `claude/mochi-puente`): así Nacho le dice a Claude «pon música en la tele» y Claude lo hace. Regla de Nacho, 20/12/2026.
+- Cada app que maneje Puente lo hace como un **módulo autorizado**, con su propia identidad y permisos acotados (solo
+  las acciones que ese módulo necesita), que se puede revocar sin tocar lo demás.
+- **Nada de órdenes libres:** lo que llega de Puente (o de cualquier lado) son acciones con argumentos validados, nunca
+  una orden de shell o un texto que se ejecute tal cual.
+- **Mochi Hija obedece solo a Mochi TV (Mamá) y al módulo de Mochi Puente. Nadie más.** Plan en `docs/NUCLEO-MOCHI-HIJA.md`.
+
 ## Pendiente (acordado, no hecho)
 - **Paquetes `com.mochi.*`:** hechos en Mochi Ebook 1.2, Mochi Home 7.0, Mochi Player 4.0, Mochi TV 5.0 y Mochi Hija 3.0
   (cada `LEEME.md`/`README.md` trae los pasos para pasar de la versión vieja). También Mochi Guide (`com.mochi.guide`) y Mochi Pavlok (`com.mochi.pavlok`).
