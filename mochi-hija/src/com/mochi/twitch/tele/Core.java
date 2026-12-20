@@ -1211,6 +1211,10 @@ final class Core {
                     store.setCfg(k, a.getBoolean(k));
                     Log.i("TWITCH WEB", a.getBoolean(k) ? "Twitch se abre en el navegador de Mochi" : "Twitch se abre en la app de Twitch");
                     break;
+                case "bot_orders":   // 3.3: órdenes escritas en el bot (apagadas por defecto)
+                    store.setCfg(k, a.getBoolean(k));
+                    store.setState("bot_cmds", "");   // vuelve a publicar el menú «/»
+                    break;
                 case "nucleo":   // 3.3 (proto 15): núcleo propio en vez de Shizuku
                     store.setCfg(k, a.getBoolean(k));
                     NucleoLauncher.retryNow();

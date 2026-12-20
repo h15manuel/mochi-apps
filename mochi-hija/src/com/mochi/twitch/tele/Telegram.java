@@ -348,6 +348,12 @@ final class Telegram {
         String text = msg.optString("text").trim();
         if (text.isEmpty()) return;
         String reply;
+        // 3.3: Nacho maneja todo desde Mochi TV (y Claude por Mochi Puente); Telegram es solo un transporte.
+        // Las órdenes escritas quedan apagadas salvo que se active «bot_orders».
+        if (!core.store.cfg.optBoolean("bot_orders", false)) {
+            call("sendMessage", "chat_id", String.valueOf(chat), "text", "Las órdenes se dan desde Mochi TV (o con Claude por Mochi Puente). Por aquí solo llegan los avisos de la tele.");
+            return;
+        }
         try { reply = Bot.handle(core, text); }
         catch (Exception e) { reply = "❌ " + (e.getMessage() == null ? "No pude hacerlo" : e.getMessage()); }
         if (reply != null) call("sendMessage", "chat_id", String.valueOf(chat), "text", reply.length() > 4000 ? reply.substring(0, 4000) : reply);
@@ -356,11 +362,13 @@ final class Telegram {
     /** Menú «/» del bot (una vez por versión). */
     private void publishCommands() {
         try {
-            if (!enabled() || Core.VERSION.equals(core.store.st.optString("bot_cmds"))) return;
-            JSONArray cmds = new JSONArray();
-            for (String[] c : Bot.COMMANDS) cmds.put(new JSONObject().put("command", c[0]).put("description", c[1]));
+            boolean on = core.store.cfg.optBoolean("bot_orders", false);
+            String mark = Core.VERSION + (on ? "" : "-sin");
+            if (!enabled() || mark.equals(core.store.st.optString("bot_cmds"))) return;
+            JSONArray cmds = new JSONArray();   // sin órdenes escritas: menú vacío
+            if (on) for (String[] c : Bot.COMMANDS) cmds.put(new JSONObject().put("command", c[0]).put("description", c[1]));
             call("setMyCommands", "commands", cmds.toString());
-            core.store.setState("bot_cmds", Core.VERSION);
+            core.store.setState("bot_cmds", mark);
         } catch (Exception e) { Log.w("TELEGRAM", "menú: " + e.getMessage()); }
     }
 
