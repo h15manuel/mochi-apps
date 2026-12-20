@@ -1,5 +1,11 @@
 # Mochi Hija 2.7 — una sola app para el Chromecast y la TV-Box de la pieza
 
+> **3.2.1 (versionCode 41), 20/12/2026: arreglo de la llave ADB en la TCL**, sin cambios de funciones ni de protocolo (sigue en el 14).
+> - En la TCL la 3.2 se quedaba «sin llave» con `ADB local: ClassCastException`: el Android de la tele no entrega la llave RSA
+>   con la clase que esperaba el código. Ahora se leen el módulo y el exponente sin depender de esa clase.
+> - Por ADB, igual que con Shizuku: stderr se descarta y, si la orden no recibe entrada, stdin queda cerrado (nada se cuelga esperando).
+> - Si la llave ADB vuelve a fallar, el registro dice en qué archivo y línea.
+>
 > **3.2 (versionCode 40), 19/12/2026: la Hija funciona sin Shizuku en teles con ADB de puerto fijo** (pedido de Nacho, para
 > instalarla también en la TCL). Protocolo 14, junto con Mochi TV 5.2.
 > - **Detecta sola qué ADB tiene la tele.** Se conecta por ADB a su propia tele (`127.0.0.1`), al puerto que diga Android

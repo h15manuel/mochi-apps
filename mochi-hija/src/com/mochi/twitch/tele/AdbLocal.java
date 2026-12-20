@@ -13,8 +13,9 @@ import java.nio.ByteOrder;
 import java.security.KeyFactory;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
-import java.security.interfaces.RSAPrivateCrtKey;
-import java.security.interfaces.RSAPublicKey;
+import java.security.PrivateKey;
+import java.security.spec.RSAPrivateCrtKeySpec;
+import java.security.spec.RSAPrivateKeySpec;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.RSAPublicKeySpec;
 import java.util.Base64;
@@ -50,6 +51,8 @@ final class AdbLocal {
 
     private static Store store;
     private static KeyPair kp;
+    /** Módulo y exponente de la llave pública (sin depender de la clase concreta que entrega el proveedor de Android). */
+    private static BigInteger pubN, pubE;
     private static volatile Conn conn;
     private static long nextTry;
     private static int fails;
@@ -82,7 +85,7 @@ final class AdbLocal {
     private static void connect() {
         try {
             KeyPair k = key();
-            fingerprint = fingerprint((RSAPublicKey) k.getPublic());
+            fingerprint = fingerprint();
             int[] ports = candidatePorts();
             String seen = "cerrado";
             for (int p : ports) {
@@ -112,7 +115,8 @@ final class AdbLocal {
             kind = seen;
             fails++;
         } catch (Exception e) {
-            Log.w("LLAVE", "ADB local: " + e.getClass().getSimpleName());
+            StackTraceElement[] st = e.getStackTrace();
+            Log.w("LLAVE", "ADB local: " + e.getClass().getSimpleName() + (st.length > 0 ? " (" + st[0].getFileName() + ":" + st[0].getLineNumber() + ")" : ""));
             fails++;
         } finally {
             // 1, 2, 4, 8 y después cada 10 min; tras un aviso sin respuesta, 10 min para no llenar la pantalla de avisos
@@ -157,9 +161,20 @@ final class AdbLocal {
             Log.i("LLAVE", "Llave ADB nueva creada en esta tele (guardada cifrada)");
         }
         KeyFactory f = KeyFactory.getInstance("RSA");
-        RSAPrivateCrtKey priv = (RSAPrivateCrtKey) f.generatePrivate(new PKCS8EncodedKeySpec(Base64.getDecoder().decode(b64)));
-        RSAPublicKey pub = (RSAPublicKey) f.generatePublic(new RSAPublicKeySpec(priv.getModulus(), priv.getPublicExponent()));
-        kp = new KeyPair(pub, priv);
+        // 3.2.1: sin casts a clases concretas (en la TCL, Android 11, el proveedor no entrega RSAPrivateCrtKey → ClassCastException).
+        PrivateKey priv = f.generatePrivate(new PKCS8EncodedKeySpec(Base64.getDecoder().decode(b64)));
+        BigInteger n, e;
+        try {
+            RSAPrivateCrtKeySpec crt = f.getKeySpec(priv, RSAPrivateCrtKeySpec.class);
+            n = crt.getModulus();
+            e = crt.getPublicExponent();
+        } catch (Exception noCrt) {
+            n = f.getKeySpec(priv, RSAPrivateKeySpec.class).getModulus();
+            e = BigInteger.valueOf(65537);   // el exponente que usa KeyPairGenerator por defecto (F4)
+        }
+        pubN = n;
+        pubE = e;
+        kp = new KeyPair(f.generatePublic(new RSAPublicKeySpec(n, e)), priv);
         return kp;
     }
 
@@ -172,7 +187,8 @@ final class AdbLocal {
         if (c == null || c.closed) return new Shell.Result(255, "ADB local sin conexión".getBytes());
         Stream st = null;
         try {
-            st = c.stream("exec:sh -c " + Shell.q(command) + "; printf '" + RC + "%d' $?");
+            // Igual que con Shizuku: stderr se descarta y, sin entrada, stdin queda cerrado (nada se cuelga esperando EOF).
+            st = c.stream("exec:sh -c " + Shell.q(command) + " 2>/dev/null" + (input == null ? " </dev/null" : "") + "; printf '" + RC + "%d' $?");
             if (input != null) {
                 final Stream s = st;
                 new Thread(() -> {
@@ -248,8 +264,8 @@ final class AdbLocal {
     static final class TlsPort extends Exception { TlsPort() { super("El puerto pide TLS (puerto dinámico)"); } }
     static final class Rejected extends Exception { Rejected(String m) { super(m); } }
 
-    private static byte[] publicKeyPayload(RSAPublicKey pub, String name) throws Exception {
-        BigInteger n = pub.getModulus();
+    private static byte[] publicKeyPayload(String name) throws Exception {
+        BigInteger n = pubN;
         BigInteger r32 = BigInteger.ONE.shiftLeft(32);
         BigInteger n0inv = r32.subtract(n.mod(r32).modInverse(r32));
         BigInteger rr = BigInteger.ONE.shiftLeft(4096).mod(n);
@@ -258,7 +274,7 @@ final class AdbLocal {
         b.putInt(n0inv.intValue());
         putLittle(b, n);
         putLittle(b, rr);
-        b.putInt(pub.getPublicExponent().intValue());
+        b.putInt(pubE.intValue());
         return (Base64.getEncoder().encodeToString(b.array()) + " " + name + "\0").getBytes("UTF-8");
     }
 
@@ -278,8 +294,8 @@ final class AdbLocal {
     }
 
     /** Huella que muestra la tele en el aviso (MD5 de la llave pública). */
-    private static String fingerprint(RSAPublicKey pub) throws Exception {
-        String p = new String(publicKeyPayload(pub, "x"), "UTF-8");
+    private static String fingerprint() throws Exception {
+        String p = new String(publicKeyPayload("x"), "UTF-8");
         byte[] d = java.security.MessageDigest.getInstance("MD5").digest(Base64.getDecoder().decode(p.substring(0, p.indexOf(' '))));
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < d.length; i++) sb.append(i == 0 ? "" : ":").append(String.format("%02X", d[i] & 0xff));
@@ -341,7 +357,7 @@ final class AdbLocal {
                     send(AUTH, AUTH_SIGNATURE, 0, sign(kp, m.data));
                     signed = true;
                 } else if (!sentKey) {
-                    send(AUTH, AUTH_RSAPUBLICKEY, 0, publicKeyPayload((RSAPublicKey) kp.getPublic(), keyName));
+                    send(AUTH, AUTH_RSAPUBLICKEY, 0, publicKeyPayload(keyName));
                     sentKey = true;
                     sock.setSoTimeout(authSeconds * 1000);
                     if (onWait != null) onWait.waiting();
