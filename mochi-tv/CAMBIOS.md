@@ -1,5 +1,14 @@
 # Cambios de Mochi TV
 
+## 5.5 (proto 15)
+
+- **Claude directo (Mochi Puente), en prueba.** Ajustes → «Claude directo»: la tele se conecta sola a Mochi Puente y
+  Claude le manda comandos aunque estés fuera de casa (necesita Mochi Hija 3.5). Mochi TV firma un permiso de 48 h por
+  tele con su propia llave (Keystore del celular) y lo renueva sola con el pulso de la tele.
+- **Veto por tele:** «Claude puede manejar esta tele» apagado corta el camino directo y el del celular.
+- «Tele por defecto», «Apps que Claude puede abrir» (Twitch, Pluto TV, SmartTube, Mochi Player, Mochy Music, Mochi Home)
+  y «Llave de Mochi TV para el conector» (para cargarla una vez en Mochi Puente).
+
 ## 5.4
 
 - **Bot de Mochi TV desde la pantalla.** Ajustes → Vincular → «Poner el bot de Mochi TV» (o «Cambiar…»). Antes solo

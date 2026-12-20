@@ -948,6 +948,8 @@ public final class Transport {
             final JSONObject pd = ev.optJSONObject("d");
             if ("pulse".equals(ev.optString("ev")) && pd != null && !pd.optString("lan").isEmpty())
                 try { on(slot, () -> { rememberLan(pd, true); return null; }); } catch (Exception ignored) { }
+            // 5.5: el pulso trae el estado del Puente directo; si al boleto le queda poco, se renueva
+            if ("pulse".equals(ev.optString("ev")) && pd != null && pd.has("puente")) PuenteMama.alPulso(ctx, slot, pd.optJSONObject("puente"));
             EventListener l = events;
             if (l != null) l.onEvent(ev.optString("ev"), ev.optJSONObject("d") == null ? new JSONObject() : ev.getJSONObject("d"), ts, slot);
         } catch (Exception e) {

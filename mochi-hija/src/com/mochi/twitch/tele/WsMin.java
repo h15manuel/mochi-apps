@@ -35,8 +35,9 @@ final class WsMin implements AutoCloseable {
 
     /** Conecta a wss://host/path. Lanza excepción si no hay 101 con el Accept correcto. */
     static WsMin connect(String host, String path, Map<String, String> headers, int readTimeoutMs) throws Exception {
-        SSLSocket s = (SSLSocket) SSLSocketFactory.getDefault().createSocket(host, 443);
+        SSLSocket s = (SSLSocket) SSLSocketFactory.getDefault().createSocket();
         try {
+            s.connect(new java.net.InetSocketAddress(host, 443), 15_000);
             s.setSoTimeout(readTimeoutMs);
             s.startHandshake();
             // SSLSocketFactory no revisa que el certificado sea del servidor pedido: se revisa a mano
@@ -52,7 +53,8 @@ final class WsMin implements AutoCloseable {
                     .append("\r\nSec-WebSocket-Version: 13\r\nUser-Agent: MochiHija\r\n");
             if (headers != null) for (Map.Entry<String, String> h : headers.entrySet()) {
                 String n = h.getKey(), v = h.getValue();
-                if (n.matches(".*[\r\n:].*") || v.matches(".*[\r\n].*")) throw new IllegalArgumentException("encabezado inválido");
+                if (n.indexOf('\r') >= 0 || n.indexOf('\n') >= 0 || n.indexOf(':') >= 0 || v.indexOf('\r') >= 0 || v.indexOf('\n') >= 0)
+                    throw new IllegalArgumentException("encabezado inválido");
                 req.append(n).append(": ").append(v).append("\r\n");
             }
             req.append("\r\n");
@@ -130,8 +132,12 @@ final class WsMin implements AutoCloseable {
         synchronized (sendLock) { out.write(f.toByteArray()); out.flush(); }
     }
 
+    /** Cierra sin quedarse pegado: si el envío está trabado (red caída), se cierra el socket igual. */
     @Override public void close() {
-        try { send(8, new byte[]{0x03, (byte) 0xe8}); } catch (Exception ignored) { }
+        Thread t = new Thread(() -> { try { send(8, new byte[]{0x03, (byte) 0xe8}); } catch (Exception ignored) { } });
+        t.setDaemon(true);
+        t.start();
+        try { t.join(1000); } catch (InterruptedException ignored) { }
         try { socket.close(); } catch (Exception ignored) { }
     }
 

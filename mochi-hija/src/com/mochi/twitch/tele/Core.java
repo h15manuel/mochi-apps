@@ -1067,8 +1067,9 @@ final class Core {
 
     JSONObject actionDirecto(String name, JSONObject a) throws Exception {
         if (!store.cfg.optBoolean("claude", true)) throw new SecurityException("Mochi TV no deja que Claude maneje esta tele");
+        if (!puente.permitido()) throw new SecurityException("Sin permiso vigente de Mochi TV");
         if (!PUENTE_DIRECTO_OK.contains(name)) {
-            Log.w("PUENTE", "Directo rechazada: " + name);
+            Log.w("PUENTE", "Directo rechazada: " + name.replaceAll("[^a-z_]", "").substring(0, Math.min(40, name.replaceAll("[^a-z_]", "").length())));
             throw new SecurityException("Eso no se puede pedir por el Puente directo");
         }
         puente.tope(name);
@@ -1083,7 +1084,8 @@ final class Core {
                 throw new IllegalArgumentException("Solo enlaces https normales");
             a.put("url", uri.toString());
         }
-        if (name.startsWith("open") && PANTALLA_SENSIBLE.contains(device.foreground()))
+        String fg = name.startsWith("open") ? device.foreground() : "";
+        if (name.startsWith("open") && (fg == null || PANTALLA_SENSIBLE.contains(fg)))   // si no se sabe qué hay en pantalla, no se abre
             throw new SecurityException("La tele está en una pantalla delicada (ajustes, instalador o permisos): no abro nada encima");
         if (!name.equals("state")) Log.i("PUENTE", "Orden de Claude por el Puente directo: " + name);
         JSONObject limpio = new JSONObject(a.toString());
@@ -1117,7 +1119,7 @@ final class Core {
             // 3.5 (proto 15): Puente directo. Solo Mamá (no están en ninguna lista de Puente)
             case "puente_pub": return new JSONObject().put("pub", PuenteDirecto.publicKey());
             case "puente_boleto": return puente.guardarBoleto(a);
-            case "puente_off": return puente.apagar();
+            case "puente_off": return puente.apagar(a);
             case "state": return state();
             case "open": {
                 String ch = a.optString("channel");

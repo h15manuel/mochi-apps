@@ -244,6 +244,63 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
                         MSwitch(claude) { on -> claude = on; PuenteProvider.setEnabled(ctx, on); app.snack(if (on) "Claude puede manejar tus teles" else "Claude ya no puede manejar tus teles") }
                     }
                 }
+                val pd = s?.optJSONObject("puente")
+                if (pd != null) run {   // 5.5: Puente directo (Mochi Hija 3.5+): Mochi TV da y quita el permiso tele por tele
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    val slot = app.activeSlot
+                    var on by remember(slot) { mutableStateOf(PuenteMama.claude(ctx, slot)) }
+                    var defecto by remember(slot) { mutableStateOf(PuenteMama.esDefecto(ctx, slot)) }
+                    var host by remember { mutableStateOf(PuenteMama.conector(ctx)) }
+                    var apps by remember(slot) { mutableStateOf(PuenteMama.apps(ctx, slot)) }
+                    Gap(14.dp)
+                    Label("Claude directo (Mochi Puente)")
+                    Gap(6.dp)
+                    Sub("La tele se conecta sola a Mochi Puente y Claude le manda comandos aunque estés fuera de casa. Solo comandos: abrir canales, enlaces y las apps que marques, volumen, brillo, prender y apagar. Nada de teclas, capturas, claves ni ajustes. " +
+                        "Ahora: " + (if (pd.optBoolean("conectada")) "conectada directo" else if (pd.optBoolean("on")) "con permiso, sin conexión" else "sin permiso") + ".",
+                        maxLines = 6, modifier = Modifier.padding(horizontal = 6.dp))
+                    Gap(8.dp)
+                    Label("Dirección del conector", modifier = Modifier.padding(start = 6.dp))
+                    Gap(6.dp)
+                    Field(host, "mochi-puente.tu-cuenta.workers.dev", androidx.compose.ui.text.input.KeyboardType.Uri) { v ->
+                        host = v.trim()
+                        try { PuenteMama.setConector(ctx, host) } catch (_: Exception) { }
+                    }
+                    OptionRow("Claude puede manejar esta tele", "Si lo apagas, Claude no manda nada aquí, ni directo ni por el celular.") {
+                        MSwitch(on) { v ->
+                            on = v
+                            app.launch {
+                                val msg = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    try { if (v) PuenteMama.encender(ctx, slot) else PuenteMama.apagar(ctx, slot) } catch (e: Exception) { on = PuenteMama.claude(ctx, slot); "No se pudo: " + e.message }
+                                }
+                                defecto = PuenteMama.esDefecto(ctx, slot)
+                                app.snack(msg)
+                            }
+                        }
+                    }
+                    OptionRow("Tele por defecto", "La que usa Claude cuando no dices cuál, y la de «Enviar a la tele».") {
+                        MSwitch(defecto) { v -> if (v) { defecto = true; PuenteMama.setDefecto(ctx, slot); PuenteMama.refirmarTodas(ctx); app.snack("Tele por defecto") } }
+                    }
+                    Sub("Apps que Claude puede abrir:", maxLines = 1, modifier = Modifier.padding(start = 6.dp, top = 6.dp))
+                    PuenteMama.APPS_BASE.forEachIndexed { i, pkg ->
+                        OptionRow(PuenteMama.APPS_NOMBRE[i], pkg) {
+                            MSwitch(pkg in apps) { v ->
+                                apps = if (v) apps + pkg else apps - pkg
+                                PuenteMama.setApps(ctx, slot, apps)
+                                if (on) PuenteMama.refirmarTodas(ctx)
+                            }
+                        }
+                    }
+                    OptionRow("Llave de Mochi TV para el conector", "Se carga una vez en Mochi Puente (secreto MOCHI_PUENTE_MAMA_PUB). No es secreta. Toca para copiarla.", onClick = {
+                        app.launch {
+                            val pub = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { try { PuenteMama.mamaPub() } catch (e: Exception) { null } }
+                            if (pub != null) {
+                                (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                                    .setPrimaryClip(android.content.ClipData.newPlainText("MAMA_PUB", pub))
+                                app.snack("Llave copiada")
+                            } else app.snack("No pude crear la llave")
+                        }
+                    })
+                }
                 if (sec != null && sec.has("nucleo")) {   // Mochi Hija 3.3+
                     OptionRow("Núcleo propio", "La tele se maneja con el motor propio de Mochi Hija, sin Shizuku. " +
                         (if (sec.optBoolean("nucleo_on")) "Funcionando." else "Todavía no arranca.")) {

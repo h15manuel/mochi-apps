@@ -58,6 +58,8 @@ public class PuenteProvider extends ContentProvider {
             boolean known = false;
             for (Transport.Dev d : t.devices()) if (d.slot.equals(slot)) known = true;
             if (!known) throw new IllegalArgumentException("No conozco esa tele");
+            // 5.5: el veto por tele vale también para este camino (docs/PUENTE-DIRECTO.md, 3.4)
+            if (PuenteMama.vetada(ctx, slot)) throw new SecurityException("Mochi TV no deja que Claude maneje " + t.deviceName(slot));
             String raw = extras.getString("args", "{}");
             if (raw.length() > 4000) throw new IllegalArgumentException("pedido demasiado largo");
             JSONObject args = new JSONObject(raw);
