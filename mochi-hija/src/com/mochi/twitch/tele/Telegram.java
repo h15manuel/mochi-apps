@@ -342,6 +342,7 @@ final class Telegram {
     }
 
     // ── chat con el dueño ───────────────────────────────────────────────────
+    private volatile long lastNoOrders;
     private void message(JSONObject msg) throws Exception {
         long chat = msg.getJSONObject("chat").optLong("id");
         if (chat != owner()) return;
@@ -351,6 +352,8 @@ final class Telegram {
         // 3.3: Nacho maneja todo desde Mochi TV (y Claude por Mochi Puente); Telegram es solo un transporte.
         // Las órdenes escritas quedan apagadas salvo que se active «bot_orders».
         if (!core.store.cfg.optBoolean("bot_orders", false)) {
+            if (System.currentTimeMillis() - lastNoOrders < 10 * 60_000L) return;   // un aviso cada 10 min, no uno por mensaje
+            lastNoOrders = System.currentTimeMillis();
             call("sendMessage", "chat_id", String.valueOf(chat), "text", "Las órdenes se dan desde Mochi TV (o con Claude por Mochi Puente). Por aquí solo llegan los avisos de la tele.");
             return;
         }

@@ -119,7 +119,7 @@ final class NucleoProcess extends Process {
     @Override
     public int waitFor() throws InterruptedException {
         while (true) {
-            int rc = waitMs(2000);
+            int rc = waitMs(250);   // corto: así no se quedan ocupados los hilos de Binder del núcleo
             if (rc != -1) return rc;
             if (Thread.interrupted()) throw new InterruptedException();
         }
@@ -148,7 +148,7 @@ final class NucleoProcess extends Process {
         long end = System.currentTimeMillis() + unit.toMillis(timeout);
         while (true) {
             long left = end - System.currentTimeMillis();
-            if (waitMs(Math.max(0, Math.min(2000, left))) != -1) return true;
+            if (waitMs(Math.max(0, Math.min(250, left))) != -1) return true;
             if (left <= 0) return false;
             if (Thread.interrupted()) throw new InterruptedException();
         }
@@ -206,7 +206,6 @@ final class NucleoLauncher {
      * Siempre para su propio paquete y con nombres validados; nada que venga de afuera. Anota en el registro qué cambió.
      */
     private static void selfGrants() {
-        granted = true;
         String pkg = "com.mochi.twitch.tele";
         StringBuilder done = new StringBuilder();
         if (Shell.run("pm grant " + pkg + " android.permission.WRITE_SECURE_SETTINGS", 10).ok()) done.append("ajustes ");
@@ -224,7 +223,7 @@ final class NucleoLauncher {
             if (!op.matches("[A-Z0-9_]{3,60}")) continue;   // solo nombres de op normales (nada raro entra a la orden)
             boolean blocked = mode.startsWith("ignore") || mode.startsWith("deny") || mode.startsWith("errored");
             boolean relevant = op.contains("AUTO_START") || op.contains("AUTOSTART") || op.contains("BOOT")
-                    || op.contains("BACKGROUND") || op.contains("START_FOREGROUND") || op.contains("WAKE");
+                    || op.startsWith("RUN_") || op.equals("START_FOREGROUND") || op.equals("WAKE_LOCK");
             if (blocked && relevant && Shell.run("appops set " + pkg + " " + op + " allow", 10).ok()) done.append(op).append(' ');
         }
         Log.i("NUCLEO", "Permisos para volver sola en " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL + ": "
@@ -232,7 +231,7 @@ final class NucleoLauncher {
     }
 
     static void tick(Store store) {
-        if (NucleoClient.alive() && !granted) new Thread(NucleoLauncher::selfGrants, "nucleo-permisos").start();
+        if (NucleoClient.alive() && !granted) { granted = true; new Thread(NucleoLauncher::selfGrants, "nucleo-permisos").start(); }
         if (!store.cfg.optBoolean("nucleo", true)) {
             if (NucleoClient.alive()) { Log.i("NUCLEO", "Ajuste «nucleo» apagado: apago el núcleo"); NucleoClient.exitCurrent(); }
             return;

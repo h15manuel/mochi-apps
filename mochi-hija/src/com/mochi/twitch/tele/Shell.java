@@ -131,6 +131,11 @@ final class Shell {
             return new Result(code[0], out.toByteArray());
         } catch (Throwable t) {
             if (p != null) p.destroy();
+            // 3.3: si el núcleo no pudo lanzar la orden, en teles con ADB fijo se sigue por ahí, como en la 3.2
+            if (p == null && AdbLocal.ready()) {
+                Log.w("SHELL", "núcleo sin respuesta, sigo por ADB fijo: " + t.getClass().getSimpleName());
+                return AdbLocal.run(command, timeoutSec, input, big);
+            }
             Log.w("SHELL", command.split(" ")[0] + ": " + t);
             return new Result(255, ((NucleoClient.alive() ? "Núcleo: " : "Shizuku: ") + t.getClass().getSimpleName()).getBytes());
         }
@@ -149,7 +154,13 @@ final class Shell {
             if (AdbLocal.ready()) AdbLocal.stream(command, sink);
             return;
         }
-        Process p = newProcess(new String[]{"sh", "-c", command});
+        Process p;
+        try { p = newProcess(new String[]{"sh", "-c", command}); }
+        catch (Exception e) {
+            if (!AdbLocal.ready()) throw e;
+            AdbLocal.stream(command, sink);   // 3.3: núcleo sin respuesta, sigue por ADB fijo
+            return;
+        }
         try {
             p.getOutputStream().close();
             java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream(), "UTF-8"), 512);
