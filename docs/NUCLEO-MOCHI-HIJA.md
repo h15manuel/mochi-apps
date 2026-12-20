@@ -5,6 +5,19 @@ Antes de tocar código, leer también `protocolo/CLAUDE.md`: el cambio toca Moch
 
 ## 0. Estado al 20/12/2026
 
+- **Tarde del 20/12 (TV-Box, pedido de Nacho):**
+  - Hija desinstalada y reinstalada **desde cero** (3.4.1): arrancó sola, pidió la autorización ADB (la propia pantalla
+    de la Hija tapa ese aviso si se abre encima: hay que volver atrás), y con la llave se dio sola WRITE_SECURE_SETTINGS,
+    accesibilidad (sin tocar Monet ni Mochi Home Box) y batería. El núcleo viejo murió solo al desinstalar.
+  - Reinicio: la Hija vuelve sola al encender, núcleo a los ~67 s, en primer plano.
+  - **Hija 3.4.2:** si el núcleo se cae, vuelve en **2 s** (antes 115 s). Instalada en TCL y TV-Box.
+  - **Shizuku desinstalado de la TV-Box** (adelanto de la fase 3, pedido de Nacho). La TCL nunca lo tuvo.
+    Pendiente la limpieza de llaves ADB (la de «shizuku», la de la Hija 3.3 y dos «@localhost» viejas): exige revocar
+    todas y volver a autorizar la Hija y el teléfono. `adb_allowed_connection_time=0` (puesto por Shizuku) se deja:
+    sin él la llave de la Hija vencería si la tele pasa más de 7 días sin reiniciar.
+  - Prueba de atacante 2 (rutas corregidas, `NO_APLICA` donde no se puede ejercer): **TCL y TV-Box, 9 BLOQUEADOS y
+    1 NO_APLICA** (Puente: Mochi TV no está en las teles).
+  - Mochi TV 5.4 en el A55: el bot de Mochi TV ya se puede poner desde Ajustes → Vincular.
 - **Hija 3.3 (build b87)** con núcleo propio corriendo en:
   - **TCL** (192.168.1.8, Android 11): lanzado por ADB fijo en 5555.
   - **TV-Box** (Android 14): lanzado por ADB fijo en 5555.
@@ -268,6 +281,6 @@ Todo lo que toca Hija, Mamá y protocolo va en **un solo commit**, como pide `pr
   y leer su llave. Todo tiene que fallar con `SecurityException` o sin datos.
   - **Resultado 20/12/2026 (TV-Box): ✅ 10 de 10 BLOQUEADOS** (código en `pruebas/atacante`, workflow
     `prueba-atacante.yml`). Ver lista en la sección 0.
-  - Pendiente: repetirla en la TCL y después de cada cambio del núcleo.
+  - TCL: ✅ 20/12/2026 (prueba 2). Pendiente: repetirla después de cada cambio del núcleo.
 - **Revisión de código** (`security-reviewer` + `code-reviewer`) antes de instalar en una tele.
 - `logcat | grep mochi-nucleo` sin órdenes ni claves. `ss -ltn` sin puertos nuevos.
