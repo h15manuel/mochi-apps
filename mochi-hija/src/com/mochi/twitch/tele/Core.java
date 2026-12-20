@@ -14,7 +14,7 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "3.2.1";
+    static final String VERSION = "3.3";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
     static final int PROTO = 14;
     final Store store;
@@ -48,6 +48,7 @@ final class Core {
         Log.i("ARRANQUE", "Mochi Hija " + VERSION + " · " + android.os.Build.MODEL + " · Android " + android.os.Build.VERSION.RELEASE);
         store = new Store(ctx);
         AdbLocal.init(store);   // 3.2: llave sin Shizuku en teles con ADB de puerto fijo
+        NucleoLauncher.init(ctx);   // 3.3: núcleo propio (reemplaza a Shizuku)
         twitch = new Twitch(store);
         device = new Device(ctx);
         device.setStore(store);
@@ -162,6 +163,7 @@ final class Core {
                         + (store.secrets.optString("shizuku_auth", "").isEmpty() ? "" : " Intento iniciarlo solo;")
                         + " si no vuelve, en la tele abre Shizuku y toca «Iniciar».");
             }
+            try { NucleoLauncher.tick(store); } catch (Exception e) { Log.w("NUCLEO", "tick: " + e.getClass().getSimpleName()); }
             try { llave.tick(ok, ok ? 0 : System.currentTimeMillis() - downSince); } catch (Exception e) { Log.w("SHIZUKU", "llave: " + e); }
             if (ok) {
                 if (warned) {
@@ -963,7 +965,9 @@ final class Core {
                 .put("adb_open_until", Math.max(0, st.optLong("adb_open_until")) / 1000));
         // 2.26: estado de seguridad para Mochi TV (depuración inalámbrica cerrada o abierta hasta tal hora)
         out.put("security", new JSONObject().put("adb_open_until", st.optLong("adb_open_until") / 1000)
-                .put("adb_lock", cfg.optBoolean("adb_lock", true)).put("sealed", true));
+                .put("adb_lock", cfg.optBoolean("adb_lock", true)).put("sealed", true)
+                .put("nucleo", cfg.optBoolean("nucleo", true)).put("nucleo_on", NucleoClient.alive())
+                .put("nucleo_via", NucleoLauncher.via));   // 3.3 (proto 15)
         out.put("now", now);
         out.put("twitch_web", twitchWebState());
         out.put("lista_at", cfg.optLong("lista_at"));
@@ -992,7 +996,8 @@ final class Core {
         for (int i = 0; all != null && i < all.length(); i++) if (all.getJSONArray(i).getLong(0) >= hourAgo) hist.put(all.get(i));
         out.put("temp", new JSONObject().put("history", hist).put("limit", 88));
         out.put("shizuku", new JSONObject().put("ok", Shell.ready()).put("ms", Shell.lastLatencyMs)
-                .put("mode", Shell.mode()).put("adb_port", AdbLocal.port).put("adb_kind", AdbLocal.kind));   // 3.2 (proto 14)
+                .put("mode", Shell.mode()).put("adb_port", AdbLocal.port).put("adb_kind", AdbLocal.kind)   // 3.2 (proto 14)
+                .put("nucleo", NucleoClient.alive()));   // 3.3 (proto 15)
         out.put("result", st.optString("last_result"));
         // 2.7 (proto 8): Kick, tele compartida, guardián de memoria y quién es este aparato
         JSONArray kchans = new JSONArray();
@@ -1092,6 +1097,7 @@ final class Core {
             }
             case "shizuku":
                 if (!Shell.ready()) AdbLocal.retryNow();
+                NucleoLauncher.retryNow();
                 return new JSONObject().put("message", Shell.ready() ? "La llave responde: " + Shell.modeText() + " (" + Shell.lastLatencyMs + " ms por orden)."
                         : "dinamico".equals(AdbLocal.kind) || AdbLocal.kind.isEmpty() || "cerrado".equals(AdbLocal.kind)
                         ? "Shizuku no responde. En la tele abre Shizuku y toca «Iniciar»."
@@ -1204,6 +1210,11 @@ final class Core {
                 case "twitch_web":
                     store.setCfg(k, a.getBoolean(k));
                     Log.i("TWITCH WEB", a.getBoolean(k) ? "Twitch se abre en el navegador de Mochi" : "Twitch se abre en la app de Twitch");
+                    break;
+                case "nucleo":   // 3.3 (proto 15): núcleo propio en vez de Shizuku
+                    store.setCfg(k, a.getBoolean(k));
+                    NucleoLauncher.retryNow();
+                    Log.i("NUCLEO", a.getBoolean(k) ? "Núcleo propio activado" : "Núcleo propio desactivado");
                     break;
                 case "pieza_mode": case "memory_guard":
                     store.setCfg(k, a.getBoolean(k));
@@ -1839,7 +1850,7 @@ final class Core {
      * Con «adb_lock» en false vuelve el comportamiento de antes (siempre abierta).
      */
     private void keepWirelessDebugging() {
-        if (Shell.mode().equals("adb")) return;   // 3.2: con ADB de puerto fijo no se toca nada: esa conexión es la llave
+        if (Shell.mode().equals("adb") || "fijo".equals(AdbLocal.kind)) return;   // 3.2/3.3: con ADB de puerto fijo no se toca nada: esa conexión es la llave
         String[] v = Shell.run("settings get global adb_enabled; settings get global adb_wifi_enabled", 6).text().split("\\s+");
         if (v.length < 2) return;
         if (!v[0].equals("1")) Shell.run("settings put global adb_enabled 1", 6);

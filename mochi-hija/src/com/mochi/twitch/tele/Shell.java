@@ -12,7 +12,8 @@ import rikka.shizuku.Shizuku;
  * Órdenes de Android con permisos de ADB (la «llave»). Dos caminos, se elige solo:
  *  - Shizuku, como siempre (Chromecast, TV-Box: ADB de puerto dinámico).
  *  - 3.2: ADB local en puerto fijo (AdbLocal), para teles como la TCL que tienen «adb tcpip» en el 5555: no necesita Shizuku.
- * Si Shizuku responde se usa Shizuku; si no, el ADB local cuando la tele lo tiene.
+ *  - 3.3: el núcleo propio (Nucleo), lanzado una vez con cualquiera de las dos llaves: reemplaza a Shizuku.
+ * Orden: núcleo, Shizuku, ADB local.
  * Cada orden es un proceso «sh -c» propio: sin sesión compartida, nada se mezcla.
  */
 final class Shell {
@@ -38,15 +39,18 @@ final class Shell {
     }
 
     /** ¿Hay llave? Shizuku o, si no, ADB local en puerto fijo (si no está conectado, intenta conectarse en otro hilo). */
-    static boolean ready() { return shizukuReady() || AdbLocal.ready(); }
+    static boolean ready() { return NucleoClient.alive() || shizukuReady() || AdbLocal.ready(); }
+
+    /** 3.3: hay proceso de shell propio (núcleo) o, mientras dure la transición, Shizuku. */
+    private static boolean procReady() { return NucleoClient.alive() || shizukuReady(); }
 
     /** "shizuku", "adb" (puerto fijo) o "" si no hay llave. */
-    static String mode() { return shizukuReady() ? "shizuku" : AdbLocal.alive() ? "adb" : ""; }
+    static String mode() { return NucleoClient.alive() ? "nucleo" : shizukuReady() ? "shizuku" : AdbLocal.alive() ? "adb" : ""; }
 
     /** Nombre de la llave para avisos y estado. */
     static String modeText() {
         String m = mode();
-        return m.equals("shizuku") ? "Shizuku" : m.equals("adb") ? "ADB fijo (puerto " + AdbLocal.port + ")" : "sin llave";
+        return m.equals("nucleo") ? "núcleo propio" : m.equals("shizuku") ? "Shizuku" : m.equals("adb") ? "ADB fijo (puerto " + AdbLocal.port + ")" : "sin llave";
     }
 
     private static synchronized Method method() throws Exception {
@@ -55,6 +59,18 @@ final class Shell {
             newProcess.setAccessible(true);
         }
         return newProcess;
+    }
+
+    /**
+     * Proceso con permisos de shell que queda abierto (touchpad, getevent): núcleo propio o Shizuku.
+     * El ADB de puerto fijo no sirve para esto (no da un Process); quien llama debe revisar procReady/ready.
+     */
+    static Process newProcess(String[] argv) throws Exception {
+        if (NucleoClient.alive()) {
+            try { return NucleoClient.exec(argv); }
+            catch (Exception e) { if (!shizukuReady()) throw e; Log.w("SHELL", "núcleo: " + e.getClass().getSimpleName()); }
+        }
+        return (Process) method().invoke(null, argv, null, null);
     }
 
     static Result run(String command, int timeoutSec) { return run(command, timeoutSec, null); }
@@ -75,8 +91,8 @@ final class Shell {
     }
 
     private static Result run(String command, int timeoutSec, java.io.File input, int big) {
-        if (!shizukuReady()) {
-            if (!AdbLocal.ready()) return new Result(255, "Sin llave: Shizuku no responde".getBytes());
+        if (!procReady()) {
+            if (!AdbLocal.ready()) return new Result(255, "Sin llave: ni núcleo ni Shizuku responden".getBytes());
             long t0 = System.currentTimeMillis();
             Result r = AdbLocal.run(command, timeoutSec, input, big);
             if (r.code != 255) lastLatencyMs = System.currentTimeMillis() - t0;
@@ -85,7 +101,7 @@ final class Shell {
         long started = System.currentTimeMillis();
         Process p = null;
         try {
-            p = (Process) method().invoke(null, new String[]{"sh", "-c", command}, null, null);
+            p = newProcess(new String[]{"sh", "-c", command});
             final Process proc = p;
             if (input == null) p.getOutputStream().close();
             else new Thread(() -> {
@@ -116,7 +132,7 @@ final class Shell {
         } catch (Throwable t) {
             if (p != null) p.destroy();
             Log.w("SHELL", command.split(" ")[0] + ": " + t);
-            return new Result(255, ("Shizuku: " + t.getClass().getSimpleName()).getBytes());
+            return new Result(255, ((NucleoClient.alive() ? "Núcleo: " : "Shizuku: ") + t.getClass().getSimpleName()).getBytes());
         }
     }
 
@@ -129,11 +145,11 @@ final class Shell {
      * termina o cuando el receptor devuelve false. Sin límite de tiempo: usar solo en un hilo propio.
      */
     static void stream(String command, Lines sink) throws Exception {
-        if (!shizukuReady()) {
+        if (!procReady()) {
             if (AdbLocal.ready()) AdbLocal.stream(command, sink);
             return;
         }
-        Process p = (Process) method().invoke(null, new String[]{"sh", "-c", command}, null, null);
+        Process p = newProcess(new String[]{"sh", "-c", command});
         try {
             p.getOutputStream().close();
             java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream(), "UTF-8"), 512);

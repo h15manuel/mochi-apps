@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.mochi.twitch.tele" android:versionCode="41" android:versionName="3.2.1">
+    package="com.mochi.twitch.tele" android:versionCode="42" android:versionName="3.3">
     <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="33"/>
     <uses-feature android:name="android.software.leanback" android:required="false"/>
     <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
@@ -47,6 +47,10 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
             </intent-filter>
         </receiver>
+        <!-- 3.3: el núcleo propio entrega aquí su Binder. Solo el shell/root (se revisa el uid en el código) -->
+        <provider android:name=".NucleoProvider" android:authorities="com.mochi.twitch.tele.nucleo"
+            android:multiprocess="false" android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"/>
         <provider android:name="rikka.shizuku.ShizukuProvider" android:authorities="com.mochi.twitch.tele.shizuku"
             android:multiprocess="false" android:enabled="true" android:exported="true"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"/>

@@ -1,5 +1,18 @@
 # Mochi Hija 2.7 — una sola app para el Chromecast y la TV-Box de la pieza
 
+> **3.3 (versionCode 42), 20/12/2026: núcleo propio, la Hija deja de necesitar Shizuku** (pedido de Nacho). Protocolo 14
+> (solo se agregan datos al estado; Mochi TV no cambia todavía). Plan completo en `docs/NUCLEO-MOCHI-HIJA.md`.
+> - **El núcleo** es un proceso de la propia Hija que corre con los permisos de ADB (usuario shell), como hacía el servidor
+>   de Shizuku. La Hija lo lanza sola **una vez por encendido** con la llave que tenga: ADB de puerto fijo (TCL, TV-Box)
+>   o Shizuku mientras dure la transición. Después ya no necesita a ninguno de los dos.
+> - **Solo obedece a la Hija:** revisa en cada pedido el usuario de Android y el nombre del proceso (el navegador de
+>   Twitch, `:web`, queda fuera). No abre puertos ni guarda órdenes en el registro. Si la Hija muere, mata lo que ella
+>   había lanzado; si la Hija se actualiza, el núcleo nuevo reemplaza al viejo.
+> - Todo lo de la Hija pasa por el núcleo cuando está: órdenes, `getevent` del control y el touchpad (que antes solo
+>   andaba con Shizuku).
+> - Ajuste `nucleo` (encendido por defecto). Para apagarlo: `--ez nucleo false` en `SetupReceiver`.
+> - Estado: «Llave: núcleo propio» en la pantalla de la Hija; `security.nucleo_on` / `nucleo_via` en el estado.
+>
 > **3.2.1 (versionCode 41), 20/12/2026: arreglo de la llave ADB en la TCL**, sin cambios de funciones ni de protocolo (sigue en el 14).
 > - En la TCL la 3.2 se quedaba «sin llave» con `ADB local: ClassCastException`: el Android de la tele no entrega la llave RSA
 >   con la clase que esperaba el código. Ahora se leen el módulo y el exponente sin depender de esa clase.

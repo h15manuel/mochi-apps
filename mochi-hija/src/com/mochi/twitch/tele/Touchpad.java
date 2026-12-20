@@ -146,9 +146,7 @@ final class Touchpad {
     // ── mouse virtual ───────────────────────────────────────────────────────
     private synchronized void ensureHid() throws Exception {
         if (hid != null) return;
-        Method m = Shizuku.class.getDeclaredMethod("newProcess", String[].class, String[].class, String.class);
-        m.setAccessible(true);
-        hid = (Process) m.invoke(null, new String[]{"hid", "-"}, null, null);
+        hid = Shell.newProcess(new String[]{"hid", "-"});   // 3.3: núcleo propio o Shizuku
         hidIn = hid.getOutputStream();
         final Process proc = hid;
         new Thread(() -> { try { Net.readAll(proc.getInputStream()); } catch (Exception ignored) { } }, "hid-out").start();
