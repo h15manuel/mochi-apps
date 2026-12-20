@@ -154,4 +154,12 @@ del conector y de la Hija: sin críticos; altos y medios corregidos antes de ins
   clave falsa, MCP con clave falsa, ruta inventada).
   - ⚠️ El tope por IP (`[[ratelimits]]`) no frenó 40 pedidos seguidos de nonce. Riesgo bajo: el nonce no toca el
     DO ni da acceso a nada; la entrada de una tele igual exige las dos firmas. Pendiente revisar el binding.
-- Pendiente: prueba de standby de la TCL con la conexión directa (≥ 10 min).
+- **Standby de la TCL (10 min):** la conexión directa **no sobrevive**: Android duerme la CPU, la Hija deja de hacer ping y
+  el conector la da por desconectada. La tarjeta Wi‑Fi sigue respondiendo ping.
+  - **Wake-on-LAN funciona:** el paquete mágico a `48:9e:9d:f5:3a:dc` (broadcast, puertos 9/7) despierta la CPU unos
+    segundos (ADB responde) y luego se vuelve a dormir. WoL + una orden en esos segundos (WAKEUP) prende la TCL.
+  - Por eso `encender_tele` con la TCL dormida falla hoy por los dos caminos. Próximo paso (Hija 3.6 / Mochi TV 5.6):
+    en casa, Mochi TV manda WoL y enseguida `tv_on` por Wi‑Fi; fuera de casa, probar que la Hija mantenga la conexión
+    en standby (wakelock parcial mientras haya permiso) o que otro aparato despierto de la casa mande el WoL.
+- **Hija 3.5.1:** `apagar_tele`/`encender_tele` en la propia tele (TCL, `ro.hdmi.device_type=0`) usan SLEEP/WAKEUP;
+  antes `apagar_tele` decía «Apagando…» y no hacía nada. Probado: la TCL se apaga.
