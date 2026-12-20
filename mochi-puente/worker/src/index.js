@@ -11,11 +11,13 @@ import * as mochy from "./modulos/mochy.js";
 import * as youtube from "./modulos/youtube.js";
 import * as puente from "./modulos/puente.js";
 import * as tele from "./modulos/tele.js";
+import { RUTA as RUTA_TELE, nuevoNonce, revisarTele } from "./tele-auth.js";
 
 const MODULOS = [puente, mochy, youtube, tele];
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
 const PROTOCOLOS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const ESPERA_MS = 25_000;
+const MAX_MSG = 2 * 1024 * 1024;   // tope por mensaje de una tele o del celular
 
 const HERRAMIENTAS = MODULOS.flatMap((m) => m.herramientas);
 const DUENO = new Map(MODULOS.flatMap((m) => m.herramientas.map((h) => [h.name, m])));
@@ -39,6 +41,13 @@ async function usarHerramienta(env, nombre, args) {
     pedir: async (op, a = {}) => {
       const r = await tel.ejecutar(op, a);
       if (!r.ok) throw new Error(r.error || "Mochi Puente no respondió");
+      return r.data || {};
+    },
+    // puente directo: las teles conectadas solas a Cloudflare
+    telesDirecto: () => tel.telesDirecto(),
+    pedirTele: async (id, cmd, a = {}) => {
+      const r = await tel.ejecutarTele(id, cmd, a);
+      if (!r.ok) throw new Error(r.error || "La tele no respondió");
       return r.data || {};
     },
     recordar: (canciones) => tel.recordar(canciones),
@@ -101,14 +110,43 @@ export default {
       const auth = request.headers.get("authorization") || "";
       if (!igual(auth.replace(/^Bearer\s+/i, ""), env.PHONE_KEY)) return new Response("No", { status: 401 });
       if ((request.headers.get("upgrade") || "").toLowerCase() !== "websocket") return new Response("Falta WebSocket", { status: 426 });
-      return env.TELEFONO.get(env.TELEFONO.idFromName("nacho")).fetch(request);
+      // pedido nuevo con solo lo necesario: el DO confía en x-mochi-rol porque únicamente lo arma este Worker
+      return env.TELEFONO.get(env.TELEFONO.idFromName("nacho")).fetch(new Request("https://do/telefono", {
+        headers: { upgrade: "websocket", "x-mochi-rol": "telefono" } }));
     }
+    if (url.pathname === RUTA_TELE + "/nonce") return nonceTele(request, env);
+    if (url.pathname === RUTA_TELE) return entradaTele(request, env, url);
     if (url.pathname === "/") return new Response("Mochi Puente " + VERSION, { headers: { "content-type": "text/plain; charset=utf-8" } });
     return new Response("No", { status: 404 });
   },
 };
 
-// ---------- el celular: una conexión WebSocket hibernable ----------
+// ---------- puente directo: entrada de las teles (revisión sin estado, antes del DO) ----------
+async function limite(env, request) {
+  if (!env.LIMITE || typeof env.LIMITE.limit !== "function") return true;
+  try { return (await env.LIMITE.limit({ key: request.headers.get("cf-connecting-ip") || "?" })).success; }
+  catch { return true; }
+}
+
+async function nonceTele(request, env) {
+  if (request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } });
+  if (!env.NONCE_KEY || !env.MAMA_PUB) return new Response("No", { status: 503 });
+  if (!(await limite(env, request))) return new Response("Calma", { status: 429 });
+  return json({ nonce: await nuevoNonce(env.NONCE_KEY), ahora: Math.floor(Date.now() / 1000) });
+}
+
+async function entradaTele(request, env, url) {
+  if ((request.headers.get("upgrade") || "").toLowerCase() !== "websocket") return new Response("Falta WebSocket", { status: 426 });
+  if (!(await limite(env, request))) return new Response("Calma", { status: 429 });
+  const r = await revisarTele(request.headers, {
+    mamaPub: env.MAMA_PUB, nonceKey: env.NONCE_KEY, host: url.host, nMin: parseInt(env.N_MIN || "0", 10) || 0 });
+  if (!r.ok) { console.log("tele rechazada: " + r.motivo); return new Response("No", { status: 401 }); }
+  return env.TELEFONO.get(env.TELEFONO.idFromName("nacho")).fetch(new Request("https://do/tele", {
+    headers: { upgrade: "websocket", "x-mochi-rol": "tele", "x-mochi-tele": JSON.stringify(r.tele) } }));
+}
+
+// ---------- el celular y las teles: conexiones WebSocket hibernables, separadas por etiqueta ----------
+// Etiquetas: el celular lleva "telefono"; cada tele "tele" y "tele:<id>". Una conexión por etiqueta.
 export class Telefono extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -117,35 +155,115 @@ export class Telefono extends DurableObject {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
-  async fetch() {
+  async fetch(request) {
+    const rol = request.headers.get("x-mochi-rol");
+    if (rol === "tele") return this.entrarTele(JSON.parse(request.headers.get("x-mochi-tele")));
+    if (rol !== "telefono") return new Response("No", { status: 400 });
     const par = new WebSocketPair();
-    // un solo celular a la vez: el nuevo reemplaza al anterior
-    for (const viejo of this.ctx.getWebSockets()) { try { viejo.close(4000, "otra conexión"); } catch {} }
-    this.ctx.acceptWebSocket(par[1]);
+    // un solo celular a la vez: el nuevo reemplaza al anterior (las teles no se tocan)
+    for (const viejo of this.socketsTelefono()) { try { viejo.close(4000, "otra conexión"); } catch {} }
+    this.ctx.acceptWebSocket(par[1], ["telefono"]);
     return new Response(null, { status: 101, webSocket: par[0] });
   }
 
+  // los sockets del celular (los aceptados antes de la 1.2 no tienen etiqueta: tampoco son teles)
+  socketsTelefono() {
+    return this.ctx.getWebSockets().filter((ws) => !this.ctx.getTags(ws).includes("tele"));
+  }
+
+  async entrarTele(t) {
+    const ahora = Math.floor(Date.now() / 1000);
+    // nonce de un solo uso (vale 30 s: se guarda 2 min)
+    const clave = "nonce:" + t.nonce;
+    if (await this.ctx.storage.get(clave)) return new Response("No", { status: 401 });
+    await this.ctx.storage.put(clave, ahora + 120);
+    // n solo sube: un boleto más viejo que el último visto ya no entra
+    const nmax = (await this.ctx.storage.get("nmax:" + t.id)) || 0;
+    if (t.n < nmax) return new Response("No", { status: 401 });
+    if (t.n > nmax) await this.ctx.storage.put("nmax:" + t.id, t.n);
+    // una sola tele por defecto: si esta lo es, las demás dejan de serlo
+    if (t.defecto) for (const ws of this.ctx.getWebSockets("tele")) {
+      const at = ws.deserializeAttachment();
+      if (at && at.id !== t.id && at.defecto) ws.serializeAttachment({ ...at, defecto: false });
+    }
+    for (const vieja of this.ctx.getWebSockets("tele:" + t.id)) { try { vieja.close(4000, "otra conexión"); } catch {} }
+    const par = new WebSocketPair();
+    this.ctx.acceptWebSocket(par[1], ["tele", "tele:" + t.id]);
+    par[1].serializeAttachment({ id: t.id, nombre: t.nombre, n: t.n, hasta: t.hasta, defecto: t.defecto, apps_ok: t.apps_ok, seq: 0 });
+    await this.programarAlarma(t.hasta * 1000);
+    return new Response(null, { status: 101, webSocket: par[0] });
+  }
+
+  async programarAlarma(ms) {
+    const actual = await this.ctx.storage.getAlarm();
+    const proxima = Math.min(ms, Date.now() + 10 * 60_000);   // también limpia nonces viejos
+    if (!actual || actual > proxima) await this.ctx.storage.setAlarm(proxima);
+  }
+
+  // cierra las teles con boleto vencido y borra los nonces usados
+  async alarm() {
+    const ahora = Math.floor(Date.now() / 1000);
+    let proxima = Infinity;
+    for (const ws of this.ctx.getWebSockets("tele")) {
+      const at = ws.deserializeAttachment() || {};
+      if (!at.hasta || at.hasta <= ahora) { try { ws.close(4401, "boleto vencido"); } catch {} }
+      else proxima = Math.min(proxima, at.hasta * 1000);
+    }
+    const nonces = await this.ctx.storage.list({ prefix: "nonce:" });
+    const viejos = [...nonces].filter(([, v]) => v < ahora).map(([k]) => k);
+    for (let i = 0; i < viejos.length; i += 128) await this.ctx.storage.delete(viejos.slice(i, i + 128));
+    if (proxima !== Infinity || nonces.size > viejos.length) await this.ctx.storage.setAlarm(Math.min(proxima, Date.now() + 10 * 60_000));
+  }
+
+  /** Teles conectadas directo (lo que Claude puede ver de cada una). */
+  async telesDirecto() {
+    const ahora = Math.floor(Date.now() / 1000);
+    return this.ctx.getWebSockets("tele").map((ws) => ws.deserializeAttachment() || {})
+      .filter((at) => at.id && at.hasta > ahora)
+      .map(({ id, nombre, defecto, hasta, apps_ok }) => ({ id, nombre, defecto, hasta, apps_ok }));
+  }
+
+  async ejecutarTele(id, cmd, args) {
+    const ws = this.ctx.getWebSockets("tele:" + id)[0];
+    const at = ws && ws.deserializeAttachment();
+    if (!ws || !at || at.hasta <= Math.floor(Date.now() / 1000)) return { ok: false, error: "Esa tele no está conectada directo." };
+    const seq = (at.seq || 0) + 1;
+    ws.serializeAttachment({ ...at, seq });
+    return this.enviar(ws, "tele:" + id, { t: "cmd", seq, cmd, args, hasta: Date.now() + ESPERA_MS }, "La tele no contestó a tiempo.");
+  }
+
   async ejecutar(op, args) {
-    const ws = this.ctx.getWebSockets()[0];
+    const ws = this.socketsTelefono()[0];
     if (!ws) return { ok: false, error: "Mochi Puente no está conectado. Abre Mochi Puente en el celular (y revisa que tenga internet)." };
+    return this.enviar(ws, "telefono", { t: "cmd", op, args }, "El celular no contestó a tiempo.");
+  }
+
+  // manda una orden y espera la respuesta con el mismo id, que debe llegar por el mismo socket
+  enviar(ws, quien, mensaje, sinRespuesta) {
     const id = crypto.randomUUID();
     const respuesta = new Promise((resolve) => {
-      const t = setTimeout(() => { this.pendientes.delete(id); resolve({ ok: false, error: "El celular no contestó a tiempo." }); }, ESPERA_MS);
-      this.pendientes.set(id, (r) => { clearTimeout(t); resolve(r); });
+      const t = setTimeout(() => { this.pendientes.delete(id); resolve({ ok: false, error: sinRespuesta }); }, ESPERA_MS);
+      this.pendientes.set(id, { quien, fin: (r) => { clearTimeout(t); resolve(r); } });
     });
-    try { ws.send(JSON.stringify({ t: "cmd", id, op, args })); }
-    catch { this.pendientes.delete(id); return { ok: false, error: "Se cortó la conexión con el celular." }; }
+    try { ws.send(JSON.stringify({ ...mensaje, id })); }
+    catch { this.pendientes.delete(id); return Promise.resolve({ ok: false, error: "Se cortó la conexión." }); }
     return respuesta;
   }
 
+  quienEs(ws) {
+    const tags = this.ctx.getTags(ws);
+    return tags.find((x) => x.startsWith("tele:")) || "telefono";
+  }
+
   async webSocketMessage(ws, data) {
+    const largo = typeof data === "string" ? data.length : data.byteLength;
+    if (largo > MAX_MSG) { try { ws.close(1009, "muy grande"); } catch {} return; }
     let m;
     try { m = JSON.parse(typeof data === "string" ? data : new TextDecoder().decode(data)); } catch { return; }
-    if (m.t === "res" && this.pendientes.has(m.id)) {
-      const fin = this.pendientes.get(m.id);
-      this.pendientes.delete(m.id);
-      fin({ ok: !!m.ok, data: m.data, error: m.error });
-    }
+    const p = m && m.t === "res" && this.pendientes.get(m.id);
+    if (!p || p.quien !== this.quienEs(ws)) return;   // una tele no puede contestar por el celular ni por otra tele
+    this.pendientes.delete(m.id);
+    p.fin({ ok: !!m.ok, data: m.data, error: typeof m.error === "string" ? m.error.slice(0, 300) : m.error });
   }
 
   async webSocketClose(ws, code) { try { ws.close(code === 1005 || code === 1006 ? 1000 : code, "chao"); } catch {} }

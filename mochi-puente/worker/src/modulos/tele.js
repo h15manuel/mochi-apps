@@ -1,11 +1,15 @@
-// Módulo Mochi TV: Claude maneja las teles de Nacho (Mochi Hija) a través de Mochi TV en el celular.
-// El celular le pasa cada pedido a Mochi TV (solo apps con la llave mochi) y Mochi TV a la tele, por Wi-Fi o Telegram.
+// Módulo Mochi TV: Claude maneja las teles de Nacho (Mochi Hija). Dos caminos con la misma forma:
+//  • directo (1.2): la tele está conectada sola a Cloudflare con un boleto firmado por Mochi TV (docs/PUENTE-DIRECTO.md).
+//    Solo comandos: nada de teclas ni capturas por este camino.
+//  • celular: Mochi Puente → Mochi TV → la tele, por Wi-Fi o Telegram (como antes). Respaldo cuando no hay directo.
 // Lista cerrada de uso diario: Mochi TV y la Hija la vuelven a revisar. Nunca claves, vincular, instalar ni ajustes.
 const TECLAS = ["home", "back", "up", "down", "left", "right", "select", "volume_up", "volume_down", "mute", "play_pause", "media_next", "media_previous"];
-const tele = { tele: { type: "string", description: "Nombre de la tele (de la herramienta teles). Si no se da, la elegida en Mochi TV." } };
+const tele = { tele: { type: "string", description: "Nombre de la tele (de la herramienta teles). Si no se da, la tele por defecto." } };
+// lo que se puede pedir por el camino directo (la Hija lo vuelve a filtrar con PUENTE_DIRECTO_OK)
+const DIRECTO_OK = new Set(["state", "open", "open_kick", "open_url", "open_app", "apps", "tv_on", "tv_off", "tv_volume", "media_volume", "brightness", "toggle", "resume_auto"]);
 
 export const herramientas = [
-  { name: "teles", title: "Ver las teles", description: "Lista las teles que maneja Mochi TV (nombre de cada una).",
+  { name: "teles", title: "Ver las teles", description: "Lista las teles: las conectadas directo (y cuál es la por defecto) y las que maneja Mochi TV desde el celular.",
     inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
   { name: "estado_tele", title: "Estado de una tele", description: "Cómo está una tele: qué directo tiene, automático, temperatura, memoria, llave y versión de Mochi Hija.",
     inputSchema: { type: "object", properties: { ...tele } }, annotations: { readOnlyHint: true } },
@@ -31,7 +35,7 @@ export const herramientas = [
     inputSchema: { type: "object", required: ["accion"], properties: { ...tele, accion: { type: "string", enum: ["cambiar", "reanudar"] } } } },
 ];
 
-export const instrucciones = "Mochi TV: para las teles usa teles, estado_tele, captura_tele, abrir_en_tele, tecla_tele, volumen_tele, volumen_aparato, brillo_tele, encender_tele y apagar_tele. Todo por comandos, sin abrir pantallas. No cambies lo que está viendo Nacho si no lo pidió.";
+export const instrucciones = "Mochi TV: si Nacho no dice qué tele, usa la por defecto (no preguntes). Para las teles usa teles, estado_tele, captura_tele, abrir_en_tele, tecla_tele, volumen_tele, volumen_aparato, brillo_tele, encender_tele y apagar_tele. Todo por comandos, sin abrir pantallas. No cambies lo que está viendo Nacho si no lo pidió.";
 
 async function slotDe(ctx, nombre) {
   if (!nombre) return "";
@@ -45,8 +49,40 @@ async function slotDe(ctx, nombre) {
   return t.slot;
 }
 
+async function directas(ctx) {
+  if (!ctx.telesDirecto) return [];
+  try { return await ctx.telesDirecto(); } catch { return []; }
+}
+
+// ¿a qué tele y por qué camino? Primero directo; si no está conectada directo, por el celular.
+async function destino(ctx, nombre) {
+  const lista = await directas(ctx);
+  if (!nombre) {
+    const d = lista.find((t) => t.defecto);
+    return d ? { directo: d } : { slot: "" };
+  }
+  const n = String(nombre).toLowerCase();
+  const exacta = lista.filter((t) => t.nombre.toLowerCase() === n || t.id === n);
+  const parecidas = lista.filter((t) => t.nombre.toLowerCase().includes(n));
+  const t = exacta.length === 1 ? exacta[0] : exacta.length === 0 && parecidas.length === 1 ? parecidas[0] : null;
+  if (t) return { directo: t };
+  return { slot: await slotDe(ctx, nombre) };
+}
+
 async function orden(ctx, a, cmd, args = {}) {
-  return ctx.pedir("tele", { slot: await slotDe(ctx, a.tele), cmd, args: JSON.stringify(args) });
+  const d = await destino(ctx, a.tele);
+  if (d.directo && DIRECTO_OK.has(cmd)) {
+    if (cmd === "toggle" && args.what !== "auto") throw new Error("Por el camino directo solo se cambia el automático");
+    if (cmd === "open_app" && !(d.directo.apps_ok || []).includes(args.package))
+      throw new Error("Esa app no está permitida en " + d.directo.nombre + ". Permitidas: " + ((d.directo.apps_ok || []).join(", ") || "ninguna") + ". Se cambian en Mochi TV.");
+    return ctx.pedirTele(d.directo.id, cmd, args);
+  }
+  return ordenCelular(ctx, a, cmd, args, d.slot);
+}
+
+// teclas y capturas: solo por el celular (el camino directo es solo de comandos)
+async function ordenCelular(ctx, a, cmd, args = {}, slot) {
+  return ctx.pedir("tele", { slot: slot !== undefined ? slot : await slotDe(ctx, a.tele), cmd, args: JSON.stringify(args) });
 }
 
 const msg = (r, otro) => (r && r.message) || otro;
@@ -54,8 +90,12 @@ const msg = (r, otro) => (r && r.message) || otro;
 export async function usar(nombre, a, ctx) {
   switch (nombre) {
     case "teles": {
-      const r = await ctx.pedir("teles");
-      return (r.teles || []).map((t) => "• " + t.name).join("\n") || "Mochi TV no tiene teles.";
+      const lineas = (await directas(ctx)).map((t) => "• " + t.nombre + " — conectada directo" + (t.defecto ? " (por defecto)" : ""));
+      try {
+        const r = await ctx.pedir("teles");
+        for (const t of r.teles || []) lineas.push("• " + t.name + " — por el celular");
+      } catch (e) { lineas.push("(Mochi Puente del celular no responde: " + e.message + ")"); }
+      return lineas.join("\n") || "No hay teles.";
     }
     case "estado_tele": {
       const s = await orden(ctx, a, "state");
@@ -72,7 +112,7 @@ export async function usar(nombre, a, ctx) {
       return partes.filter(Boolean).join("\n");
     }
     case "captura_tele": {
-      const r = await orden(ctx, a, "shot");
+      const r = await ordenCelular(ctx, a, "shot");
       if (!r._jpg) throw new Error("La tele no mandó la captura");
       return { imagen: r._jpg, texto: "Captura de la tele" };
     }
@@ -94,7 +134,7 @@ export async function usar(nombre, a, ctx) {
       if (!TECLAS.includes(a.tecla)) throw new Error("Tecla desconocida");
       const n = Math.max(1, Math.min(10, parseInt(a.veces || 1, 10) || 1));
       const slot = await slotDe(ctx, a.tele);
-      for (let i = 0; i < n; i++) await ctx.pedir("tele", { slot, cmd: "key", args: JSON.stringify({ key: a.tecla }) });
+      for (let i = 0; i < n; i++) await ordenCelular(ctx, a, "key", { key: a.tecla }, slot);
       return "Listo: " + a.tecla + (n > 1 ? " ×" + n : "");
     }
     case "volumen_tele": {

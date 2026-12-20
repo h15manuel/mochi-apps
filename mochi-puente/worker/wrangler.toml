@@ -1,5 +1,6 @@
 # Conector MCP de Mochi Puente (Cloudflare Workers, plan gratis).
-# Secretos (no van aquí): MCP_KEY y PHONE_KEY, los carga el workflow mochi-puente-worker.yml.
+# Secretos (no van aquí): MCP_KEY, PHONE_KEY, NONCE_KEY (al azar en cada publicación) y MAMA_PUB (llave pública
+# de Mochi TV, Puente directo), los carga el workflow mochi-puente-worker.yml. N_MIN (opcional) mata boletos viejos.
 name = "mochi-puente"
 main = "src/index.js"
 compatibility_date = "2025-09-01"
@@ -15,3 +16,10 @@ new_sqlite_classes = ["Telefono"]
 
 [observability]
 enabled = false
+
+# Puente directo (1.2): tope de pedidos por IP en /tele/v1 (20 por minuto). Si la cuenta no lo tiene, el código sigue sin tope.
+[[unsafe.bindings]]
+name = "LIMITE"
+type = "ratelimit"
+namespace_id = "1001"
+simple = { limit = 20, period = 60 }
