@@ -27,14 +27,16 @@ depuración inalámbrica y el proceso sigue vivo hasta el próximo reinicio.
 
 | Aparato | Android | Lo que se vio (20/12/2026) |
 |---|---|---|
-| TV-Box MundoGoTV (192.168.1.15) | 14, 32 bits, 2 GB | `shizuku_server` = `/system/bin/app_process32` como `shell`, 5 s después del arranque. ADB en 5555 desde el arranque, `adb_wifi_enabled=0`. El historial de ajustes muestra que **Shizuku** escribió `adb_wifi_enabled=0`, `adb_enabled=1` y `adb_allowed_connection_time=0` (las autorizaciones de ADB nunca vencen). Entra por ADB normal con su llave RSA «shizuku». La Hija instalada es la vieja `com.casita.hija` 2.26. |
-| TCL (192.168.1.8) | 11, 32 bits | ADB en 5555. Mochi Hija 3.2.1 (rama `hija-llave-adb-fijo`) ya maneja la tele sin Shizuku por ADB a `127.0.0.1:5555`: «Llave: ADB fijo (puerto 5555) ✓». |
+| TV-Box MundoGoTV (192.168.1.15) | 14, 32 bits, 2 GB | **El 5555 viene del arranque, no de Shizuku:** `adbd` arrancó con el sistema (23:06:31, junto a `zygote`), con `service.adb.tcp.port=5555` ya puesto, y nunca se reinició; `shizuku_server` recién apareció 57 s después. Shizuku corre como `shell` desde `/system/bin/app_process32` y entra por ADB normal con su llave RSA «shizuku». Lo que sí escribió Shizuku (historial de ajustes): `adb_wifi_enabled=0`, `adb_enabled=1` y `adb_allowed_connection_time=0` (las autorizaciones nunca vencen). La Hija instalada es la vieja `com.casita.hija` 2.26. |
+| TCL (192.168.1.8) | 11, 32 bits | ADB en 5555 desde el arranque (lleva 4 días encendida, `adbd` nació con el sistema) y **sin Shizuku instalado**. Mochi Hija 3.2.1 (rama `hija-llave-adb-fijo`) ya maneja la tele sin Shizuku por ADB a `127.0.0.1:5555`: «Llave: ADB fijo (puerto 5555) ✓». |
 | Chromecast (192.168.1.5) | 14 | Sin 5555. Depuración USB prendida, inalámbrica apagada por Shizuku. **Se deja para después.** |
 
-Conclusión: lo más probable es que el fork de thedjchi, en cada encendido, prenda la depuración inalámbrica, se conecte
-con la llave que se vinculó una vez con el código, abra `tcpip 5555`, lance su servidor y apague la inalámbrica. Por eso
-la Hija necesita lo mismo: **lanzar su proceso con permisos y, cuando no hay puerto fijo, la vinculación con código.**
-Falta confirmarlo con la prueba P1 (sección 6).
+Conclusión (corregida el 20/12/2026 con evidencia de los aparatos): **la TCL y la TV-Box tienen el ADB en el 5555
+desde el arranque, sin depender de Shizuku.** Una app normal no puede haber abierto un puerto que ya estaba abierto
+cuando ella arrancó. Por eso, en estas dos teles, **la Hija solo necesita lanzar su proceso con permisos usando el
+ADB que ya está** (lo que `AdbLocal` ya hace en la TCL). La vinculación con código (TLS + SPAKE2) queda para el
+Chromecast (sin 5555) y como respaldo si alguna tele pierde el puerto fijo.
+(Una versión anterior de este plan suponía que Shizuku abría el 5555; era una hipótesis y los datos la descartan.)
 
 ## 3. Diseño
 
@@ -146,11 +148,11 @@ de Mochi Puente. La Hija acepta órdenes **solo** de dos emisores:
 | Fase | Versión | Qué llega | Dónde se prueba |
 |---|---|---|---|
 | 0 | — | Pruebas en los aparatos (sección 6). Migrar la TV-Box de `com.casita.hija` 2.26 a `com.mochi.twitch.tele`. | TV-Box, TCL |
-| 1 | Hija 3.3 + Mamá 5.3, protocolo 15 | Núcleo, Binder, atajo por puerto fijo, lanzamiento por Shizuku, TLS + vinculación con código, `adb_pair`, estado `llave` y pantallas de Mamá. Núcleo **apagado por defecto** (`set nucleo`). Shizuku sigue instalado como respaldo. | TCL, después TV-Box |
-| 2 | Hija 3.4 | Núcleo prendido por defecto. Las teles se vinculan por TLS. El núcleo le da `WRITE_SECURE_SETTINGS` a la Hija solo (una tele nueva ya no necesita ese paso). | TCL, TV-Box |
+| 1 | Hija 3.3 + Mamá 5.3, protocolo 15 | Núcleo, Binder, lanzamiento por puerto fijo (TCL y TV-Box) y por Shizuku (respaldo), estado `llave`, pantallas de Mamá, bot sin órdenes escritas, módulo de Puente. Núcleo **apagado por defecto** (`set nucleo`). Shizuku sigue instalado como respaldo. **Sin TLS ni vinculación con código.** | TCL, después TV-Box |
+| 2 | Hija 3.4 | Núcleo prendido por defecto. El núcleo le da `WRITE_SECURE_SETTINGS` a la Hija solo (una tele nueva ya no necesita ese paso). | TCL, TV-Box |
 | 3 | — | Se desactiva el arranque de Shizuku (sin desinstalar): TV-Box primero, después la TCL. Dos semanas con reinicios. Después se desinstala Shizuku y se hace la limpieza de llaves (3.3, punto 7). | TV-Box, TCL |
 | 4 | Hija 3.6 + Mamá 5.6, protocolo 17 | Se borra todo lo de Shizuku: `libs/*.jar` de Shizuku, `ShizukuProvider` y permisos del manifiesto, la lógica START de `Llave`, `shizuku_auth`, el botón de `MainActivity`. | Todas |
-| — | — | Chromecast: cuando se pueda conectar, igual que la TV-Box (TLS + código). | Chromecast |
+| 1b | Hija 3.3.x + Mamá 5.3.x | **Solo para el Chromecast** (y como respaldo): lanzamiento por depuración inalámbrica TLS, vinculación con código (`adb_pair`, solo Wi-Fi), hoja «Activar la llave» en Mamá. Pieza F. Antes hay que revisar el Chromecast. | Chromecast |
 
 Para pasar de fase: una semana por tele con reinicios, autoactualización de la Hija y la tele con poca memoria.
 Cada fase pasa por las etapas 4 (compilación), 5 (pruebas) y 6 (seguridad) del `CLAUDE.md` general.
@@ -165,23 +167,28 @@ Todo lo que toca Hija, Mamá y protocolo va en **un solo commit**, como pide `pr
 | C | `NucleoLauncher.java` (nuevo), `AdbLocal.java` | Orden de lanzamiento 0 → 1 → 2 → 3. `AdbLocal` pasa a lanzador (con modo transporte de respaldo). |
 | D | `Shell.java`, `Touchpad.java`, `Teclas.java` | Orden de caminos, `newProcess(argv)`, textos «Núcleo». |
 | E | `Core.java`, `Llave.java`, `Bot.java`, `MainActivity.java`, `HijaService.java` | Estado `llave`, ajuste `nucleo`, avisos, revisión diaria de llaves, `Bot.java` sin órdenes escritas a mano (3.7), versión y `LEEME.md`. |
-| F | `AdbTls.java`, `AdbPair.java`, `Spake2.java`, `Der.java` (nuevos), `Lan.java` | TLS, certificado DER, SPAKE2, orden `adb_pair` solo por Wi-Fi, vectores de BoringSSL en Actions. |
+| F (fase 1b) | `AdbTls.java`, `AdbPair.java`, `Spake2.java`, `Der.java` (nuevos), `Lan.java` | TLS, certificado DER, SPAKE2, orden `adb_pair` solo por Wi-Fi, vectores de BoringSSL en Actions. |
 | G | `mochi-tv/` (`AppState.kt`, `HomeScreen.kt`, `MochyHome.kt`, `Avisos.java`, `SettingsScreen.kt`, `LlaveSheet.kt` nuevo) | Estado, interruptor, hoja «Activar la llave», avisos, `PROTO`. |
 | H | `protocolo/PROTOCOLO.md`, `protocolo/CLAUDE.md` | Protocolo 15, `state.llave`, `set nucleo`, `adb_pair`, regla «sin órdenes libres», emisor «Puente» con su lista de acciones. |
 | I | `mochi-puente/` (rama `claude/mochi-puente`) + Hija + Mamá | Módulo «Mochi Hija» en Puente: autorización desde Mamá, clave propia, herramientas MCP para la tele (solo la lista de 3.7). |
 
 ## 6. Pruebas
 
-### Antes de programar (fase 0)
-- **P1, quién abre el 5555 en la TV-Box:** `pm disable-user --user 0 moe.shizuku.privileged.api`, reiniciar, esperar
-  2 min sin tocar nada y probar `adb connect 192.168.1.15:5555`. Después `pm enable moe.shizuku.privileged.api`.
-  Si el 5555 no vuelve, confirmado: lo abre Shizuku y la TV-Box necesita TLS.
-- **P2, cómo arranca Shizuku:** con Shizuku activo, reiniciar y mirar
-  `logcat -d | grep -iE 'adbd|AdbDebugging|tls|tcpip|shizuku'`.
-- **P3, núcleo de prueba:** lanzar a mano `app_process` desde el APK de la Hija como `shell` en la TCL y la TV-Box, y
-  revisar en logcat si SELinux rechaza algo (`avc`).
-- **P4:** ¿`dumpsys adb` muestra las llaves autorizadas en Android 11 y 14?
-- **P5:** con el núcleo vivo, apagar y prender la inalámbrica (debe sobrevivir); `tcpip 5555` (debe morir).
+### Antes de programar (fase 0), resultados del 20/12/2026
+- **P1, quién abre el 5555 en la TV-Box: resuelta sin reiniciar.** `adbd` nació con el sistema y ya tenía el puerto;
+  Shizuku apareció 57 s después. En la TCL (4 días encendida, sin Shizuku) pasa lo mismo. No hace falta desactivar Shizuku.
+- **P2, cómo arranca Shizuku:** `BootCompleteReceiver` → tarea `AdbStartWorker` → `shizuku_server` como `shell`, y ajustes
+  de ADB escritos por Shizuku. Con eso basta; no se repite.
+- **P3, lanzar `app_process` desde el APK de la Hija como `shell`: ✅ pasó en la TCL (Android 11) y en la TV-Box
+  (Android 14).** Cargó clases del APK; los únicos rechazos de SELinux son lecturas de propiedades del sistema
+  (`device_config_runtime_native_boot_prop`), iguales a las de cualquier proceso de ADB. Falta repetirlo con el
+  núcleo real (Binder y provider).
+- **P4, ¿`dumpsys adb` muestra las llaves autorizadas?: ✅ sí, en Android 11 y 14.** Entrega las llaves en base64 y
+  `last_key_received` con la huella MD5 (en la TCL coincide con la huella de la Hija). La revisión diaria de llaves
+  (3.3, punto 6) es viable. Además `shell` tiene el grupo `readproc` (3009), necesario para revisar el proceso que llama.
+- **P5, con el núcleo vivo: apagar y prender la inalámbrica (debe sobrevivir) y `tcpip 5555` (debe morir).** Pendiente:
+  necesita el núcleo real.
+- **P6, Chromecast:** pendiente hasta poder conectarlo.
 
 ### Con cada versión, en cada tele
 - `/estado` dice «Núcleo · …». Captura, instalar APK, autoactualización de la Hija (pasa por `UPGRADE` sin ADB),
