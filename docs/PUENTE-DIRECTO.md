@@ -44,11 +44,12 @@ Mochi TV (celular) ── firma boletos ──▶ Mochi Hija (por el canal de si
 - **Llave de cada tele:** la Hija crea su par **ECDSA P‑256 en el Keystore** de la tele (sin respaldo en archivo; si el
   Keystore falla, Puente directo queda apagado y se avisa en el estado).
 - **Boleto:** Mochi TV firma
-  `{v:1, n, tele, nombre, pub, defecto, nivel, apps_ok:[...], host, desde, hasta}`.
+  `{v:1, n, tele, nombre, pub, defecto, apps_ok:[...], host, desde, hasta}`.
   - `n`: contador que solo sube (la Hija y Cloudflare guardan el mayor visto y rechazan los menores: no se puede
     reusar un boleto viejo).
-  - `nivel`: `basico` (estado, abrir apps de `apps_ok`, volumen, encender/apagar) o `completo` (más teclas, captura,
-    enlaces). Lo elige Nacho en Mochi TV; por defecto `basico`.
+  - **Solo comandos, nada visual** (decisión de Nacho, 20/12): Puente es para un agente de IA o comandos, no para
+    «manejar la pantalla». Por el camino directo **no hay teclas ni captura**: solo estado, abrir app de `apps_ok`,
+    abrir enlace/contenido, volumen, brillo, encender/apagar, modo automático. Sin niveles.
   - `host`: el conector al que vale (un boleto no sirve para otro servidor).
   - Dura **48 h**. La Hija informa en su pulso `puente={hasta, conectada, n}`; Mochi TV vuelve a firmar cuando
     quedan < 36 h (en la práctica cada 6–12 h).
@@ -64,7 +65,7 @@ Mochi TV (celular) ── firma boletos ──▶ Mochi Hija (por el canal de si
 3. El Worker revisa **antes** de tocar el DO: formato del id (`[a-z0-9-]{1,32}`), HMAC y hora del nonce, firma de
    Mamá, boleto vigente (hora del servidor), `n ≥ n_min`, firma de la tele. Falla → 401 sin detalle.
 4. Pasa al DO `Telefono` con `acceptWebSocket(ws, ["tele", "tele:"+id])` y `serializeAttachment({id, hasta, n,
-   nivel, apps_ok, defecto})` (≤ 2 KB). Una conexión por tele: la nueva cierra la vieja de esa misma etiqueta.
+   apps_ok, defecto})` (≤ 2 KB). Una conexión por tele: la nueva cierra la vieja de esa misma etiqueta.
    `alarm()` a la hora `hasta`: cierra los sockets vencidos.
 5. Ping de texto de la Hija cada 60–120 s (con variación al azar); `setWebSocketAutoResponse` contesta sin
    despertar el DO.
@@ -78,15 +79,18 @@ Mochi TV (celular) ── firma boletos ──▶ Mochi Hija (por el canal de si
   `tele:<id>`) o **celular** (como hoy). Sin nombre: la tele con `defecto:true` (solo una puede serlo). Nunca adivina.
 - Orden: `{t:"cmd", id, seq, cmd, args, hasta}`; respuesta `{t:"res", id, ok, data|error}`. `seq` sube siempre;
   la Hija descarta repetidas.
-- Captura: por `core.device.screenshotJpeg` tras el permiso, < 1 MB.
 - **En la Hija, el origen no viaja en el JSON:** `Core.action(cmd, args, Origen.PUENTE)` es un parámetro Java.
   Todo lo que no sea Mamá entra filtrado por defecto (arreglo H1: hoy un `_via` en el JSON se puede omitir).
-- Lista cerrada según `nivel` (`Core.PUENTE_OK` dividida en básico y completo). `toggle` solo con `what=="auto"`.
+- Lista cerrada nueva `Core.PUENTE_DIRECTO_OK`: `state, open, open_kick, open_url, open_app, apps, search, tv_on,
+  tv_off, tv_volume, media_volume, brightness, toggle(auto), resume_auto`. **Sin `key` ni `shot`.** `toggle` solo con
+  `what=="auto"`.
 - `open_app`: **solo** paquetes de `apps_ok` (lista blanca que pone Nacho en Mochi TV). `open_url`: solo https,
   máx. 2048 caracteres, sin usuario/clave en la URL, se normaliza antes.
 - **Pantalla sensible:** si la app en primer plano es Play Store, instalador, ajustes, permisos, systemui o el
-  diálogo de ADB, se rechazan `key`, `shot` y `open_*`.
-- Topes: 30 órdenes/min en total, 10 teclas/min (cada tecla cuenta), 5 búsquedas/min.
+  diálogo de ADB, se rechaza `open_*` (no se tapa ni se interrumpe un diálogo de seguridad).
+- Topes: 30 órdenes/min en total, 5 búsquedas/min.
+- `apps_ok` de la TCL: Twitch, Pluto TV, SmartTube, Mochi Player, Mochy Music (Mochi Home va en la TV‑Box,
+  `com.casita.box`; no está en la TCL). Por tele, lo edita Nacho en Mochi TV.
 - Registro: en la Hija se anota origen, comando y resultado; **nunca** argumentos, boletos ni enlaces. Los rechazos
   se ven en Mochi TV.
 
@@ -101,20 +105,20 @@ Cuando Nacho apaga «Claude» para una tele:
 - Mamá manda `claude=false` + revocación → la Hija corta al tiro y borra el boleto.
 - Si la tele está sin internet: Mamá deja de renovar → el boleto muere en ≤ 48 h, y Mamá puede subir `n_min` en
   Cloudflare para matarlo antes.
-- En Mochi TV: «Claude puede manejar esta tele» (por tele), «Nivel» (básico/completo), «Apps permitidas»,
+- En Mochi TV: «Claude puede manejar esta tele» (por tele), «Apps permitidas»,
   «Tele por defecto», y estado («Conectada directo» / «Sin conexión» / «Sin permiso»).
 
 ### 3.5 Qué cambia en cada pieza (orden de trabajo)
 | # | Pieza | Cambios |
 |---|---|---|
 | 1 | **Conector 1.2** | `/tele/v1/nonce` y `/tele/v1` con revisión previa; DO `Telefono` con etiquetas (`fetch` y `ejecutar` dejan de usar «todos los sockets» y filtran por etiqueta); `alarm`; `tele.js` con dos caminos; `MAMA_PUB`, `NONCE_KEY` (secreto), `n_min`. `new_sqlite_classes`, sin `setInterval`. |
-| 2 | **Mochi Hija 3.5** | `WsMin.java`, `PuenteDirecto.java`, `Origen` en `Core.action`, veto `claude`, listas por nivel, `apps_ok`, pantalla sensible, topes, `seq`. Órdenes nuevas (solo Mamá): `puente_pub`, `puente_boleto`, `puente_off`. Pulso con `puente`. Protocolo 16. |
-| 3 | **Mochi TV 5.5** | Llave de Mamá, firma y renovación por pulso, interruptor `claude`, nivel, apps permitidas, tele por defecto, veto en `PuenteProvider`, ver `MAMA_PUB`. |
+| 2 | **Mochi Hija 3.5** | `WsMin.java`, `PuenteDirecto.java`, `Origen` en `Core.action`, veto `claude`, lista `PUENTE_DIRECTO_OK`, `apps_ok`, pantalla sensible, topes, `seq`. Órdenes nuevas (solo Mamá): `puente_pub`, `puente_boleto`, `puente_off`. Pulso con `puente`. Protocolo 16. |
+| 3 | **Mochi TV 5.5** | Llave de Mamá, firma y renovación por pulso, interruptor `claude`, apps permitidas, tele por defecto, veto en `PuenteProvider`, ver `MAMA_PUB`. |
 | – | **Mochi Puente (app)** | Sin cambios en la etapa 1. |
 
 ### 3.6 Riesgos y respuestas
 - **Roban la cuenta de Cloudflare:** pueden cambiar el conector y mandar órdenes a teles conectadas. Queda acotado
-  por el nivel, `apps_ok`, la pantalla sensible y los topes de la Hija. No pueden dar permisos nuevos (no tienen la
+  por la lista sin teclas ni captura, `apps_ok`, la pantalla sensible y los topes de la Hija. No pueden dar permisos nuevos (no tienen la
   llave de Mamá). **Recomendado: 2FA en la cuenta de Cloudflare.**
 - **Roban la llave de Mamá:** no se puede sacar del Keystore. Celular perdido → llave nueva + `n_min`.
 - **Reenvío de conexión u orden grabada:** nonce de un uso con HMAC y hora; `n` y `seq` solo suben.
@@ -128,6 +132,6 @@ Cuando Nacho apaga «Claude» para una tele:
 - TCL: conectar, 12 herramientas, apagar el permiso en Mochi TV (corta al tiro), boleto vencido, reinicio, Wi‑Fi
   cortado y vuelto, camino del celular con veto apagado (debe negar).
 - Prueba de atacante 3: sin boleto, boleto de otra tele, boleto vencido, `n` viejo, firma de tele falsa, nonce
-  repetido, orden fuera de lista, app fuera de `apps_ok`, tecla en pantalla sensible, ráfaga, `_via` falso en JSON,
+  repetido, orden fuera de lista (`key`, `shot`), app fuera de `apps_ok`, abrir sobre pantalla sensible, ráfaga, `_via` falso en JSON,
   mensaje gigante. Todo debe fallar.
 - Revisión `security-reviewer` + `code-reviewer` de ECC antes de instalar.
