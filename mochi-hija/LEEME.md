@@ -1,5 +1,15 @@
 # Mochi Hija 2.7 — una sola app para el Chromecast y la TV-Box de la pieza
 
+> **3.5.0 (versionCode 47, proto 15), 20/12/2026: Puente directo (en prueba).** Ver `docs/PUENTE-DIRECTO.md`.
+> - La tele se conecta sola al conector de Mochi Puente (Cloudflare) si Mochi TV le dio un **boleto** firmado
+>   (`puente_boleto`). Su llave ECDSA vive en el Keystore de la tele (`puente_pub` la entrega); nunca sale.
+> - Por ahí solo entran comandos (`PUENTE_DIRECTO_OK`: abrir canal/enlace/app permitida, volumen, brillo, prender,
+>   apagar, estado, automático). Sin teclas ni capturas. Apps solo de la lista del boleto (`apps_ok`). No abre nada
+>   sobre ajustes, instalador, permisos ni el aviso de ADB. Topes: 30 órdenes y 5 búsquedas por minuto.
+> - **Veto de Mochi TV:** el ajuste `claude` (solo Mamá) apaga a Claude en esta tele por los dos caminos (directo y
+>   por el celular). `puente_off` borra el boleto y corta al tiro. El boleto vence solo (48 h) si Mamá no lo renueva.
+> - `state` y el pulso suman `puente {on, conectada, hasta, n, claude, error}`. `WsMin.java`: WebSocket mínimo nuevo.
+
 > **3.4.3 (versionCode 46), 20/12/2026: sin Shizuku instalado, la Hija ya no abre la depuración inalámbrica.**
 > - El código de «revivir Shizuku» (`Llave.revive`) encendía la inalámbrica cada vez que la Hija pasaba 90 s sin llave,
 >   aunque Shizuku ya no estuviera (visto en la TV-Box al revocar las llaves ADB: salió «¿Permitir la depuración

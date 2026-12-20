@@ -14,9 +14,9 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "3.4.3";
+    static final String VERSION = "3.5.0";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
-    static final int PROTO = 14;
+    static final int PROTO = 15;
     final Store store;
     final Twitch twitch;
     final Kick kick;
@@ -24,7 +24,7 @@ final class Core {
     final Apps apps;
     final ExecutorService pool = Executors.newCachedThreadPool();
     private final Object wake = new Object();
-    private volatile boolean running = true;
+    volatile boolean running = true;
     boolean isRunning() { return running; }
     private volatile Boolean playingCache;
     private volatile long playingAt;
@@ -41,6 +41,7 @@ final class Core {
     final Peers peers;
     final Teclas teclas;
     final Llave llave;
+    final PuenteDirecto puente;   // 3.5: la tele conectada sola a Mochi Puente (Cloudflare)
     final Context ctx;
 
     Core(Context ctx) {
@@ -65,6 +66,7 @@ final class Core {
         peers = new Peers(this);
         teclas = new Teclas(this);
         llave = new Llave(this);
+        puente = new PuenteDirecto(this);
         if (pieza.enabled() || guard.enabled()) Log.i("ARRANQUE", "Tele compartida: " + (pieza.enabled() ? "sí" : "no") + " · guardián de memoria: " + (guard.enabled() ? "máx. " + guard.max() : "no"));
     }
 
@@ -90,6 +92,7 @@ final class Core {
         thread("pieza", pieza::tick);
         thread1("teclas", teclas::loop);
         thread("guardian", guard::tick);
+        thread("puente", puente::loop);
         pool.execute(this::checkReboot);
         pool.execute(() -> { sleep(15_000); apps.reportSelfUpdate(); });
         telegram.start();
@@ -906,7 +909,7 @@ final class Core {
         return Cards.live(device.screenshot(), av, info == null ? ch : info.optString("name", ch), info == null ? "" : info.optString("game"), info == null ? 0 : info.optInt("viewers"));
     }
 
-    void stop() { running = false; NucleoLauncher.stopping = true; wakeUp(); wakeAlive(); pool.shutdownNow(); }
+    void stop() { running = false; NucleoLauncher.stopping = true; wakeUp(); wakeAlive(); puente.cortar(); puente.despertar(); pool.shutdownNow(); }
 
     private void thread(String name, Runnable r) {
         Thread t = new Thread(() -> {
@@ -990,6 +993,7 @@ final class Core {
                 .put("nucleo", cfg.optBoolean("nucleo", true)).put("nucleo_on", NucleoClient.alive())
                 .put("nucleo_via", NucleoLauncher.via).put("bot_orders", cfg.optBoolean("bot_orders", false)));   // 3.3
         out.put("now", now);
+        out.put("puente", puente.estado());   // 3.5
         out.put("twitch_web", twitchWebState());
         out.put("lista_at", cfg.optLong("lista_at"));
         // por qué está quieto el automático: tele compartida en uso, esperando tu orden, o porque se usó a mano
@@ -1048,7 +1052,50 @@ final class Core {
             "state", "open", "open_kick", "open_url", "open_app", "apps", "search", "key", "tv_on", "tv_off", "tv_volume",
             "media_volume", "brightness", "toggle", "resume_auto", "shot"));
 
+    /**
+     * 3.5: lo único que entra por el Puente directo (docs/PUENTE-DIRECTO.md): solo comandos, sin teclas ni capturas.
+     * El origen es este método, no un campo del JSON: lo que llega por el WebSocket nunca puede decir que es Mamá.
+     */
+    static final java.util.Set<String> PUENTE_DIRECTO_OK = new java.util.HashSet<>(java.util.Arrays.asList(
+            "state", "open", "open_kick", "open_url", "open_app", "apps", "search", "tv_on", "tv_off", "tv_volume",
+            "media_volume", "brightness", "toggle", "resume_auto"));
+    /** Pantallas donde Claude no abre nada encima (instalar, permisos, ajustes, el aviso de ADB). */
+    private static final java.util.Set<String> PANTALLA_SENSIBLE = new java.util.HashSet<>(java.util.Arrays.asList(
+            "com.android.vending", "com.android.packageinstaller", "com.google.android.packageinstaller",
+            "com.android.settings", "com.android.tv.settings", "com.android.permissioncontroller",
+            "com.google.android.permissioncontroller", "com.android.systemui"));
+
+    JSONObject actionDirecto(String name, JSONObject a) throws Exception {
+        if (!store.cfg.optBoolean("claude", true)) throw new SecurityException("Mochi TV no deja que Claude maneje esta tele");
+        if (!PUENTE_DIRECTO_OK.contains(name)) {
+            Log.w("PUENTE", "Directo rechazada: " + name);
+            throw new SecurityException("Eso no se puede pedir por el Puente directo");
+        }
+        puente.tope(name);
+        if (name.equals("toggle") && !"auto".equals(a.optString("what"))) throw new SecurityException("Por el Puente directo solo se cambia el automático");
+        if (name.equals("open_app") && !puente.appPermitida(a.optString("package")))
+            throw new SecurityException("Esa app no está permitida para Claude (se cambia en Mochi TV)");
+        if (name.equals("open_url")) {
+            String u = a.optString("url").trim();
+            java.net.URI uri;
+            try { uri = new java.net.URI(u).normalize(); } catch (Exception e) { throw new IllegalArgumentException("Enlace inválido"); }
+            if (u.length() > 2048 || !"https".equals(uri.getScheme()) || uri.getRawUserInfo() != null || uri.getHost() == null)
+                throw new IllegalArgumentException("Solo enlaces https normales");
+            a.put("url", uri.toString());
+        }
+        if (name.startsWith("open") && PANTALLA_SENSIBLE.contains(device.foreground()))
+            throw new SecurityException("La tele está en una pantalla delicada (ajustes, instalador o permisos): no abro nada encima");
+        if (!name.equals("state")) Log.i("PUENTE", "Orden de Claude por el Puente directo: " + name);
+        JSONObject limpio = new JSONObject(a.toString());
+        limpio.remove("_via");
+        return run(name, limpio);
+    }
+
     JSONObject action(String name, JSONObject a) throws Exception {
+        if ("puente".equals(a.optString("_via")) && !store.cfg.optBoolean("claude", true)) {
+            Log.w("PUENTE", "Rechazada: " + name + " (Mochi TV apagó a Claude en esta tele)");
+            throw new SecurityException("Mochi TV no deja que Claude maneje esta tele");
+        }
         if ("puente".equals(a.optString("_via"))) {
             if (!PUENTE_OK.contains(name)) {
                 Log.w("PUENTE", "Rechazada: " + name + " (no está en la lista de Mochi Puente)");
@@ -1062,7 +1109,15 @@ final class Core {
             }
             if (!name.equals("state")) Log.i("PUENTE", "Orden de Claude por Mochi Puente: " + name);
         }
+        return run(name, a);
+    }
+
+    private JSONObject run(String name, JSONObject a) throws Exception {
         switch (name) {
+            // 3.5 (proto 15): Puente directo. Solo Mamá (no están en ninguna lista de Puente)
+            case "puente_pub": return new JSONObject().put("pub", PuenteDirecto.publicKey());
+            case "puente_boleto": return puente.guardarBoleto(a);
+            case "puente_off": return puente.apagar();
             case "state": return state();
             case "open": {
                 String ch = a.optString("channel");
@@ -1361,6 +1416,10 @@ final class Core {
                 case "manual_hold_minutes":
                     store.setCfg(k, Math.max(5, Math.min(240, a.getInt(k))));
                     break;
+                case "claude":   // 3.5: el veto de Mochi TV, vale para el Puente directo y para el del celular
+                    store.setCfg(k, a.getBoolean(k));
+                    if (!a.getBoolean(k)) puente.cortar(); else puente.despertar();
+                    break;
                 default:
                     throw new IllegalArgumentException("Ajuste desconocido: " + k);
             }
@@ -1422,7 +1481,8 @@ final class Core {
                     telegram.event("pulse", new JSONObject().put("live", live).put("watching", store.st.optString("confirmed_channel", ""))
                             .put("temp", t == null ? 0 : Math.round(t[0])).put("ram_used_mb", sys.optLong("ram_used_mb")).put("ram_total_mb", sys.optLong("ram_total_mb"))
                             .put("auto", store.cfg.optBoolean("auto_enabled")).put("showing", peers.showing())
-                            .put("lan", lanAddress() == null ? "" : lanAddress()), 15 * 60_000L);   // 2.25: si cambió la IP, Mamá la aprende
+                            .put("lan", lanAddress() == null ? "" : lanAddress())
+                            .put("puente", puente.estado()), 15 * 60_000L);   // 3.5: Mamá renueva el boleto con esto   // 2.25: si cambió la IP, Mamá la aprende
                 }
             } catch (Exception e) {
                 Log.w("PULSO", e.getMessage());
