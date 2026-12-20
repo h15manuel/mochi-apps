@@ -38,8 +38,10 @@ async function slotDe(ctx, nombre) {
   const r = await ctx.pedir("teles");
   const lista = r.teles || [];
   const n = String(nombre).toLowerCase();
-  const t = lista.find((x) => x.name.toLowerCase() === n) || lista.find((x) => x.name.toLowerCase().includes(n));
-  if (!t) throw new Error("No encontré esa tele. Teles: " + lista.map((x) => x.name).join(", "));
+  const exacta = lista.filter((x) => x.name.toLowerCase() === n);
+  const parecidas = lista.filter((x) => x.name.toLowerCase().includes(n));
+  const t = exacta.length === 1 ? exacta[0] : parecidas.length === 1 ? parecidas[0] : null;   // nunca adivinar entre dos
+  if (!t) throw new Error((parecidas.length > 1 ? "Hay más de una tele con ese nombre. " : "No encontré esa tele. ") + "Teles: " + lista.map((x) => x.name).join(", "));
   return t.slot;
 }
 
