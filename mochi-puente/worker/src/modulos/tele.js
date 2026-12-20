@@ -66,6 +66,7 @@ async function destino(ctx, nombre) {
   const parecidas = lista.filter((t) => t.nombre.toLowerCase().includes(n));
   const t = exacta.length === 1 ? exacta[0] : exacta.length === 0 && parecidas.length === 1 ? parecidas[0] : null;
   if (t) return { directo: t };
+  if (exacta.length > 1 || parecidas.length > 1) throw new Error("Hay más de una tele con ese nombre: " + parecidas.map((x) => x.nombre).join(", "));
   return { slot: await slotDe(ctx, nombre) };
 }
 
@@ -82,10 +83,19 @@ async function orden(ctx, a, cmd, args = {}) {
 
 // teclas y capturas: solo por el celular (el camino directo es solo de comandos)
 async function ordenCelular(ctx, a, cmd, args = {}, slot) {
-  return ctx.pedir("tele", { slot: slot !== undefined ? slot : await slotDe(ctx, a.tele), cmd, args: JSON.stringify(args) });
+  if (slot === undefined) {
+    try { slot = await slotDe(ctx, a.tele); }
+    catch (e) {
+      const n = String(a.tele || "").toLowerCase();
+      if (n && (await directas(ctx)).some((t) => t.nombre.toLowerCase().includes(n) || t.id === n))
+        throw new Error("Esa tele está conectada directo, y por ahí no hay teclas ni capturas (solo comandos).");
+      throw e;
+    }
+  }
+  return ctx.pedir("tele", { slot, cmd, args: JSON.stringify(args) });
 }
 
-const msg = (r, otro) => (r && r.message) || otro;
+const msg = (r, otro) => (r && typeof r.message === "string" ? r.message.slice(0, 500) : otro);
 
 export async function usar(nombre, a, ctx) {
   switch (nombre) {

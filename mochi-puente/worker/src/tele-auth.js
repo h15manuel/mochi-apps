@@ -8,7 +8,8 @@ export const ETIQUETA = "mochi-puente-tele-v1";
 const NONCE_SEG = 30;
 const MAX_DURACION_SEG = 72 * 3600;   // un boleto nunca vale más de 3 días (Mamá los firma por 48 h)
 const ID_RE = /^[a-z0-9-]{1,32}$/;
-const PKG_RE = /^[A-Za-z0-9_.]{3,100}$/;
+const PKG_RE = /^[A-Za-z0-9_.]{3,60}$/;
+const MAX_APPS = 20;   // con el nombre y lo demás debe caber en los 2 KB del attachment del DO
 const enc = new TextEncoder();
 
 export function b64uDec(s) {
@@ -103,7 +104,7 @@ export async function revisarTele(headers, { mamaPub, nonceKey, host, nMin = 0, 
   if (b.hasta <= b.desde || b.hasta - b.desde > MAX_DURACION_SEG) return mal("duración");
   if (ahoraSeg < b.desde - 300 || ahoraSeg >= b.hasta) return mal("vencido");
   const apps = Array.isArray(b.apps_ok) ? b.apps_ok : [];
-  if (apps.length > 30 || !apps.every((p) => typeof p === "string" && PKG_RE.test(p))) return mal("apps_ok");
+  if (apps.length > MAX_APPS || !apps.every((p) => typeof p === "string" && PKG_RE.test(p))) return mal("apps_ok");
 
   // 3) la firma de la tele (prueba que tiene la llave privada del boleto)
   let llaveTele;

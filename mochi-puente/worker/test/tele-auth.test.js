@@ -77,3 +77,33 @@ test("sin configurar no deja entrar a nadie", async () => {
   const { h, opts } = await escenario();
   assert.equal((await revisarTele(h, { ...opts, mamaPub: "" })).ok, false);
 });
+
+test("nombre con emojis y largo raro entra limpio", async () => {
+  const { h, opts } = await escenario({ boleto: { nombre: "Tele 📺 — living <b>" + "x".repeat(80) } });
+  const r = await revisarTele(h, opts);
+  assert.equal(r.ok, true, r.motivo);
+  assert.ok(r.tele.nombre.length <= 40 && !r.tele.nombre.includes("<"));
+});
+
+test("rechaza demasiadas apps (no cabrían en el DO)", async () => {
+  const apps = Array.from({ length: 21 }, (_, i) => "com.app.n" + i);
+  const { h, opts } = await escenario({ boleto: { apps_ok: apps } });
+  assert.equal((await revisarTele(h, opts)).ok, false);
+});
+
+test("rechaza nonce vencido aunque todo lo demás esté bien", async () => {
+  const viejo = await nuevoNonce(NK, Math.floor(Date.now() / 1000) - 90);
+  const { h, opts } = await escenario({ nonce: viejo });
+  assert.equal((await revisarTele(h, opts)).ok, false);
+});
+
+test("rechaza firma de largo distinto de 64 bytes (DER sin convertir)", async () => {
+  const { h, opts } = await escenario();
+  h.set("x-mochi-firma-tele", b64uEnc(new Uint8Array(70)));
+  assert.equal((await revisarTele(h, opts)).ok, false);
+});
+
+test("rechaza pub inválida", async () => {
+  const { h, opts } = await escenario({ boleto: { pub: "AAAA" } });
+  assert.equal((await revisarTele(h, opts)).ok, false);
+});

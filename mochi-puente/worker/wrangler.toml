@@ -17,9 +17,8 @@ new_sqlite_classes = ["Telefono"]
 [observability]
 enabled = false
 
-# Puente directo (1.2): tope de pedidos por IP en /tele/v1 (20 por minuto). Si la cuenta no lo tiene, el código sigue sin tope.
-[[unsafe.bindings]]
+# Puente directo (1.2): tope de pedidos por IP en /tele/v1 (30 por minuto). Si la cuenta no lo tiene, el código sigue sin tope.
+[[ratelimits]]
 name = "LIMITE"
-type = "ratelimit"
 namespace_id = "1001"
-simple = { limit = 20, period = 60 }
+simple = { limit = 30, period = 60 }
