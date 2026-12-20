@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App de PRUEBA (no se publica): intenta usar Mochi Hija sin permiso. Todo tiene que fallar. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.mochi.prueba.atacante"
+    android:versionCode="1" android:versionName="1">
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="33"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- pide lo mismo que usan las puertas de la Hija y de Mochi TV: no se le tiene que conceder -->
+    <uses-permission android:name="android.permission.INTERACT_ACROSS_USERS_FULL"/>
+    <uses-permission android:name="android.permission.DUMP"/>
+    <uses-permission android:name="com.mochi.twitch.permission.PUENTE"/>
+    <queries><package android:name="com.mochi.twitch.tele"/><package android:name="com.mochi.twitch"/></queries>
+    <application android:label="Prueba atacante">
+        <receiver android:name=".Ataque" android:exported="true"/>
+    </application>
+</manifest>

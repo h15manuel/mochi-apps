@@ -1,0 +1,32 @@
+name: Prueba de seguridad (app atacante)
+
+# Solo a mano. Compila la app de prueba que intenta usar Mochi Hija sin permiso (pruebas/atacante).
+# Se firma con una llave de prueba creada en el momento (nunca con mochi) y queda como artefacto, sin release.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: SDK de Android
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+          echo "SDK=$ANDROID_HOME/platforms/android-34/android.jar" >> "$GITHUB_ENV"
+          echo "BT=$ANDROID_HOME/build-tools/34.0.0" >> "$GITHUB_ENV"
+      - name: Compilar
+        run: sh pruebas/atacante/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Atacante
+          path: pruebas/atacante/out/Atacante.apk
+          retention-days: 7
