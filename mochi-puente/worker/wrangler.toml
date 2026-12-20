@@ -1,0 +1,17 @@
+# Conector MCP de Mochi Puente (Cloudflare Workers, plan gratis).
+# Secretos (no van aquí): MCP_KEY y PHONE_KEY, los carga el workflow mochi-puente-worker.yml.
+name = "mochi-puente"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "TELEFONO"
+class_name = "Telefono"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Telefono"]
+
+[observability]
+enabled = false
