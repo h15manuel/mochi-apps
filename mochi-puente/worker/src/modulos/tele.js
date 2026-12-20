@@ -20,6 +20,10 @@ export const herramientas = [
     inputSchema: { type: "object", required: ["tecla"], properties: { ...tele, tecla: { type: "string", enum: TECLAS }, veces: { type: "integer", minimum: 1, maximum: 10, default: 1 } } } },
   { name: "volumen_tele", title: "Volumen de la TV", description: "Deja el volumen de la TV (HDMI-CEC) en un nivel de 0 a 100.",
     inputSchema: { type: "object", required: ["nivel"], properties: { ...tele, nivel: { type: "integer", minimum: 0, maximum: 100 } } } },
+  { name: "volumen_aparato", title: "Volumen del aparato", description: "Volumen del aparato (Mochi Hija: TV-Box, Chromecast o la propia tele) en porcentaje, sin abrir nada. Si la TV va por HDMI-CEC usa volumen_tele.",
+    inputSchema: { type: "object", required: ["nivel"], properties: { ...tele, nivel: { type: "integer", minimum: 0, maximum: 100 } } } },
+  { name: "brillo_tele", title: "Brillo de la pantalla", description: "Brillo de la pantalla en porcentaje, sin abrir Ajustes (en teles que lo permiten).",
+    inputSchema: { type: "object", required: ["nivel"], properties: { ...tele, nivel: { type: "integer", minimum: 0, maximum: 100 } } } },
   { name: "encender_tele", title: "Prender la tele", description: "Prende la tele en la entrada de Mochi Hija.",
     inputSchema: { type: "object", properties: { ...tele } } },
   { name: "apagar_tele", title: "Apagar la tele", description: "Apaga la tele.", inputSchema: { type: "object", properties: { ...tele } } },
@@ -27,7 +31,7 @@ export const herramientas = [
     inputSchema: { type: "object", required: ["accion"], properties: { ...tele, accion: { type: "string", enum: ["cambiar", "reanudar"] } } } },
 ];
 
-export const instrucciones = "Mochi TV: para las teles usa teles, estado_tele, captura_tele, abrir_en_tele, tecla_tele, volumen_tele, encender_tele y apagar_tele. No cambies lo que está viendo Nacho si no lo pidió.";
+export const instrucciones = "Mochi TV: para las teles usa teles, estado_tele, captura_tele, abrir_en_tele, tecla_tele, volumen_tele, volumen_aparato, brillo_tele, encender_tele y apagar_tele. Todo por comandos, sin abrir pantallas. No cambies lo que está viendo Nacho si no lo pidió.";
 
 async function slotDe(ctx, nombre) {
   if (!nombre) return "";
@@ -95,6 +99,11 @@ export async function usar(nombre, a, ctx) {
       const nivel = Math.max(0, Math.min(100, parseInt(a.nivel, 10)));
       if (Number.isNaN(nivel)) throw new Error("Nivel inválido");
       return msg(await orden(ctx, a, "tv_volume", { level: nivel }), "Volumen en " + nivel);
+    }
+    case "volumen_aparato": case "brillo_tele": {
+      const nivel = Math.max(0, Math.min(100, parseInt(a.nivel, 10)));
+      if (Number.isNaN(nivel)) throw new Error("Nivel inválido");
+      return msg(await orden(ctx, a, nombre === "brillo_tele" ? "brightness" : "media_volume", { level: nivel }), "Listo: " + nivel + "%");
     }
     case "encender_tele": return msg(await orden(ctx, a, "tv_on"), "Prendiendo la tele");
     case "apagar_tele": return msg(await orden(ctx, a, "tv_off"), "Apagando la tele");
