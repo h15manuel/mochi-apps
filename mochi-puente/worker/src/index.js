@@ -13,12 +13,13 @@ import * as youtube from "./modulos/youtube.js";
 import * as puente from "./modulos/puente.js";
 import * as tele from "./modulos/tele.js";
 import * as tmplayer from "./modulos/tmplayer.js";
+import * as parlante from "./modulos/parlante.js";
 import { RUTA as RUTA_TELE, nuevoNonce, revisarTele, b64uEnc, b64uDec } from "./tele-auth.js";
 import * as acceso from "./acceso.js";
 import { metadatosRecurso, metadatosServidor, paginaAutorizar, paginaError, CORS } from "./paginas.js";
 
-const MODULOS = [puente, mochy, youtube, tele, tmplayer];
-const VERSION = "1.7.4";
+const MODULOS = [puente, mochy, youtube, tele, tmplayer, parlante];
+const VERSION = "1.8.0";
 const PROTOCOLOS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const ESPERA_MS = 25_000;
 const MAX_MSG = 2 * 1024 * 1024;   // tope por mensaje de una tele o del celular
@@ -31,11 +32,11 @@ const INSTRUCCIONES = "Conector de Mochi Puente: maneja por comandos las apps de
   "y en sus teles (Mochi TV y Mochi Hija). Cada acción es una herramienta con argumentos validados; no existen órdenes libres. " +
   // 1.7.1: regla de dispositivo. Nacho casi nunca dice dónde: la IA lo deduce de lo que pide (pedido de Nacho, 21/12/2026)
   "DÓNDE (Nacho casi nunca lo dice; dedúcelo sin preguntar): " +
-  "1) Si nombra el lugar ('en la tele', 'en la pieza', 'en el celular' o el nombre de una tele), eso manda siempre. " +
+  "1) Si nombra el lugar ('en la tele', 'en la pieza', 'en el celular', 'en el parlante' o el nombre de una tele), eso manda siempre. " +
   "2) Música (canciones, artistas, playlists, 'ponme algo', 'pon música'): SIEMPRE el celular (Mochy Music), aunque la tele esté en uso; no toques la tele. " +
   "3) Ver algo (series, anime, películas, capítulos, Twitch, Kick, Pluto, 'lo último que vi', 'sigue con X'): la tele por defecto. " +
   "4) Videos de YouTube (no música): si la tele por defecto está en uso (estado_tele dice que suena algo o hay una app abierta que no es el inicio), en la tele con youtube_tele; si no, en el celular (buscar_videos y abrir_video). " +
-  "5) Controles sin lugar (pausa, sigue, siguiente, volumen, 'súbele'): donde esté sonando algo (que_suena en el celular, estado_tele en la tele); si suenan los dos, donde fue tu última acción. " +
+  "5) Controles sin lugar (pausa, sigue, siguiente, volumen, 'súbele'): donde esté sonando algo (que_suena en el celular, estado_tele en la tele, que_suena_parlante en el parlante); si suenan los dos, donde fue tu última acción. " +
   "6) '¿Qué suena?' mira primero el celular; '¿qué estoy viendo?' mira la tele. " +
   "7) Lo que no tiene que ver con sus apps (clima, noticias, dudas) no usa este conector. " +
   "Cuando dedujiste el lugar, dilo en la respuesta en pocas palabras ('Listo, en el celular') para que Nacho pueda corregirte. " +

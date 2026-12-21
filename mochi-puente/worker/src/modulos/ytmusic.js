@@ -103,6 +103,26 @@ export async function topDeArtista(idArtista, limite = 10) {
   return lista;
 }
 
+// 1.7: la «radio» de YouTube Music a partir de una canción (canciones parecidas, ~50), sin cuenta. Para el parlante.
+export async function radio(idCancion, limite = 50) {
+  const r = await pedir(MUSICA, CLIENTE_MUSICA, "next", { videoId: String(idCancion), playlistId: "RDAMVM" + idCancion, isAudioOnly: true });
+  const vistos = new Set(), out = [];
+  for (const v of recorrer(r, "playlistPanelVideoRenderer")) {
+    if (!v.videoId || vistos.has(v.videoId)) continue;
+    vistos.add(v.videoId);
+    const texto = (o) => ((o && o.runs) || []).map((x) => x.text).join("");
+    const artistas = ((v.longBylineText && v.longBylineText.runs) || [])
+      .filter((x) => { const t = tipoPagina(x); return t === "MUSIC_PAGE_TYPE_ARTIST" || t === "MUSIC_PAGE_TYPE_USER_CHANNEL"; })
+      .map((x) => ({ id: x.navigationEndpoint.browseEndpoint.browseId, name: x.text }));
+    if (!artistas.length) { const t = texto(v.longBylineText).split(" • ")[0]; if (t) artistas.push({ id: null, name: t }); }
+    const mini = (v.thumbnail && v.thumbnail.thumbnails) || [];
+    out.push({ id: v.videoId, title: texto(v.title), duration: segundos(texto(v.lengthText)), artists: artistas, album: null,
+      thumbnailUrl: mini.length ? mini[mini.length - 1].url : null, explicit: false });
+    if (out.length >= limite) break;
+  }
+  return out;
+}
+
 // videos de YouTube (para Mochi Tube)
 export async function buscarVideos(texto, limite = 6) {
   const r = await pedir(YT, CLIENTE_YT, "search", { query: String(texto), params: decodeURIComponent(FILTRO_VIDEOS) });

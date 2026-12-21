@@ -115,6 +115,24 @@ async function conArtistas(ctx, filas) {
 
 const desde = (dias) => { const d = parseInt(dias, 10); return d > 0 ? Date.now() - d * 86_400_000 : 0; };
 
+// 1.7: canciones de los gustos de Nacho (favoritas y más escuchadas, mezcladas), para el parlante. Con artista, solo de ese.
+export async function gustos(ctx, { artista = null, limite = 40, dias = 90 } = {}) {
+  const filtro = artista ? " AND " + FILTRO_ARTISTA : "";
+  const args = artista ? ["%" + artista + "%"] : [];
+  const n = Math.max(5, Math.min(80, parseInt(limite, 10) || 40));
+  const fav = await sql(ctx, `SELECT ${COLS} FROM song s WHERE s.liked = 1${filtro} ORDER BY RANDOM() LIMIT ${n}`, args);
+  const top = await sql(ctx, `SELECT ${COLS}, e.plays AS plays FROM
+    (SELECT songId, COUNT(*) AS plays FROM event WHERE timestamp >= ${desde(dias)} GROUP BY songId) e
+    JOIN song s ON s.id = e.songId WHERE 1 = 1${filtro} ORDER BY e.plays DESC LIMIT ${n}`, args);
+  // intercaladas (una favorita, una de las más escuchadas…) y sin repetir
+  const vistas = new Set(), filas = [];
+  for (let i = 0; filas.length < n && (i < fav.length || i < top.length); i++)
+    for (const f of [fav[i], top[i]]) if (f && !vistas.has(f.id) && filas.length < n) { vistas.add(f.id); filas.push(f); }
+  const songs = await conArtistas(ctx, filas);
+  await ctx.recordar(songs);
+  return songs;
+}
+
 // ---------- cada herramienta ----------
 export async function usar(nombre, a, ctx) {
   switch (nombre) {
