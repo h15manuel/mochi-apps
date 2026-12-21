@@ -4,11 +4,12 @@
 //  • celular: Mochi Puente → Mochi TV → la tele, por Wi-Fi o Telegram (como antes). Respaldo cuando no hay directo.
 import { buscarCanciones } from "./ytmusic.js";
 import { lim } from "../texto.js";
+import { videosCanal, nombreCanal, cuando } from "./tgcanal.js";
 // Lista cerrada de uso diario: Mochi TV y la Hija la vuelven a revisar. Nunca claves, vincular, instalar ni ajustes.
 const TECLAS = ["home", "back", "up", "down", "left", "right", "select", "volume_up", "volume_down", "mute", "play_pause", "media_next", "media_previous"];
 const tele = { tele: { type: "string", description: "Nombre de la tele (de la herramienta teles). Si no se da, se usa la tele por defecto." } };
 // lo que se puede pedir por el camino directo (la Hija lo vuelve a filtrar con PUENTE_DIRECTO_OK)
-const DIRECTO_OK = new Set(["state", "open", "open_kick", "open_url", "open_app", "apps", "pluto_find", "tv_on", "tv_off", "tv_volume", "media_volume", "brightness", "toggle", "resume_auto"]);
+const DIRECTO_OK = new Set(["state", "open", "open_kick", "open_url", "open_app", "apps", "pluto_find", "tmplayer", "tv_on", "tv_off", "tv_volume", "media_volume", "brightness", "toggle", "resume_auto"]);
 const YT_ID = /^[A-Za-z0-9_-]{11}$/;
 const PLUTO_ID = /^[0-9a-f]{24}$/i;
 // post de Telegram con número (igual que la Hija): t.me/<canal>/<n>, t.me/c/<id>/<n> o t.me/s/<canal>/<n>
@@ -56,8 +57,23 @@ export const herramientas = [
     description: "Abre un canal en vivo de Pluto TV en la tele. Pluto solo abre canales por id (por nombre muestra la pantalla de crear cuenta): pasa el id de 24 caracteres de buscar_pluto o el nombre; con el nombre se busca y, si hay más de un canal parecido, se devuelve la lista para elegir el id. Sin canal, abre Pluto TV en su inicio.",
     inputSchema: { type: "object", properties: { ...tele, canal: { type: "string", description: "Id de 24 caracteres (mejor) o nombre del canal." } } } },
   { name: "telegram_tele", title: "Video de Telegram en la tele (TMPlayer)",
-    description: "Reproduce en la tele, con TMPlayer, el video de un post de Telegram: enlace https://t.me/<canal>/<número> (o t.me/c/<id>/<número>). No abre invitaciones, bots ni chats.",
-    inputSchema: { type: "object", required: ["enlace"], properties: { ...tele, enlace: { type: "string", description: "Enlace del post, por ejemplo https://t.me/canal/123." } } } },
+    description: "Reproduce en la tele, con TMPlayer, un video de Telegram. Tres formas: (1) enlace de un post https://t.me/<canal>/<número>; (2) canal público + buscar: pone el video MÁS NUEVO del canal que calce con lo buscado (p. ej. «pon el capítulo de hoy de Mao» → canal del anime, buscar «Mao»); (3) solo canal: el último video del canal. Para lo que Nacho ya estaba viendo o canales privados usa seguir_viendo_tele.",
+    inputSchema: { type: "object", properties: { ...tele,
+      enlace: { type: "string", description: "Enlace del post, por ejemplo https://t.me/canal/123." },
+      canal: { type: "string", description: "Canal público de Telegram (como en t.me/<canal>, con o sin @)." },
+      buscar: { type: "string", description: "Texto a buscar dentro del canal: nombre de la serie, «capítulo 12», etc." } } } },
+  { name: "videos_telegram", title: "Videos de un canal de Telegram",
+    description: "Lista los videos más nuevos de un canal PÚBLICO de Telegram (título o texto del post, fecha en hora de Chile, duración y enlace), sin tocar la tele. Con buscar, solo los que calzan. Úsala para elegir antes de poner algo con telegram_tele, o para responder «¿salió el capítulo nuevo de X?».",
+    inputSchema: { type: "object", required: ["canal"], properties: {
+      canal: { type: "string", description: "Canal público (como en t.me/<canal>)." },
+      buscar: { type: "string", description: "Texto a buscar dentro del canal (opcional)." },
+      limite: { type: "integer", minimum: 1, maximum: 20, default: 8 } } }, annotations: { readOnlyHint: true } },
+  { name: "seguir_viendo_tele", title: "Seguir viendo en TMPlayer",
+    description: "Lo que Nacho estaba viendo en TMPlayer (Telegram) en la tele: lee «Seguir viendo» y «Recién agregados» de TMPlayer. Sin buscar y sin solo_lista: pone lo último que vio («pon el último video que puse», «sigue con lo que estaba viendo»). Con buscar: pone el de esa lista que calce por título o chat («sigue con Mao»). Con solo_lista=true: solo devuelve la lista para elegir (con su id) y no cambia nada; después pasa id para ponerlo.",
+    inputSchema: { type: "object", properties: { ...tele,
+      buscar: { type: "string", description: "Parte del título del video o del nombre del chat/canal." },
+      id: { type: "string", description: "Id de un video de la lista (de solo_lista)." },
+      solo_lista: { type: "boolean", description: "true = solo listar, sin poner nada." } } } },
   { name: "abrir_en_tele", title: "Abrir un enlace en la tele",
     description: "Forma general: abre en la tele un enlace https de YouTube (SmartTube), YouTube Music (Mochy Music), Twitch, Kick, Pluto TV (con id) o un post de Telegram (TMPlayer). La tele elige la app instalada que lo acepta y, si ninguna, responde error. Acepta también canal (Twitch), kick o paquete. Mejor usa la herramienta específica de cada app.",
     inputSchema: { type: "object", properties: { ...tele, enlace: { type: "string" }, canal: { type: "string" }, kick: { type: "string" }, paquete: { type: "string" } } } },
@@ -89,6 +105,7 @@ export const instrucciones = "Teles (Mochi TV y Mochi Hija): si Nacho no dice qu
   "YouTube: para un video concreto busca con buscar_videos y pasa el id; para 'pon algo de X' usa youtube_tele con buscar y primero=true. " +
   "Música en la tele: musica_tele (el id sale de buscar_canciones u otras herramientas de música). " +
   "Pluto TV: siempre por id; si solo tienes el nombre, buscar_pluto y elige. " +
+  "TMPlayer (videos de Telegram): 'pon lo último que vi' o 'sigue con X' → seguir_viendo_tele; 'pon el capítulo nuevo de X' → telegram_tele con canal y buscar (o videos_telegram para ver la lista primero); si no sabes el canal, pregúntalo una vez. " +
   "Si una herramienta responde error, dilo tal cual: no digas que se abrió. tecla_tele y captura_tele son el último recurso. " +
   "No cambies lo que está viendo Nacho si no lo pidió.";
 
@@ -278,9 +295,49 @@ export async function usar(nombre, a, ctx) {
         r.map((x, i) => `${i + 1}. ${x.name}${x.category ? " · " + x.category : ""} · id: ${x.id}`).join("\n");
     }
     case "telegram_tele": {
-      const e = String(a.enlace || "").trim().replace(/^http:\/\//, "https://");
-      if (!TG_POST.test(e)) throw new Error("Pasa el enlace de un post de Telegram: https://t.me/<canal>/<número>");
-      return abrirEnlace(ctx, a, e);
+      if (a.enlace) {
+        const e = String(a.enlace).trim().replace(/^http:\/\//, "https://");
+        if (!TG_POST.test(e)) throw new Error("Pasa el enlace de un post de Telegram: https://t.me/<canal>/<número>");
+        return abrirEnlace(ctx, a, e);
+      }
+      if (!a.canal) throw new Error("Dime el enlace del post o el canal de Telegram (y qué buscar). Si es algo que ya estaba viendo, usa seguir_viendo_tele.");
+      const r = await videosCanal(a.canal, a.buscar, 5);
+      if (!r.videos.length) return `No encontré videos${a.buscar ? " de «" + String(a.buscar).slice(0, 60) + "»" : ""} en el canal «${r.canal}».`;
+      const v = r.videos[0];
+      const abierto = await abrirEnlace(ctx, a, v.enlace);
+      return `${abierto}\n${v.texto || "(sin texto)"} · ${cuando(v.fecha)}${v.duracion ? " · " + v.duracion : ""} · ${v.enlace}`;
+    }
+    case "videos_telegram": {
+      const r = await videosCanal(a.canal, a.buscar, lim(a.limite, 8));
+      if (!r.videos.length) return `No hay videos${a.buscar ? " de «" + String(a.buscar).slice(0, 60) + "»" : ""} en las últimas publicaciones de «${r.canal}».`;
+      return r.videos.map((v, i) => `${i + 1}. ${v.texto || "(sin texto)"} · ${cuando(v.fecha)}${v.duracion ? " · " + v.duracion : ""} · ${v.enlace}`).join("\n");
+    }
+    case "seguir_viendo_tele": {
+      if (a.id) {
+        if (!/^-?\d{1,20}:\d{1,20}:\d{1,10}$/.test(String(a.id))) throw new Error("Id inválido: usa uno de seguir_viendo_tele con solo_lista=true");
+        return msg(await orden(ctx, a, "tmplayer", { accion: "poner", id: String(a.id) }), "Poniendo el video en TMPlayer");
+      }
+      let lista;
+      try { lista = (await orden(ctx, a, "tmplayer", { accion: "lista" })).videos || []; }
+      catch (e) {
+        if (/no deja leer/.test(String(e.message))) {   // la tele no deja leer las tarjetas: se abre TMPlayer en «Seguir viendo»
+          if (a.solo_lista) throw e;
+          return msg(await orden(ctx, a, "tmplayer", { accion: "seguir" }), "TMPlayer abierto en «Seguir viendo»") + " (no pude elegir el video: la tele no deja leer la lista)";
+        }
+        throw e;
+      }
+      const limpio = (t) => String(t || "").replace(/[\u0000-\u001f\u007f]+/g, " ").slice(0, 100);
+      const fila = (v, i) => `${i + 1}. ${limpio(v.titulo) || "(sin título)"}${v.chat ? " — " + limpio(v.chat) : ""}${v.tipo === "nuevo" ? " (nuevo)" : ""} · id: ${v.id}`;
+      if (a.solo_lista) return lista.length ? lista.map(fila).join("\n") : "TMPlayer no tiene nada en «Seguir viendo» ni en «Recién agregados».";
+      if (!lista.length) return "TMPlayer no tiene nada en «Seguir viendo». Dime el canal y qué buscar, y lo busco con telegram_tele.";
+      let v = lista[0];
+      if (a.buscar) {
+        const q = simple(a.buscar);
+        const hits = lista.filter((x) => simple(x.titulo).includes(q) || simple(x.chat).includes(q));
+        if (!hits.length) return "No encontré «" + String(a.buscar).slice(0, 60) + "» en lo que estaba viendo. Lista:\n" + lista.slice(0, 10).map(fila).join("\n");
+        v = hits[0];
+      }
+      return msg(await orden(ctx, a, "tmplayer", { accion: "poner", id: v.id }), "Poniendo el video en TMPlayer");
     }
     case "apps_tele": {
       const r = await orden(ctx, a, "apps");

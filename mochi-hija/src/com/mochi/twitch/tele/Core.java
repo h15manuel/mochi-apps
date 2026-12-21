@@ -14,9 +14,9 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "3.6.3";
+    static final String VERSION = "3.7.0";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
-    static final int PROTO = 16;
+    static final int PROTO = 17;
     final Store store;
     final Twitch twitch;
     final Kick kick;
@@ -1083,7 +1083,7 @@ final class Core {
      */
     static final java.util.Set<String> PUENTE_OK = new java.util.HashSet<>(java.util.Arrays.asList(
             "state", "open", "open_kick", "open_url", "open_app", "apps", "search", "pluto_find", "key", "tv_on", "tv_off", "tv_volume",
-            "media_volume", "brightness", "toggle", "resume_auto", "shot"));
+            "media_volume", "brightness", "toggle", "resume_auto", "shot", "tmplayer"));
 
     /**
      * 3.5: lo único que entra por el Puente directo (docs/PUENTE-DIRECTO.md): solo comandos, sin teclas ni capturas.
@@ -1091,7 +1091,7 @@ final class Core {
      */
     static final java.util.Set<String> PUENTE_DIRECTO_OK = new java.util.HashSet<>(java.util.Arrays.asList(
             "state", "open", "open_kick", "open_url", "open_app", "apps", "search", "pluto_find", "tv_on", "tv_off", "tv_volume",
-            "media_volume", "brightness", "toggle", "resume_auto"));
+            "media_volume", "brightness", "toggle", "resume_auto", "tmplayer"));
     JSONObject actionDirecto(String name, JSONObject a) throws Exception {
         if (!store.cfg.optBoolean("claude", true)) throw new SecurityException("Mochi TV no deja que Claude maneje esta tele");
         if (!puente.permitido()) throw new SecurityException("Sin permiso vigente de Mochi TV");
@@ -1106,6 +1106,8 @@ final class Core {
         // 3.6.1: un canal o un enlace también abre una app: tiene que estar en la lista de Mochi TV
         if (name.equals("open") && !puente.appPermitida(Device.TWITCH))
             throw new SecurityException("Twitch no está permitida para Claude (se cambia en Mochi TV)");
+        if (name.equals("tmplayer") && !puente.appPermitida(TMPlayerHome.PKG))
+            throw new SecurityException("TMPlayer no está permitida para Claude (se cambia en Mochi TV)");
         if (name.equals("open_kick") && !puente.appPermitida(device.kickPkg()))
             throw new SecurityException("Kick no está permitida para Claude (se cambia en Mochi TV)");
         if (name.equals("open_url")) {
@@ -1121,7 +1123,7 @@ final class Core {
             if (pkg == null) throw new IllegalArgumentException("Ninguna app de la tele abre ese enlace");
             if (!puente.appPermitida(pkg)) throw new SecurityException("Ese enlace se abre en " + pkg + ", que no está permitida para Claude (se cambia en Mochi TV)");
         }
-        if (name.startsWith("open")) {   // 3.6.1: Device.sensitiveScreen revisa el foco, lo reanudado y los avisos abiertos
+        if (name.startsWith("open") || (name.equals("tmplayer") && !"lista".equals(a.optString("accion")))) {   // 3.6.1: Device.sensitiveScreen revisa el foco, lo reanudado y los avisos abiertos
             String delicada = device.sensitiveScreen();
             if (delicada != null) throw new SecurityException(delicada);
         }
@@ -1218,6 +1220,23 @@ final class Core {
             case "search": {
                 String q = a.optString("q").trim();
                 return new JSONObject().put("results", q.isEmpty() ? new JSONArray() : twitch.search(q.length() > 40 ? q.substring(0, 40) : q));
+            }
+            case "tmplayer": {   // 3.7: TMPlayer por comandos (tarjetas de la pantalla de inicio)
+                if (!device.installed(TMPlayerHome.PKG)) throw new IllegalStateException("TMPlayer no está instalada en esta tele");
+                String acc = a.optString("accion", "lista");
+                if (acc.equals("lista")) return new JSONObject().put("videos", TMPlayerHome.list());
+                pauseForManualUse();
+                peers.clearMine();
+                synchronized (device.lock) { device.wake(); }
+                if (acc.equals("poner")) {
+                    String titulo = TMPlayerHome.play(a.optString("id"));
+                    return new JSONObject().put("message", "▶️ Poniendo «" + titulo + "» en TMPlayer");
+                }
+                if (acc.equals("seguir")) {
+                    TMPlayerHome.openContinue();
+                    return new JSONObject().put("message", "▶️ TMPlayer abierto en «Seguir viendo»");
+                }
+                throw new IllegalArgumentException("accion: lista, poner o seguir");
             }
             case "pluto_find": {   // 3.6: canales de Pluto TV por nombre (la lista depende del país: la busca la tele)
                 String q = a.optString("q").trim();

@@ -65,3 +65,30 @@ Las apps se abren con `am start -a android.intent.action.VIEW -d <enlace> -p <pa
 `Device.appFor(url)`: `music.youtube.com` → YouTube Music oficial; `youtube.com`/`youtu.be` → YouTube oficial;
 `pluto.tv` → Pluto; `twitch.tv` → Twitch; `kick.com` → Kick. Cualquier otro dominio se rechaza.
 Etapa 2 agrega: elegir SmartTube / Mochy Music como destino y `pluto_find`.
+
+## TMPlayer por comandos (21/12/2026, Hija 3.7 / conector 1.4)
+
+Fuente: código de TMPlayer (github.com/dracu-lah/TMPlayer, `MainActivity`, `WatchNextPublisher`, `TvChannelsPublisher`,
+`LauncherShortcuts`). Lo que TMPlayer acepta desde afuera:
+
+| Qué | Cómo | Uso en Puente |
+|---|---|---|
+| Video de un post | `VIEW https://t.me/<canal>/<n>` (también `tg://resolve`, `tg://privatepost`) | `telegram_tele {enlace}` |
+| Reproducir directo un video | `com.tmplayer.action.PLAY_FROM_HOME` + `wn_chat`, `wn_message`, `wn_file` (+ título y chat) a `MainActivity` (exportada; respeta bloqueo de app e infantil) | `seguir_viendo_tele` (Hija `tmplayer poner`) |
+| «Seguir viendo» / «Recién agregados» | Tarjetas en el TvProvider de Android TV (`watch_next_program`, `preview_program`) con título, chat, cuándo y la orden de arriba | Hija `tmplayer lista` (`content query`) |
+| Abrir secciones | `MainActivity` con `com.tmplayer.extra.OPEN` = `continue`, `search`, `downloads`; `com.tmplayer.extra.OPEN_CHAT` (long) abre un chat | `continue` como respaldo |
+| Búsqueda por voz | No tiene (`docs/FEATURES.md`: «no voice search») | La hace Claude |
+
+Para canales **públicos**, el conector lee la vista web `https://t.me/s/<canal>` (y `?q=` para buscar): posts con
+video, texto, fecha y duración (`tgcanal.js`). Así «pon el capítulo de hoy de Mao» = `telegram_tele {canal, buscar}`
+→ el post más nuevo con video que calce → TMPlayer lo reproduce. Canales privados: solo por «Seguir viendo».
+
+Comandos de voz que quedan naturales:
+- «Pon el último video que puse» / «sigue con lo que estaba viendo» → `seguir_viendo_tele`.
+- «Sigue con Mao» → `seguir_viendo_tele {buscar: "Mao"}`.
+- «Pon el capítulo de hoy de Mao» → `telegram_tele {canal, buscar: "Mao"}` (si no sabe el canal, Claude lo pregunta una vez).
+- «¿Salió el capítulo nuevo de X?» → `videos_telegram {canal, buscar}` (no toca la tele).
+
+Requisito: TMPlayer marcado en «Apps que Claude puede abrir» de Mochi TV (parte apagado).
+Por probar en la TCL: que el núcleo (shell) pueda leer el TvProvider (`content query`); si la tele no deja, la Hija
+responde «no deja leer» y el conector abre TMPlayer en «Seguir viendo» como respaldo.

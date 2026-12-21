@@ -1,5 +1,11 @@
 # Mochi Hija 2.7 — una sola app para el Chromecast y la TV-Box de la pieza
 
+> **3.7.0 (versionCode 53, proto 17), 21/12/2026: TMPlayer por comandos.** Orden nueva `tmplayer {accion}`:
+> `lista` lee las tarjetas de TMPlayer de la pantalla de inicio («Seguir viendo» y «Recién agregados»: título, chat,
+> cuándo) con `content query`; `poner {id}` reproduce una de esa lista con la orden que publica TMPlayer
+> (`com.tmplayer.action.PLAY_FROM_HOME`, respeta sus bloqueos); `seguir` abre TMPlayer en «Seguir viendo». Exige
+> TMPlayer en las apps permitidas de Mochi TV y revisa la pantalla delicada. Ver `docs/PUENTE-APPS.md`.
+
 > **3.6.3 (versionCode 52), 21/12/2026: capturas en la TCL.** El núcleo lanzaba cada orden con `setsid`; en la TCL
 > (Android 11) el proceso ya encabeza su grupo, así que `setsid` se duplicaba, el original terminaba al tiro y Java
 > cortaba la salida: la captura llegaba con 8–62 bytes. Ahora usa `setsid -w` (espera al proceso real). Probado a mano

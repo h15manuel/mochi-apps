@@ -1,5 +1,10 @@
 # Cambios de Mochi TV
 
+## 5.7 (proto 17)
+
+- Claude puede usar TMPlayer por el camino del celular (`tmplayer`: «Seguir viendo» de la tele). Sigue apagado hasta
+  que marques TMPlayer en «Apps que Claude puede abrir».
+
 ## 5.6.1 (proto 16)
 
 - **«Sin conexión con la tele»:** si la tele no contesta, Inicio lo dice en rojo en vez de mostrar «En casa», la
