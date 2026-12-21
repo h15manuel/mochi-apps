@@ -4,7 +4,13 @@
 de Hola Soy Germán») y Claude maneje las apps del celular, sin ADB ni depuración.
 
 - Paquete `com.mochi.puente` · Celular (A55) · Android 12 o más nuevo.
-- Versión **1.4**.
+- Versión **1.5**.
+
+> **1.5 (21/12/2026): la música suena sin abrir Mochy Music en pantalla** (pedido de Nacho: reproducir tardó ~11 s
+> porque se abría la app). Si el control remoto de Mochy no contesta, Mochi Puente se conecta a su servicio de música
+> (MediaBrowserService, la misma puerta de Android Auto): Android levanta Mochy en segundo plano sin mostrar nada. La
+> app se abre solo si a los ~4 s sigue sin contestar (o si Mochy no tiene ese servicio). La conexión se suelta sola a
+> los 10 min sin pedidos. Para videos o cuando hay que interactuar, se sigue abriendo la app como antes.
 
 > **1.4 (21/12/2026): módulo TMPlayer.** Claude pone videos de Telegram en el celular con TMPlayer
 > (`telegram_celular`: un post, o el más nuevo de un canal público que calce con lo buscado) y abre «Seguir viendo»

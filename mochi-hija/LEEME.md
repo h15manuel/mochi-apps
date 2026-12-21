@@ -3,7 +3,11 @@
 > **3.9.0 (versionCode 55, proto 19), 21/12/2026: órdenes más rápidas** (pedido de Nacho).
 > - **Volumen exacto en la TCL sin bajar a 0:** lee el volumen actual de Android y, si está en la misma escala 0-100,
 >   aprieta solo la diferencia en un proceso (de 15 a 4 = 11 toques) y lo comprueba; si no cuadra, usa el camino de la
->   3.8. Además `tv_volume` en la propia tele contesta cuando ya quedó (antes «unos 15 s…» sin confirmar).
+>   3.8. Si las teclas movieron justo eso, la Hija aprende que el volumen de Android es el de la tele (`vol_api` en su
+>   estado) y desde ahí `tv_volume` y `vol_pasos` lo ponen **directo por la API de audio**, sin teclas ni procesos
+>   (milisegundos); si alguna vez no cuadra, lo olvida y vuelve a las teclas. Además `tv_volume` en la propia tele
+>   contesta cuando ya quedó (antes «unos 15 s…» sin confirmar). Referencia de Nacho antes del cambio: bajar 2 puntos
+>   tardó ~15 s en verse.
 > - **`key` acepta `veces` (1-30):** la tecla se repite en un solo `input keyevent` (antes una orden por toque).
 > - **Cada orden responde `_ms`** (lo que tardó en la tele), para medir dónde se va el tiempo.
 

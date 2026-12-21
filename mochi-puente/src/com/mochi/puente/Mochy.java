@@ -99,16 +99,19 @@ final class Mochy {
         if (!vinculado(c)) throw new IOException("Mochi Puente no está vinculado con Mochy Music.");
         if (ruta == null || !ruta.startsWith("/") || ruta.contains("..")) throw new IOException("Ruta inválida");
         byte[] datos = cuerpo == null ? null : cuerpo.getBytes(StandardCharsets.UTF_8);
-        boolean abrio = false;
-        for (int intento = 0; intento < 12; intento++) {
+        boolean abrio = false, desperto = false;
+        for (int intento = 0; intento < 14; intento++) {
+            // 1.5: primero se despierta Mochy sin pantalla (su servicio de música); la app se abre solo si a los ~4 s
+            // sigue sin contestar. Para música no hace falta ver nada (pedido de Nacho, 21/12/2026).
+            if (desperto && !abrio && intento >= 6) { abrirMochy(c); abrio = true; Registro.anotar("Mochy no despertó en segundo plano: lo abro"); }
             try {
                 Respuesta r = firmada(c, puerto(c), metodo, ruta, datos);
                 if (r.estado == 401 && "clock".equals(r.cabeceras.get("x-mochy-reason")) && r.cabeceras.get("x-mochy-time") != null) {
                     desfase = Long.parseLong(r.cabeceras.get("x-mochy-time")) - System.currentTimeMillis();
                     r = firmada(c, puerto(c), metodo, ruta, datos);
                 }
-                if (r.estado == 409 && r.texto.contains("isn't open") && intento < 11) {
-                    if (!abrio) { abrirMochy(c); abrio = true; }
+                if (r.estado == 409 && r.texto.contains("isn't open") && intento < 13) {
+                    if (!desperto) { desperto = true; if (!despertarSinPantalla(c) && !abrio) { abrirMochy(c); abrio = true; } }
                     Thread.sleep(700);
                     continue;
                 }
@@ -116,7 +119,11 @@ final class Mochy {
                 return r;
             } catch (ConnectException e) {
                 // su servidor se apaga cuando Mochy no está en uso: se abre Mochy y se espera
-                if (!abrio) { abrirMochy(c); abrio = true; Registro.anotar("Abriendo Mochy Music"); }
+                if (!desperto) {
+                    desperto = true;
+                    if (despertarSinPantalla(c)) Registro.anotar("Despertando Mochy Music en segundo plano");
+                    else if (!abrio) { abrirMochy(c); abrio = true; Registro.anotar("Abriendo Mochy Music"); }
+                }
                 if (intento == 3 && puerto(c) != PUERTO_MOCHY) prefs(c).edit().putInt("mochy_puerto", PUERTO_MOCHY).apply();
                 Thread.sleep(800);
             }
@@ -166,6 +173,38 @@ final class Mochy {
         } finally {
             h.disconnect();
         }
+    }
+
+    // ---------- 1.5: despertar Mochy sin abrir su pantalla ----------
+    private static final android.os.Handler PRINCIPAL = new android.os.Handler(android.os.Looper.getMainLooper());
+    private static android.media.browse.MediaBrowser navegador;
+    private static final Runnable SOLTAR = () -> {
+        if (navegador != null) { try { navegador.disconnect(); } catch (Exception ignored) { } navegador = null; }
+    };
+
+    /**
+     * Se conecta al servicio de música de Mochy (MediaBrowserService, la misma puerta que usan Android Auto y los
+     * relojes): Android levanta Mochy en segundo plano, con su reproductor y su control remoto, sin mostrar nada.
+     * La conexión se suelta sola a los 10 min sin pedidos. false si Mochy no tiene ese servicio (entonces se abre la app).
+     */
+    static boolean despertarSinPantalla(Context c) {
+        java.util.List<android.content.pm.ResolveInfo> r = c.getPackageManager().queryIntentServices(
+                new Intent("android.media.browse.MediaBrowserService").setPackage(PAQUETE), 0);
+        if (r.isEmpty() || r.get(0).serviceInfo == null) return false;
+        final android.content.ComponentName cn = new android.content.ComponentName(PAQUETE, r.get(0).serviceInfo.name);
+        final Context app = c.getApplicationContext();
+        PRINCIPAL.post(() -> {
+            PRINCIPAL.removeCallbacks(SOLTAR);
+            PRINCIPAL.postDelayed(SOLTAR, 10 * 60_000L);
+            if (navegador != null && navegador.isConnected()) return;
+            if (navegador != null) { try { navegador.disconnect(); } catch (Exception ignored) { } }
+            navegador = new android.media.browse.MediaBrowser(app, cn, new android.media.browse.MediaBrowser.ConnectionCallback() {
+                @Override public void onConnectionFailed() { Registro.anotar("Mochy no aceptó la conexión en segundo plano"); navegador = null; }
+                @Override public void onConnectionSuspended() { navegador = null; }
+            }, null);
+            try { navegador.connect(); } catch (Exception e) { navegador = null; }
+        });
+        return true;
     }
 
     static void abrirMochy(Context c) {

@@ -329,28 +329,46 @@ final class Core {
         return b.toString();
     }
 
-    private static final java.util.regex.Pattern VOL_ANDROID = java.util.regex.Pattern.compile("volume is (\\d+) in range \\[(\\d+)\\.\\.(\\d+)\\]");
+    /** Audio de Android (sin procesos de shell: instantáneo). */
+    private android.media.AudioManager audio() { return (android.media.AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE); }
 
-    /** Volumen de música según Android: {actual, máximo}, o null si no se pudo leer. */
-    private static int[] volumenAndroid() {
-        java.util.regex.Matcher m = VOL_ANDROID.matcher(Shell.run("cmd media_session volume --stream 3 --get", 6).text());
-        return m.find() ? new int[]{Integer.parseInt(m.group(1)), Integer.parseInt(m.group(3))} : null;
+    /**
+     * 3.9: ¿el volumen de música de Android ES el de la tele? Se aprende una vez: si al apretar las teclas de volumen el
+     * número de Android se movió justo lo mismo (escala 0-100), quedan unidos y desde ahí el volumen se pone directo,
+     * sin teclas ni procesos (milisegundos). Si alguna vez no cuadra, se olvida y vuelven las teclas.
+     */
+    private boolean volumenUnido() { return store.st.optBoolean("vol_api"); }
+
+    /** Pone el volumen directo por la API de audio y lo comprueba. */
+    private boolean volumenPorApi(int level) {
+        android.media.AudioManager am = audio();
+        if (am == null || am.getStreamMaxVolume(3) != 100) return false;
+        am.setStreamVolume(3, level, android.media.AudioManager.FLAG_SHOW_UI);
+        return am.getStreamVolume(3) == level;
     }
 
     /**
-     * 3.9: volumen exacto en la propia tele (TCL), rápido. Si Android sabe el volumen actual en la misma escala 0-100,
-     * solo aprieta la diferencia (de 15 a 4 = 11 toques en un proceso) y lo comprueba; si no cuadra, el camino seguro
-     * de la 3.8 (bajar a 0 y subir punto por punto). Devuelve el texto para la respuesta.
+     * 3.9: volumen exacto en la propia tele (TCL), rápido. 1) Si ya se sabe que Android y la tele van unidos, directo por
+     * la API. 2) Si no, lee el volumen y aprieta solo la diferencia en un proceso (de 15 a 4 = 11 toques) y lo comprueba;
+     * si cuadró, aprende que van unidos. 3) Si no cuadra, el camino seguro de la 3.8 (bajar a 0 y subir).
      */
     private String volumenEnLaTele(int level) {
         synchronized (device.lock) {
-            int[] v = volumenAndroid();
-            if (v != null && v[1] == 100) {
-                int d = level - v[0];
+            if (volumenUnido()) {
+                if (volumenPorApi(level)) return "🔊 Volumen de la tele en " + level;
+                store.setState("vol_api", false);
+                Log.w("VOLUMEN", "la API de audio no cuadró: vuelvo a las teclas");
+            }
+            android.media.AudioManager am = audio();
+            if (am != null && am.getStreamMaxVolume(3) == 100) {
+                int antes = am.getStreamVolume(3), d = level - antes;
                 if (d != 0) Shell.run(teclasVolumen(d > 0 ? 24 : 25, Math.abs(d)), 30);
-                int[] w = volumenAndroid();
-                if (w != null && w[0] == level) return "🔊 Volumen de la tele en " + level + (d == 0 ? " (ya estaba)" : "");
-                Log.w("VOLUMEN", "la diferencia no cuadró (" + v[0] + " → " + (w == null ? "?" : w[0]) + "); uso el camino seguro");
+                int despues = am.getStreamVolume(3);
+                if (despues == level) {
+                    if (d != 0) store.setState("vol_api", true);   // las teclas movieron justo eso: van unidos
+                    return "🔊 Volumen de la tele en " + level + (d == 0 ? " (ya estaba)" : "");
+                }
+                Log.w("VOLUMEN", "la diferencia no cuadró (" + antes + " → " + despues + "); uso el camino seguro");
             }
             Shell.run(teclasVolumen(25, 100), 40);
             if (level > 0) Shell.run(teclasVolumen(24, level), 40);
@@ -1277,6 +1295,12 @@ final class Core {
             case "vol_pasos": {   // 3.8: subir o bajar N puntos en un solo viaje (la TCL sube 1 punto por tecla)
                 int n = a.getInt("pasos");
                 if (n == 0 || n < -100 || n > 100) throw new IllegalArgumentException("pasos: de -100 a 100, sin 0");
+                if (soyLaTele() && volumenUnido()) {   // 3.9: directo por la API, sin teclas
+                    android.media.AudioManager am = audio();
+                    int objetivo = Math.max(0, Math.min(100, am.getStreamVolume(3) + n));
+                    if (volumenPorApi(objetivo)) return new JSONObject().put("message", "🔊 Volumen de la tele en " + objetivo);
+                    store.setState("vol_api", false);
+                }
                 Shell.run(teclasVolumen(n > 0 ? 24 : 25, Math.abs(n)), 30);
                 return new JSONObject().put("message", (n > 0 ? "🔊 Subí " : "🔉 Bajé ") + Math.abs(n) + " puntos el volumen");
             }
