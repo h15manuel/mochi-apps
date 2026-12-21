@@ -1,0 +1,148 @@
+package com.mochi.guide.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.TextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.mochi.guide.data.Franchise
+import com.mochi.guide.data.Kind
+import com.mochi.guide.data.Production
+import com.mochi.guide.data.Relation
+
+/** Editar la ficha de una franquicia. */
+@Composable
+fun FranchiseDialog(
+    existing: Franchise,
+    onDismiss: () -> Unit,
+    onSave: (title: String, alt: String, synopsis: String) -> Unit,
+    onDelete: (() -> Unit)? = null,
+) {
+    var title by remember { mutableStateOf(existing.title) }
+    var alt by remember { mutableStateOf(existing.altTitles) }
+    var synopsis by remember { mutableStateOf(existing.synopsis) }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    if (confirmDelete && onDelete != null) {
+        HojaConfirmar("¿Borrar «${existing.title}»?", "Se borran la ficha, todas sus producciones y tu progreso en ellas. No se puede deshacer.", "Sí, borrar", { confirmDelete = false }, onSi = onDelete)
+        return
+    }
+
+    Hoja(
+        escribe = true, onDismissRequest = onDismiss,
+        title = { Text("Editar ficha") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                CampoTele(Forma.Chica) { campo -> TextField(title, { title = it }, label = { Text("Título principal") }, singleLine = true, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().then(campo).tecladoConOk(), colors = coloresCampo(), shape = Forma.Portada) }
+                CampoTele(Forma.Chica) { campo -> TextField(alt, { alt = it }, label = { Text("Otros títulos (separados por coma)") }, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().then(campo).tecladoConOk(), colors = coloresCampo(), shape = Forma.Portada) }
+                CampoTele(Forma.Chica) { campo -> TextField(synopsis, { synopsis = it }, label = { Text("Sinopsis (opcional)") }, minLines = 3, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().then(campo).tecladoConOk(), colors = coloresCampo(), shape = Forma.Portada) }
+                if (onDelete != null) {
+                    BotonTexto(onClick = { confirmDelete = true }, peligro = true) { Text("Borrar ficha") }
+                }
+            }
+        },
+        confirmButton = {
+            BotonTexto(enabled = title.isNotBlank(), onClick = { onSave(title.trim(), alt.trim(), synopsis.trim()) }) { Text("Guardar") }
+        },
+        dismissButton = { BotonTexto(onClick = onDismiss) { Text("Cancelar") } },
+    )
+}
+
+/** Crear o editar una temporada, película, OVA o especial. */
+@Composable
+fun ProductionDialog(
+    existing: Production?,
+    defaultKind: Kind,
+    suggestedTitle: String,
+    others: List<Production>,
+    onDismiss: () -> Unit,
+    onSave: (kind: Kind, title: String, total: Int?, relation: Relation, relatedTo: Long?) -> Unit,
+    onDelete: (() -> Unit)? = null,
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null,
+    onPickCover: (() -> Unit)? = null,
+    onRemoveCover: (() -> Unit)? = null,
+) {
+    var kind by remember { mutableStateOf(existing?.kind ?: defaultKind) }
+    var title by remember { mutableStateOf(existing?.title ?: suggestedTitle) }
+    var total by remember { mutableStateOf(existing?.totalEpisodes?.toString() ?: "") }
+    var relation by remember { mutableStateOf(existing?.relation ?: Relation.ORIGINAL) }
+    var relatedTo by remember { mutableStateOf(existing?.relatedTo) }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    if (confirmDelete && onDelete != null) {
+        HojaConfirmar("¿Borrar «${existing?.title}»?", "Se borra esta producción y tu progreso en ella. El resto de la franquicia no cambia.", "Sí, borrar", { confirmDelete = false }, onSi = onDelete)
+        return
+    }
+
+    val totalNumber = total.trim().toIntOrNull()
+    val totalValid = total.isBlank() || (totalNumber != null && totalNumber in 1..9999)
+
+    Hoja(
+        escribe = true, onDismissRequest = onDismiss,
+        title = { Text(if (existing == null) "Agregar producción" else "Editar producción") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Tipo", color = Pal.Muted, fontSize = Letra.Detalle)
+                PillRow { Kind.entries.forEach { k -> Pill(k.label, k == kind, onClick = { kind = k }) } }
+                CampoTele(Forma.Chica) { campo -> TextField(title, { title = it }, label = { Text("Nombre") }, singleLine = true, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().then(campo).tecladoConOk(), colors = coloresCampo(), shape = Forma.Portada) }
+                CampoTele(Forma.Chica) { campo -> TextField(
+                    total, { v -> total = v.filter { it.isDigit() }.take(4) },
+                    label = { Text("Episodios en total (vacío si no se sabe)") },
+                    singleLine = true,
+                    isError = !totalValid,
+                    keyboardOptions = tecladoOpciones().copy(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth().then(campo).tecladoConOk(), colors = coloresCampo(), shape = Forma.Portada
+                ) }
+                Text("Relación", color = Pal.Muted, fontSize = Letra.Detalle)
+                PillRow { Relation.entries.forEach { r -> Pill(r.label, r == relation, onClick = { relation = r }) } }
+                if (others.isNotEmpty()) {
+                    Text(
+                        if (relation == Relation.ORIGINAL) "Relacionada con (opcional)" else "${relation.label} de…",
+                        color = Pal.Muted, fontSize = Letra.Detalle,
+                    )
+                    PillRow {
+                        Pill("Ninguna", relatedTo == null, onClick = { relatedTo = null })
+                        others.forEach { o -> Pill(o.title, relatedTo == o.id, onClick = { relatedTo = o.id }) }
+                    }
+                }
+                if (existing != null) {
+                    if (onMoveUp != null || onMoveDown != null) {
+                        Text("Orden dentro de ${existing.kind.tab.lowercase()}", color = Pal.Muted, fontSize = Letra.Detalle)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (onMoveUp != null) BotonTexto(onClick = onMoveUp) { Text("Mover antes") }
+                            if (onMoveDown != null) BotonTexto(onClick = onMoveDown) { Text("Mover después") }
+                        }
+                    }
+                    if (onPickCover != null) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            BotonTexto(onClick = onPickCover) { Text(if (existing.coverPath == null) "Portada propia" else "Cambiar portada") }
+                            if (onRemoveCover != null) BotonTexto(onClick = onRemoveCover) { Text("Usar la de la franquicia") }
+                        }
+                    }
+                }
+                if (onDelete != null) {
+                    BotonTexto(onClick = { confirmDelete = true }, peligro = true) { Text("Borrar producción") }
+                }
+            }
+        },
+        confirmButton = {
+            BotonTexto(
+                enabled = title.isNotBlank() && totalValid,
+                onClick = { onSave(kind, title.trim(), totalNumber, relation, relatedTo) },
+            ) { Text("Guardar") }
+        },
+        dismissButton = { BotonTexto(onClick = onDismiss) { Text("Cancelar") } },
+    )
+}
