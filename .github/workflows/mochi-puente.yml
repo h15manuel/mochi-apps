@@ -119,6 +119,14 @@ jobs:
           path: |
             mochi-puente/out/MochiPuente.apk
 
+      # 1.7: las bibliotecas de NewPipe, para probar el audio desde la casa (Termux) con pruebas/PruebaAudio.java
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: newpipe-libs-${{ github.run_number }}
+          path: mochi-puente/libs/jar/*.jar
+          retention-days: 7
+
       - name: Guardar registro del error
         if: failure()
         env:
