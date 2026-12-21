@@ -38,7 +38,7 @@ function igual(a, b) {
 }
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
 
-async function usarHerramienta(env, nombre, args) {
+async function usarHerramienta(env, nombre, args, ec) {
   const modulo = DUENO.get(nombre);
   if (!modulo) throw new Error("Herramienta desconocida: " + nombre);
   const tel = env.TELEFONO.get(env.TELEFONO.idFromName("nacho"));
@@ -75,12 +75,16 @@ async function usarHerramienta(env, nombre, args) {
   const t0 = Date.now();
   try { return await modulo.usar(nombre, args, ctx); }
   finally {
-    if (tramos.length) { try { await tel.anotarTiempo({ at: t0, herramienta: nombre, ms: Date.now() - t0, tramos: tramos.slice(0, 12) }); } catch {} }
+    // sin esperar: anotar no debe demorar la respuesta (waitUntil deja terminar la escritura después de responder)
+    if (tramos.length) {
+      const p = tel.anotarTiempo({ at: t0, herramienta: nombre, ms: Date.now() - t0, tramos: tramos.slice(0, 12) }).catch(() => {});
+      if (ec && typeof ec.waitUntil === "function") ec.waitUntil(p);
+    }
   }
 }
 
 // ---------- MCP (HTTP con JSON, sin SSE) ----------
-async function mcp(request, env) {
+async function mcp(request, env, ec) {
   if (request.method === "GET") return new Response("Usa POST", { status: 405, headers: { allow: "POST" } });
   if (request.method === "DELETE") return new Response(null, { status: 204 });
   if (request.method !== "POST") return new Response(null, { status: 405 });
@@ -88,12 +92,12 @@ async function mcp(request, env) {
   try { msg = await request.json(); } catch { return json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "JSON inválido" } }, 400); }
   const lote = Array.isArray(msg) ? msg : [msg];
   const respuestas = [];
-  for (const m of lote) if (m && m.id !== undefined && m.id !== null) respuestas.push(await responder(m, env));
+  for (const m of lote) if (m && m.id !== undefined && m.id !== null) respuestas.push(await responder(m, env, ec));
   if (!respuestas.length) return new Response(null, { status: 202 });
   return json(Array.isArray(msg) ? respuestas : respuestas[0]);
 }
 
-async function responder(m, env) {
+async function responder(m, env, ec) {
   const ok = (result) => ({ jsonrpc: "2.0", id: m.id, result });
   switch (m.method) {
     case "initialize": {
@@ -108,7 +112,7 @@ async function responder(m, env) {
     case "prompts/list": return ok({ prompts: [] });
     case "tools/call": {
       try {
-        const r = await usarHerramienta(env, m.params && m.params.name, (m.params && m.params.arguments) || {});
+        const r = await usarHerramienta(env, m.params && m.params.name, (m.params && m.params.arguments) || {}, ec);
         if (r && typeof r === "object" && r.imagen)   // captura de la tele
           return ok({ content: [{ type: "image", data: r.imagen, mimeType: "image/jpeg" }, { type: "text", text: String(r.texto || "") }] });
         return ok({ content: [{ type: "text", text: String(r ?? "Listo.") }] });
@@ -122,12 +126,12 @@ async function responder(m, env) {
 
 // ---------- entrada ----------
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ec) {
     const url = new URL(request.url);
     const partes = url.pathname.split("/").filter(Boolean);
     if (partes[0] === "mcp") {
       if (!igual(partes[1], env.MCP_KEY)) return new Response("No", { status: 404 });
-      return mcp(request, env);
+      return mcp(request, env, ec);
     }
     if (partes[0] === "telefono" && partes.length === 1) {
       const auth = request.headers.get("authorization") || "";
@@ -185,6 +189,7 @@ export class Telefono extends DurableObject {
     if (rol !== "telefono") return new Response("No", { status: 400 });
     const par = new WebSocketPair();
     // un solo celular a la vez: el nuevo reemplaza al anterior (las teles no se tocan)
+    this.telesCache = null;
     for (const viejo of this.socketsTelefono()) { try { viejo.close(4000, "otra conexión"); } catch {} }
     this.ctx.acceptWebSocket(par[1], ["telefono"]);
     return new Response(null, { status: 101, webSocket: par[0] });
@@ -272,8 +277,9 @@ export class Telefono extends DurableObject {
   }
 
   async ejecutar(op, args) {
-    // 1.6: la lista de teles del celular casi no cambia: se guarda 60 s en memoria (ahorra un viaje al celular por orden con nombre)
-    if (op === "teles" && this.telesCache && Date.now() - this.telesCache.at < 60_000) return this.telesCache.r;
+    // 1.6: la lista de teles del celular casi no cambia: se guarda 20 s en memoria (ahorra un viaje al celular por orden con
+    // nombre). Se borra cuando el celular se reconecta o se corta, para no mandar a un lugar que cambió.
+    if (op === "teles" && this.telesCache && Date.now() - this.telesCache.at < 20_000) return this.telesCache.r;
     // el más nuevo que siga abierto (uno recién reemplazado puede seguir en la lista un momento)
     const ws = this.socketsTelefono().filter((x) => x.readyState === 1).pop();
     if (!ws) return { ok: false, error: "Mochi Puente no está conectado. Abre Mochi Puente en el celular (y revisa que tenga internet)." };
@@ -288,7 +294,10 @@ export class Telefono extends DurableObject {
     lista.push(fila);
     await this.ctx.storage.put("tiempos", lista.slice(-30));
   }
-  async tiempos() { return (await this.ctx.storage.get("tiempos")) || []; }
+  async tiempos() {   // solo las de las últimas 24 h
+    const desde = Date.now() - 24 * 3600_000;
+    return ((await this.ctx.storage.get("tiempos")) || []).filter((f) => f && f.at >= desde);
+  }
 
   // manda una orden y espera la respuesta con el mismo id, que debe llegar por el mismo socket
   enviar(ws, quien, mensaje, sinRespuesta) {
@@ -326,7 +335,7 @@ export class Telefono extends DurableObject {
     }
   }
 
-  async webSocketClose(ws, code) { this.cortarPendientes(this.quienEs(ws)); try { ws.close(code === 1005 || code === 1006 ? 1000 : code, "chao"); } catch {} }
+  async webSocketClose(ws, code) { if (this.quienEs(ws) === "telefono") this.telesCache = null; this.cortarPendientes(this.quienEs(ws)); try { ws.close(code === 1005 || code === 1006 ? 1000 : code, "chao"); } catch {} }
   async webSocketError() {}
 
   // metadatos de canciones vistas, para que Claude pueda pasar solo ids

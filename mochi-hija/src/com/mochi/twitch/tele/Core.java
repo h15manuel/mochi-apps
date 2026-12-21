@@ -76,6 +76,7 @@ final class Core {
         synchronized (store) {
             store.st.remove("remote_auto_paused");   // la pausa sin fin de la 1.3 ya no existe
             store.st.remove("kick_method");          // formas de abrir Kick de 2.12–2.14, reemplazadas por el puente
+            if (rebooted) store.st.remove("vol_api");   // 3.9: la salida de audio pudo cambiar (ARC, Bluetooth): se vuelve a aprender
         }
         store.saveState();
         if (rebooted) {
@@ -1210,9 +1211,40 @@ final class Core {
                 String delicada = device.sensitiveScreen();
                 if (delicada != null) throw new SecurityException(delicada);
             }
+            if (name.equals("key")) {   // 3.9: teclas de Puente con tope por tecla, ritmo y pantalla delicada
+                String k = a.optString("key");
+                int veces = a.optInt("veces", 1);
+                if (veces > maxVeces(k)) throw new SecurityException("Mochi Puente puede apretar «" + k + "» hasta " + maxVeces(k) + " veces seguidas");
+                if (k.equals("select") || k.equals("home") || k.equals("back")) {   // nada de aceptar o cerrar un aviso de permiso
+                    String delicada = device.sensitiveScreen();
+                    if (delicada != null) throw new SecurityException(delicada);
+                }
+                if (!toquesPuente(veces)) throw new SecurityException("Demasiadas teclas seguidas desde Mochi Puente: espera un minuto");
+            }
             if (!name.equals("state")) Log.i("PUENTE", "Orden de Claude por Mochi Puente: " + name);
         }
         return run(name, a);
+    }
+
+    /** 3.9: cuántas veces seguidas se puede repetir cada tecla (las que aceptan o salen de algo, pocas). */
+    static int maxVeces(String key) {
+        switch (key) {
+            case "select": case "home": case "back": case "play_pause": case "mute": return 3;
+            default: return 30;   // volumen, flechas, media_next/previous
+        }
+    }
+
+    private final java.util.ArrayDeque<long[]> toques = new java.util.ArrayDeque<>();
+
+    /** Tope de ritmo de las teclas de Puente por el celular: 60 toques por minuto (30 toques = 30). */
+    private synchronized boolean toquesPuente(int veces) {
+        long ahora = System.currentTimeMillis();
+        int suma = 0;
+        while (!toques.isEmpty() && ahora - toques.peekFirst()[0] > 60_000) toques.pollFirst();
+        for (long[] t : toques) suma += (int) t[1];
+        if (suma + veces > 60) return false;
+        toques.addLast(new long[]{ahora, veces});
+        return true;
     }
 
     /** 3.9: cada orden responde cuánto tardó en la tele («_ms»), para ver dónde se va el tiempo (Puente lo anota). */
@@ -1272,7 +1304,7 @@ final class Core {
             case "key": {   // 3.9: «veces» (1-30) en un solo proceso: antes Puente mandaba una orden por toque
                 String k = a.optString("key");
                 int veces = a.optInt("veces", 1);
-                if (veces < 1 || veces > 30) throw new IllegalArgumentException("veces: de 1 a 30");
+                if (veces < 1 || veces > maxVeces(k)) throw new IllegalArgumentException("veces: de 1 a " + maxVeces(k) + " para «" + k + "»");
                 if (!device.key(k, veces)) throw new RuntimeException("Android no aceptó la tecla");
                 return new JSONObject().put("message", veces > 1 ? k + " ×" + veces : k).put("veces", veces);
             }
@@ -1297,8 +1329,10 @@ final class Core {
                 if (n == 0 || n < -100 || n > 100) throw new IllegalArgumentException("pasos: de -100 a 100, sin 0");
                 if (soyLaTele() && volumenUnido()) {   // 3.9: directo por la API, sin teclas
                     android.media.AudioManager am = audio();
-                    int objetivo = Math.max(0, Math.min(100, am.getStreamVolume(3) + n));
-                    if (volumenPorApi(objetivo)) return new JSONObject().put("message", "🔊 Volumen de la tele en " + objetivo);
+                    if (am != null) {
+                        int objetivo = Math.max(0, Math.min(100, am.getStreamVolume(3) + n));
+                        if (volumenPorApi(objetivo)) return new JSONObject().put("message", "🔊 Volumen de la tele en " + objetivo);
+                    }
                     store.setState("vol_api", false);
                 }
                 Shell.run(teclasVolumen(n > 0 ? 24 : 25, Math.abs(n)), 30);

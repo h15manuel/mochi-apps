@@ -88,7 +88,7 @@ export const herramientas = [
     description: "Cuánto tardaron las últimas órdenes a las teles y en qué tramo: total, camino (directo o celular), Mamá → tele (Wi-Fi o Telegram) y la tele misma. Úsala si Nacho dice que algo se demora.",
     inputSchema: { type: "object", properties: { limite: { type: "integer", minimum: 1, maximum: 30, default: 10 } } }, annotations: leer },
   { name: "tecla_tele", title: "Tecla del control",
-    description: "Aprieta una tecla del control de la tele: " + TECLAS.join(", ") + ". Con veces se repite (máx. 30), todo en un solo viaje. Solo por el camino del celular. Úsala solo si no hay una herramienta que lo haga directo (para el volumen usa volumen_tele o subir_volumen_tele).",
+    description: "Aprieta una tecla del control de la tele: " + TECLAS.join(", ") + ". Con veces se repite en un solo viaje: hasta 30 (volumen, flechas, media_next/previous) o 3 (select, home, back, play_pause, mute). Solo por el camino del celular. Úsala solo si no hay una herramienta que lo haga directo (para el volumen usa volumen_tele o subir_volumen_tele).",
     inputSchema: { type: "object", required: ["tecla"], properties: { ...tele, tecla: { type: "string", enum: TECLAS }, veces: { type: "integer", minimum: 1, maximum: 30, default: 1 } } } },
   { name: "volumen_tele", title: "Volumen de la tele (número exacto)",
     description: "Deja el volumen de la tele en el número que muestra la tele (0 a 100). En una tele con Android (TCL) es exacto y rápido: aprieta solo la diferencia en un viaje y lo comprueba (si no puede leer el volumen, baja a 0 y sube). En Chromecast o TV-Box va por HDMI-CEC. Para 'súbele un poco' usa subir_volumen_tele.",
@@ -383,7 +383,9 @@ export async function usar(nombre, a, ctx) {
     }
     case "tecla_tele": {
       if (!TECLAS.includes(a.tecla)) throw new Error("Tecla desconocida");
-      const n = Math.max(1, Math.min(30, parseInt(a.veces || 1, 10) || 1));
+      // tope por tecla (igual que la Hija): las que aceptan o salen de algo, pocas veces
+      const maximo = ["select", "home", "back", "play_pause", "mute"].includes(a.tecla) ? 3 : 30;
+      const n = Math.max(1, Math.min(maximo, parseInt(a.veces || 1, 10) || 1));
       const slot = await slotDe(ctx, a.tele);
       // 1.6: un solo viaje (Hija 3.9 repite la tecla sola); una Hija vieja contesta sin «veces» y se siguen mandando de a una
       const r = await ordenCelular(ctx, a, "key", { key: a.tecla, veces: n }, slot);

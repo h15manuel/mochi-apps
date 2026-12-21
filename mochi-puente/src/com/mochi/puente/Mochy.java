@@ -196,8 +196,7 @@ final class Mochy {
         PRINCIPAL.post(() -> {
             PRINCIPAL.removeCallbacks(SOLTAR);
             PRINCIPAL.postDelayed(SOLTAR, 10 * 60_000L);
-            if (navegador != null && navegador.isConnected()) return;
-            if (navegador != null) { try { navegador.disconnect(); } catch (Exception ignored) { } }
+            if (navegador != null) return;   // conectado o conectándose (se pone en null si falla o se corta)
             navegador = new android.media.browse.MediaBrowser(app, cn, new android.media.browse.MediaBrowser.ConnectionCallback() {
                 @Override public void onConnectionFailed() { Registro.anotar("Mochy no aceptó la conexión en segundo plano"); navegador = null; }
                 @Override public void onConnectionSuspended() { navegador = null; }
