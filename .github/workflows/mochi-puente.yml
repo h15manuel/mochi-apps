@@ -32,7 +32,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"   # 1.7: NewPipe Extractor pide Java 21 para compilarse
 
       - name: SDK de Android
         run: |
@@ -68,6 +68,23 @@ jobs:
           [ -n "$KEY_ALIAS" ] && echo "KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
           [ -n "$KEY_PASS" ] && echo "KEY_PASS=$KEY_PASS" >> "$GITHUB_ENV"
           true
+
+      # 1.7 (módulo Parlante): NewPipe Extractor se compila desde su código, con caché por versión
+      - name: NewPipe Extractor (caché)
+        uses: actions/cache@v4
+        with:
+          path: mochi-puente/libs/jar
+          key: newpipe-${{ hashFiles('mochi-puente/libs/traer-newpipe.sh') }}
+      - name: Compilar NewPipe Extractor
+        run: sh mochi-puente/libs/traer-newpipe.sh
+      # Informativa: los servidores de GitHub tienen IP de datacenter y YouTube suele frenarlos (la prueba real es en el celular)
+      - name: Prueba del audio del parlante (NewPipe)
+        continue-on-error: true
+        run: |
+          cd mochi-puente && mkdir -p out/prueba
+          CP=$(ls libs/jar/*.jar | tr '\n' ':')
+          javac -nowarn -encoding UTF-8 -cp "$CP" -d out/prueba src/com/mochi/puente/Bajador.java src/com/mochi/puente/Audio.java pruebas/PruebaAudio.java
+          timeout 120 java -cp "out/prueba:$CP" com.mochi.puente.PruebaAudio
 
       - name: Compilar
         run: |
