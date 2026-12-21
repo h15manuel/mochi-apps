@@ -49,10 +49,16 @@ function redirectValido(u) {
   if (x.hash || x.username || x.password) return false;
   return x.protocol === "https:" || esLocal(u);
 }
-/** Igual exacto; en http://localhost (apps de computador) el puerto puede cambiar (RFC 8252). */
+// Gemini vuelve a una dirección de Google «atada al usuario» que cambia entre intentos
+// (https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-<id>): se acepta cualquiera de esa forma si el
+// cliente se registró con una así. El código igual va solo a Google y nada sirve sin la aprobación en el celular.
+const GEMINI_REDIRECT = /^https:\/\/oauth-redirect(?:-sandbox|-test)?\.googleusercontent\.com\/r\/user_bound_custom-mcp-[A-Za-z0-9_-]{1,200}$/;
+
+/** Igual exacto; en http://localhost (apps de computador) el puerto puede cambiar (RFC 8252); Gemini, ver arriba. */
 export function mismoRedirect(registrado, pedido) {
   if (typeof pedido !== "string") return false;
   if (registrado === pedido) return true;
+  if (GEMINI_REDIRECT.test(registrado) && GEMINI_REDIRECT.test(pedido)) return true;
   if (!esLocal(registrado) || !esLocal(pedido)) return false;
   const a = new URL(registrado), b = new URL(pedido);
   return a.hostname === b.hostname && a.pathname === b.pathname && a.search === b.search;

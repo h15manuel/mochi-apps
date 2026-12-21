@@ -104,6 +104,9 @@ Contexto para Claude Code: `claude-code/CLAUDE.md` (cópialo a `~/CLAUDE.md` en 
   arregla `worker/src/modulos/ytmusic.js`.
 
 ## Cambios
+- **Conector 1.7.4** (21/12/2026): Gemini cambia su dirección de vuelta entre intentos
+  (`oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-<id>`): se acepta cualquiera de esa forma para un cliente
+  registrado con una así. El código va solo a Google y sigue haciendo falta aprobar en el celular.
 - **Conector 1.7.3** (21/12/2026): el token de renovación ya no cambia en cada uso (se extiende 60 días): Gemini lo exige
   para no desconectarse. Para Gemini, si no registra solo, se crea su cliente a mano (Client ID y secret en «Ajustes
   adicionales» del diálogo, con su «URI de redireccionamiento»).

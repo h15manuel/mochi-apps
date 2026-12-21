@@ -83,6 +83,13 @@ test("el proveedor sale de la dirección de vuelta, no del nombre", () => {
   assert.equal(a.proveedorDe(["http://localhost:33418/callback"], "Claude Code"), "claude");
   assert.ok(a.mismoRedirect("http://localhost:1/cb", "http://localhost:5555/cb"));
   assert.ok(!a.mismoRedirect("https://claude.ai/a", "https://claude.ai/b"));
+  // Gemini cambia su dirección atada al usuario entre intentos: se acepta solo esa forma exacta
+  const g = "https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-e6e321db30e2ec54c0b91db2";
+  assert.ok(a.mismoRedirect(g, "https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-09b377733c2e0f0277571408"));
+  assert.ok(!a.mismoRedirect(g, "https://oauth-redirect.googleusercontent.com/r/otra-cosa"));
+  assert.ok(!a.mismoRedirect(g, "https://malo.example/r/user_bound_custom-mcp-123"));
+  assert.ok(!a.mismoRedirect("https://claude.ai/cb", "https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-1"));
+  assert.equal(a.proveedorDe([g], "x"), "gemini");
 });
 
 test("interruptores: apagar la IA o sus teles se refleja al tiro, aunque el token siga vigente", async () => {
