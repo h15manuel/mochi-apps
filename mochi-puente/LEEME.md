@@ -104,6 +104,15 @@ Contexto para Claude Code: `claude-code/CLAUDE.md` (cópialo a `~/CLAUDE.md` en 
   arregla `worker/src/modulos/ytmusic.js`.
 
 ## Cambios
+- **1.7.1** (21/12/2026): arreglos de la revisión del módulo Parlante (nunca repite una orden ya enviada; el plazo de
+  respuesta se cumple aunque el parlante mande latidos; cargas que no se mezclan; direcciones de audio que duran la cola
+  entera; solo IPs de la casa) y **pantalla plegable**: cada tarjeta se abre y cierra tocando su título, muestra un resumen
+  cerrada y se abre sola si algo necesita atención (una IA esperando aprobación, un permiso que falta).
+- **1.7 + conector 1.8.0** (21/12/2026): **módulo Parlante** (JBL Charge 5 Wi-Fi). Mochi Puente lo busca por nombre en el
+  Wi-Fi (mDNS), saca el audio con NewPipe Extractor (Opus 251, 160 kbps; AAC 140 de respaldo) y le manda la cola a su
+  Chromecast (Default Media Receiver). El parlante toca solo ~5 h; sus botones funcionan. Herramientas: musica_parlante,
+  mezcla_parlante (gustos de Mochy), radio_parlante (radio de YouTube Music), agregar_parlante, control_parlante,
+  volumen_parlante, que_suena_parlante, apagar_parlante, parlantes. NewPipe se compila en CI (libs/traer-newpipe.sh).
 - **1.6.2** (21/12/2026): la notificación «X quiere conectarse» trae los botones **Aprobar** y **Rechazar**: se aprueba
   sin salir del navegador. Gemini abre el inicio de sesión en una ventana emergente que el celular cierra si cambias de app.
 - **Conector 1.7.4** (21/12/2026): Gemini cambia su dirección de vuelta entre intentos

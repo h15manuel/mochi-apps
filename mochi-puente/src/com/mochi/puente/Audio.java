@@ -40,11 +40,14 @@ final class Audio {
     }
 
     /** id de YouTube (11 caracteres) → mejor audio directo. Lanza excepción con un motivo claro si no se puede. */
-    static Pista resolver(String id) throws Exception {
+    static Pista resolver(String id) throws Exception { return resolver(id, 30 * 60_000L); }
+
+    /** minVigencia: lo que tiene que durar todavía la dirección guardada (para una cola larga, ~5 h). */
+    static Pista resolver(String id, long minVigencia) throws Exception {
         if (id == null || !id.matches("[A-Za-z0-9_-]{11}")) throw new IllegalArgumentException("id de canción inválido");
         synchronized (CACHE) {
             Pista p = CACHE.get(id);
-            if (p != null && p.vence - System.currentTimeMillis() > 30 * 60_000) return p;
+            if (p != null && p.vence - System.currentTimeMillis() > minVigencia) return p;
         }
         iniciar();
         StreamInfo info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=" + id);

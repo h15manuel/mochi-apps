@@ -27,7 +27,8 @@ final class Descubre {
 
     private Descubre() {}
 
-    static List<Equipo> buscar(Context c, int ms) throws Exception {
+    /** Busca durante `ms`; si se da `nombre`, termina apenas lo encuentra. */
+    static List<Equipo> buscar(Context c, int ms, String nombre) throws Exception {
         WifiManager wm = c.getApplicationContext().getSystemService(WifiManager.class);
         WifiManager.MulticastLock lock = wm.createMulticastLock("mochi-puente-parlante");
         lock.setReferenceCounted(false);
@@ -48,24 +49,36 @@ final class Descubre {
                 DatagramPacket p = new DatagramPacket(buf, buf.length);
                 try { s.receive(p); } catch (SocketTimeoutException e) { continue; }
                 try { leer(p.getData(), p.getLength(), p.getAddress().getHostAddress(), instancias, ips, origen); } catch (Exception ignorada) { }
+                if (nombre != null && !armar(instancias, ips, origen, nombre).isEmpty()) break;   // ya está: no esperar más
             }
         } finally { lock.release(); }
+        return armar(instancias, ips, origen, null);
+    }
+
+    private static List<Equipo> armar(Map<String, String[]> instancias, Map<String, String> ips, Map<String, String> origen, String solo) {
         List<Equipo> out = new ArrayList<>();
         for (Map.Entry<String, String[]> e : instancias.entrySet()) {
             String[] v = e.getValue();
             if (v[0] == null) continue;
             String ip = v[2] != null ? ips.get(v[2].toLowerCase(java.util.Locale.ROOT)) : null;
             if (ip == null) ip = origen.get(e.getKey());
+            if (solo != null && !v[0].equalsIgnoreCase(solo.trim())) continue;
             int puerto = v[3] == null ? 8009 : Integer.parseInt(v[3]);
-            if (ip != null) out.add(new Equipo(v[0], v[1] == null ? "" : v[1], ip, puerto));
+            // solo equipos de la casa (una respuesta falsa no puede mandarnos a una IP de internet)
+            if (ip != null && casa(ip)) out.add(new Equipo(v[0], v[1] == null ? "" : v[1], ip, puerto));
         }
         return out;
     }
 
     /** El equipo con ese nombre exacto (sin mayúsculas). null si no está en la red. */
     static Equipo porNombre(Context c, String nombre) throws Exception {
-        for (Equipo e : buscar(c, 2500)) if (e.nombre.equalsIgnoreCase(nombre.trim())) return e;
+        for (Equipo e : buscar(c, 3000, nombre)) if (e.nombre.equalsIgnoreCase(nombre.trim())) return e;
         return null;
+    }
+
+    private static boolean casa(String ip) {
+        try { InetAddress a = InetAddress.getByName(ip); return a.isSiteLocalAddress() || a.isLinkLocalAddress(); }
+        catch (Exception e) { return false; }
     }
 
     // ---------- DNS mínimo ----------

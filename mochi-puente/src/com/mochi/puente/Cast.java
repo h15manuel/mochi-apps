@@ -47,13 +47,18 @@ final class Cast implements AutoCloseable {
             public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
         }}, null);
         java.net.Socket plano = new java.net.Socket();
-        plano.connect(new InetSocketAddress(host, puerto), 5000);
-        SSLSocket ssl = (SSLSocket) ctx.getSocketFactory().createSocket(plano, host, puerto, true);
-        ssl.setSoTimeout(12_000);
-        ssl.startHandshake();
-        Cast c = new Cast(ssl);
-        c.enviar("receiver-0", CONEXION, new JSONObject().put("type", "CONNECT"));
-        return c;
+        try {
+            plano.connect(new InetSocketAddress(host, puerto), 5000);
+            SSLSocket ssl = (SSLSocket) ctx.getSocketFactory().createSocket(plano, host, puerto, true);
+            ssl.setSoTimeout(12_000);
+            ssl.startHandshake();
+            Cast c = new Cast(ssl);
+            c.enviar("receiver-0", CONEXION, new JSONObject().put("type", "CONNECT"));
+            return c;
+        } catch (Exception e) {
+            try { plano.close(); } catch (IOException ignorada) { }
+            throw e;
+        }
     }
 
     // ---------- protobuf CastMessage ----------
@@ -83,9 +88,12 @@ final class Cast implements AutoCloseable {
         b.write((int) v);
     }
 
-    /** Lee un mensaje: {ns, origen, json}. Contesta los PING solo. */
-    private Object[] leer() throws Exception {
+    /** Lee un mensaje: {ns, origen, json}, hasta el plazo `fin` (ms de reloj). Contesta los PING solo. */
+    private Object[] leer(long fin) throws Exception {
         while (true) {
+            long queda = fin - System.currentTimeMillis();
+            if (queda <= 0) throw new java.net.SocketTimeoutException("El parlante no contestó a tiempo");
+            s.setSoTimeout((int) Math.max(200, Math.min(queda, 12_000)));
             int n = in.readInt();
             if (n <= 0 || n > 4 * 1024 * 1024) throw new IOException("Mensaje Cast inválido");
             byte[] m = new byte[n];
@@ -106,6 +114,7 @@ final class Cast implements AutoCloseable {
             if (carga == null) continue;
             JSONObject j;
             try { j = new JSONObject(carga); } catch (Exception e) { continue; }
+            if (CONEXION.equals(ns) && "CLOSE".equals(j.optString("type"))) throw new IOException("El parlante cerró la conexión");
             if (LATIDO.equals(ns) && "PING".equals(j.optString("type"))) {
                 enviar(origen == null ? "receiver-0" : origen, LATIDO, new JSONObject().put("type", "PONG"));
                 continue;
@@ -131,15 +140,14 @@ final class Cast implements AutoCloseable {
         json.put("requestId", id);
         enviar(destino, ns, json);
         long fin = System.currentTimeMillis() + 12_000;
-        while (System.currentTimeMillis() < fin) {
-            JSONObject r = (JSONObject) leer()[2];
+        while (true) {
+            JSONObject r = (JSONObject) leer(fin)[2];
             if (r.optInt("requestId", -1) != id) continue;
             String t = r.optString("type");
-            if (t.equals("INVALID_REQUEST") || t.equals("LOAD_FAILED") || t.equals("LOAD_CANCELLED") || t.equals("LAUNCH_ERROR") || t.equals("ERROR"))
+            if (t.equals("INVALID_REQUEST") || t.equals("INVALID_PLAYER_STATE") || t.equals("LOAD_FAILED") || t.equals("LOAD_CANCELLED") || t.equals("LAUNCH_ERROR") || t.equals("ERROR"))
                 throw new IllegalStateException("El parlante respondió " + t + (r.has("reason") ? " (" + r.optString("reason") + ")" : ""));
             return r;
         }
-        throw new IOException("El parlante no contestó a tiempo");
     }
 
     // ---------- receptor (la app abierta y el volumen) ----------
@@ -171,12 +179,13 @@ final class Cast implements AutoCloseable {
         return abrio;
     }
 
-    /** Se conecta a la app que esté abierta, sin abrir nada. false si no hay ninguna. */
-    boolean conectarAppActual() throws Exception {
+    /** Se conecta al reproductor de media si es el que está abierto (sin abrir nada). null si hay otra app o ninguna;
+     *  si no, el sessionId de esa sesión (para no meter canciones en la cola de otra carga). */
+    String conectarReproductor() throws Exception {
         JSONObject a = app(estadoReceptor());
-        if (a == null || a.optString("transportId").isEmpty()) return false;
+        if (a == null || !APP_MEDIA.equals(a.optString("appId")) || a.optString("transportId").isEmpty()) return null;
         conectar(a.optString("transportId"));
-        return true;
+        return a.optString("sessionId");
     }
 
     private void conectar(String t) throws Exception {

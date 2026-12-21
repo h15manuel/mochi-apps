@@ -50,6 +50,9 @@ public class Principal extends Activity {
     private Button encender;
     private EditText direccion, clave;
     private LinearLayout permisos, listaModulos, listaIas;
+    private TextView resumenIas, resumenPermisos, resumenRegistro, resumenModulos;   // 1.7: lo que se ve con la tarjeta cerrada
+    private final java.util.Map<String, LinearLayout> cuerpos = new java.util.HashMap<>();
+    private final java.util.Map<String, TextView> flechas = new java.util.HashMap<>();
     private String abierto; // id del módulo con el detalle abierto
     private final java.util.Map<String, Modulos.Estado> estados = new java.util.HashMap<>();
 
@@ -78,23 +81,26 @@ public class Principal extends Activity {
         TextView tc = texto("Conector", 18, Color.WHITE, true);
         tc.setPadding(dp(10), 0, 0, 0);
         cab.addView(tc, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        con.addView(cab);
+        LinearLayout cabCon = new LinearLayout(this);
+        cabCon.setOrientation(LinearLayout.VERTICAL);
+        cabCon.addView(cab);
         estadoConector = ayuda("");
-        con.addView(estadoConector);
+        cabCon.addView(estadoConector);
+        LinearLayout cuerpoCon = plegable(con, cabCon, "conector", Servicio.ajustes(this).getString("conector", "").isEmpty());
         encender = boton("Encender el puente", true);
         encender.setOnClickListener(v -> {
             if (Servicio.ajustes(this).getBoolean("encendido", false)) Servicio.apagar(this);
             else { pedirNotificaciones(); Servicio.encender(this); }
             pintar();
         });
-        con.addView(encender, margen(12));
+        cuerpoCon.addView(encender, margen(12));
         TextView editar = texto("Cambiar dirección o clave", 14, SAKURA, true);
         editar.setPadding(0, dp(12), 0, 0);
         LinearLayout formulario = new LinearLayout(this);
         formulario.setOrientation(LinearLayout.VERTICAL);
         formulario.setVisibility(Servicio.ajustes(this).getString("conector", "").isEmpty() ? View.VISIBLE : View.GONE);
         editar.setOnClickListener(v -> formulario.setVisibility(formulario.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
-        con.addView(editar);
+        cuerpoCon.addView(editar);
         formulario.addView(ayuda("Lo normal es que lo cargue el script configurar.sh por ADB. A mano: la dirección del Worker y la clave del celular (queda cifrada aquí)."));
         direccion = campo("https://mochi-puente.tu-cuenta.workers.dev", false);
         direccion.setText(Servicio.ajustes(this).getString("conector", ""));
@@ -112,38 +118,44 @@ public class Principal extends Activity {
             pintar();
         });
         formulario.addView(guardar, margen(10));
-        con.addView(formulario);
+        cuerpoCon.addView(formulario);
 
         // 1.6: inteligencias artificiales (cada una con su interruptor; se revisa en el conector)
         LinearLayout ias = tarjeta(col);
-        ias.addView(texto("Inteligencias artificiales", 18, Color.WHITE, true));
+        resumenIas = ayuda("");
+        LinearLayout cuerpoIas = plegable(ias, cabecera("Inteligencias artificiales", 18, resumenIas), "ias", true);
         listaIas = new LinearLayout(this);
         listaIas.setOrientation(LinearLayout.VERTICAL);
-        ias.addView(listaIas);
+        cuerpoIas.addView(listaIas);
 
         // módulos
-        TextView tm = texto("Módulos", 20, Color.WHITE, true);
-        tm.setPadding(dp(4), dp(22), 0, 0);
-        col.addView(tm);
+        resumenModulos = ayuda("");
+        LinearLayout cabMod = cabecera("Módulos", 20, resumenModulos);
+        cabMod.setPadding(dp(4), dp(22), dp(16), 0);
+        LinearLayout cuerpoMod = plegable(col, cabMod, "modulos", true);
         listaModulos = new LinearLayout(this);
         listaModulos.setOrientation(LinearLayout.VERTICAL);
-        col.addView(listaModulos);
+        cuerpoMod.addView(listaModulos);
 
         // permisos
         LinearLayout per = tarjeta(col);
-        per.addView(texto("Permisos", 18, Color.WHITE, true));
-        per.addView(ayuda("Para que tus IA puedan abrir Mochy o Mochi Tube con la pantalla apagada o desde otra app."));
+        resumenPermisos = ayuda("");
+        LinearLayout cuerpoPer = plegable(per, cabecera("Permisos", 18, resumenPermisos), "permisos", false);
+        cuerpoPer.addView(ayuda("Para que tus IA puedan abrir Mochy o Mochi Tube con la pantalla apagada o desde otra app."));
         permisos = new LinearLayout(this);
         permisos.setOrientation(LinearLayout.VERTICAL);
-        per.addView(permisos);
+        cuerpoPer.addView(permisos);
 
         // registro
         LinearLayout reg = tarjeta(col);
-        reg.addView(texto("Registro", 18, Color.WHITE, true));
+        resumenRegistro = ayuda("");
+        resumenRegistro.setMaxLines(1);
+        resumenRegistro.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout cuerpoReg = plegable(reg, cabecera("Registro", 18, resumenRegistro), "registro", false);
         registro = texto("", 12, TEXTO2, false);
         registro.setTypeface(Typeface.MONOSPACE);
         registro.setPadding(0, dp(8), 0, 0);
-        reg.addView(registro);
+        cuerpoReg.addView(registro);
 
         ScrollView sv = new ScrollView(this);
         sv.setBackgroundColor(FONDO);
@@ -181,10 +193,62 @@ public class Principal extends Activity {
         tinte(puntoConector, conectado ? VERDE : on ? AMBAR : TEXTO2);
         encender.setText(on ? "Apagar el puente" : "Encender el puente");
         registro.setText(Registro.texto().isEmpty() ? "Nada todavía." : Registro.texto());
+        String ultimaLinea = Registro.texto().isEmpty() ? "Nada todavía." : Registro.texto().split("\n", 2)[0];
+        resumenRegistro.setText(ultimaLinea);
         pintarIas();
         pintarModulos();
         pintarPermisos();
     }
+
+    // ---------- 1.7: tarjetas plegables ----------
+    /** Título de una tarjeta con su resumen (lo que se ve cuando está cerrada). */
+    private LinearLayout cabecera(String titulo, float sp, TextView resumen) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.addView(texto(titulo, sp, Color.WHITE, true));
+        c.addView(resumen);
+        return c;
+    }
+
+    /** Pone la cabecera tocable en `padre` y devuelve el cuerpo que se abre y se cierra. Se recuerda en ajustes. */
+    private LinearLayout plegable(LinearLayout padre, View cabecera, String clave, boolean abiertaPorDefecto) {
+        LinearLayout fila = new LinearLayout(this);
+        fila.setGravity(Gravity.CENTER_VERTICAL);
+        fila.addView(cabecera, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        TextView flecha = texto("", 18, TEXTO2, false);
+        flecha.setPadding(dp(8), 0, 0, 0);
+        fila.addView(flecha);
+        padre.addView(fila);
+        LinearLayout cuerpo = new LinearLayout(this);
+        cuerpo.setOrientation(LinearLayout.VERTICAL);
+        padre.addView(cuerpo);
+        cuerpos.put(clave, cuerpo);
+        flechas.put(clave, flecha);
+        mostrar(clave, Servicio.ajustes(this).getBoolean("abierta_" + clave, abiertaPorDefecto), false);
+        fila.setOnClickListener(v -> {
+            boolean abrir = cuerpo.getVisibility() != View.VISIBLE;
+            Servicio.ajustes(this).edit().putBoolean("abierta_" + clave, abrir).apply();
+            mostrar(clave, abrir, true);
+        });
+        presionable(fila);
+        return cuerpo;
+    }
+
+    private void mostrar(String clave, boolean abierta, boolean animar) {
+        LinearLayout cuerpo = cuerpos.get(clave);
+        if (cuerpo == null) return;
+        boolean antes = cuerpo.getVisibility() == View.VISIBLE;
+        cuerpo.setVisibility(abierta ? View.VISIBLE : View.GONE);
+        TextView f = flechas.get(clave);
+        if (f != null) f.setText(abierta ? "▴" : "▾");
+        if (animar && abierta && !antes) {
+            cuerpo.setAlpha(0f); cuerpo.setTranslationY(-dp(8));
+            cuerpo.animate().alpha(1f).translationY(0).setDuration(260).setInterpolator(new DecelerateInterpolator(2f)).start();
+        }
+    }
+
+    /** Abre una tarjeta porque algo necesita atención (sin cambiar lo que Nacho eligió). */
+    private void atencion(String clave) { mostrar(clave, true, false); }
 
     // ---------- 1.6: inteligencias artificiales ----------
     private void pintarIas() {
@@ -192,10 +256,24 @@ public class Principal extends Activity {
         String base = Servicio.ajustes(this).getString("conector", "").trim().replaceAll("/+$", "");
         JSONObject e = Ias.estado;
         if (e == null) {
+            resumenIas.setText("Sin conexión con el conector");
             listaIas.addView(ayuda("Enciende el puente para ver y manejar las IA. Cada IA (Claude, ChatGPT, Gemini…) se conecta con su propia sesión y tú la apruebas aquí."));
             return;
         }
         JSONArray pend = e.optJSONArray("pendientes");
+        // 1.7: resumen para la tarjeta cerrada (y se abre sola si hay una IA esperando aprobación)
+        java.util.List<String> activas = new java.util.ArrayList<>();
+        JSONArray pv = e.optJSONArray("proveedores");
+        for (int i = 0; pv != null && i < pv.length(); i++) {
+            JSONObject x = pv.optJSONObject(i);
+            if (x != null && x.optBoolean("activo") && x.optJSONArray("conexiones") != null && x.optJSONArray("conexiones").length() > 0) activas.add(x.optString("nombre"));
+        }
+        int esperando = 0;
+        for (int i = 0; pend != null && i < pend.length(); i++) if (pend.optJSONObject(i) != null && Ias.restanteMs(pend.optJSONObject(i)) > 0) esperando++;
+        resumenIas.setText((activas.isEmpty() ? "Ninguna activa" : String.join(", ", activas) + (activas.size() == 1 ? " activa" : " activas"))
+            + (esperando > 0 ? " · " + esperando + (esperando == 1 ? " esperando aprobación" : " esperando aprobación") : ""));
+        resumenIas.setTextColor(esperando > 0 ? AMBAR : TEXTO2);
+        if (esperando > 0) atencion("ias");
         for (int i = 0; pend != null && i < pend.length(); i++) {
             JSONObject p = pend.optJSONObject(i);
             if (p != null && Ias.restanteMs(p) > 0) listaIas.addView(solicitud(p), margen(12));
@@ -326,6 +404,9 @@ public class Principal extends Activity {
     private void pintarModulos() {
         listaModulos.removeAllViews();
         for (Modulos.Modulo m : Modulos.TODOS) listaModulos.addView(tarjetaModulo(m), margen(10));
+        int enLinea = 0, revisados = 0;
+        for (Modulos.Modulo m : Modulos.TODOS) { Modulos.Estado e = estados.get(m.id); if (e != null) { revisados++; if (e.nivel == Modulos.EN_LINEA) enLinea++; } }
+        resumenModulos.setText(revisados < Modulos.TODOS.length ? "Revisando…" : enLinea + " de " + Modulos.TODOS.length + " en línea");
     }
 
     private View tarjetaModulo(Modulos.Modulo m) {
@@ -424,8 +505,11 @@ public class Principal extends Activity {
     }
 
     // ---------- permisos ----------
+    private int faltan;   // permisos sin dar (para el resumen)
+
     private void pintarPermisos() {
         permisos.removeAllViews();
+        faltan = 0;
         boolean notif = Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
         permiso("Notificaciones", notif, this::pedirNotificaciones);
         permiso("Mostrar sobre otras apps", Settings.canDrawOverlays(this), () ->
@@ -437,9 +521,13 @@ public class Principal extends Activity {
             String red = "android.permission.ACCESS_LOCAL_NETWORK";
             permiso("Red local", checkSelfPermission(red) == PackageManager.PERMISSION_GRANTED, () -> requestPermissions(new String[] {red}, 2));
         }
+        resumenPermisos.setText(faltan == 0 ? "Todo listo" : faltan == 1 ? "Falta 1 permiso" : "Faltan " + faltan + " permisos");
+        resumenPermisos.setTextColor(faltan == 0 ? VERDE : AMBAR);
+        if (faltan > 0) atencion("permisos");
     }
 
     private void permiso(String nombre, boolean listo, Runnable pedir) {
+        if (!listo) faltan++;
         LinearLayout f = new LinearLayout(this);
         f.setGravity(Gravity.CENTER_VERTICAL);
         f.setPadding(0, dp(10), 0, 0);
