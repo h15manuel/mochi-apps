@@ -73,7 +73,8 @@ export function cuando(iso, ahora = new Date()) {
 export function terminos(buscar, nombres) {
   const lista = [buscar, ...(Array.isArray(nombres) ? nombres : [])]
     .map((x) => String(x || "").replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 60)).filter(Boolean);
-  return [...new Map(lista.map((x) => [x.toLowerCase(), x])).values()].slice(0, 6);
+  const vistos = new Set();
+  return lista.filter((x) => !vistos.has(x.toLowerCase()) && vistos.add(x.toLowerCase())).slice(0, 6);   // se queda la primera
 }
 
 /** Busca con varios nombres (apodo, título en español, inglés, japonés) y junta: el más nuevo primero. */
