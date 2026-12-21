@@ -104,6 +104,9 @@ Contexto para Claude Code: `claude-code/CLAUDE.md` (cópialo a `~/CLAUDE.md` en 
   arregla `worker/src/modulos/ytmusic.js`.
 
 ## Cambios
+- **Conector 1.7.3** (21/12/2026): el token de renovación ya no cambia en cada uso (se extiende 60 días): Gemini lo exige
+  para no desconectarse. Para Gemini, si no registra solo, se crea su cliente a mano (Client ID y secret en «Ajustes
+  adicionales» del diálogo, con su «URI de redireccionamiento»).
 - **1.6.1 + conector 1.7.2** (21/12/2026): se **eliminó el enlace antiguo** con clave en la dirección (ruta
   `/mcp/<MCP_KEY>`, su interruptor en la app y el secreto `MCP_KEY`). `configurar.sh` ya no lo genera.
 - **Conector 1.7.1** (21/12/2026): **regla de dispositivo** en las instrucciones del servidor (las reciben todas las IA).

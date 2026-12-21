@@ -43,6 +43,10 @@ test("flujo completo: registrar, aprobar en el celular, canjear con PKCE y usar 
   // renovar entrega tokens nuevos
   const t2 = await a.token(store, { grant_type: "refresh_token", client_id: cli.client_id, refresh_token: t.refresh_token });
   assert.ok(await a.revisarToken(store, t2.access_token));
+  // la renovación no cambia (Gemini lo exige) y sigue sirviendo
+  assert.equal(t2.refresh_token, t.refresh_token);
+  const t3 = await a.token(store, { grant_type: "refresh_token", client_id: cli.client_id, refresh_token: t.refresh_token });
+  assert.ok(await a.revisarToken(store, t3.access_token));
   // en la base no quedan tokens en claro
   assert.ok(![...store.m.keys()].some((k) => k.includes(t.access_token) || k.includes(t.refresh_token)));
 });

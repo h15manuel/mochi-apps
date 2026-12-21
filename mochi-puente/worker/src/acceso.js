@@ -8,7 +8,7 @@
 //   cli:<id>    cliente registrado {id, nombre, prov, uris, metodo, secreto_h, aprobado, creado, ultimo}
 //   sol:<id>    solicitud de acceso esperando al celular (5 min)
 //   cod:<hash>  código de autorización (2 min, un uso)
-//   tok:<hash>  token de acceso (1 h)      ref:<hash>  token de renovación (60 días, se cambia en cada uso)
+//   tok:<hash>  token de acceso (1 h)      ref:<hash>  token de renovación (60 días desde su último uso)
 //   prov:<id>   interruptores de cada IA {activo, teles}
 // Funciones puras sobre `store` (la API de storage del DO) para poder probarlas sin Cloudflare.
 
@@ -163,8 +163,11 @@ export async function decidir(store, id, ok, ahora = Date.now()) {
 }
 
 // ---------- tokens ----------
-async function emitir(store, cli, ahora) {
-  const acceso = "mpa_" + azar(32), renov = "mpr_" + azar(32);
+// renov: al renovar se devuelve el MISMO token de renovación con el plazo extendido (Gemini lo exige: «avoid rotating
+// the Refresh Token»; Claude y ChatGPT aceptan las dos formas). Solo el código de autorización crea uno nuevo.
+async function emitir(store, cli, ahora, renov = null) {
+  const acceso = "mpa_" + azar(32);
+  renov = renov || "mpr_" + azar(32);
   await store.put({ ["tok:" + await hash(acceso)]: { cid: cli.id, vence: ahora + VIDA.tok },
     ["ref:" + await hash(renov)]: { cid: cli.id, vence: ahora + VIDA.ref } });
   return { access_token: acceso, token_type: "Bearer", expires_in: VIDA.tok / 1000, refresh_token: renov, scope: "mochi" };
@@ -189,9 +192,7 @@ export async function token(store, f, ahora = Date.now()) {
     const k = "ref:" + await hash(f.refresh_token || "");
     const r = await store.get(k);
     if (!r || r.vence < ahora || r.cid !== cli.id) throw new ErrorOAuth("invalid_grant", "Renovación inválida o vencida");
-    // se cambia en cada uso; el viejo sirve 1 minuto más por si la IA reintenta el mismo pedido
-    await store.put(k, { ...r, vence: Math.min(r.vence, ahora + MIN) });
-    return emitir(store, cli, ahora);
+    return emitir(store, cli, ahora, f.refresh_token);   // el mismo, con 60 días más desde hoy
   }
   throw new ErrorOAuth("unsupported_grant_type", "Solo authorization_code y refresh_token");
 }
