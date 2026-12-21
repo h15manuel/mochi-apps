@@ -5,15 +5,15 @@ import { lim } from "../texto.js";
 
 export const herramientas = [
   { name: "buscar_videos", title: "Buscar videos de YouTube",
-    description: "Busca videos en YouTube (no música de Mochy): videos de creadores, tutoriales, trailers, etc. Devuelve ids para abrir con abrir_video.",
+    description: "Busca videos en YouTube (no música de Mochy): videos de creadores, tutoriales, trailers, etc. Devuelve ids para abrir con abrir_video (celular) o youtube_tele (tele).",
     inputSchema: { type: "object", required: ["texto"], properties: { texto: { type: "string" }, limite: { type: "integer", minimum: 1, maximum: 15, default: 6 } } },
     annotations: { readOnlyHint: true } },
   { name: "abrir_video", title: "Abrir un video en Mochi Tube",
-    description: "Abre un video de YouTube en el celular de Nacho; lo abre Mochi Tube. Acepta el id del video (de buscar_videos) o un enlace de YouTube. Para música, mejor reproducir en Mochy Music.",
+    description: "Abre un video de YouTube en el CELULAR de Nacho, con Mochi Tube. Acepta el id del video (de buscar_videos) o un enlace de YouTube. Para la tele usa youtube_tele; para música, reproducir (Mochy Music).",
     inputSchema: { type: "object", required: ["video"], properties: { video: { type: "string", description: "Id de 11 caracteres o enlace de YouTube." } } } },
 ];
 
-export const instrucciones = "Mochi Tube: para videos de YouTube (no música) usa buscar_videos y abrir_video.";
+export const instrucciones = "Mochi Tube (celular): para videos de YouTube (no música) usa buscar_videos y abrir_video.";
 
 export async function usar(nombre, a, ctx) {
   switch (nombre) {

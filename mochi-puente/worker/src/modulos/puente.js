@@ -1,10 +1,10 @@
 // Módulo base: el estado del puente y de cada módulo en el celular.
 export const herramientas = [
   { name: "estado_puente", title: "Estado del puente",
-    description: "Dice si el celular está conectado y qué módulos (apps) están en línea: Mochy Music, Mochi Tube. Úsala si algo falla o si Nacho pregunta si el puente anda.",
+    description: "Dice si el celular está conectado y qué módulos (apps) están en línea: Mochy Music, Mochi Tube y Mochi TV (teles). Úsala si algo falla o si Nacho pregunta si el puente anda. Las teles conectadas directo se ven con teles.",
     inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
 ];
-export const instrucciones = "Si una herramienta falla, revisa estado_puente.";
+export const instrucciones = "Si una herramienta del celular falla, revisa estado_puente.";
 export async function usar(nombre, a, ctx) {
   if (nombre !== "estado_puente") return undefined;
   let d;

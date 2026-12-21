@@ -71,7 +71,7 @@ export const herramientas = [
     inputSchema: { type: "object", required: ["texto"], properties: { texto: { type: "string" }, limite: { type: "integer", minimum: 1, maximum: 100, default: 20 } } }, annotations: leer },
 ];
 
-export const instrucciones = "Mochy Music: para 'ponme algo que me guste' cruza mis_favoritas y mas_escuchadas; para 'mi favorita de X' usa mas_escuchadas con artista; " +
+export const instrucciones = "Mochy Music (celular; en la tele, musica_tele con los mismos ids): para 'ponme algo que me guste' cruza mis_favoritas y mas_escuchadas; para 'mi favorita de X' usa mas_escuchadas con artista; " +
   "para 'lo más popular de X' usa canciones_top_artista. Pon una canción al tiro con reproducir y completa la cola después, mientras suena. " +
   "Para contar curiosidades de la canción, mira que_suena y busca el resto en internet.";
 

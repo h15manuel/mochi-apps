@@ -14,9 +14,9 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "3.5.1";
+    static final String VERSION = "3.6.0";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
-    static final int PROTO = 15;
+    static final int PROTO = 16;
     final Store store;
     final Twitch twitch;
     final Kick kick;
@@ -819,7 +819,8 @@ final class Core {
                 String url = alarmUrl();
                 if (!url.isEmpty()) {
                     String app = Device.appFor(url);
-                    String name = Device.YT_MUSIC.equals(app) ? "YouTube Music" : Device.PLUTO.equals(app) ? "Pluto TV" : "YouTube";
+                    String tgt = device.target(url);
+                    String name = Device.appName(tgt != null ? tgt : app);
                     String err = device.openAndPlay(url);
                     result = err == null ? "TV encendida con " + name : name + ": " + err;
                 } else {
@@ -866,7 +867,8 @@ final class Core {
                     String url = alarmUrl();
                     if (!url.isEmpty()) {
                         String app = Device.appFor(url);
-                        String name = Device.YT_MUSIC.equals(app) ? "YouTube Music" : Device.PLUTO.equals(app) ? "Pluto TV" : "YouTube";
+                        String tgt = device.target(url);
+                        String name = Device.appName(tgt != null ? tgt : app);
                         String err = device.openAndPlay(url);
                         result = err == null ? name + " quedó abierto (sin prender la tele)" : name + ": " + err;
                     } else {
@@ -1080,7 +1082,7 @@ final class Core {
      * instalar, ajustes, la llave ni el núcleo (docs/NUCLEO-MOCHI-HIJA.md, 3.7). «shot» lo atienden Lan y Telegram.
      */
     static final java.util.Set<String> PUENTE_OK = new java.util.HashSet<>(java.util.Arrays.asList(
-            "state", "open", "open_kick", "open_url", "open_app", "apps", "search", "key", "tv_on", "tv_off", "tv_volume",
+            "state", "open", "open_kick", "open_url", "open_app", "apps", "search", "pluto_find", "key", "tv_on", "tv_off", "tv_volume",
             "media_volume", "brightness", "toggle", "resume_auto", "shot"));
 
     /**
@@ -1088,14 +1090,8 @@ final class Core {
      * El origen es este método, no un campo del JSON: lo que llega por el WebSocket nunca puede decir que es Mamá.
      */
     static final java.util.Set<String> PUENTE_DIRECTO_OK = new java.util.HashSet<>(java.util.Arrays.asList(
-            "state", "open", "open_kick", "open_url", "open_app", "apps", "search", "tv_on", "tv_off", "tv_volume",
+            "state", "open", "open_kick", "open_url", "open_app", "apps", "search", "pluto_find", "tv_on", "tv_off", "tv_volume",
             "media_volume", "brightness", "toggle", "resume_auto"));
-    /** Pantallas donde Claude no abre nada encima (instalar, permisos, ajustes, el aviso de ADB). */
-    private static final java.util.Set<String> PANTALLA_SENSIBLE = new java.util.HashSet<>(java.util.Arrays.asList(
-            "com.android.vending", "com.android.packageinstaller", "com.google.android.packageinstaller",
-            "com.android.settings", "com.android.tv.settings", "com.android.permissioncontroller",
-            "com.google.android.permissioncontroller", "com.android.systemui"));
-
     JSONObject actionDirecto(String name, JSONObject a) throws Exception {
         if (!store.cfg.optBoolean("claude", true)) throw new SecurityException("Mochi TV no deja que Claude maneje esta tele");
         if (!puente.permitido()) throw new SecurityException("Sin permiso vigente de Mochi TV");
@@ -1115,9 +1111,10 @@ final class Core {
                 throw new IllegalArgumentException("Solo enlaces https normales");
             a.put("url", uri.toString());
         }
-        String fg = name.startsWith("open") ? device.foreground() : "";
-        if (name.startsWith("open") && (fg == null || PANTALLA_SENSIBLE.contains(fg)))   // si no se sabe qué hay en pantalla, no se abre
-            throw new SecurityException("La tele está en una pantalla delicada (ajustes, instalador o permisos): no abro nada encima");
+        if (name.startsWith("open")) {   // 3.6: Device.sensitiveScreen (el launcher ya no da falso positivo)
+            String delicada = device.sensitiveScreen();
+            if (delicada != null) throw new SecurityException(delicada);
+        }
         if (!name.equals("state")) Log.i("PUENTE", "Orden de Claude por el Puente directo: " + name);
         JSONObject limpio = new JSONObject(a.toString());
         limpio.remove("_via");
@@ -1212,6 +1209,11 @@ final class Core {
                 String q = a.optString("q").trim();
                 return new JSONObject().put("results", q.isEmpty() ? new JSONArray() : twitch.search(q.length() > 40 ? q.substring(0, 40) : q));
             }
+            case "pluto_find": {   // 3.6: canales de Pluto TV por nombre (la lista depende del país: la busca la tele)
+                String q = a.optString("q").trim();
+                if (q.isEmpty() || q.length() > 60) throw new IllegalArgumentException("Dime qué canal buscar (hasta 60 letras)");
+                return new JSONObject().put("results", PlutoFind.find(q, Math.max(1, Math.min(10, a.optInt("limit", 8)))));
+            }
             case "apps": return new JSONObject().put("apps", apps.list("music".equals(a.optString("kind"))))
                     .put("free_mb", new android.os.StatFs("/data").getAvailableBytes() >> 20);
             case "app_info": return new JSONObject().put("app", apps.info(Apps.checkPkg(a.optString("package"))));
@@ -1282,7 +1284,18 @@ final class Core {
                 java.util.regex.Matcher km = java.util.regex.Pattern.compile("^https?://(?:www\\.)?kick\\.com/([A-Za-z0-9_-]{2,40})/?(?:[?#].*)?$").matcher(url);
                 if (km.find()) return action("open_kick", new JSONObject().put("channel", km.group(1)));
                 String app = Device.appFor(url);
-                if (app == null) throw new IllegalArgumentException("Ese enlace no es de YouTube, YouTube Music, Twitch ni Pluto TV");
+                if (app == null) throw new IllegalArgumentException("Ese enlace no es de YouTube, YouTube Music, Twitch, Pluto TV ni Telegram");
+                if (!app.equals(Device.TWITCH)) {
+                    // 3.6: se revisa ANTES de contestar: si ninguna app de la tele recibe el enlace, es un error (no «Abriendo…»)
+                    String bad = Device.linkProblem(url);
+                    if (bad != null) throw new IllegalArgumentException(bad);
+                }
+                final String target = app.equals(Device.TWITCH) ? Device.TWITCH : device.target(url);
+                if (target == null) {
+                    StringBuilder faltan = new StringBuilder();
+                    for (String c : Device.candidates(app)) faltan.append(faltan.length() == 0 ? "" : " ni ").append(Device.appName(c));
+                    throw new IllegalArgumentException("Ninguna app de la tele abre ese enlace (no está " + faltan + ")");
+                }
                 pauseForManualUse();
                 if (app.equals(Device.TWITCH)) {
                     java.util.regex.Matcher m = java.util.regex.Pattern.compile("twitch\\.tv/([A-Za-z0-9_]{1,25})").matcher(url);
@@ -1293,9 +1306,9 @@ final class Core {
                 pool.execute(() -> {
                     String err;
                     synchronized (device.lock) { err = device.openAndPlay(url); }
-                    result(err == null ? "▶️ Enlace abierto en la tele" : "⚠️ " + err);
+                    result(err == null ? "▶️ Enlace abierto en " + Device.appName(target) : "⚠️ " + err);
                 });
-                return new JSONObject().put("message", "▶️ Abriendo el enlace en la tele…");
+                return new JSONObject().put("message", "▶️ Abriendo en " + Device.appName(target) + "…").put("app", target);
             }
             default: throw new IllegalArgumentException("acción desconocida");
         }
@@ -1422,14 +1435,15 @@ final class Core {
                     org.json.JSONArray daysIn = a.getJSONArray(k), daysOut = new org.json.JSONArray();
                     java.util.Set<Integer> daySet = new java.util.TreeSet<>();
                     for (int i = 0; i < daysIn.length(); i++) { int dd = daysIn.getInt(i); if (dd < 1 || dd > 7) throw new IllegalArgumentException("Día inválido"); daySet.add(dd); }
-                    if (daySet.isEmpty()) throw new IllegalArgumentException("Elegí al menos un día (o apagá el despertador)");
+                    if (daySet.isEmpty()) throw new IllegalArgumentException("Elige al menos un día (o apaga el despertador)");
                     for (int dd : daySet) daysOut.put(dd);
                     store.setCfg(k, daysOut);
                     break;
                 }
                 case "alarm_url": {
                     String u = String.valueOf(v).trim();
-                    if (!u.isEmpty() && (Device.appFor(u) == null || Device.TWITCH.equals(Device.appFor(u))))
+                    String fam = u.isEmpty() ? null : Device.appFor(u);
+                    if (!u.isEmpty() && (fam == null || Device.TWITCH.equals(fam) || Device.TMPLAYER.equals(fam) || Device.linkProblem(u) != null))
                         throw new IllegalArgumentException("El despertador acepta enlaces de YouTube, YouTube Music o Pluto TV");
                     store.setCfg("alarm_url", u);
                     store.setCfg("alarm_youtube_url", "");

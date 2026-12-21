@@ -39,6 +39,8 @@ final class Device {
         KEYS.put("play_pause", new int[]{85}); KEYS.put("media_next", new int[]{87}); KEYS.put("media_previous", new int[]{88});
     }
     private static final Pattern TOP = Pattern.compile("topResumedActivity=ActivityRecord\\{\\S+ u\\d+ ([A-Za-z0-9_.]+)/([A-Za-z0-9_.$]+)");
+    private static final Pattern TOP_ALT = Pattern.compile("ResumedActivity[:=] ?ActivityRecord\\{\\S+ u\\d+ ([A-Za-z0-9_.]+)/([A-Za-z0-9_.$]+)");
+    private static final Pattern FOCUS = Pattern.compile("mCurrentFocus=Window\\{\\S+ u\\d+ ([A-Za-z0-9_.]+)/([A-Za-z0-9_.$]+)");
     private static final Pattern TEMP = Pattern.compile("mValue=([0-9.]+), mType=-?\\d+, mName=([A-Za-z0-9_]+)");
     private final Context ctx;
     private Store store;
@@ -101,11 +103,58 @@ final class Device {
     }
 
     String foreground() {
-        Shell.Result r = Shell.run("dumpsys activity activities | grep -m1 topResumedActivity", 8);
-        Matcher m = TOP.matcher(r.text());
-        if (!m.find()) return null;
-        if (m.group(1).equals("com.mochi.twitch.tele") && m.group(2).endsWith("TwitchWeb")) return TWITCH_WEB;
-        return m.group(1);
+        String[] t = top();
+        if (t == null) return null;
+        if (t[0].equals("com.mochi.twitch.tele") && t[1].endsWith("TwitchWeb")) return TWITCH_WEB;
+        return t[0];
+    }
+
+    /**
+     * {paquete, actividad} en primer plano, o null si no se sabe. 3.6: si «topResumedActivity» no aparece (algunas
+     * teles con Android 11 no lo escriben en ciertas pantallas, p. ej. el inicio), se prueba con «ResumedActivity» y
+     * con la ventana enfocada. Donde lo primero ya funcionaba, el resultado es el mismo de antes.
+     */
+    String[] top() {
+        Matcher m = TOP.matcher(Shell.run("dumpsys activity activities | grep -m1 topResumedActivity", 8).text());
+        if (m.find()) return new String[]{m.group(1), m.group(2)};
+        m = TOP_ALT.matcher(Shell.run("dumpsys activity activities | grep -m1 -E 'ResumedActivity[:=] ?ActivityRecord'", 8).text());
+        if (m.find()) return new String[]{m.group(1), m.group(2)};
+        m = FOCUS.matcher(Shell.run("dumpsys window | grep -m1 mCurrentFocus", 8).text());
+        if (m.find()) return new String[]{m.group(1), m.group(2)};
+        return null;
+    }
+
+    /** Pantallas donde nada se abre encima: instalar, permisos, ajustes. */
+    private static final java.util.Set<String> SENSITIVE = new java.util.HashSet<>(java.util.Arrays.asList(
+            "com.android.vending", "com.android.packageinstaller", "com.google.android.packageinstaller",
+            "com.android.settings", "com.android.tv.settings", "com.android.permissioncontroller",
+            "com.google.android.permissioncontroller"));
+    /** De systemui solo los avisos que piden permiso (ADB, USB, grabar la pantalla, sensores); lo demás es parte de la tele. */
+    private static final Pattern SYSTEMUI_SENSITIVE = Pattern.compile("(?i)debugging|permission|projection|usb|confirm|sensor");
+
+    /**
+     * 3.6: ¿hay en pantalla algo sobre lo que Claude no debe abrir nada? Devuelve el motivo o null.
+     * Antes bastaba «systemui» o no saber qué había para bloquear: con la TCL en su inicio daba falsos positivos.
+     * Ahora: el launcher nunca es delicado; con la tele dormida no hay nada que tapar; de systemui solo los avisos
+     * de permiso; y si de verdad no se sabe qué hay con la pantalla prendida, se sigue negando (más vale no abrir).
+     */
+    String sensitiveScreen() {
+        String[] t = top();
+        if (t == null) return awake() ? "No pude saber qué hay en la pantalla de la tele: no abro nada encima" : null;
+        if (t[0].equals(homePackage())) return null;
+        boolean bad = SENSITIVE.contains(t[0])
+                || (t[0].equals("com.android.systemui") && SYSTEMUI_SENSITIVE.matcher(t[1]).find());
+        return bad ? "La tele está en una pantalla delicada (" + t[0] + "): no abro nada encima" : null;
+    }
+
+    /** El launcher de la tele (paquete que atiende INICIO), o "" si no se sabe. */
+    String homePackage() {
+        try {
+            ResolveInfo r = ctx.getPackageManager().resolveActivity(
+                    new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY);
+            String p = r == null || r.activityInfo == null ? "" : r.activityInfo.packageName;
+            return "android".equals(p) ? "" : p;   // «android» = el selector: no hay uno predeterminado
+        } catch (Exception e) { return ""; }
     }
 
     /** ¿El aparato está despierto (no suspendido ni con el protector de pantalla)? */
@@ -193,16 +242,36 @@ final class Device {
 
     private byte[] screenshotPng() throws Exception {
         synchronized (lock) {
+            String why = "";
             for (int i = 0; i < 2; i++) {
                 Shell.Result r = Shell.run("screencap -p", 25);
-                if (r.code == 0 && pngIntact(r.out)) return r.out;
-                Log.w("CAPTURA", "directa dañada o fallida (rc=" + r.code + ", " + r.out.length + " bytes)");
+                // 3.6: algunas teles escriben un aviso por la salida antes del PNG: se busca la firma y se corta ahí
+                byte[] png = r.code == 0 ? fromPngSignature(r.out) : null;
+                if (pngIntact(png)) return png;
+                why = "rc=" + r.code + ", " + r.out.length + " bytes" + (r.out.length > 0 && png == null ? ", sin PNG" : "");
+                Log.w("CAPTURA", "directa dañada o fallida (" + why + ", llave " + Shell.mode() + ")");
             }
             Shell.Result r = Shell.run("screencap -p | base64", 30);   // respaldo
-            byte[] png = Base64.decode(r.text().replaceAll("[^A-Za-z0-9+/=]", ""), Base64.DEFAULT);
+            String b64 = r.text().replaceAll("[^A-Za-z0-9+/=]", "");
+            int at = b64.indexOf("iVBORw0KGgo");   // «\x89PNG\r\n\x1a\n» en base64
+            byte[] png = at < 0 ? null : Base64.decode(b64.substring(at), Base64.DEFAULT);
             if (pngIntact(png)) return png;
-            throw new Exception("La captura llegó dañada");
+            Log.w("CAPTURA", "respaldo base64 tampoco sirvió (rc=" + r.code + ", " + b64.length() + " letras)");
+            // el motivo va en el error para poder arreglarlo sin el registro (no lleva nada privado)
+            throw new Exception("La captura llegó dañada (" + why + ", llave " + Shell.modeText() + ")");
         }
+    }
+
+    /** Desde la firma PNG (puede venir texto antes); null si no aparece en los primeros 64 kB. */
+    static byte[] fromPngSignature(byte[] d) {
+        if (d == null) return null;
+        int lim = Math.min(d.length - 8, 65536);
+        for (int i = 0; i <= lim; i++) {
+            if ((d[i] & 0xff) == 0x89 && d[i + 1] == 'P' && d[i + 2] == 'N' && d[i + 3] == 'G' && d[i + 4] == '\r' && d[i + 5] == '\n') {
+                return i == 0 ? d : java.util.Arrays.copyOfRange(d, i, d.length);
+            }
+        }
+        return null;
     }
 
     /** Tamaño de la última captura cruda (para reservar la memoria justa la próxima vez). */
@@ -234,14 +303,21 @@ final class Device {
     /** Formato de «screencap» sin -p: ancho, alto, formato (1 = RGBA_8888) [y espacio de color], luego los píxeles. */
     static byte[] rawToJpeg(byte[] d, int n, int maxW) {
         if (d == null || n < 16) return null;
-        java.nio.ByteBuffer hb = java.nio.ByteBuffer.wrap(d, 0, 16).order(java.nio.ByteOrder.LITTLE_ENDIAN);
-        int w = hb.getInt(0), h = hb.getInt(4), f = hb.getInt(8);
-        if (w <= 0 || h <= 0 || w > 4096 || h > 4096 || f != 1) return null;
+        // 3.6: el encabezado normalmente está al principio, pero algunas teles escriben un aviso antes: se busca dónde
+        // empieza (ancho, alto y formato que cuadren exacto con el largo). Formatos: 1 RGBA, 2 RGBX, 5 BGRA.
+        java.nio.ByteBuffer hb = java.nio.ByteBuffer.wrap(d, 0, n).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        int w = 0, h = 0, f = 0, head = -1;
+        for (int o = 0; o <= Math.min(4096, n - 16) && head < 0; o++) {
+            int ww = hb.getInt(o), hh = hb.getInt(o + 4), ff = hb.getInt(o + 8);
+            if (ww <= 0 || hh <= 0 || ww > 4096 || hh > 4096 || (ff != 1 && ff != 2 && ff != 5)) continue;
+            long rest = (long) n - o - (long) ww * hh * 4;
+            if (rest == 12 || rest == 16) { w = ww; h = hh; f = ff; head = (int) (o + rest); }
+        }
+        if (head < 0) return null;
         int px = w * h * 4;
-        int head = n - px;
-        if (head != 12 && head != 16) return null;
         rawHint = n;
         System.arraycopy(d, head, d, 0, px);   // los píxeles al principio, sin otro arreglo de 8 MB
+        if (f == 5) for (int i = 0; i < px; i += 4) { byte t = d[i]; d[i] = d[i + 2]; d[i + 2] = t; }   // BGRA → RGBA
         android.graphics.Bitmap b = null;
         try {
             b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
@@ -300,18 +376,82 @@ final class Device {
 
     static final String YT_MUSIC = "com.google.android.youtube.tvmusic";
     static final String PLUTO = "tv.pluto.android";
+    /** 3.6: SmartTube (código abierto). En la TCL no hay YouTube oficial: los enlaces de YouTube van aquí primero. */
+    static final String SMARTTUBE = "org.smarttube.stable";
+    /** 3.6: Mochy Music en la tele (enlaces music.youtube.com/watch?v=…). */
+    static final String MOCHY = "com.mochy.mochymusic";
+    /** 3.6: TMPlayer, reproduce los videos de posts de Telegram (t.me/<canal>/<n>). */
+    static final String TMPLAYER = "com.tmplayer";
+    /** Post de Telegram con número: t.me/<canal>/<n> o t.me/c/<id>/<n> (nada de invitaciones, bots ni «joinchat»). */
+    private static final Pattern TG_POST = Pattern.compile("^/(?:c/\\d{1,20}|s/[A-Za-z0-9_]{4,32}|[A-Za-z0-9_]{4,32})/\\d{1,12}/?$");
 
-    /** Qué app abre un enlace: YouTube, YouTube Music, Pluto TV o Twitch. null si no se reconoce. */
+    /**
+     * Qué tipo de enlace es (la familia): YouTube, YouTube Music, Pluto TV, Twitch o Telegram. null si no se reconoce.
+     * Sirve para etiquetas y validar; la app que de verdad lo abre la elige {@link #target}.
+     */
     static String appFor(String url) {
         try {
             java.net.URI u = new java.net.URI(url);
-            String h = u.getHost() == null ? "" : u.getHost().toLowerCase();
+            String h = u.getHost() == null ? "" : u.getHost().toLowerCase(java.util.Locale.ROOT);
             if (!"https".equals(u.getScheme()) && !"http".equals(u.getScheme())) return null;
             if (h.equals("music.youtube.com")) return YT_MUSIC;
             if (inDomain(h, "youtube.com") || h.equals("youtu.be")) return YOUTUBE;
             if (inDomain(h, "pluto.tv")) return PLUTO;
             if (inDomain(h, "twitch.tv")) return TWITCH;
+            if (h.equals("t.me") || h.equals("telegram.me")) return TMPLAYER;
         } catch (Exception ignored) { }
+        return null;
+    }
+
+    /** Apps que pueden abrir cada familia, en orden de preferencia. */
+    static String[] candidates(String family) {
+        if (YOUTUBE.equals(family)) return new String[]{SMARTTUBE, YOUTUBE};
+        if (YT_MUSIC.equals(family)) return new String[]{MOCHY, YT_MUSIC};
+        if (family == null) return new String[0];
+        return new String[]{family};
+    }
+
+    /** Nombre para mostrar de las apps de enlaces. */
+    static String appName(String pkg) {
+        if (SMARTTUBE.equals(pkg)) return "SmartTube";
+        if (YOUTUBE.equals(pkg)) return "YouTube";
+        if (MOCHY.equals(pkg)) return "Mochy Music";
+        if (YT_MUSIC.equals(pkg)) return "YouTube Music";
+        if (PLUTO.equals(pkg)) return "Pluto TV";
+        if (TWITCH.equals(pkg)) return "Twitch";
+        if (TMPLAYER.equals(pkg)) return "TMPlayer";
+        return pkg;
+    }
+
+    /** ¿Esa app está instalada y acepta el enlace? (Android lo resuelve sin abrir nada) */
+    boolean accepts(String pkg, String url) {
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).setPackage(pkg);
+            return !ctx.getPackageManager().queryIntentActivities(i, 0).isEmpty();
+        } catch (Exception e) { return false; }
+    }
+
+    /**
+     * La app de esta tele que abre el enlace (3.6): la primera de {@link #candidates} que esté instalada y lo acepte.
+     * null si ninguna (así se avisa el error en vez de decir «Abriendo…»).
+     */
+    String target(String url) {
+        for (String p : candidates(appFor(url))) if (accepts(p, url)) return p;
+        return null;
+    }
+
+    /** Revisa el enlace antes de abrirlo. Devuelve el motivo si no se puede, o null si está bien. */
+    static String linkProblem(String url) {
+        String fam = appFor(url);
+        if (fam == null) return "Ese enlace no es de YouTube, YouTube Music, Twitch, Pluto TV ni Telegram";
+        try {
+            java.net.URI u = new java.net.URI(url);
+            String path = u.getRawPath() == null ? "" : u.getRawPath();
+            if (PLUTO.equals(fam) && path.matches("(?i).*/live-tv/.+") && !path.matches("(?i).*/live-tv/[0-9a-f]{24}.*"))
+                return "Pluto TV solo abre canales por id (24 letras y números): por nombre muestra la pantalla de crear cuenta. Busca el id con pluto_find";
+            if (TMPLAYER.equals(fam) && !TG_POST.matcher(path).matches())
+                return "De Telegram solo se abren posts con video (t.me/<canal>/<número>)";
+        } catch (Exception e) { return "Enlace inválido"; }
         return null;
     }
 
@@ -328,24 +468,30 @@ final class Device {
     /**
      * Abre un enlace y se asegura de que arranque: si YouTube muestra «¿Quién está mirando?»
      * (o cualquier pantalla que frene la reproducción), elige la cuenta marcada y vuelve a pedir el enlace.
+     * 3.6: la app la elige {@link #target} (SmartTube antes que YouTube, Mochy antes que YouTube Music, TMPlayer para t.me).
      */
     String openAndPlay(String url) {
-        String pkg = appFor(url);
-        if (pkg == null) return "Ese enlace no es de YouTube, YouTube Music, Pluto TV ni Twitch";
+        String bad = linkProblem(url);
+        if (bad != null) return bad;
+        String pkg = target(url);
+        if (pkg == null) return "Ninguna app de la tele abre ese enlace";
         if (pkg.equals(PLUTO)) return openPluto(url);
-        if (!openUrl(url, pkg)) return "Android no aceptó abrir el enlace";
+        if (!openUrl(url, pkg)) return "Android no aceptó abrir el enlace en " + appName(pkg);
+        // solo la app oficial de YouTube muestra «¿Quién está mirando?»; en las otras, Aceptar podría pausar o elegir otra cosa
+        boolean officialYt = pkg.startsWith("com.google.android.youtube");
         for (int attempt = 0; attempt < 3; attempt++) {
             for (int i = 0; i < 6; i++) {
                 Core.sleep(2000);
                 if (playing(pkg)) return null;
             }
             if (!pkg.equals(foreground())) { openUrl(url, pkg); continue; }
+            if (!officialYt) break;
             Log.i("ENLACE", "No arrancó: elijo la cuenta/opción marcada y lo pido de nuevo");
             Shell.run("input keyevent 23", 5);   // Aceptar sobre la cuenta seleccionada
             Core.sleep(2500);
             openUrl(url, pkg);
         }
-        return pkg.equals(PLUTO) ? null : "Lo abrí, pero no empezó a reproducirse";
+        return "Lo abrí en " + appName(pkg) + ", pero no empezó a reproducirse";
     }
 
     /**
@@ -358,7 +504,7 @@ final class Device {
         // Formato probado: https://pluto.tv/live-tv/<id de 24> (sin /en/ ni /latam/; por nombre no funciona)
         java.util.regex.Matcher id = java.util.regex.Pattern.compile("(?i)live-tv/([0-9a-f]{24})").matcher(url);
         if (id.find()) url = "https://pluto.tv/live-tv/" + id.group(1).toLowerCase();
-        boolean channel = url.matches("(?i).*/live-tv/[^/?#]+.*");
+        boolean channel = url.matches("(?i).*/live-tv/[0-9a-f]{24}.*");   // 3.6: por nombre nunca (muestra «crear cuenta»)
         if (!PLUTO.equals(foreground())) {
             if (!launch(PLUTO)) return "No pude abrir Pluto TV";
             for (int i = 0; i < 15 && !PLUTO.equals(foreground()); i++) Core.sleep(1000);

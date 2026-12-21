@@ -1,5 +1,15 @@
 # Cambios de Mochi TV
 
+## 5.6 (proto 16)
+
+Para Mochi Hija 3.6 (apps de la TCL por enlace). Funciona igual con una Hija 3.5.
+
+- **Mochi Player en «Apps que Claude puede abrir»** ahora es `com.mochi.player` (antes `com.casita.player`, el paquete
+  viejo). Las listas ya guardadas se corrigen solas; el boleto siguiente ya lleva el paquete nuevo.
+- Se suma **TMPlayer** (`com.tmplayer`) a la lista base de apps que Claude puede abrir.
+- **Pluto TV por nombre (Mochi Puente):** Mochi TV contesta `pluto_find` con su lista de Pluto (la misma del
+  despertador), así Claude abre el canal por id y no por nombre (por nombre Pluto muestra «crear cuenta»).
+
 ## 5.5 (proto 15)
 
 - **Claude directo (Mochi Puente), en prueba.** Ajustes → «Claude directo»: la tele se conecta sola a Mochi Puente y

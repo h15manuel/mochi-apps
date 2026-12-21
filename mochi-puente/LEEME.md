@@ -73,6 +73,17 @@ Contexto para Claude Code: `claude-code/CLAUDE.md` (cópialo a `~/CLAUDE.md` en 
   arregla `worker/src/modulos/ytmusic.js`.
 
 ## Cambios
+- **Conector 1.3.0** (21/12/2026, revisión del 20/12; solo Cloudflare, la app del celular no cambia):
+  - **Una herramienta por comando de la tele**, con descripción clara y las instrucciones del servidor, para que
+    cualquier cliente MCP (Claude, ChatGPT u otro) sepa usarlas sin explicarle nada: `abrir_app_tele`, `twitch_tele`,
+    `kick_tele`, `youtube_tele`, `musica_tele`, `buscar_pluto`, `pluto_tele`, `telegram_tele` (más las de antes;
+    `abrir_en_tele` queda como forma general).
+  - `youtube_tele` → **SmartTube** por enlace: video por id, búsqueda (`results?search_query=`) y «buscar y poner el
+    primero» (`&method=play`). `musica_tele` → **Mochy Music** en la tele (`music.youtube.com/watch?v=<id>`).
+    `telegram_tele` → **TMPlayer** con posts `t.me/<canal>/<n>`. **Pluto TV siempre por id**: con un nombre se busca
+    (`pluto_find` en la tele, que está en Chile; si la Hija es vieja, Mochi TV en el celular) y, si hay varios, se pide elegir.
+  - Si ninguna app de la tele recibe el enlace, la tele responde error y el conector lo devuelve tal cual (necesita Mochi
+    Hija 3.6). Pruebas nuevas en `worker/test/tele.test.js`.
 - **1.3** — Módulo **Mochi TV**: Claude maneja las teles (`teles`, `estado_tele`, `captura_tele`, `abrir_en_tele`,
   `apps_tele`, `tecla_tele`, `volumen_tele`, `encender_tele`, `apagar_tele`, `automatico_tele`). Mochi Puente le pasa cada
   pedido a Mochi TV 5.3 (proveedor protegido con permiso de firma: solo apps con la llave `mochi`), que lo manda a la tele

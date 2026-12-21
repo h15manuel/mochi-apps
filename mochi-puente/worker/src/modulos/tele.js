@@ -2,40 +2,95 @@
 //  • directo (1.2): la tele está conectada sola a Cloudflare con un boleto firmado por Mochi TV (docs/PUENTE-DIRECTO.md).
 //    Solo comandos: nada de teclas ni capturas por este camino.
 //  • celular: Mochi Puente → Mochi TV → la tele, por Wi-Fi o Telegram (como antes). Respaldo cuando no hay directo.
+import { buscarCanciones } from "./ytmusic.js";
+import { lim } from "../texto.js";
 // Lista cerrada de uso diario: Mochi TV y la Hija la vuelven a revisar. Nunca claves, vincular, instalar ni ajustes.
 const TECLAS = ["home", "back", "up", "down", "left", "right", "select", "volume_up", "volume_down", "mute", "play_pause", "media_next", "media_previous"];
-const tele = { tele: { type: "string", description: "Nombre de la tele (de la herramienta teles). Si no se da, la tele por defecto." } };
+const tele = { tele: { type: "string", description: "Nombre de la tele (de la herramienta teles). Si no se da, se usa la tele por defecto." } };
 // lo que se puede pedir por el camino directo (la Hija lo vuelve a filtrar con PUENTE_DIRECTO_OK)
-const DIRECTO_OK = new Set(["state", "open", "open_kick", "open_url", "open_app", "apps", "tv_on", "tv_off", "tv_volume", "media_volume", "brightness", "toggle", "resume_auto"]);
+const DIRECTO_OK = new Set(["state", "open", "open_kick", "open_url", "open_app", "apps", "pluto_find", "tv_on", "tv_off", "tv_volume", "media_volume", "brightness", "toggle", "resume_auto"]);
+const YT_ID = /^[A-Za-z0-9_-]{11}$/;
+const PLUTO_ID = /^[0-9a-f]{24}$/i;
+// post de Telegram con número (igual que la Hija): t.me/<canal>/<n>, t.me/c/<id>/<n> o t.me/s/<canal>/<n>
+const TG_POST = /^https:\/\/(?:t|telegram)\.me\/(?:c\/\d{1,20}|s\/[A-Za-z0-9_]{4,32}|[A-Za-z0-9_]{4,32})\/\d{1,12}\/?(?:\?[A-Za-z0-9_=&-]{0,60})?$/;
+const leer = { readOnlyHint: true };
 
 export const herramientas = [
-  { name: "teles", title: "Ver las teles", description: "Lista las teles: las conectadas directo (y cuál es la por defecto) y las que maneja Mochi TV desde el celular.",
-    inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true } },
-  { name: "estado_tele", title: "Estado de una tele", description: "Cómo está una tele: qué directo tiene, automático, temperatura, memoria, llave y versión de Mochi Hija.",
-    inputSchema: { type: "object", properties: { ...tele } }, annotations: { readOnlyHint: true } },
-  { name: "captura_tele", title: "Captura de la tele", description: "Foto de lo que muestra la tele ahora.",
-    inputSchema: { type: "object", properties: { ...tele } }, annotations: { readOnlyHint: true } },
-  { name: "abrir_en_tele", title: "Abrir algo en la tele",
-    description: "Abre en la tele un canal de Twitch (canal), un canal de Kick (kick), un enlace de YouTube, YouTube Music, Twitch o Pluto TV (enlace) o una app instalada (paquete, de apps_tele).",
-    inputSchema: { type: "object", properties: { ...tele, canal: { type: "string" }, kick: { type: "string" }, enlace: { type: "string" }, paquete: { type: "string" } } } },
-  { name: "apps_tele", title: "Apps de la tele", description: "Apps instaladas en la tele (nombre y paquete) para abrir con abrir_en_tele.",
-    inputSchema: { type: "object", properties: { ...tele } }, annotations: { readOnlyHint: true } },
-  { name: "tecla_tele", title: "Tecla del control", description: "Aprieta una tecla del control de la tele: " + TECLAS.join(", ") + ". Con veces se repite (máx. 10).",
+  { name: "teles", title: "Ver las teles",
+    description: "Lista las teles de Nacho: las conectadas directo al conector (y cuál es la por defecto) y las que maneja Mochi TV desde el celular. Úsala para saber el nombre exacto de una tele.",
+    inputSchema: { type: "object", properties: {} }, annotations: leer },
+  { name: "estado_tele", title: "Estado de una tele",
+    description: "Cómo está una tele: qué directo o app tiene, si el automático de Twitch está activado, temperatura, memoria libre, la llave y la versión de Mochi Hija. Úsala antes de cambiar algo si no sabes qué está viendo Nacho.",
+    inputSchema: { type: "object", properties: { ...tele } }, annotations: leer },
+  { name: "captura_tele", title: "Captura de la tele",
+    description: "Foto (JPEG) de lo que muestra la tele ahora. Solo por el camino del celular (Mochi TV); una tele conectada solo directo no manda capturas.",
+    inputSchema: { type: "object", properties: { ...tele } }, annotations: leer },
+  { name: "apps_tele", title: "Apps de la tele",
+    description: "Apps instaladas en la tele, con nombre y paquete, para abrirlas con abrir_app_tele.",
+    inputSchema: { type: "object", properties: { ...tele } }, annotations: leer },
+  { name: "abrir_app_tele", title: "Abrir una app en la tele",
+    description: "Abre una app instalada en la tele por su paquete (de apps_tele). Por el camino directo solo se abren las apps que Nacho permitió en Mochi TV. Para poner un video, música, un canal o un post, usa la herramienta de esa app (youtube_tele, musica_tele, twitch_tele, pluto_tele, telegram_tele…).",
+    inputSchema: { type: "object", required: ["paquete"], properties: { ...tele, paquete: { type: "string", description: "Paquete Android, por ejemplo org.smarttube.stable." } } } },
+  { name: "twitch_tele", title: "Canal de Twitch en la tele",
+    description: "Abre un canal de Twitch en la tele (app de Twitch o el navegador de Mochi, según la tele) y revisa que el directo arranque.",
+    inputSchema: { type: "object", required: ["canal"], properties: { ...tele, canal: { type: "string", description: "Nombre del canal, sin @." } } } },
+  { name: "kick_tele", title: "Canal de Kick en la tele",
+    description: "Abre un canal de Kick en la tele.",
+    inputSchema: { type: "object", required: ["canal"], properties: { ...tele, canal: { type: "string", description: "Nombre del canal de Kick." } } } },
+  { name: "youtube_tele", title: "YouTube en la tele (SmartTube)",
+    description: "Pone YouTube en la tele con SmartTube (la tele no tiene la app oficial; si la tuviera y no hay SmartTube, usa esa). Tres formas: video (id de 11 caracteres o enlace: lo reproduce), buscar (abre los resultados de búsqueda) o buscar con primero=true (busca y reproduce el primer resultado). Para elegir un video exacto, busca antes con buscar_videos y pasa su id. Para música usa musica_tele.",
+    inputSchema: { type: "object", properties: { ...tele,
+      video: { type: "string", description: "Id de 11 caracteres o enlace de YouTube." },
+      buscar: { type: "string", description: "Texto a buscar en YouTube (si no hay video)." },
+      primero: { type: "boolean", default: false, description: "Con buscar: reproduce al tiro el primer resultado en vez de mostrar la lista." } } } },
+  { name: "musica_tele", title: "Música en la tele (Mochy Music)",
+    description: "Reproduce una canción en la tele con Mochy Music (enlace music.youtube.com/watch?v=<id>). Pasa cancion (un id de buscar_canciones, canciones_top_artista, mis_favoritas, etc.) o buscar (texto: se pone la primera canción que encuentre). Es para la tele; para el celular usa reproducir.",
+    inputSchema: { type: "object", properties: { ...tele,
+      cancion: { type: "string", description: "Id de 11 caracteres de la canción." },
+      buscar: { type: "string", description: "Título y/o artista, si no hay id." } } } },
+  { name: "buscar_pluto", title: "Buscar canales de Pluto TV",
+    description: "Busca canales en vivo de Pluto TV por nombre (la lista de Chile) y devuelve su id para pluto_tele.",
+    inputSchema: { type: "object", required: ["texto"], properties: { ...tele, texto: { type: "string" }, limite: { type: "integer", minimum: 1, maximum: 10, default: 8 } } },
+    annotations: leer },
+  { name: "pluto_tele", title: "Canal de Pluto TV en la tele",
+    description: "Abre un canal en vivo de Pluto TV en la tele. Pluto solo abre canales por id (por nombre muestra la pantalla de crear cuenta): pasa el id de 24 caracteres de buscar_pluto o el nombre; con el nombre se busca y, si hay más de un canal parecido, se devuelve la lista para elegir el id. Sin canal, abre Pluto TV en su inicio.",
+    inputSchema: { type: "object", properties: { ...tele, canal: { type: "string", description: "Id de 24 caracteres (mejor) o nombre del canal." } } } },
+  { name: "telegram_tele", title: "Video de Telegram en la tele (TMPlayer)",
+    description: "Reproduce en la tele, con TMPlayer, el video de un post de Telegram: enlace https://t.me/<canal>/<número> (o t.me/c/<id>/<número>). No abre invitaciones, bots ni chats.",
+    inputSchema: { type: "object", required: ["enlace"], properties: { ...tele, enlace: { type: "string", description: "Enlace del post, por ejemplo https://t.me/canal/123." } } } },
+  { name: "abrir_en_tele", title: "Abrir un enlace en la tele",
+    description: "Forma general: abre en la tele un enlace https de YouTube (SmartTube), YouTube Music (Mochy Music), Twitch, Kick, Pluto TV (con id) o un post de Telegram (TMPlayer). La tele elige la app instalada que lo acepta y, si ninguna, responde error. Acepta también canal (Twitch), kick o paquete. Mejor usa la herramienta específica de cada app.",
+    inputSchema: { type: "object", properties: { ...tele, enlace: { type: "string" }, canal: { type: "string" }, kick: { type: "string" }, paquete: { type: "string" } } } },
+  { name: "tecla_tele", title: "Tecla del control",
+    description: "Aprieta una tecla del control de la tele: " + TECLAS.join(", ") + ". Con veces se repite (máx. 10). Solo por el camino del celular. Úsala solo si no hay una herramienta que lo haga directo.",
     inputSchema: { type: "object", required: ["tecla"], properties: { ...tele, tecla: { type: "string", enum: TECLAS }, veces: { type: "integer", minimum: 1, maximum: 10, default: 1 } } } },
-  { name: "volumen_tele", title: "Volumen de la TV", description: "Deja el volumen de la TV (HDMI-CEC) en un nivel de 0 a 100.",
+  { name: "volumen_tele", title: "Volumen de la TV (HDMI-CEC)",
+    description: "Deja el volumen de la TV en un nivel de 0 a 100 por HDMI-CEC (cuando Mochi Hija va en un Chromecast o TV-Box conectado a la TV). En una tele con Android (TCL) usa volumen_aparato.",
     inputSchema: { type: "object", required: ["nivel"], properties: { ...tele, nivel: { type: "integer", minimum: 0, maximum: 100 } } } },
-  { name: "volumen_aparato", title: "Volumen del aparato", description: "Volumen del aparato (Mochi Hija: TV-Box, Chromecast o la propia tele) en porcentaje, sin abrir nada. Si la TV va por HDMI-CEC usa volumen_tele.",
+  { name: "volumen_aparato", title: "Volumen del aparato",
+    description: "Volumen del aparato donde corre Mochi Hija (la propia tele TCL, la TV-Box o el Chromecast), en porcentaje, sin abrir nada.",
     inputSchema: { type: "object", required: ["nivel"], properties: { ...tele, nivel: { type: "integer", minimum: 0, maximum: 100 } } } },
-  { name: "brillo_tele", title: "Brillo de la pantalla", description: "Brillo de la pantalla en porcentaje, sin abrir Ajustes (en teles que lo permiten).",
+  { name: "brillo_tele", title: "Brillo de la pantalla",
+    description: "Brillo de la pantalla en porcentaje, sin abrir Ajustes (en teles que lo permiten).",
     inputSchema: { type: "object", required: ["nivel"], properties: { ...tele, nivel: { type: "integer", minimum: 0, maximum: 100 } } } },
-  { name: "encender_tele", title: "Prender la tele", description: "Prende la tele en la entrada de Mochi Hija.",
+  { name: "encender_tele", title: "Prender la tele",
+    description: "Prende la tele (y la deja en la entrada de Mochi Hija si va por HDMI).",
     inputSchema: { type: "object", properties: { ...tele } } },
-  { name: "apagar_tele", title: "Apagar la tele", description: "Apaga la tele.", inputSchema: { type: "object", properties: { ...tele } } },
-  { name: "automatico_tele", title: "Automático de Twitch", description: "Activa o desactiva el automático de Twitch (abre solo los directos de la lista), o lo reanuda.",
+  { name: "apagar_tele", title: "Apagar la tele", description: "Apaga la tele (la deja en reposo). Para volver a prenderla, encender_tele.",
+    inputSchema: { type: "object", properties: { ...tele } } },
+  { name: "automatico_tele", title: "Automático de Twitch",
+    description: "Automático de Twitch (abre solo los directos de la lista de Nacho): accion cambiar lo activa o desactiva; reanudar lo saca de la pausa por uso manual.",
     inputSchema: { type: "object", required: ["accion"], properties: { ...tele, accion: { type: "string", enum: ["cambiar", "reanudar"] } } } },
 ];
 
-export const instrucciones = "Mochi TV: si Nacho no dice qué tele, usa la por defecto (no preguntes). Para las teles usa teles, estado_tele, captura_tele, abrir_en_tele, tecla_tele, volumen_tele, volumen_aparato, brillo_tele, encender_tele y apagar_tele. Todo por comandos, sin abrir pantallas. No cambies lo que está viendo Nacho si no lo pidió.";
+export const instrucciones = "Teles (Mochi TV y Mochi Hija): si Nacho no dice qué tele, usa la por defecto sin preguntar. " +
+  "Todo va por comandos, sin mirar ni navegar la pantalla: para cada app hay una herramienta (youtube_tele con SmartTube, " +
+  "musica_tele con Mochy Music, twitch_tele, kick_tele, pluto_tele, telegram_tele con TMPlayer, abrir_app_tele). " +
+  "YouTube: para un video concreto busca con buscar_videos y pasa el id; para 'pon algo de X' usa youtube_tele con buscar y primero=true. " +
+  "Música en la tele: musica_tele (el id sale de buscar_canciones u otras herramientas de música). " +
+  "Pluto TV: siempre por id; si solo tienes el nombre, buscar_pluto y elige. " +
+  "Si una herramienta responde error, dilo tal cual: no digas que se abrió. tecla_tele y captura_tele son el último recurso. " +
+  "No cambies lo que está viendo Nacho si no lo pidió.";
 
 async function slotDe(ctx, nombre) {
   if (!nombre) return "";
@@ -95,6 +150,28 @@ async function ordenCelular(ctx, a, cmd, args = {}, slot) {
   return ctx.pedir("tele", { slot, cmd, args: JSON.stringify(args) });
 }
 
+// abre un enlace con open_url: la tele elige la app (SmartTube, Mochy Music, TMPlayer…) y responde error si ninguna lo acepta
+async function abrirEnlace(ctx, a, url) {
+  if (!/^https:\/\//.test(url) || url.length > 2048) throw new Error("Solo enlaces https");
+  return msg(await orden(ctx, a, "open_url", { url }), "Abriendo el enlace en la tele");
+}
+
+const simple = (s) => String(s || "").normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+// la lista de Pluto depende del país: la busca la tele (pluto_find) o, si no puede (Hija vieja), Mochi TV en el celular
+async function plutoBuscar(ctx, a, texto, limite) {
+  const q = String(texto || "").trim().slice(0, 60);
+  if (!q) throw new Error("Dime qué canal buscar");
+  let r;
+  try { r = await orden(ctx, a, "pluto_find", { q, limit: Math.min(10, limite) }); }
+  catch (e) {
+    try { r = await ctx.pedir("tele", { slot: "", cmd: "pluto_find", args: JSON.stringify({ q, limit: Math.min(10, limite) }) }); }
+    catch { throw e; }
+  }
+  return (r.results || []).filter((x) => x && PLUTO_ID.test(String(x.id || ""))).slice(0, limite)
+    .map((x) => ({ id: String(x.id).toLowerCase(), name: String(x.name || "").slice(0, 80), category: String(x.category || "").slice(0, 40), number: Number(x.number) || 0 }));
+}
+
 const msg = (r, otro) => (r && typeof r.message === "string" ? r.message.slice(0, 500) : otro);
 
 export async function usar(nombre, a, ctx) {
@@ -127,14 +204,80 @@ export async function usar(nombre, a, ctx) {
       return { imagen: r._jpg, texto: "Captura de la tele" };
     }
     case "abrir_en_tele": {
-      if (a.canal) return msg(await orden(ctx, a, "open", { channel: String(a.canal).replace(/^@/, "") }), "Abriendo " + a.canal);
-      if (a.kick) return msg(await orden(ctx, a, "open_kick", { channel: String(a.kick) }), "Abriendo " + a.kick + " en Kick");
-      if (a.enlace) {
-        if (!/^https:\/\//.test(String(a.enlace))) throw new Error("Solo enlaces https");
-        return msg(await orden(ctx, a, "open_url", { url: String(a.enlace) }), "Abriendo el enlace en la tele");
+      if (a.canal) return usar("twitch_tele", a, ctx);
+      if (a.kick) return usar("kick_tele", { ...a, canal: a.kick }, ctx);
+      if (a.enlace) return abrirEnlace(ctx, a, String(a.enlace).trim());
+      if (a.paquete) return usar("abrir_app_tele", a, ctx);
+      throw new Error("Dime qué abrir: enlace, canal, kick o paquete");
+    }
+    case "abrir_app_tele": {
+      const p = String(a.paquete || "").trim();
+      if (!/^[A-Za-z0-9_.]{3,100}$/.test(p)) throw new Error("Paquete inválido");
+      return msg(await orden(ctx, a, "open_app", { package: p }), "Abriendo la app");
+    }
+    case "twitch_tele": {
+      const c = String(a.canal || "").trim().replace(/^@/, "");
+      if (!/^[A-Za-z0-9_]{1,25}$/.test(c)) throw new Error("Ese no parece un canal de Twitch");
+      return msg(await orden(ctx, a, "open", { channel: c }), "Abriendo " + c);
+    }
+    case "kick_tele": {
+      const c = String(a.canal || "").trim().replace(/^@/, "");
+      if (!/^[A-Za-z0-9_-]{2,40}$/.test(c)) throw new Error("Ese no parece un canal de Kick");
+      return msg(await orden(ctx, a, "open_kick", { channel: c }), "Abriendo " + c + " en Kick");
+    }
+    case "youtube_tele": {
+      const v = String(a.video || "").trim();
+      if (v) {
+        const m = v.match(/(?:v=|youtu\.be\/|shorts\/|live\/|embed\/)([A-Za-z0-9_-]{11})/) || v.match(/^([A-Za-z0-9_-]{11})$/);
+        if (!m) throw new Error("Eso no parece un video de YouTube");
+        return abrirEnlace(ctx, a, "https://www.youtube.com/watch?v=" + m[1]);
       }
-      if (a.paquete) return msg(await orden(ctx, a, "open_app", { package: String(a.paquete) }), "Abriendo la app");
-      throw new Error("Dime qué abrir: canal, kick, enlace o paquete");
+      const q = String(a.buscar || "").trim();
+      if (!q) throw new Error("Dime el video (id o enlace) o qué buscar");
+      if (q.length > 150) throw new Error("Búsqueda demasiado larga");
+      // SmartTube: results?search_query= busca; con method=play pone el primer resultado
+      return abrirEnlace(ctx, a, "https://www.youtube.com/results?search_query=" + encodeURIComponent(q) + (a.primero === true ? "&method=play" : ""));
+    }
+    case "musica_tele": {
+      let id = String(a.cancion || "").trim(), titulo = "";
+      if (id && !YT_ID.test(id)) {
+        const m = id.match(/(?:v=|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+        if (!m) throw new Error("Eso no parece el id de una canción");
+        id = m[1];
+      }
+      if (!id) {
+        const q = String(a.buscar || "").trim();
+        if (!q) throw new Error("Dime la canción (id) o qué buscar");
+        const r = await buscarCanciones(q.slice(0, 150), 1);
+        if (!r.length) return "No encontré esa canción.";
+        id = r[0].id;
+        titulo = (r[0].title || "") + (r[0].artists && r[0].artists.length ? " — " + r[0].artists.map((x) => x.name).join(", ") : "");
+      }
+      const res = await abrirEnlace(ctx, a, "https://music.youtube.com/watch?v=" + id);
+      return titulo ? res + " (" + titulo + ")" : res;
+    }
+    case "buscar_pluto": {
+      const r = await plutoBuscar(ctx, a, a.texto, lim(a.limite, 8));
+      return r.length ? r.map((c, i) => `${i + 1}. ${c.name}${c.category ? " · " + c.category : ""}${c.number ? " · canal " + c.number : ""} · id: ${c.id}`).join("\n") : "No encontré canales de Pluto TV con ese nombre.";
+    }
+    case "pluto_tele": {
+      const c = String(a.canal || "").trim();
+      if (!c) return abrirEnlace(ctx, a, "https://pluto.tv/");
+      if (PLUTO_ID.test(c)) return abrirEnlace(ctx, a, "https://pluto.tv/live-tv/" + c.toLowerCase());
+      const r = await plutoBuscar(ctx, a, c, 6);
+      if (!r.length) return "No encontré ese canal en Pluto TV. Prueba con buscar_pluto y otro nombre.";
+      const igual = r.filter((x) => simple(x.name) === simple(c));
+      if (r.length === 1 || igual.length === 1) {
+        const elegido = igual.length === 1 ? igual[0] : r[0];
+        return (await abrirEnlace(ctx, a, "https://pluto.tv/live-tv/" + elegido.id)) + " (" + elegido.name + ")";
+      }
+      return "Hay varios canales parecidos; vuelve a llamar a pluto_tele con el id del que quieras:\n" +
+        r.map((x, i) => `${i + 1}. ${x.name}${x.category ? " · " + x.category : ""} · id: ${x.id}`).join("\n");
+    }
+    case "telegram_tele": {
+      const e = String(a.enlace || "").trim().replace(/^http:\/\//, "https://");
+      if (!TG_POST.test(e)) throw new Error("Pasa el enlace de un post de Telegram: https://t.me/<canal>/<número>");
+      return abrirEnlace(ctx, a, e);
     }
     case "apps_tele": {
       const r = await orden(ctx, a, "apps");

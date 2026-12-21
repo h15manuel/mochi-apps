@@ -14,15 +14,19 @@ import * as tele from "./modulos/tele.js";
 import { RUTA as RUTA_TELE, nuevoNonce, revisarTele, b64uEnc, b64uDec } from "./tele-auth.js";
 
 const MODULOS = [puente, mochy, youtube, tele];
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 const PROTOCOLOS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const ESPERA_MS = 25_000;
 const MAX_MSG = 2 * 1024 * 1024;   // tope por mensaje de una tele o del celular
 
 const HERRAMIENTAS = MODULOS.flatMap((m) => m.herramientas);
 const DUENO = new Map(MODULOS.flatMap((m) => m.herramientas.map((h) => [h.name, m])));
-const INSTRUCCIONES = "Conector de Mochi Puente: maneja apps del celular de Nacho. " +
-  MODULOS.map((m) => m.instrucciones).join(" ") + " Responde en español chileno, corto.";
+// Instrucciones del servidor: cualquier cliente MCP (Claude, ChatGPT u otro) las recibe en «initialize» y con eso sabe
+// usar las herramientas sin que Nacho le explique nada. Cada módulo aporta las suyas.
+const INSTRUCCIONES = "Conector de Mochi Puente: maneja por comandos las apps de Nacho, en su celular (Mochy Music, Mochi Tube) " +
+  "y en sus teles (Mochi TV y Mochi Hija). Cada acción es una herramienta con argumentos validados; no existen órdenes libres. " +
+  "Celular o tele: si Nacho dice 'en la tele' (o nombra una tele) usa las herramientas *_tele; si no, las del celular. " +
+  MODULOS.map((m) => m.instrucciones).join(" ") + " Responde en español de Chile, con tú, corto.";
 
 function igual(a, b) {
   const x = new TextEncoder().encode(a || ""), y = new TextEncoder().encode(b || "");

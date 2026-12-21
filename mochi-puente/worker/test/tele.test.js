@@ -1,0 +1,72 @@
+// Herramientas de las teles (1.3): qué orden le llega a la tele para cada herramienta, sin red ni Cloudflare.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import * as tele from "../src/modulos/tele.js";
+
+function falso({ pluto = [] } = {}) {
+  const llamadas = [];
+  const ctx = {
+    telesDirecto: async () => [{ id: "t1", nombre: "Pieza", defecto: true, apps_ok: ["org.smarttube.stable"] }],
+    pedirTele: async (id, cmd, args) => {
+      llamadas.push({ id, cmd, args });
+      if (cmd === "pluto_find") return { results: pluto };
+      return { message: "ok " + cmd };
+    },
+    pedir: async () => { throw new Error("sin celular"); },
+  };
+  return { ctx, llamadas };
+}
+
+test("youtube_tele: id, búsqueda y buscar-y-poner-el-primero van como enlaces https", async () => {
+  const { ctx, llamadas } = falso();
+  await tele.usar("youtube_tele", { video: "https://youtu.be/dQw4w9WgXcQ" }, ctx);
+  await tele.usar("youtube_tele", { buscar: "hola soy germán" }, ctx);
+  await tele.usar("youtube_tele", { buscar: "lofi", primero: true }, ctx);
+  assert.deepEqual(llamadas.map((l) => [l.cmd, l.args.url]), [
+    ["open_url", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"],
+    ["open_url", "https://www.youtube.com/results?search_query=hola%20soy%20germ%C3%A1n"],
+    ["open_url", "https://www.youtube.com/results?search_query=lofi&method=play"],
+  ]);
+  await assert.rejects(tele.usar("youtube_tele", { video: "no es un video" }, ctx));
+});
+
+test("musica_tele: id de canción → music.youtube.com", async () => {
+  const { ctx, llamadas } = falso();
+  await tele.usar("musica_tele", { cancion: "dQw4w9WgXcQ" }, ctx);
+  assert.equal(llamadas[0].args.url, "https://music.youtube.com/watch?v=dQw4w9WgXcQ");
+});
+
+test("telegram_tele: solo posts con número", async () => {
+  const { ctx, llamadas } = falso();
+  await tele.usar("telegram_tele", { enlace: "https://t.me/un_canal/123" }, ctx);
+  assert.equal(llamadas[0].args.url, "https://t.me/un_canal/123");
+  for (const malo of ["https://t.me/+invitacion", "https://t.me/un_canal", "https://evil.com/t.me/a/1", "https://t.me/joinchat/abc"])
+    await assert.rejects(tele.usar("telegram_tele", { enlace: malo }, ctx), malo);
+});
+
+test("pluto_tele: siempre por id; por nombre busca y, si hay varios, pide elegir", async () => {
+  const pluto = [{ id: "609AE5CD48D3200007B0A98E", name: "Comedy Central South Park" }, { id: "609ae5cd48d3200007b0a98f", name: "South Park: Colección Cartman" }];
+  const { ctx, llamadas } = falso({ pluto });
+  const varios = await tele.usar("pluto_tele", { canal: "South Park" }, ctx);
+  assert.match(varios, /609ae5cd48d3200007b0a98e/);
+  assert.equal(llamadas.filter((l) => l.cmd === "open_url").length, 0);
+  await tele.usar("pluto_tele", { canal: "Comedy Central South Park" }, ctx);
+  await tele.usar("pluto_tele", { canal: "609ae5cd48d3200007b0a98f" }, ctx);
+  assert.deepEqual(llamadas.filter((l) => l.cmd === "open_url").map((l) => l.args.url),
+    ["https://pluto.tv/live-tv/609ae5cd48d3200007b0a98e", "https://pluto.tv/live-tv/609ae5cd48d3200007b0a98f"]);
+});
+
+test("abrir_app_tele: por el camino directo solo las apps permitidas", async () => {
+  const { ctx } = falso();
+  await assert.rejects(tele.usar("abrir_app_tele", { paquete: "com.android.vending" }, ctx), /no está permitida/);
+  assert.equal(await tele.usar("abrir_app_tele", { paquete: "org.smarttube.stable" }, ctx), "ok open_app");
+});
+
+test("todas las herramientas tienen nombre, título, descripción y esquema", () => {
+  const nombres = new Set();
+  for (const h of tele.herramientas) {
+    assert.ok(h.name && h.title && h.description.length > 20 && h.inputSchema && h.inputSchema.type === "object", h.name);
+    assert.ok(!nombres.has(h.name), "repetida: " + h.name);
+    nombres.add(h.name);
+  }
+});

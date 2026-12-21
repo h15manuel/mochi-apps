@@ -32,8 +32,10 @@ final class PuenteMama {
     private static final long DURA = 48 * 3600, RENOVAR_SI_QUEDA = 36 * 3600;
     /** Apps que Claude puede abrir si Nacho no eligió otras (las que pidió el 20/12). */
     static final String[] APPS_BASE = {"tv.twitch.android.app", "tv.pluto.android", "org.smarttube.stable",
-            "com.casita.player", "com.mochy.mochymusic", "com.casita.box"};
-    static final String[] APPS_NOMBRE = {"Twitch", "Pluto TV", "SmartTube", "Mochi Player", "Mochy Music", "Mochi Home"};
+            "com.mochi.player", "com.mochy.mochymusic", "com.tmplayer", "com.casita.box"};
+    static final String[] APPS_NOMBRE = {"Twitch", "Pluto TV", "SmartTube", "Mochi Player", "Mochy Music", "TMPlayer", "Mochi Home"};
+    /** 5.6: Mochi Player pasó a com.mochi.player (4.0); las listas guardadas con el paquete viejo se corrigen al leerlas. */
+    private static final String PLAYER_VIEJO = "com.casita.player", PLAYER = "com.mochi.player";
 
     private PuenteMama() { }
 
@@ -112,7 +114,11 @@ final class PuenteMama {
             String raw = p(c).getString("apps@" + slot, null);
             if (raw == null) { for (String a : APPS_BASE) out.add(a); return out; }
             JSONArray a = new JSONArray(raw);
-            for (int i = 0; i < a.length(); i++) out.add(a.getString(i));
+            for (int i = 0; i < a.length(); i++) {
+                String pkg = a.getString(i);
+                if (PLAYER_VIEJO.equals(pkg)) pkg = PLAYER;
+                if (!out.contains(pkg)) out.add(pkg);
+            }
         } catch (Exception ignored) { }
         return out;
     }

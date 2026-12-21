@@ -29,7 +29,7 @@ public class PuenteProvider extends ContentProvider {
     static final String PREFS = "puente";
     static final String ENABLED = "enabled";
     static final Set<String> OK = new HashSet<>(Arrays.asList(
-            "state", "open", "open_kick", "open_url", "open_app", "apps", "search", "key", "tv_on", "tv_off", "tv_volume",
+            "state", "open", "open_kick", "open_url", "open_app", "apps", "search", "pluto_find", "key", "tv_on", "tv_off", "tv_volume",
             "media_volume", "brightness", "toggle", "resume_auto", "shot"));
 
     static boolean enabled(Context ctx) { return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(ENABLED, true); }
@@ -66,6 +66,10 @@ public class PuenteProvider extends ContentProvider {
             args.remove("_via");
             args.put("_via", "puente");
             if (!cmd.equals("state")) Bitacora.i("PUENTE", "Claude pidió " + cmd + " en " + t.deviceName(slot));
+            if (cmd.equals("pluto_find")) {   // 5.6: lo contesta el celular (está en Chile, igual que la tele) con su lista de Pluto
+                out.putString("json", plutoFind(ctx, args.optString("q"), args.optInt("limit", 8)).put("route", "celular").toString());
+                return out;
+            }
             Transport.Result r = t.callOn(slot, cmd, args);
             JSONObject j = r.json != null ? r.json : new JSONObject();
             j.put("route", r.route);
@@ -75,6 +79,38 @@ public class PuenteProvider extends ContentProvider {
             out.putString("error", e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
         }
         return out;
+    }
+
+    /** Canales de Pluto TV por nombre (misma respuesta que `pluto_find` de la Hija 3.6). */
+    static JSONObject plutoFind(Context ctx, String q, int limit) throws Exception {
+        String want = plain(q);
+        if (want.isEmpty() || want.length() > 60) throw new IllegalArgumentException("Dime qué canal buscar (hasta 60 letras)");
+        limit = Math.max(1, Math.min(10, limit));
+        java.util.List<Object[]> hits = new java.util.ArrayList<>();
+        for (Pluto.Ch c : Pluto.INSTANCE.channels(ctx)) {
+            String n = plain(c.getName());
+            int s = n.equals(want) ? 100 : n.startsWith(want) ? 80 : n.contains(want) ? 60 : 0;
+            if (s == 0) {
+                s = 40;
+                for (String w : want.split(" ")) if (!n.contains(w)) { s = 0; break; }
+            }
+            if (s > 0) hits.add(new Object[]{s, c});
+        }
+        java.util.Collections.sort(hits, (a, b) -> {
+            int byScore = Integer.compare((Integer) b[0], (Integer) a[0]);
+            return byScore != 0 ? byScore : Integer.compare(((Pluto.Ch) a[1]).getNumber(), ((Pluto.Ch) b[1]).getNumber());
+        });
+        JSONArray out = new JSONArray();
+        for (int i = 0; i < hits.size() && i < limit; i++) {
+            Pluto.Ch c = (Pluto.Ch) hits.get(i)[1];
+            out.put(new JSONObject().put("id", c.getId()).put("name", c.getName()).put("number", c.getNumber()).put("category", c.getCategory()));
+        }
+        return new JSONObject().put("results", out);
+    }
+
+    private static String plain(String s) {
+        return java.text.Normalizer.normalize(s == null ? "" : s, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+", "")
+                .toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
     }
 
     @Override public boolean onCreate() { return true; }

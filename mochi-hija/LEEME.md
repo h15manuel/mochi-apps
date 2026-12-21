@@ -1,5 +1,28 @@
 # Mochi Hija 2.7 — una sola app para el Chromecast y la TV-Box de la pieza
 
+> **3.6.0 (versionCode 49, proto 16), 21/12/2026: abrir apps en la TCL como corresponde** (revisión de Mochi Puente del 20/12).
+> - **Enlaces de YouTube → SmartTube** (`org.smarttube.stable`) si está instalado; si no, la app oficial. La TCL no tiene
+>   YouTube oficial. SmartTube entiende `watch?v=<id>`, `results?search_query=<texto>` (buscar) y
+>   `results?search_query=<texto>&method=play` (buscar y poner el primero).
+> - **`music.youtube.com/watch?v=<id>` → Mochy Music** (`com.mochy.mochymusic`) si está; si no, YouTube Music.
+> - **Posts de Telegram con video (`t.me/<canal>/<número>`) → TMPlayer** (`com.tmplayer`). Invitaciones, bots y
+>   enlaces sin número se rechazan.
+> - **`open_url` revisa antes de contestar** que alguna app de la tele reciba el enlace (Android lo resuelve sin abrir
+>   nada). Si ninguna, responde el error («Ninguna app de la tele abre ese enlace (no está SmartTube ni YouTube)») en vez
+>   de «Abriendo…». La respuesta dice con qué app se abre (`app`).
+> - **Pluto TV solo por id:** un enlace `pluto.tv/live-tv/<nombre>` se rechaza (por nombre Pluto muestra «crear cuenta»).
+>   Orden nueva **`pluto_find {q, limit?}`** → `{results: [{id, name, number, category}]}`: busca el canal por nombre en la
+>   lista de Pluto (la pide la tele porque depende del país), leída de a poco sin guardarla. Tope del Puente directo: 5
+>   búsquedas por minuto.
+> - **Pantalla delicada sin falsos positivos:** con la TCL en su inicio se negaba a abrir. Ahora el launcher nunca es
+>   delicado, con la tele dormida no hay nada que tapar, de systemui solo cuentan los avisos de permiso (ADB, USB, grabar
+>   pantalla) y, si `topResumedActivity` no aparece, se mira `ResumedActivity` y la ventana enfocada. Sigue negando
+>   ajustes, instalador, Play Store y permisos, y también cuando de verdad no sabe qué hay con la pantalla prendida.
+> - **Captura («La captura llegó dañada»):** se espera toda la salida de la orden (antes se cortaba a los 5 s después de
+>   terminar, y en la TCL la imagen seguía llegando); se tolera texto antes del PNG o de la imagen cruda; la cruda acepta
+>   RGBX y BGRA además de RGBA. Si igual falla, el error dice el motivo (código, bytes y llave) para arreglarlo.
+> - Sin servicio de accesibilidad nuevo ni dependencias: la Hija sigue liviana.
+
 > **3.5.1 (versionCode 48), 20/12/2026: prender y apagar en la propia tele.** En una tele con Android (TCL,
 > `ro.hdmi.device_type=0`) no hay HDMI-CEC hacia sí misma: `tv_on`/`tv_off` usan WAKEUP/SLEEP directo. Antes `apagar_tele`
 > decía «Apagando…» y no hacía nada.

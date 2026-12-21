@@ -125,7 +125,9 @@ final class Shell {
                 p.destroy();
                 return new Result(124, "Tiempo de espera agotado".getBytes());
             }
-            reader.join(5000);
+            // 3.6: se espera a que llegue TODA la salida (hasta el tope de la orden), no solo 5 s: en una tele lenta
+            // (TCL) la captura seguía llegando cuando ya se devolvía y quedaba cortada («La captura llegó dañada»).
+            reader.join(Math.max(5000, timeoutSec * 1000L - (System.currentTimeMillis() - started)));
             lastLatencyMs = System.currentTimeMillis() - started;
             if (big > 0) synchronized (out) { return new Result(code[0], out.data(), out.size()); }
             return new Result(code[0], out.toByteArray());
