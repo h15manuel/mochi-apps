@@ -229,6 +229,8 @@ export async function usar(nombre, a, ctx) {
         sys.ram_free_mb ? "RAM libre: " + sys.ram_free_mb + " MB" : null,
         "Llave: " + (sh.mode === "nucleo" ? "núcleo propio" : sh.mode || "?") + (sh.ok === false ? " (caída)" : ""),
         "Camino: " + (s.route === "wifi" ? "Wi-Fi" : s.route || "directo"),
+        s.puente ? "Puente directo: " + (s.puente.conectada ? "conectada" : s.puente.on ? "con permiso, sin conexión" : s.puente.claude === false ? "Claude apagado en Mochi TV" : "sin permiso vigente")
+          + (s.puente.error ? " (último error: " + dato(s.puente.error, 60) + ")" : "") + (s.puente.hasta ? " · permiso hasta " + cuando(new Date(s.puente.hasta * 1000).toISOString()) : "") : null,
       ];
       return partes.filter(Boolean).join("\n");
     }
