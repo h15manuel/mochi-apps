@@ -21,7 +21,7 @@ import org.json.JSONObject;
  */
 final class Ias {
     private static final String CANAL = "solicitudes";
-    private static final int AVISO = 100;
+    static final int AVISO = 100;
     private static final ExecutorService ENVIO = Executors.newSingleThreadExecutor();
     private static final Set<String> avisadas = new HashSet<>();
 
@@ -79,6 +79,12 @@ final class Ias {
         return p.optLong("vence") - e.optLong("ahora") - pasado;
     }
 
+    private static Notification.Action accion(Context c, String id, boolean ok, String titulo, int codigo) {
+        Intent i = new Intent(c, Aprobar.class).putExtra(Aprobar.ID, id).putExtra(Aprobar.OK, ok);
+        PendingIntent p = PendingIntent.getBroadcast(c, codigo, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        return new Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(c, R.drawable.ic_puente), titulo, p).build();
+    }
+
     private static void notificar(Context c, JSONArray pendientes) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (pendientes == null || pendientes.length() == 0) { nm.cancel(AVISO); synchronized (avisadas) { avisadas.clear(); } return; }
@@ -99,7 +105,11 @@ final class Ias {
             .setSmallIcon(R.drawable.ic_puente)
             .setContentTitle(nueva.optString("ia") + " quiere conectarse a Mochi Puente")
             .setContentText("Código " + cod + " · toca para aprobar o rechazar")
-            .setContentIntent(abrir).setAutoCancel(true).setCategory(Notification.CATEGORY_MESSAGE).build();
+            .setContentIntent(abrir).setAutoCancel(true).setCategory(Notification.CATEGORY_MESSAGE)
+            // 1.6.2: aprobar desde la notificación, sin salir del navegador (la ventana de inicio de sesión se cierra si cambias de app)
+            .addAction(accion(c, nueva.optString("id"), false, "Rechazar", 2))
+            .addAction(accion(c, nueva.optString("id"), true, "Aprobar", 3))
+            .build();
         nm.notify(AVISO, n);
     }
 }

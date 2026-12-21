@@ -4,7 +4,7 @@
 de Hola Soy Germán») y Claude maneje las apps del celular, sin ADB ni depuración.
 
 - Paquete `com.mochi.puente` · Celular (A55) · Android 12 o más nuevo.
-- Versión **1.6.1** (conector 1.7.2).
+- Versión **1.6.2** (conector 1.7.4).
 
 > **1.6 / conector 1.7.0 (21/12/2026): acceso seguro para varias IA (Claude, ChatGPT, Gemini…).**
 > - **Dirección corta y sin clave:** `https://<worker>/mcp`. Cada IA entra con **OAuth 2.1** (PKCE + registro
@@ -104,6 +104,8 @@ Contexto para Claude Code: `claude-code/CLAUDE.md` (cópialo a `~/CLAUDE.md` en 
   arregla `worker/src/modulos/ytmusic.js`.
 
 ## Cambios
+- **1.6.2** (21/12/2026): la notificación «X quiere conectarse» trae los botones **Aprobar** y **Rechazar**: se aprueba
+  sin salir del navegador. Gemini abre el inicio de sesión en una ventana emergente que el celular cierra si cambias de app.
 - **Conector 1.7.4** (21/12/2026): Gemini cambia su dirección de vuelta entre intentos
   (`oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-<id>`): se acepta cualquiera de esa forma para un cliente
   registrado con una así. El código va solo a Google y sigue haciendo falta aprobar en el celular.
