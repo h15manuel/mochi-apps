@@ -252,9 +252,13 @@ public final class Nucleo {
         Process p;
         try {
             // setsid: el proceso queda en su propio grupo, así KILL corta también a sus hijos (p. ej. «screencap | base64»)
-            String[] full = new String[argv.length + 1];
+            // 3.6.3: «-w» = setsid espera a su hijo. Sin eso, si el proceso ya encabeza su grupo (TCL, Android 11) setsid
+            // se duplica y el original termina al tiro: Java da la orden por terminada y corta su salida (la captura
+            // llegaba con 8 bytes). Con -w, el proceso que ve el núcleo es el que de verdad escribe.
+            String[] full = new String[argv.length + 2];
             full[0] = "/system/bin/setsid";
-            System.arraycopy(argv, 0, full, 1, argv.length);
+            full[1] = "-w";
+            System.arraycopy(argv, 0, full, 2, argv.length);
             ProcessBuilder pb = new ProcessBuilder(full);
             pb.redirectError(new File("/dev/null"));   // igual que con Shizuku: stderr se descarta
             p = pb.start();
