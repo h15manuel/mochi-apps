@@ -105,6 +105,10 @@ Contexto para Claude Code: `claude-code/CLAUDE.md` (cópialo a `~/CLAUDE.md` en 
   arregla `worker/src/modulos/ytmusic.js`.
 
 ## Cambios
+- **Conector 1.7.1** (21/12/2026): **regla de dispositivo** en las instrucciones del servidor (las reciben todas las IA).
+  Nacho casi nunca dice dónde: lo nombrado manda; música → siempre el celular; series/anime/películas/Twitch/Kick/Pluto →
+  la tele por defecto; videos de YouTube → la tele si está en uso (estado_tele: suena algo o hay una app que no es el
+  inicio), si no el celular; pausa/volumen → donde suena algo; la IA dice dónde lo hizo para poder corregirla.
 - **1.6 + conector 1.7.0** (21/12/2026): OAuth con aprobación en el celular, interruptor por IA y por teles, enlace
   antiguo con interruptor (ver arriba). Archivos nuevos: `worker/src/acceso.js`, `worker/src/paginas.js`,
   `src/com/mochi/puente/Ias.java`; pruebas en `worker/test/acceso.test.js`.

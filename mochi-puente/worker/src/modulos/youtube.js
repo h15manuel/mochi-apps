@@ -13,7 +13,7 @@ export const herramientas = [
     inputSchema: { type: "object", required: ["video"], properties: { video: { type: "string", description: "Id de 11 caracteres o enlace de YouTube." } } } },
 ];
 
-export const instrucciones = "Mochi Tube (celular): para videos de YouTube (no música) usa buscar_videos y abrir_video.";
+export const instrucciones = "Mochi Tube (celular): para videos de YouTube (no música) en el celular usa buscar_videos y abrir_video (dónde va un video: regla 4).";
 
 export async function usar(nombre, a, ctx) {
   switch (nombre) {
