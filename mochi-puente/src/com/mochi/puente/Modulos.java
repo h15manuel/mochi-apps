@@ -35,7 +35,9 @@ final class Modulos {
         "Videos de YouTube: Claude busca el video y Mochi Tube abre el enlace.", "com.mochi.tube", "com.mochii.tube");
     static final Modulo TELE = new Modulo("mochitv", "Mochi TV",
         "Teles: Claude abre canales, apps y videos, aprieta teclas, cambia el volumen, prende, apaga y saca capturas, a través de Mochi TV.", Tele.PAQUETE);
-    static final Modulo[] TODOS = {MOCHY, TUBE, TELE};
+    static final Modulo TMP = new Modulo("tmplayer", "TMPlayer",
+        "Videos de Telegram: Claude busca el capítulo en el canal y TMPlayer lo reproduce en el celular.", "com.tmplayer");
+    static final Modulo[] TODOS = {MOCHY, TUBE, TELE, TMP};
 
     private Modulos() {}
 
@@ -86,6 +88,7 @@ final class Modulos {
                 return new Estado(AVISO, e.getMessage() == null ? "Sin respuesta de Mochi TV" : e.getMessage());
             }
         }
+        if (m == TMP) return new Estado(EN_LINEA, "En línea");
         return new Estado(FUERA, "Desconocido");
     }
 

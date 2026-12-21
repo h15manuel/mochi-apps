@@ -4,7 +4,13 @@
 de Hola Soy Germán») y Claude maneje las apps del celular, sin ADB ni depuración.
 
 - Paquete `com.mochi.puente` · Celular (A55) · Android 12 o más nuevo.
-- Versión **1.3** (en prueba, rama `claude/mochi-puente`).
+- Versión **1.4**.
+
+> **1.4 (21/12/2026): módulo TMPlayer.** Claude pone videos de Telegram en el celular con TMPlayer
+> (`telegram_celular`: un post, o el más nuevo de un canal público que calce con lo buscado) y abre «Seguir viendo»
+> (`seguir_viendo_celular`). Orden nueva del celular `tmplayer {abrir: continue|search}`; `abrir` con `app: tmplayer`
+> solo acepta enlaces de t.me. El conector 1.4 suma además `videos_telegram`, `telegram_tele` por canal y
+> `seguir_viendo_tele` (la tele sí pone el video directo). Ver `docs/PUENTE-APPS.md`.
 
 ## Cómo funciona
 ```

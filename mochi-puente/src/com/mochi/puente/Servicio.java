@@ -157,9 +157,28 @@ public class Servicio extends Service {
                 Intent i = new Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 String tube = "mochitube".equals(a.optString("app")) ? Modulos.paquete(this, Modulos.TUBE) : null;
                 if (tube != null) i.setPackage(tube);
+                if ("tmplayer".equals(a.optString("app"))) {   // 1.4: módulo TMPlayer, solo posts de Telegram
+                    String h = uri.getHost() == null ? "" : uri.getHost().toLowerCase(java.util.Locale.ROOT);
+                    if (!h.equals("t.me") && !h.equals("telegram.me")) throw new IllegalArgumentException("TMPlayer solo abre enlaces de Telegram");
+                    String tmp = Modulos.paquete(this, Modulos.TMP);
+                    if (tmp == null) throw new IllegalStateException("TMPlayer no está instalada en el celular");
+                    i.setPackage(tmp);
+                }
                 if (!Mochy.puedeAbrirseSolo(this)) throw new IllegalStateException("Android no deja abrir apps desde segundo plano: en Mochi Puente, activa «Mostrar sobre otras apps».");
                 startActivity(i);
                 Registro.anotar("Abrí un enlace");
+                return new JSONObject();
+            }
+            case "tmplayer": {   // 1.4: abrir TMPlayer en «Seguir viendo» o en su búsqueda (la app no deja leer su lista)
+                String tmp = Modulos.paquete(this, Modulos.TMP);
+                if (tmp == null) throw new IllegalStateException("TMPlayer no está instalada en el celular");
+                String que = a.optString("abrir");
+                if (!que.equals("continue") && !que.equals("search")) throw new IllegalArgumentException("abrir: continue o search");
+                Intent i = new Intent(Intent.ACTION_MAIN).setClassName(tmp, "com.tmplayer.MainActivity")
+                        .putExtra("com.tmplayer.extra.OPEN", que).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                if (!Mochy.puedeAbrirseSolo(this)) throw new IllegalStateException("Android no deja abrir apps desde segundo plano: en Mochi Puente, activa «Mostrar sobre otras apps».");
+                startActivity(i);
+                Registro.anotar("Abrí TMPlayer");
                 return new JSONObject();
             }
             case "info":
