@@ -27,7 +27,15 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.res.ColorStateList;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
  * Pantalla principal: el conector arriba, después los módulos (una tarjeta con el ícono de cada app y
@@ -41,7 +49,7 @@ public class Principal extends Activity {
     private View puntoConector;
     private Button encender;
     private EditText direccion, clave;
-    private LinearLayout permisos, listaModulos;
+    private LinearLayout permisos, listaModulos, listaIas;
     private String abierto; // id del módulo con el detalle abierto
     private final java.util.Map<String, Modulos.Estado> estados = new java.util.HashMap<>();
 
@@ -57,7 +65,7 @@ public class Principal extends Activity {
         col.setPadding(dp(18), dp(28), dp(18), dp(28));
 
         col.addView(texto("Mochi Puente", 32, Color.WHITE, true));
-        TextView sub = texto("Claude maneja tus apps. Cada app es un módulo.", 15, TEXTO2, false);
+        TextView sub = texto("Tus IA manejan tus apps. Cada app es un módulo.", 15, TEXTO2, false);
         sub.setPadding(0, dp(6), 0, dp(14));
         col.addView(sub);
 
@@ -67,7 +75,7 @@ public class Principal extends Activity {
         cab.setGravity(Gravity.CENTER_VERTICAL);
         puntoConector = punto(TEXTO2);
         cab.addView(puntoConector);
-        TextView tc = texto("Conector de Claude", 18, Color.WHITE, true);
+        TextView tc = texto("Conector", 18, Color.WHITE, true);
         tc.setPadding(dp(10), 0, 0, 0);
         cab.addView(tc, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         con.addView(cab);
@@ -106,6 +114,13 @@ public class Principal extends Activity {
         formulario.addView(guardar, margen(10));
         con.addView(formulario);
 
+        // 1.6: inteligencias artificiales (cada una con su interruptor; se revisa en el conector)
+        LinearLayout ias = tarjeta(col);
+        ias.addView(texto("Inteligencias artificiales", 18, Color.WHITE, true));
+        listaIas = new LinearLayout(this);
+        listaIas.setOrientation(LinearLayout.VERTICAL);
+        ias.addView(listaIas);
+
         // módulos
         TextView tm = texto("Módulos", 20, Color.WHITE, true);
         tm.setPadding(dp(4), dp(22), 0, 0);
@@ -117,7 +132,7 @@ public class Principal extends Activity {
         // permisos
         LinearLayout per = tarjeta(col);
         per.addView(texto("Permisos", 18, Color.WHITE, true));
-        per.addView(ayuda("Para que Claude pueda abrir Mochy o Mochi Tube con la pantalla apagada o desde otra app."));
+        per.addView(ayuda("Para que tus IA puedan abrir Mochy o Mochi Tube con la pantalla apagada o desde otra app."));
         permisos = new LinearLayout(this);
         permisos.setOrientation(LinearLayout.VERTICAL);
         per.addView(permisos);
@@ -161,12 +176,152 @@ public class Principal extends Activity {
     private void pintar() {
         boolean on = Servicio.ajustes(this).getBoolean("encendido", false);
         boolean conectado = on && "Conectado".equals(Registro.conector);
-        estadoConector.setText(!on ? "Apagado. Enciéndelo para que Claude pueda usar los módulos." : conectado ? "En línea: Claude ya puede usar los módulos." : Registro.conector);
+        estadoConector.setText(!on ? "Apagado. Enciéndelo para que tus IA puedan usar los módulos." : conectado ? "En línea: tus IA ya pueden usar los módulos." : Registro.conector);
         tinte(puntoConector, conectado ? VERDE : on ? AMBAR : TEXTO2);
         encender.setText(on ? "Apagar el puente" : "Encender el puente");
         registro.setText(Registro.texto().isEmpty() ? "Nada todavía." : Registro.texto());
+        pintarIas();
         pintarModulos();
         pintarPermisos();
+    }
+
+    // ---------- 1.6: inteligencias artificiales ----------
+    private void pintarIas() {
+        listaIas.removeAllViews();
+        String base = Servicio.ajustes(this).getString("conector", "").trim().replaceAll("/+$", "");
+        JSONObject e = Ias.estado;
+        if (e == null) {
+            listaIas.addView(ayuda("Enciende el puente para ver y manejar las IA. Cada IA (Claude, ChatGPT, Gemini…) se conecta con su propia sesión y tú la apruebas aquí."));
+            return;
+        }
+        JSONArray pend = e.optJSONArray("pendientes");
+        for (int i = 0; pend != null && i < pend.length(); i++) {
+            JSONObject p = pend.optJSONObject(i);
+            if (p != null && Ias.restanteMs(p) > 0) listaIas.addView(solicitud(p), margen(12));
+        }
+        JSONArray provs = e.optJSONArray("proveedores");
+        for (int i = 0; provs != null && i < provs.length(); i++) {
+            JSONObject p = provs.optJSONObject(i);
+            if (p != null) listaIas.addView(proveedor(p), margen(12));
+        }
+        if (!base.isEmpty()) {
+            listaIas.addView(ayuda("Para conectar una IA: en sus ajustes agrega un conector MCP personalizado con esta dirección (sin claves) y apruébalo aquí:"), margen(10));
+            TextView dir = texto(base + "/mcp", 13.5f, SAKURA, false);
+            dir.setTypeface(Typeface.MONOSPACE);
+            dir.setPadding(0, dp(6), 0, 0);
+            dir.setTextIsSelectable(true);
+            listaIas.addView(dir);
+            Button copiar = boton("Copiar dirección", false);
+            copiar.setOnClickListener(v -> {
+                getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Mochi Puente", base + "/mcp"));
+                Toast.makeText(this, "Dirección copiada", Toast.LENGTH_SHORT).show();
+            });
+            listaIas.addView(copiar, margen(8));
+        }
+    }
+
+    private View solicitud(JSONObject p) {
+        LinearLayout t = new LinearLayout(this);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.setPadding(dp(14), dp(12), dp(14), dp(14));
+        GradientDrawable g = fondo(CAMPO, dp(20));
+        g.setStroke(dp(2), SAKURA);
+        t.setBackground(g);
+        t.addView(texto(p.optString("ia") + " quiere conectarse", 16, Color.WHITE, true));
+        String cod = p.optString("codigo");
+        TextView c = texto(cod.length() == 6 ? cod.substring(0, 3) + " " + cod.substring(3) : cod, 30, SAKURA, true);
+        c.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        c.setPadding(0, dp(6), 0, 0);
+        t.addView(c);
+        String origen = p.optBoolean("local") ? "Desde un computador (" + p.optString("host") + "), se presenta como «" + p.optString("cliente") + "»."
+            : "Vuelve a " + p.optString("host") + ".";
+        t.addView(ayuda("Apruébala solo si tú la estás conectando y la página muestra este mismo código. " + origen
+            + " Vence en " + Math.max(1, Ias.restanteMs(p) / 60_000) + " min."));
+        LinearLayout botones = new LinearLayout(this);
+        Button no = boton("Rechazar", false), si = boton("Aprobar", true);
+        no.setOnClickListener(v -> { if (!Ias.aprobar(p.optString("id"), false)) sinConexion(); });
+        si.setOnClickListener(v -> { if (!Ias.aprobar(p.optString("id"), true)) sinConexion(); });
+        LinearLayout.LayoutParams mitad = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        botones.addView(no, mitad);
+        LinearLayout.LayoutParams mitad2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        mitad2.leftMargin = dp(10);
+        botones.addView(si, mitad2);
+        t.addView(botones, margen(12));
+        return t;
+    }
+
+    private View proveedor(JSONObject p) {
+        String id = p.optString("id");
+        boolean enlace = "enlace".equals(id), activo = p.optBoolean("activo");
+        JSONArray con = p.optJSONArray("conexiones");
+        int n = con == null ? 0 : con.length();
+        long ultimo = 0;
+        for (int i = 0; i < n; i++) ultimo = Math.max(ultimo, con.optJSONObject(i).optLong("ultimo"));
+        LinearLayout t = new LinearLayout(this);
+        t.setOrientation(LinearLayout.VERTICAL);
+        String detalle = enlace
+            ? (activo ? "Cualquiera con la dirección larga entra. Apágalo cuando hayas conectado tus IA con la dirección nueva."
+                      : "Apagado: la dirección larga ya no sirve.")
+            : n == 0 ? "Sin conectar"
+            : n + (n == 1 ? " conexión" : " conexiones") + (ultimo > 0 ? " · usada " + hace(ultimo) : "") + (activo ? "" : " · apagada");
+        boolean conInterruptor = enlace || n > 0;
+        t.addView(filaInterruptor(p.optString("nombre"), detalle, conInterruptor ? activo : null,
+            on -> Ias.accion(on ? "activar" : "apagar", id)));
+        if (conInterruptor && activo) {
+            boolean teles = p.optBoolean("teles", true);
+            View f = filaInterruptor("Teles", teles ? "Puede manejar las teles (directo y por el celular)." : "Sin acceso a las teles.", teles,
+                on -> Ias.accion(on ? "teles_si" : "teles_no", id));
+            f.setPadding(dp(18), dp(6), 0, 0);
+            t.addView(f);
+        }
+        if (!enlace && n > 0) {
+            TextView quitar = texto("Quitar sus conexiones", 13.5f, ROJO, true);
+            quitar.setPadding(0, dp(8), 0, 0);
+            quitar.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("¿Quitar " + p.optString("nombre") + "?")
+                .setMessage("Se borran sus sesiones. Para volver a usarla tendrás que conectarla y aprobarla de nuevo.")
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Quitar", (d, w) -> { if (!Ias.accion("quitar", id)) sinConexion(); })
+                .show());
+            t.addView(quitar);
+        }
+        return t;
+    }
+
+    private interface AlCambiar { boolean cambio(boolean on); }
+
+    /** Nombre, detalle y un interruptor (o nada si encendido es null). */
+    private View filaInterruptor(String nombre, String detalle, Boolean encendido, AlCambiar alCambiar) {
+        LinearLayout f = new LinearLayout(this);
+        f.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout textos = new LinearLayout(this);
+        textos.setOrientation(LinearLayout.VERTICAL);
+        textos.addView(texto(nombre, 16, Color.WHITE, true));
+        TextView d = texto(detalle, 13, TEXTO2, false);
+        d.setPadding(0, dp(2), dp(8), 0);
+        textos.addView(d);
+        f.addView(textos, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        if (encendido != null) {
+            Switch sw = new Switch(this);
+            sw.setChecked(encendido);
+            sw.setThumbTintList(new ColorStateList(new int[][] {{android.R.attr.state_checked}, {}}, new int[] {SAKURA, 0xFF8A8A90}));
+            sw.setTrackTintList(new ColorStateList(new int[][] {{android.R.attr.state_checked}, {}}, new int[] {0x88F4A7C3, 0xFF3A3A3E}));
+            sw.setOnCheckedChangeListener((b, on) -> {
+                if (!alCambiar.cambio(on)) { b.setOnCheckedChangeListener(null); b.setChecked(!on); sinConexion(); pintar(); }
+            });
+            f.addView(sw);
+        }
+        return f;
+    }
+
+    private void sinConexion() { Toast.makeText(this, "El puente no está conectado", Toast.LENGTH_SHORT).show(); }
+
+    private static String hace(long ms) {
+        long min = Math.max(0, (System.currentTimeMillis() - ms) / 60_000);
+        if (min < 1) return "recién";
+        if (min < 60) return "hace " + min + " min";
+        if (min < 48 * 60) return "hace " + (min / 60) + " h";
+        return "hace " + (min / 1440) + " días";
     }
 
     // ---------- módulos ----------

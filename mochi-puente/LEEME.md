@@ -4,7 +4,22 @@
 de Hola Soy Germán») y Claude maneje las apps del celular, sin ADB ni depuración.
 
 - Paquete `com.mochi.puente` · Celular (A55) · Android 12 o más nuevo.
-- Versión **1.5**.
+- Versión **1.6** (conector 1.7.0).
+
+> **1.6 / conector 1.7.0 (21/12/2026): acceso seguro para varias IA (Claude, ChatGPT, Gemini…).**
+> - **Dirección corta y sin clave:** `https://<worker>/mcp`. Cada IA entra con **OAuth 2.1** (PKCE + registro
+>   dinámico): al agregar el conector, la IA abre una página que muestra un **código de 6 dígitos** y espera. Mochi
+>   Puente avisa en el celular («ChatGPT quiere conectarse · código 482 913») y Nacho **aprueba o rechaza**. Sin esa
+>   aprobación no hay token: tener la dirección ya no sirve de nada.
+> - **Un interruptor por IA** en la app (tarjeta «Inteligencias artificiales»), y debajo otro de **Teles**. Se
+>   revisan en Cloudflare en cada llamada: apagar una IA le corta todo al tiro (aunque tenga sesión vigente), y apagar
+>   sus Teles le corta las teles **por los dos caminos** (directo Cloudflare → tele y por el celular → Mochi TV).
+>   «Quitar sus conexiones» borra sus sesiones (tendrá que conectarse y aprobarse de nuevo).
+> - La IA se reconoce por la dirección a la que vuelve (claude.ai, chatgpt.com, gemini.google.com), no por el
+>   nombre que dice ser. Las apps de computador (vuelven a localhost) muestran el nombre con ese aviso.
+> - **Enlace antiguo** (`/mcp/<MCP_KEY>`): sigue funcionando y tiene su propio interruptor, encendido para no cortar
+>   lo que ya anda. Cuando Claude esté conectado con la dirección nueva, **apágalo** en la app.
+> - En el conector solo se guarda el hash de cada token; acceso 1 h, renovación 60 días (cambia en cada uso).
 
 > **1.5 (21/12/2026): la música suena sin abrir Mochy Music en pantalla** (pedido de Nacho: reproducir tardó ~11 s
 > porque se abría la app). Si el control remoto de Mochy no contesta, Mochi Puente se conecta a su servicio de música
@@ -55,7 +70,9 @@ Con Claude Code en Termux (Ubuntu + ADB conectado al mismo celular):
    Guarda los 4 secretos en GitHub, publica el conector, instala la app por ADB, le carga la dirección y la
    clave directo a la bóveda (receptor `Configurar`, solo para el shell de ADB) y deja la dirección para
    Claude en *Descargas › mochi-puente-conector.txt*.
-3. En Claude: *Ajustes › Conectores › Agregar conector personalizado* con esa dirección. Borra el archivo.
+3. En la IA (Claude: *Ajustes › Conectores › Agregar conector personalizado*; ChatGPT: *Ajustes › Aplicaciones y
+   conectores › Modo desarrollador › Crear*) pon `https://<worker>/mcp` (en Mochi Puente: «Copiar dirección»).
+   Se abre la página con el código: apruébalo en Mochi Puente.
 4. En Mochy: *Integración de dispositivos › Añadir dispositivo*; en Mochi Puente toca el módulo
    **Mochy Music** y escribe el código. Activa los permisos que falten.
 5. En Android, Mochi Tube tiene que abrir los enlaces de YouTube (el módulo te lleva al ajuste).
@@ -70,7 +87,10 @@ Contexto para Claude Code: `claude-code/CLAUDE.md` (cópialo a `~/CLAUDE.md` en 
 - Para sumar una app: agregarla en `Modulos.java` y crear su módulo en `worker/src/modulos/`.
 
 ## Seguridad
-- Sin la `MCP_KEY` nadie puede usar el conector (la dirección responde 404); sin la `PHONE_KEY` nadie puede
+- Cada IA entra con OAuth y se aprueba en el celular (ver 1.6). Sin aprobación no hay token; el interruptor de cada IA
+  y el de sus teles se revisan en Cloudflare en cada llamada. Solo el celular (con `PHONE_KEY`) aprueba y maneja los
+  interruptores: una tele conectada directo no puede.
+- El enlace antiguo con `MCP_KEY` responde 404 si su interruptor está apagado; sin la `PHONE_KEY` nadie puede
   hacerse pasar por el celular. Las dos son secretos del Worker, puestos desde los secretos de GitHub.
 - En el celular, la clave del conector y la clave del vínculo con Mochy van cifradas con el almacén de
   Android (`Boveda`). Las llamadas a Mochy van firmadas (HMAC) y solo por 127.0.0.1.
@@ -85,6 +105,9 @@ Contexto para Claude Code: `claude-code/CLAUDE.md` (cópialo a `~/CLAUDE.md` en 
   arregla `worker/src/modulos/ytmusic.js`.
 
 ## Cambios
+- **1.6 + conector 1.7.0** (21/12/2026): OAuth con aprobación en el celular, interruptor por IA y por teles, enlace
+  antiguo con interruptor (ver arriba). Archivos nuevos: `worker/src/acceso.js`, `worker/src/paginas.js`,
+  `src/com/mochi/puente/Ias.java`; pruebas en `worker/test/acceso.test.js`.
 - **Conector 1.6.0** (21/12/2026, velocidad): `tecla_tele` con `veces` hasta 30 en un solo viaje (Hija 3.9; con una
   Hija vieja sigue de a una); la lista de teles del celular se guarda 60 s (un viaje menos por orden con nombre);
   herramienta nueva **`tiempos_tele`**: las últimas 30 órdenes a teles con el tiempo de cada tramo (total, directo o

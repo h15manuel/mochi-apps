@@ -13,9 +13,11 @@ import * as puente from "./modulos/puente.js";
 import * as tele from "./modulos/tele.js";
 import * as tmplayer from "./modulos/tmplayer.js";
 import { RUTA as RUTA_TELE, nuevoNonce, revisarTele, b64uEnc, b64uDec } from "./tele-auth.js";
+import * as acceso from "./acceso.js";
+import { metadatosRecurso, metadatosServidor, paginaAutorizar, paginaError, CORS } from "./paginas.js";
 
 const MODULOS = [puente, mochy, youtube, tele, tmplayer];
-const VERSION = "1.6.0";
+const VERSION = "1.7.0";
 const PROTOCOLOS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const ESPERA_MS = 25_000;
 const MAX_MSG = 2 * 1024 * 1024;   // tope por mensaje de una tele o del celular
@@ -36,12 +38,20 @@ function igual(a, b) {
   for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i];
   return d === 0;
 }
-const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
+const json = (o, status = 200, extra = {}) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", ...extra } });
+const dob = (env) => env.TELEFONO.get(env.TELEFONO.idFromName("nacho"));
 
-async function usarHerramienta(env, nombre, args, ec) {
+// 1.7: lo que la IA no tiene permitido se corta aquí, antes de llegar al celular o a la tele (los dos caminos)
+function sinTeles(quien) {
+  return new Error(`Nacho apagó el control de las teles para ${quien.nombre} (en la app Mochi Puente). Pídele que lo encienda si lo necesitas.`);
+}
+
+async function usarHerramienta(env, nombre, args, ec, quien) {
   const modulo = DUENO.get(nombre);
   if (!modulo) throw new Error("Herramienta desconocida: " + nombre);
-  const tel = env.TELEFONO.get(env.TELEFONO.idFromName("nacho"));
+  const tel = dob(env);
+  const teles = !!(quien && quien.teles);
+  if (modulo === tele && !teles) throw sinTeles(quien);   // y además cada camino a la tele lo vuelve a revisar (ctx)
   // 1.6: tiempos de cada tramo de las órdenes a las teles (herramienta tiempos_tele), para saber dónde se va el tiempo
   const tramos = [];
   const medir = async (camino, cmd, fn) => {
@@ -57,13 +67,15 @@ async function usarHerramienta(env, nombre, args, ec) {
   };
   const ctx = {
     pedir: async (op, a = {}) => {
+      if ((op === "tele" || op === "teles") && !teles) throw sinTeles(quien);
       const r = op === "tele" ? await medir("celular", a.cmd, () => tel.ejecutar(op, a)) : await tel.ejecutar(op, a);
       if (!r.ok) throw new Error(r.error || "Mochi Puente no respondió");
       return r.data || {};
     },
     // puente directo: las teles conectadas solas a Cloudflare
-    telesDirecto: () => tel.telesDirecto(),
+    telesDirecto: async () => { if (!teles) throw sinTeles(quien); return tel.telesDirecto(); },
     pedirTele: async (id, cmd, a = {}) => {
+      if (!teles) throw sinTeles(quien);
       const r = await medir("directo", cmd, () => tel.ejecutarTele(id, cmd, a));
       if (!r.ok) throw new Error(r.error || "La tele no respondió");
       return r.data || {};
@@ -84,7 +96,7 @@ async function usarHerramienta(env, nombre, args, ec) {
 }
 
 // ---------- MCP (HTTP con JSON, sin SSE) ----------
-async function mcp(request, env, ec) {
+async function mcp(request, env, ec, quien) {
   if (request.method === "GET") return new Response("Usa POST", { status: 405, headers: { allow: "POST" } });
   if (request.method === "DELETE") return new Response(null, { status: 204 });
   if (request.method !== "POST") return new Response(null, { status: 405 });
@@ -92,12 +104,12 @@ async function mcp(request, env, ec) {
   try { msg = await request.json(); } catch { return json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "JSON inválido" } }, 400); }
   const lote = Array.isArray(msg) ? msg : [msg];
   const respuestas = [];
-  for (const m of lote) if (m && m.id !== undefined && m.id !== null) respuestas.push(await responder(m, env, ec));
+  for (const m of lote) if (m && m.id !== undefined && m.id !== null) respuestas.push(await responder(m, env, ec, quien));
   if (!respuestas.length) return new Response(null, { status: 202 });
   return json(Array.isArray(msg) ? respuestas : respuestas[0]);
 }
 
-async function responder(m, env, ec) {
+async function responder(m, env, ec, quien) {
   const ok = (result) => ({ jsonrpc: "2.0", id: m.id, result });
   switch (m.method) {
     case "initialize": {
@@ -111,8 +123,9 @@ async function responder(m, env, ec) {
     case "resources/list": return ok({ resources: [] });
     case "prompts/list": return ok({ prompts: [] });
     case "tools/call": {
+      if (!quien.activo) return ok({ content: [{ type: "text", text: `No se pudo: Nacho apagó el acceso de ${quien.nombre} a Mochi Puente (en la app del celular). Pídele que lo encienda.` }], isError: true });
       try {
-        const r = await usarHerramienta(env, m.params && m.params.name, (m.params && m.params.arguments) || {}, ec);
+        const r = await usarHerramienta(env, m.params && m.params.name, (m.params && m.params.arguments) || {}, ec, quien);
         if (r && typeof r === "object" && r.imagen)   // captura de la tele
           return ok({ content: [{ type: "image", data: r.imagen, mimeType: "image/jpeg" }, { type: "text", text: String(r.texto || "") }] });
         return ok({ content: [{ type: "text", text: String(r ?? "Listo.") }] });
@@ -129,10 +142,23 @@ export default {
   async fetch(request, env, ec) {
     const url = new URL(request.url);
     const partes = url.pathname.split("/").filter(Boolean);
-    if (partes[0] === "mcp") {
-      if (!igual(partes[1], env.MCP_KEY)) return new Response("No", { status: 404 });
-      return mcp(request, env, ec);
+    // 1.7: dirección corta <worker>/mcp con OAuth (cada IA se aprueba en el celular)
+    if (url.pathname === "/mcp") {
+      const m = (request.headers.get("authorization") || "").match(/^Bearer\s+(\S+)$/i);
+      const quien = m ? await dob(env).revisarToken(m[1]) : null;
+      if (!quien) return json({ error: "invalid_token", error_description: "Falta iniciar sesión (OAuth)" }, 401,
+        { "www-authenticate": `Bearer resource_metadata="${url.origin}/.well-known/oauth-protected-resource"` });
+      return mcp(request, env, ec, quien);
     }
+    // la dirección larga de antes (con MCP_KEY): sigue mientras su interruptor «Enlace antiguo» esté encendido
+    if (partes[0] === "mcp") {
+      if (partes.length !== 2 || !igual(partes[1], env.MCP_KEY)) return new Response("No", { status: 404 });
+      const p = await dob(env).permisos("enlace");
+      if (!p.activo) return new Response("No", { status: 404 });
+      return mcp(request, env, ec, { prov: "enlace", nombre: "el enlace antiguo", ...p });
+    }
+    const oauth = await rutasOAuth(request, env, url);
+    if (oauth) return oauth;
     if (partes[0] === "telefono" && partes.length === 1) {
       const auth = request.headers.get("authorization") || "";
       if (!igual(auth.replace(/^Bearer\s+/i, ""), env.PHONE_KEY)) return new Response("No", { status: 401 });
@@ -147,6 +173,74 @@ export default {
     return new Response("No", { status: 404 });
   },
 };
+
+// ---------- 1.7: OAuth 2.1 (los datos y reglas viven en acceso.js; las páginas en paginas.js) ----------
+const errorOAuth = (r, extra = {}) => json({ error: r.error, error_description: r.error_description }, r.status || 400, { "cache-control": "no-store", ...extra });
+
+async function rutasOAuth(request, env, url) {
+  const ruta = url.pathname;
+  const publica = ruta.startsWith("/.well-known/") || ruta === "/register" || ruta === "/token";
+  if (publica && request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  if (ruta === "/.well-known/oauth-protected-resource" || ruta === "/.well-known/oauth-protected-resource/mcp")
+    return json(metadatosRecurso(url.origin), 200, CORS);
+  if (ruta === "/.well-known/oauth-authorization-server" || ruta === "/.well-known/oauth-authorization-server/mcp")
+    return json(metadatosServidor(url.origin), 200, CORS);
+
+  if (ruta === "/register") {
+    if (request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST", ...CORS } });
+    if (!(await limite(env, request))) return errorOAuth({ error: "slow_down", error_description: "Calma", status: 429 }, CORS);
+    let body;
+    try { body = await request.json(); } catch { return errorOAuth({ error: "invalid_client_metadata", error_description: "JSON inválido" }, CORS); }
+    const r = await dob(env).registrar(body);
+    return r.error ? errorOAuth(r, CORS) : json(r, 201, { "cache-control": "no-store", ...CORS });
+  }
+
+  if (ruta === "/authorize") {
+    if (request.method !== "GET") return new Response(null, { status: 405, headers: { allow: "GET" } });
+    if (!(await limite(env, request))) return paginaError("Demasiados intentos. Espera un minuto.", 429);
+    const q = url.searchParams;
+    const nav = acceso.azar(24);
+    const r = await dob(env).nuevaSolicitud({ client_id: q.get("client_id"), redirect_uri: q.get("redirect_uri"),
+      response_type: q.get("response_type"), code_challenge: q.get("code_challenge"), code_challenge_method: q.get("code_challenge_method"),
+      state: q.get("state"), navegador: await acceso.hash(nav) });
+    if (r.error && r.redirigir) {
+      const u = new URL(q.get("redirect_uri"));
+      u.searchParams.set("error", r.error);
+      if (q.get("state") != null) u.searchParams.set("state", q.get("state"));
+      return Response.redirect(u.toString(), 302);
+    }
+    if (r.error) return paginaError(r.error_description, r.status || 400);
+    return paginaAutorizar(r, nav);
+  }
+
+  if (ruta === "/autorizar/estado") {
+    const cookie = (request.headers.get("cookie") || "").match(/(?:^|;\s*)mp_nav=([A-Za-z0-9_-]+)/);
+    const r = cookie ? await dob(env).estadoSolicitud(url.searchParams.get("s"), await acceso.hash(cookie[1])) : { estado: "vencida" };
+    return json(r, 200, { "cache-control": "no-store" });
+  }
+
+  if (ruta === "/token") {
+    if (request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST", ...CORS } });
+    let f = {};
+    try {
+      const tipo = request.headers.get("content-type") || "";
+      if (tipo.includes("application/json")) f = await request.json();
+      else f = Object.fromEntries(new URLSearchParams(await request.text()));
+    } catch { return errorOAuth({ error: "invalid_request", error_description: "Cuerpo inválido" }, CORS); }
+    const basic = (request.headers.get("authorization") || "").match(/^Basic\s+(\S+)$/i);
+    if (basic) {
+      try {
+        const [id, sec] = atob(basic[1]).split(":").map((x) => decodeURIComponent(x));
+        f.client_id = f.client_id || id; f.client_secret = sec;
+      } catch { return errorOAuth({ error: "invalid_client", status: 401 }, CORS); }
+    }
+    const campos = ["grant_type", "code", "code_verifier", "redirect_uri", "refresh_token", "client_id", "client_secret"];
+    const limpio = Object.fromEntries(campos.filter((k) => typeof f[k] === "string").map((k) => [k, f[k].slice(0, 600)]));
+    const r = await dob(env).token(limpio);
+    return r.error ? errorOAuth(r, CORS) : json(r, 200, { "cache-control": "no-store", pragma: "no-cache", ...CORS });
+  }
+  return null;
+}
 
 // ---------- puente directo: entrada de las teles (revisión sin estado, antes del DO) ----------
 async function limite(env, request) {
@@ -192,6 +286,8 @@ export class Telefono extends DurableObject {
     this.telesCache = null;
     for (const viejo of this.socketsTelefono()) { try { viejo.close(4000, "otra conexión"); } catch {} }
     this.ctx.acceptWebSocket(par[1], ["telefono"]);
+    // 1.7: apenas conecta, el celular recibe las IA, sus interruptores y las solicitudes esperando
+    try { par[1].send(JSON.stringify(await acceso.estadoIas(this.ctx.storage))); } catch {}
     return new Response(null, { status: 101, webSocket: par[0] });
   }
 
@@ -321,6 +417,11 @@ export class Telefono extends DurableObject {
     if (largo > MAX_MSG) { try { ws.close(1009, "muy grande"); } catch {} return; }
     let m;
     try { m = JSON.parse(typeof data === "string" ? data : new TextDecoder().decode(data)); } catch { return; }
+    if (m && (m.t === "ia" || m.t === "aprobar" || m.t === "ias?")) {
+      // solo el celular (entró con PHONE_KEY) maneja los interruptores y aprueba IA; una tele no puede
+      if (this.quienEs(ws) === "telefono") await this.mensajeCelular(m);
+      return;
+    }
     const p = m && m.t === "res" && this.pendientes.get(m.id);
     if (!p || p.quien !== this.quienEs(ws)) return;   // una tele no puede contestar por el celular ni por otra tele
     this.pendientes.delete(m.id);
@@ -337,6 +438,40 @@ export class Telefono extends DurableObject {
 
   async webSocketClose(ws, code) { if (this.quienEs(ws) === "telefono") this.telesCache = null; this.cortarPendientes(this.quienEs(ws)); try { ws.close(code === 1005 || code === 1006 ? 1000 : code, "chao"); } catch {} }
   async webSocketError() {}
+
+  // ---------- 1.7: acceso de las IA (OAuth). Los errores vuelven como datos: RPC no conserva los campos del error ----------
+  async oauth(fn) {
+    try { return await fn(); }
+    catch (e) {
+      if (e instanceof acceso.ErrorOAuth) return { error: e.error, error_description: e.message, status: e.status, redirigir: e.redirigir };
+      throw e;
+    }
+  }
+  registrar(body) { return this.oauth(() => acceso.registrar(this.ctx.storage, body)); }
+  token(f) { return this.oauth(() => acceso.token(this.ctx.storage, f)); }
+  revisarToken(t) { return acceso.revisarToken(this.ctx.storage, t); }
+  permisos(prov) { return acceso.permisosDe(this.ctx.storage, prov); }
+  estadoSolicitud(id, nav) { return acceso.estadoSolicitud(this.ctx.storage, id, nav); }
+  async nuevaSolicitud(p) {
+    const r = await this.oauth(() => acceso.nuevaSolicitud(this.ctx.storage, p));
+    if (r.error) return r;
+    await this.avisarIas();
+    return { id: r.id, codigo: r.codigo, ia: acceso.NOMBRES[r.prov], cliente: r.cliente, host: r.host, vence: r.vence,
+      celular: this.socketsTelefono().some((x) => x.readyState === 1) };
+  }
+
+  async avisarIas() {
+    const ws = this.socketsTelefono().filter((x) => x.readyState === 1);
+    if (!ws.length) return;
+    const msg = JSON.stringify(await acceso.estadoIas(this.ctx.storage));
+    for (const x of ws) { try { x.send(msg); } catch {} }
+  }
+
+  async mensajeCelular(m) {
+    if (m.t === "aprobar") await acceso.decidir(this.ctx.storage, m.id, m.ok === true);
+    else if (m.t === "ia") await acceso.accionIa(this.ctx.storage, m.accion, m.id);
+    await this.avisarIas();
+  }
 
   // metadatos de canciones vistas, para que Claude pueda pasar solo ids
   async recordar(canciones) {

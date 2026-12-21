@@ -26,6 +26,7 @@ public class Servicio extends Service {
 
     private volatile boolean encendido;
     private volatile Socket socket;
+    private static volatile Socket actual;   // 1.6: para que la pantalla mande decisiones sobre las IA
     private Thread hilo;
     private final ExecutorService trabajo = Executors.newFixedThreadPool(3);
 
@@ -63,6 +64,8 @@ public class Servicio extends Service {
         if (s != null) s.close();
         if (hilo != null) hilo.interrupt();
         trabajo.shutdownNow();
+        actual = null;
+        Ias.desconectado();
         Registro.estado("Apagado", null);
         super.onDestroy();
     }
@@ -81,10 +84,11 @@ public class Servicio extends Service {
             try {
                 Socket s = Socket.abrir(direccionSocket(base), "Bearer " + clave, 75_000);
                 socket = s;
+                actual = s;
                 espera = 2000;
                 Registro.estado("Conectado", null);
                 Registro.anotar("Conectado al conector");
-                aviso("Conectado · listo para Claude");
+                aviso("Conectado · listo para tus IA");
                 Thread latido = new Thread(() -> {
                     while (encendido && s.abierto()) {
                         try { s.enviar("ping"); } catch (Exception e) { s.close(); break; }
@@ -103,12 +107,23 @@ public class Servicio extends Service {
                 Registro.anotar("No se pudo conectar: " + m);
             }
             socket = null;
+            actual = null;
+            Ias.desconectado();
             if (!encendido) break;
             Registro.estado("Reconectando…", null);
             aviso("Reconectando…");
             dormir(espera);
             espera = Math.min(espera * 2, 60_000);
         }
+    }
+
+    static boolean conectado() { Socket s = actual; return s != null && s.abierto(); }
+
+    /** Manda un mensaje al conector (bloquea: no llamarlo desde el hilo de la pantalla). */
+    static boolean enviarAlConector(String texto) {
+        Socket s = actual;
+        if (s == null || !s.abierto()) return false;
+        try { s.enviar(texto); return true; } catch (Exception e) { return false; }
     }
 
     /** https://x.workers.dev → wss://x.workers.dev/telefono */
@@ -123,6 +138,7 @@ public class Servicio extends Service {
     private void recibir(Socket s, String texto) {
         final JSONObject orden;
         try { orden = new JSONObject(texto); } catch (Exception e) { return; }
+        if ("ias".equals(orden.optString("t"))) { Ias.actualizar(this, orden); return; }   // 1.6: IA e interruptores
         if (!"cmd".equals(orden.optString("t"))) return;
         trabajo.execute(() -> {
             JSONObject res = new JSONObject();

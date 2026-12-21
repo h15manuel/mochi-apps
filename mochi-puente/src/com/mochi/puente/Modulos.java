@@ -32,11 +32,11 @@ final class Modulos {
     static final Modulo MOCHY = new Modulo("mochy", "Mochy Music",
         "Música: qué suena, la cola, controles, buscar, tus favoritas, lo que más escuchas y tus playlists.", Mochy.PAQUETE);
     static final Modulo TUBE = new Modulo("mochitube", "Mochi Tube",
-        "Videos de YouTube: Claude busca el video y Mochi Tube abre el enlace.", "com.mochi.tube", "com.mochii.tube");
+        "Videos de YouTube: Tu IA busca el video y Mochi Tube abre el enlace.", "com.mochi.tube", "com.mochii.tube");
     static final Modulo TELE = new Modulo("mochitv", "Mochi TV",
-        "Teles: Claude abre canales, apps y videos, aprieta teclas, cambia el volumen, prende, apaga y saca capturas, a través de Mochi TV.", Tele.PAQUETE);
+        "Teles: Tu IA abre canales, apps y videos, aprieta teclas, cambia el volumen, prende, apaga y saca capturas, a través de Mochi TV.", Tele.PAQUETE);
     static final Modulo TMP = new Modulo("tmplayer", "TMPlayer",
-        "Videos de Telegram: Claude busca el capítulo en el canal y TMPlayer lo reproduce en el celular.", "com.tmplayer");
+        "Videos de Telegram: Tu IA busca el capítulo en el canal y TMPlayer lo reproduce en el celular.", "com.tmplayer");
     static final Modulo[] TODOS = {MOCHY, TUBE, TELE, TMP};
 
     private Modulos() {}

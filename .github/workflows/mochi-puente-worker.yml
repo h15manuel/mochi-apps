@@ -77,4 +77,4 @@ jobs:
           else echo "::notice::Sin MOCHI_PUENTE_MAMA_PUB: el Puente directo queda apagado (las teles no pueden entrar)."; fi
           if [ -n "$N_MIN" ]; then printf '%s' "$N_MIN" | npx wrangler secret put N_MIN > /dev/null; fi
           DIR=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' "$RUNNER_TEMP/deploy.log" | head -1)
-          echo "::notice::Conector publicado en $DIR (la dirección para Claude es $DIR/mcp/<tu MOCHI_PUENTE_MCP_KEY>)"
+          echo "::notice::Conector publicado en $DIR (dirección para las IA: $DIR/mcp, con OAuth; cada una se aprueba en Mochi Puente)"
