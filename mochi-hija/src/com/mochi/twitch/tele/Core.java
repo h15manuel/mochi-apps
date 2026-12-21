@@ -14,9 +14,9 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "3.7.0";
+    static final String VERSION = "3.8.0";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
-    static final int PROTO = 17;
+    static final int PROTO = 18;
     final Store store;
     final Twitch twitch;
     final Kick kick;
@@ -322,7 +322,20 @@ final class Core {
     }
 
     /** Orden «tv_volume»: deja la TV en un nivel ahora (para probar sin correr el despertador). */
+    /** «input keyevent 24 24 24…» en un solo proceso: rápido aunque sean muchas. */
+    private static String teclasVolumen(int code, int veces) {
+        StringBuilder b = new StringBuilder("input keyevent");
+        for (int i = 0; i < veces; i++) b.append(' ').append(code);
+        return b.toString();
+    }
+
     private void tvVolumeNow(int level) {
+        if (soyLaTele()) {   // 3.8: la Hija corre en la propia tele (TCL): sin HDMI-CEC; a 0 y después 1 punto por tecla
+            Shell.run(teclasVolumen(25, 100), 40);
+            if (level > 0) Shell.run(teclasVolumen(24, level), 40);
+            result("🔊 Volumen de la tele en " + level);
+            return;
+        }
         boolean wasOff = !Shell.run("cmd hdmi_control cec_setting get hdmi_cec_enabled", 8).text().replace(" ", "").contains("=1");
         if (wasOff && !setCec(true)) { Log.w("VOLUMEN", "Android no activó HDMI-CEC"); return; }
         store.setState("cec_cleanup_pending", true);
@@ -995,6 +1008,7 @@ final class Core {
         now.put("confirmed", st.has("confirmed_channel"));
         now.put("playing", Device.isTwitch(fg) && Boolean.TRUE.equals(playing()));
         now.put("foreground", fg == null ? JSONObject.NULL : fg);
+        try { JSONObject md = device.mediaNow(); if (md != null) now.put("media", md); } catch (Exception ignored) { }   // 3.8
         if (fg != null && fg.equals(device.kickPkg())) {
             // Kick en pantalla (abierto por el automático o a mano): qué canal y si suena
             String kc = KickShot.channelCached(fg, store);
@@ -1083,7 +1097,7 @@ final class Core {
      */
     static final java.util.Set<String> PUENTE_OK = new java.util.HashSet<>(java.util.Arrays.asList(
             "state", "open", "open_kick", "open_url", "open_app", "apps", "search", "pluto_find", "key", "tv_on", "tv_off", "tv_volume",
-            "media_volume", "brightness", "toggle", "resume_auto", "shot", "tmplayer"));
+            "media_volume", "brightness", "toggle", "resume_auto", "shot", "tmplayer", "vol_pasos"));
 
     /**
      * 3.5: lo único que entra por el Puente directo (docs/PUENTE-DIRECTO.md): solo comandos, sin teclas ni capturas.
@@ -1091,7 +1105,7 @@ final class Core {
      */
     static final java.util.Set<String> PUENTE_DIRECTO_OK = new java.util.HashSet<>(java.util.Arrays.asList(
             "state", "open", "open_kick", "open_url", "open_app", "apps", "search", "pluto_find", "tv_on", "tv_off", "tv_volume",
-            "media_volume", "brightness", "toggle", "resume_auto", "tmplayer"));
+            "media_volume", "brightness", "toggle", "resume_auto", "tmplayer", "vol_pasos"));
     JSONObject actionDirecto(String name, JSONObject a) throws Exception {
         if (!store.cfg.optBoolean("claude", true)) throw new SecurityException("Mochi TV no deja que Claude maneje esta tele");
         if (!puente.permitido()) throw new SecurityException("Sin permiso vigente de Mochi TV");
@@ -1226,6 +1240,12 @@ final class Core {
                 String q = a.optString("q").trim();
                 return new JSONObject().put("results", q.isEmpty() ? new JSONArray() : twitch.search(q.length() > 40 ? q.substring(0, 40) : q));
             }
+            case "vol_pasos": {   // 3.8: subir o bajar N puntos en un solo viaje (la TCL sube 1 punto por tecla)
+                int n = a.getInt("pasos");
+                if (n == 0 || n < -100 || n > 100) throw new IllegalArgumentException("pasos: de -100 a 100, sin 0");
+                Shell.run(teclasVolumen(n > 0 ? 24 : 25, Math.abs(n)), 30);
+                return new JSONObject().put("message", (n > 0 ? "🔊 Subí " : "🔉 Bajé ") + Math.abs(n) + " puntos el volumen");
+            }
             case "tmplayer": {   // 3.7: TMPlayer por comandos (tarjetas de la pantalla de inicio)
                 if (!device.installed(TMPlayerHome.PKG)) throw new IllegalStateException("TMPlayer no está instalada en esta tele");
                 String acc = a.optString("accion", "lista");
@@ -1293,7 +1313,7 @@ final class Core {
                 return new JSONObject().put("message", "🔆 Brillo en " + level + "%");
             }
             case "tv_volume": {
-                if (pieza.enabled()) throw new IllegalStateException("Con «Tele compartida» activado no se usa HDMI-CEC");
+                if (pieza.enabled() && !soyLaTele()) throw new IllegalStateException("Con «Tele compartida» activado no se usa HDMI-CEC");
                 int level = a.getInt("level");
                 if (level < 0 || level > 100) throw new IllegalArgumentException("Volumen inválido (0 a 100)");
                 pool.execute(() -> tvVolumeNow(level));

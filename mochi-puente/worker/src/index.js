@@ -15,7 +15,7 @@ import * as tmplayer from "./modulos/tmplayer.js";
 import { RUTA as RUTA_TELE, nuevoNonce, revisarTele, b64uEnc, b64uDec } from "./tele-auth.js";
 
 const MODULOS = [puente, mochy, youtube, tele, tmplayer];
-const VERSION = "1.4.1";
+const VERSION = "1.5.0";
 const PROTOCOLOS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const ESPERA_MS = 25_000;
 const MAX_MSG = 2 * 1024 * 1024;   // tope por mensaje de una tele o del celular

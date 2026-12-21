@@ -102,6 +102,37 @@ final class Device {
         return t.isEmpty() ? "(sin rastros de Kick en el registro de Android)" : t.replaceAll("\\s+", " ");
     }
 
+    /**
+     * 3.8: lo que suena según Android (MediaSession), sin accesibilidad: {app, titulo, estado} del reproductor que está
+     * reproduciendo (o en pausa). TMPlayer, SmartTube, Mochy, Pluto y Twitch publican su título ahí. null si nada.
+     */
+    JSONObject mediaNow() {
+        String txt = Shell.run("dumpsys media_session | grep -E 'package=|active=|state=PlaybackState|metadata:' | head -n 80", 8).text();
+        String pkg = null, desc = null; int st = 0; boolean active = false;
+        JSONObject mejor = null; int mejorSt = 0;
+        for (String raw : (txt + "\npackage=__fin__").split("\n")) {
+            String l = raw.trim();
+            if (l.startsWith("package=")) {
+                if (pkg != null && desc != null && (st == 3 || (st == 2 && active)) && st > mejorSt) {
+                    try { mejor = new JSONObject().put("app", pkg).put("titulo", desc).put("estado", st == 3 ? "reproduciendo" : "en pausa"); mejorSt = st; }
+                    catch (Exception ignored) { }
+                }
+                pkg = l.substring(8).trim(); desc = null; st = 0; active = false;
+            } else if (l.startsWith("active=")) active = l.contains("true");
+            else if (l.startsWith("state=PlaybackState")) {
+                Matcher m = Pattern.compile("state=(\\d+)").matcher(l.substring(19));
+                if (m.find()) st = Integer.parseInt(m.group(1));
+            } else if (l.startsWith("metadata:")) {
+                int i = l.indexOf("description=");
+                if (i >= 0) {
+                    String d = l.substring(i + 12).replaceAll("(, null)+$", "").replaceAll("[\\p{Cntrl}]", " ").trim();
+                    desc = d.isEmpty() || d.equals("null") ? null : (d.length() > 150 ? d.substring(0, 150) : d);
+                }
+            }
+        }
+        return mejor;
+    }
+
     String foreground() {
         String[] t = top();
         if (t == null) return null;

@@ -1,5 +1,9 @@
 # Cambios de Mochi TV
 
+## 5.8 (proto 18)
+
+- Claude puede subir o bajar el volumen de la tele varios puntos de una vez (`vol_pasos`).
+
 ## 5.7 (proto 17)
 
 - Claude puede usar TMPlayer por el camino del celular (`tmplayer`: «Seguir viendo» de la tele). Sigue apagado hasta

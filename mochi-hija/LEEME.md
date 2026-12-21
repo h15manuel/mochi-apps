@@ -1,5 +1,11 @@
 # Mochi Hija 2.7 — una sola app para el Chromecast y la TV-Box de la pieza
 
+> **3.8.0 (versionCode 54, proto 18), 21/12/2026: qué hay en pantalla y volumen en la TCL.** `state.now.media`
+> = lo que suena según Android (MediaSession: app, título, reproduciendo/en pausa), así Claude sabe qué capítulo o
+> video se está viendo (TMPlayer, SmartTube, Mochy…). Orden nueva `vol_pasos {pasos}` (−100 a 100): todas las teclas de
+> volumen en un solo `input keyevent`. En la propia tele (TCL), `tv_volume` ya no usa HDMI-CEC: baja a 0 y sube punto
+> por punto hasta el número pedido (la TCL sube 1 punto por tecla en su escala 0-100).
+
 > **3.7.0 (versionCode 53, proto 17), 21/12/2026: TMPlayer por comandos.** Orden nueva `tmplayer {accion}`:
 > `lista` lee las tarjetas de TMPlayer de la pantalla de inicio («Seguir viendo» y «Recién agregados»: título, chat,
 > cuándo) con `content query`; `poner {id}` reproduce una de esa lista con la orden que publica TMPlayer

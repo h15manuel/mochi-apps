@@ -9,7 +9,11 @@ import { videosCanalVarios, cuando, dato, AVISO_DATOS, terminos, calza } from ".
 const TECLAS = ["home", "back", "up", "down", "left", "right", "select", "volume_up", "volume_down", "mute", "play_pause", "media_next", "media_previous"];
 const tele = { tele: { type: "string", description: "Nombre de la tele (de la herramienta teles). Si no se da, se usa la tele por defecto." } };
 // lo que se puede pedir por el camino directo (la Hija lo vuelve a filtrar con PUENTE_DIRECTO_OK)
-const DIRECTO_OK = new Set(["state", "open", "open_kick", "open_url", "open_app", "apps", "pluto_find", "tmplayer", "tv_on", "tv_off", "tv_volume", "media_volume", "brightness", "toggle", "resume_auto"]);
+const APP_NOMBRE = { "tv.twitch.android.app": "Twitch", "tv.pluto.android": "Pluto TV", "org.smarttube.stable": "SmartTube",
+  "com.mochy.mochymusic": "Mochy Music", "com.tmplayer": "TMPlayer", "com.casita.player": "Mochi Player", "com.mochi.player": "Mochi Player",
+  "com.kick.mobile": "Kick", "com.mochi.twitch.tele.twitch": "Twitch (navegador de Mochi)", "com.klevico.monet": "inicio (Monet)",
+  "com.google.android.youtube.tv": "YouTube", "com.google.android.youtube.tvmusic": "YouTube Music" };
+const DIRECTO_OK = new Set(["state", "open", "open_kick", "open_url", "open_app", "apps", "pluto_find", "tmplayer", "vol_pasos", "tv_on", "tv_off", "tv_volume", "media_volume", "brightness", "toggle", "resume_auto"]);
 const YT_ID = /^[A-Za-z0-9_-]{11}$/;
 const PLUTO_ID = /^[0-9a-f]{24}$/i;
 // post de Telegram con número (igual que la Hija): t.me/<canal>/<n>, t.me/c/<id>/<n> o t.me/s/<canal>/<n>
@@ -83,9 +87,12 @@ export const herramientas = [
   { name: "tecla_tele", title: "Tecla del control",
     description: "Aprieta una tecla del control de la tele: " + TECLAS.join(", ") + ". Con veces se repite (máx. 10). Solo por el camino del celular. Úsala solo si no hay una herramienta que lo haga directo.",
     inputSchema: { type: "object", required: ["tecla"], properties: { ...tele, tecla: { type: "string", enum: TECLAS }, veces: { type: "integer", minimum: 1, maximum: 10, default: 1 } } } },
-  { name: "volumen_tele", title: "Volumen de la TV (HDMI-CEC)",
-    description: "Deja el volumen de la TV en un nivel de 0 a 100 por HDMI-CEC (cuando Mochi Hija va en un Chromecast o TV-Box conectado a la TV). En una tele con Android (TCL) usa volumen_aparato.",
+  { name: "volumen_tele", title: "Volumen de la tele (número exacto)",
+    description: "Deja el volumen de la tele en el número que muestra la tele (0 a 100). En una tele con Android (TCL) es exacto: baja a 0 y sube punto por punto. En Chromecast o TV-Box va por HDMI-CEC. Para 'súbele un poco' usa subir_volumen_tele.",
     inputSchema: { type: "object", required: ["nivel"], properties: { ...tele, nivel: { type: "integer", minimum: 0, maximum: 100 } } } },
+  { name: "subir_volumen_tele", title: "Subir o bajar el volumen unos puntos",
+    description: "Sube (pasos positivos) o baja (negativos) el volumen de la tele esa cantidad de puntos, en un solo viaje. En la TCL cada punto es 1 en la escala 0-100 de la tele. «Súbele un poco» ≈ 5, «bájale harto» ≈ -15.",
+    inputSchema: { type: "object", required: ["pasos"], properties: { ...tele, pasos: { type: "integer", minimum: -100, maximum: 100 } } } },
   { name: "volumen_aparato", title: "Volumen del aparato",
     description: "Volumen del aparato donde corre Mochi Hija (la propia tele TCL, la TV-Box o el Chromecast), en porcentaje, sin abrir nada.",
     inputSchema: { type: "object", required: ["nivel"], properties: { ...tele, nivel: { type: "integer", minimum: 0, maximum: 100 } } } },
@@ -213,7 +220,10 @@ export async function usar(nombre, a, ctx) {
       const sys = s.sys || {}, sh = s.shizuku || {};
       const partes = [
         "Mochi " + (s.version || "?"),
-        s.now && s.now.channel ? "Directo: " + s.now.channel : (s.now && s.now.text) ? "Ahora: " + s.now.text : null,
+        // 3.8: lo que hay en pantalla y lo que suena (MediaSession); el canal de Twitch solo si Twitch está adelante
+        s.now && s.now.foreground ? "En pantalla: " + (APP_NOMBRE[s.now.foreground] || s.now.foreground) : null,
+        s.now && s.now.media ? `${s.now.media.estado === "en pausa" ? "En pausa" : "Suena"}: ${dato(s.now.media.titulo, 120)}${s.now.media.app && s.now.media.app !== s.now.foreground ? " (" + (APP_NOMBRE[s.now.media.app] || s.now.media.app) + ")" : ""}` : null,
+        s.now && s.now.channel && (!s.now.foreground || /twitch/.test(s.now.foreground)) ? "Directo de Twitch: " + s.now.channel : null,
         s.auto ? "Automático: " + (s.auto.enabled ? "activado" : "desactivado") : null,
         s.temp && s.temp.history && s.temp.history.length ? "Temperatura: " + Math.round(s.temp.history[s.temp.history.length - 1][1]) + " °C" : null,
         sys.ram_free_mb ? "RAM libre: " + sys.ram_free_mb + " MB" : null,
@@ -230,9 +240,19 @@ export async function usar(nombre, a, ctx) {
     case "abrir_en_tele": {
       if (a.canal) return usar("twitch_tele", a, ctx);
       if (a.kick) return usar("kick_tele", { ...a, canal: a.kick }, ctx);
-      if (a.enlace) return abrirEnlace(ctx, a, String(a.enlace).trim());
+      if (a.enlace) {
+        // Pluto por nombre (pluto.tv/latam/live-tv/south-park): se busca el id antes, porque la app solo entiende ids
+        const pl = String(a.enlace).match(/^https?:\/\/(?:www\.)?pluto\.tv\/(?:[a-z]{2,5}\/)?live-tv\/([a-z0-9-]{2,80})\/?(?:[?#].*)?$/i);
+        if (pl && !PLUTO_ID.test(pl[1])) return usar("pluto_tele", { ...a, canal: pl[1].replace(/-/g, " ") }, ctx);
+        return abrirEnlace(ctx, a, String(a.enlace).trim());
+      }
       if (a.paquete) return usar("abrir_app_tele", a, ctx);
       throw new Error("Dime qué abrir: enlace, canal, kick o paquete");
+    }
+    case "subir_volumen_tele": {
+      const n = parseInt(a.pasos, 10);
+      if (!Number.isInteger(n) || n === 0 || n < -100 || n > 100) throw new Error("pasos: de -100 a 100");
+      return msg(await orden(ctx, a, "vol_pasos", { pasos: n }), (n > 0 ? "Subí " : "Bajé ") + Math.abs(n) + " puntos");
     }
     case "abrir_app_tele": {
       const p = String(a.paquete || "").trim();
