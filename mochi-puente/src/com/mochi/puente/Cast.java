@@ -84,7 +84,7 @@ final class Cast implements AutoCloseable {
     }
 
     /** Lee un mensaje: {ns, origen, json}. Contesta los PING solo. */
-    private Object[] leer() throws IOException {
+    private Object[] leer() throws Exception {
         while (true) {
             int n = in.readInt();
             if (n <= 0 || n > 4 * 1024 * 1024) throw new IOException("Mensaje Cast inválido");
@@ -179,7 +179,7 @@ final class Cast implements AutoCloseable {
         return true;
     }
 
-    private void conectar(String t) throws IOException {
+    private void conectar(String t) throws Exception {
         transporte = t;
         enviar(t, CONEXION, new JSONObject().put("type", "CONNECT"));
     }
