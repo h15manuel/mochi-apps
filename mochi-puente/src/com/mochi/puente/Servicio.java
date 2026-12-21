@@ -159,7 +159,10 @@ public class Servicio extends Service {
                 if (tube != null) i.setPackage(tube);
                 if ("tmplayer".equals(a.optString("app"))) {   // 1.4: módulo TMPlayer, solo posts de Telegram
                     String h = uri.getHost() == null ? "" : uri.getHost().toLowerCase(java.util.Locale.ROOT);
-                    if (!h.equals("t.me") && !h.equals("telegram.me")) throw new IllegalArgumentException("TMPlayer solo abre enlaces de Telegram");
+                    String ruta = uri.getPath() == null ? "" : uri.getPath();
+                    if ((!h.equals("t.me") && !h.equals("telegram.me")) || uri.getQuery() != null
+                            || !ruta.matches("/(c/\\d{1,20}|[A-Za-z0-9_]{4,32})/\\d{1,12}/?"))
+                        throw new IllegalArgumentException("TMPlayer solo abre posts de Telegram (t.me/<canal>/<número>)");
                     String tmp = Modulos.paquete(this, Modulos.TMP);
                     if (tmp == null) throw new IllegalStateException("TMPlayer no está instalada en el celular");
                     i.setPackage(tmp);

@@ -38,9 +38,9 @@ test("canal privado o inexistente da un error claro", async () => {
 
 test("búsqueda va en ?q= y el texto se escapa", async () => {
   let pedida = "";
-  const f = async (u) => { pedida = u; return { status: 200, ok: true, text: async () => '<div class="tgme_channel_info"></div>' + post("Mao", 5) }; };
-  const r = await videosCanal("Mao", "capítulo 12 & fin", 5, f);
-  assert.equal(pedida, "https://t.me/s/Mao?q=" + encodeURIComponent("capítulo 12 & fin"));
+  const f = async (u) => { pedida = u; return { status: 200, ok: true, text: async () => '<div class="tgme_channel_info"></div>' + post("MaoAnime", 5) }; };
+  const r = await videosCanal("MaoAnime", "capítulo 12 & fin", 5, f);
+  assert.equal(pedida, "https://t.me/s/MaoAnime?q=" + encodeURIComponent("capítulo 12 & fin"));
   assert.equal(r.videos.length, 1);
 });
 
@@ -48,4 +48,19 @@ test("fechas en hora de Chile", () => {
   const ahora = new Date("2026-12-21T15:00:00Z");
   assert.match(cuando("2026-12-21T13:00:00Z", ahora), /^hoy 10:00$/);
   assert.match(cuando("2026-12-20T13:00:00Z", ahora), /^ayer/);
+});
+
+test("entidades raras no rompen y &amp;lt; no se desescapa dos veces", () => {
+  const html = '<div class="tgme_channel_info"></div>' + post("MaoAnime", 7, { texto: "a &#99999999; b &amp;lt;tag&amp;gt;" });
+  const v = leerPagina(html, "MaoAnime");
+  assert.equal(v[0].texto, "a  b &lt;tag&gt;".replace("  ", " "));
+});
+
+test("capítulo subido como archivo de video cuenta", () => {
+  const doc = '<div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message" data-post="MaoAnime/8">' +
+    '<div class="tgme_widget_message_document_title accent_color" dir="auto">Mao 12 [1080p].mkv</div>' +
+    '<a class="tgme_widget_message_date"><time datetime="2026-12-21T01:00:00+00:00" class="time">01:00</time></a></div></div>';
+  const v = leerPagina(doc, "MaoAnime");
+  assert.equal(v.length, 1);
+  assert.match(v[0].texto, /Mao 12/);
 });

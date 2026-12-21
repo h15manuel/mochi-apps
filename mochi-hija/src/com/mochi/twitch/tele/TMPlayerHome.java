@@ -38,8 +38,8 @@ final class TMPlayerHome {
         List<JSONObject> nuevos = read("preview_program", "nuevo");
         JSONArray out = new JSONArray();
         java.util.Set<String> vistos = new java.util.HashSet<>();
-        for (JSONObject o : seguir) if (vistos.add(o.getString("id"))) out.put(o);
-        for (JSONObject o : nuevos) if (vistos.add(o.getString("id"))) out.put(o);
+        for (JSONObject o : seguir) if (out.length() < 30 && vistos.add(o.getString("id"))) out.put(o);
+        for (JSONObject o : nuevos) if (out.length() < 40 && vistos.add(o.getString("id"))) out.put(o);
         return out;
     }
 
@@ -60,7 +60,7 @@ final class TMPlayerHome {
             out.add(new JSONObject().put("id", id).put("tipo", kind)
                     .put("titulo", texto(TITLE, line)).put("chat", texto(CHAT_TITLE, line))
                     .put("visto", e.find() ? Long.parseLong(e.group(1)) : 0));
-            if (out.size() >= 30) break;
+            if (out.size() >= 200) break;   // tope de memoria; se ordena y se recorta después
         }
         return out;
     }
@@ -76,7 +76,7 @@ final class TMPlayerHome {
 
     /** Reproduce una tarjeta de la lista recién leída (por su id). */
     static String play(String id) throws Exception {
-        if (!id.matches("-?\\d{1,20}:\\d{1,20}:\\d{1,10}")) throw new IllegalArgumentException("Id de video inválido");
+        if (!id.matches("-?\\d{1,18}:\\d{1,18}:\\d{1,9}")) throw new IllegalArgumentException("Id de video inválido");
         JSONObject elegido = null;
         JSONArray all = list();
         for (int i = 0; i < all.length(); i++) if (all.getJSONObject(i).getString("id").equals(id)) elegido = all.getJSONObject(i);
@@ -87,12 +87,13 @@ final class TMPlayerHome {
                 + " --ei wn_file " + Integer.parseInt(p[2])
                 + " --es wn_title " + Shell.q(elegido.optString("titulo"))
                 + " --es wn_chat_title " + Shell.q(elegido.optString("chat")), 15);
-        if (!r.ok() || r.text().contains("Error")) throw new IllegalStateException("Android no aceptó abrir el video en TMPlayer");
-        return elegido.optString("titulo").isEmpty() ? "el video" : elegido.optString("titulo");
+        if (!r.ok() || r.text().matches("(?s).*(^|\\n)Error.*")) throw new IllegalStateException("Android no aceptó abrir el video en TMPlayer");
+        return elegido.optString("chat");
     }
 
     /** Abre TMPlayer en su fila «Seguir viendo» (respaldo si la tele no deja leer las tarjetas). */
     static void openContinue() {
-        Shell.run("am start -n " + PKG + "/.MainActivity --es com.tmplayer.extra.OPEN continue", 15);
+        Shell.Result r = Shell.run("am start -n " + PKG + "/.MainActivity --es com.tmplayer.extra.OPEN continue", 15);
+        if (!r.ok() || r.text().matches("(?s).*(^|\\n)Error.*")) throw new IllegalStateException("Android no aceptó abrir TMPlayer");
     }
 }

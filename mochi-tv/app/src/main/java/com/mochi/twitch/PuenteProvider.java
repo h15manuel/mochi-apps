@@ -60,6 +60,9 @@ public class PuenteProvider extends ContentProvider {
             if (!known) throw new IllegalArgumentException("No conozco esa tele");
             // 5.5: el veto por tele vale también para este camino (docs/PUENTE-DIRECTO.md, 3.4)
             if (PuenteMama.vetada(ctx, slot)) throw new SecurityException("Mochi TV no deja que Claude maneje " + t.deviceName(slot));
+            // 5.7: TMPlayer solo si está en «Apps que Claude puede abrir» de esa tele (igual que el camino directo)
+            if (cmd.equals("tmplayer") && !PuenteMama.apps(ctx, slot).contains("com.tmplayer"))
+                throw new SecurityException("TMPlayer no está permitida para Claude en " + t.deviceName(slot) + " (se cambia en Mochi TV)");
             String raw = extras.getString("args", "{}");
             if (raw.length() > 4000) throw new IllegalArgumentException("pedido demasiado largo");
             JSONObject args = new JSONObject(raw);

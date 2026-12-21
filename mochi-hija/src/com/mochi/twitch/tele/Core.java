@@ -1149,6 +1149,11 @@ final class Core {
                         || p.startsWith("com.mochi.twitch") || p.equals("com.android.shell") || p.contains("adb"))
                     throw new SecurityException("Mochi Puente no puede abrir esa app");
             }
+            // 3.7: por el camino del celular también se respeta la pantalla delicada
+            if (name.startsWith("open") || (name.equals("tmplayer") && !"lista".equals(a.optString("accion", "lista")))) {
+                String delicada = device.sensitiveScreen();
+                if (delicada != null) throw new SecurityException(delicada);
+            }
             if (!name.equals("state")) Log.i("PUENTE", "Orden de Claude por Mochi Puente: " + name);
         }
         return run(name, a);
@@ -1225,12 +1230,14 @@ final class Core {
                 if (!device.installed(TMPlayerHome.PKG)) throw new IllegalStateException("TMPlayer no está instalada en esta tele");
                 String acc = a.optString("accion", "lista");
                 if (acc.equals("lista")) return new JSONObject().put("videos", TMPlayerHome.list());
+                if (!acc.equals("poner") && !acc.equals("seguir")) throw new IllegalArgumentException("accion: lista, poner o seguir");
+                if (acc.equals("poner") && !a.optString("id").matches("-?\\d{1,18}:\\d{1,18}:\\d{1,9}")) throw new IllegalArgumentException("Id de video inválido");
                 pauseForManualUse();
                 peers.clearMine();
                 synchronized (device.lock) { device.wake(); }
                 if (acc.equals("poner")) {
-                    String titulo = TMPlayerHome.play(a.optString("id"));
-                    return new JSONObject().put("message", "▶️ Poniendo «" + titulo + "» en TMPlayer");
+                    TMPlayerHome.play(a.optString("id"));
+                    return new JSONObject().put("message", "▶️ Poniendo el video en TMPlayer");
                 }
                 if (acc.equals("seguir")) {
                     TMPlayerHome.openContinue();

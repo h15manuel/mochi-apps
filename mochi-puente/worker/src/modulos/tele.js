@@ -4,7 +4,7 @@
 //  • celular: Mochi Puente → Mochi TV → la tele, por Wi-Fi o Telegram (como antes). Respaldo cuando no hay directo.
 import { buscarCanciones } from "./ytmusic.js";
 import { lim } from "../texto.js";
-import { videosCanal, nombreCanal, cuando } from "./tgcanal.js";
+import { videosCanal, cuando, dato, AVISO_DATOS } from "./tgcanal.js";
 // Lista cerrada de uso diario: Mochi TV y la Hija la vuelven a revisar. Nunca claves, vincular, instalar ni ajustes.
 const TECLAS = ["home", "back", "up", "down", "left", "right", "select", "volume_up", "volume_down", "mute", "play_pause", "media_next", "media_previous"];
 const tele = { tele: { type: "string", description: "Nombre de la tele (de la herramienta teles). Si no se da, se usa la tele por defecto." } };
@@ -305,12 +305,12 @@ export async function usar(nombre, a, ctx) {
       if (!r.videos.length) return `No encontré videos${a.buscar ? " de «" + String(a.buscar).slice(0, 60) + "»" : ""} en el canal «${r.canal}».`;
       const v = r.videos[0];
       const abierto = await abrirEnlace(ctx, a, v.enlace);
-      return `${abierto}\n${v.texto || "(sin texto)"} · ${cuando(v.fecha)}${v.duracion ? " · " + v.duracion : ""} · ${v.enlace}`;
+      return `${abierto}\n${AVISO_DATOS}\n${dato(v.texto) || "(sin texto)"} · ${cuando(v.fecha)}${v.duracion ? " · " + v.duracion : ""} · ${v.enlace}`;
     }
     case "videos_telegram": {
       const r = await videosCanal(a.canal, a.buscar, lim(a.limite, 8));
       if (!r.videos.length) return `No hay videos${a.buscar ? " de «" + String(a.buscar).slice(0, 60) + "»" : ""} en las últimas publicaciones de «${r.canal}».`;
-      return r.videos.map((v, i) => `${i + 1}. ${v.texto || "(sin texto)"} · ${cuando(v.fecha)}${v.duracion ? " · " + v.duracion : ""} · ${v.enlace}`).join("\n");
+      return AVISO_DATOS + "\n" + r.videos.map((v, i) => `${i + 1}. ${dato(v.texto) || "(sin texto)"} · ${cuando(v.fecha)}${v.duracion ? " · " + v.duracion : ""} · ${v.enlace}`).join("\n");
     }
     case "seguir_viendo_tele": {
       if (a.id) {
@@ -326,15 +326,15 @@ export async function usar(nombre, a, ctx) {
         }
         throw e;
       }
-      const limpio = (t) => String(t || "").replace(/[\u0000-\u001f\u007f]+/g, " ").slice(0, 100);
+      const limpio = (t) => dato(t, 80);
       const fila = (v, i) => `${i + 1}. ${limpio(v.titulo) || "(sin título)"}${v.chat ? " — " + limpio(v.chat) : ""}${v.tipo === "nuevo" ? " (nuevo)" : ""} · id: ${v.id}`;
-      if (a.solo_lista) return lista.length ? lista.map(fila).join("\n") : "TMPlayer no tiene nada en «Seguir viendo» ni en «Recién agregados».";
+      if (a.solo_lista) return lista.length ? AVISO_DATOS + "\n" + lista.map(fila).join("\n") : "TMPlayer no tiene nada en «Seguir viendo» ni en «Recién agregados».";
       if (!lista.length) return "TMPlayer no tiene nada en «Seguir viendo». Dime el canal y qué buscar, y lo busco con telegram_tele.";
       let v = lista[0];
-      if (a.buscar) {
+      if (a.buscar && simple(a.buscar)) {
         const q = simple(a.buscar);
         const hits = lista.filter((x) => simple(x.titulo).includes(q) || simple(x.chat).includes(q));
-        if (!hits.length) return "No encontré «" + String(a.buscar).slice(0, 60) + "» en lo que estaba viendo. Lista:\n" + lista.slice(0, 10).map(fila).join("\n");
+        if (!hits.length) return "No encontré eso en lo que estaba viendo. " + AVISO_DATOS + " Lista:\n" + lista.slice(0, 10).map(fila).join("\n");
         v = hits[0];
       }
       return msg(await orden(ctx, a, "tmplayer", { accion: "poner", id: v.id }), "Poniendo el video en TMPlayer");

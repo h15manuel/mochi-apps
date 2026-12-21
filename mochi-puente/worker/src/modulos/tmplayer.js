@@ -1,7 +1,7 @@
 // Módulo TMPlayer (celular): videos de Telegram en el celular de Nacho. Claude busca el video en el canal público
 // (tgcanal.js, sin abrir nada) y le pide al celular abrir el post con TMPlayer. Para la tele están telegram_tele y
 // seguir_viendo_tele (módulo tele.js).
-import { videosCanal, cuando } from "./tgcanal.js";
+import { videosCanal, cuando, dato, AVISO_DATOS } from "./tgcanal.js";
 import { lim } from "../texto.js";
 
 const TG_POST = /^https:\/\/(?:t|telegram)\.me\/(?:c\/\d{1,20}|[A-Za-z0-9_]{4,32})\/\d{1,12}\/?$/;
@@ -29,11 +29,11 @@ export async function usar(nombre, a, ctx) {
         if (!TG_POST.test(enlace)) throw new Error("Pasa el enlace de un post de Telegram: https://t.me/<canal>/<número>");
       } else {
         if (!a.canal) throw new Error("Dime el enlace del post o el canal de Telegram (y qué buscar).");
-        const r = await videosCanal(a.canal, a.buscar, lim(5, 5));
+        const r = await videosCanal(a.canal, a.buscar, 5);
         if (!r.videos.length) return `No encontré videos${a.buscar ? " de «" + String(a.buscar).slice(0, 60) + "»" : ""} en el canal «${r.canal}».`;
         const v = r.videos[0];
         enlace = v.enlace;
-        detalle = `\n${v.texto || "(sin texto)"} · ${cuando(v.fecha)}${v.duracion ? " · " + v.duracion : ""} · ${v.enlace}`;
+        detalle = `\n${AVISO_DATOS}\n${dato(v.texto) || "(sin texto)"} · ${cuando(v.fecha)}${v.duracion ? " · " + v.duracion : ""} · ${v.enlace}`;
       }
       await ctx.pedir("abrir", { url: enlace, app: "tmplayer" });
       return "Abriendo el video en TMPlayer en el celular." + detalle;
