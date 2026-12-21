@@ -15,7 +15,7 @@ import * as tmplayer from "./modulos/tmplayer.js";
 import { RUTA as RUTA_TELE, nuevoNonce, revisarTele, b64uEnc, b64uDec } from "./tele-auth.js";
 
 const MODULOS = [puente, mochy, youtube, tele, tmplayer];
-const VERSION = "1.5.0";
+const VERSION = "1.6.0";
 const PROTOCOLOS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const ESPERA_MS = 25_000;
 const MAX_MSG = 2 * 1024 * 1024;   // tope por mensaje de una tele o del celular
@@ -42,23 +42,41 @@ async function usarHerramienta(env, nombre, args) {
   const modulo = DUENO.get(nombre);
   if (!modulo) throw new Error("Herramienta desconocida: " + nombre);
   const tel = env.TELEFONO.get(env.TELEFONO.idFromName("nacho"));
+  // 1.6: tiempos de cada tramo de las órdenes a las teles (herramienta tiempos_tele), para saber dónde se va el tiempo
+  const tramos = [];
+  const medir = async (camino, cmd, fn) => {
+    const t0 = Date.now();
+    let r, ok = false;
+    try { r = await fn(); ok = r.ok; return r; }
+    finally {
+      const d = (r && r.data) || {};
+      tramos.push({ camino, cmd: String(cmd || "").slice(0, 20), ms: Date.now() - t0, ok,
+        ...(Number.isFinite(d._ms_mama) ? { ms_mama: d._ms_mama } : {}), ...(Number.isFinite(d._ms) ? { ms_tele: d._ms } : {}),
+        ...(typeof d.route === "string" ? { ruta: d.route.slice(0, 12) } : {}) });
+    }
+  };
   const ctx = {
     pedir: async (op, a = {}) => {
-      const r = await tel.ejecutar(op, a);
+      const r = op === "tele" ? await medir("celular", a.cmd, () => tel.ejecutar(op, a)) : await tel.ejecutar(op, a);
       if (!r.ok) throw new Error(r.error || "Mochi Puente no respondió");
       return r.data || {};
     },
     // puente directo: las teles conectadas solas a Cloudflare
     telesDirecto: () => tel.telesDirecto(),
     pedirTele: async (id, cmd, a = {}) => {
-      const r = await tel.ejecutarTele(id, cmd, a);
+      const r = await medir("directo", cmd, () => tel.ejecutarTele(id, cmd, a));
       if (!r.ok) throw new Error(r.error || "La tele no respondió");
       return r.data || {};
     },
     recordar: (canciones) => tel.recordar(canciones),
     resolver: (ids) => tel.resolver(ids),
+    tiempos: () => tel.tiempos(),
   };
-  return modulo.usar(nombre, args, ctx);
+  const t0 = Date.now();
+  try { return await modulo.usar(nombre, args, ctx); }
+  finally {
+    if (tramos.length) { try { await tel.anotarTiempo({ at: t0, herramienta: nombre, ms: Date.now() - t0, tramos: tramos.slice(0, 12) }); } catch {} }
+  }
 }
 
 // ---------- MCP (HTTP con JSON, sin SSE) ----------
@@ -254,11 +272,23 @@ export class Telefono extends DurableObject {
   }
 
   async ejecutar(op, args) {
+    // 1.6: la lista de teles del celular casi no cambia: se guarda 60 s en memoria (ahorra un viaje al celular por orden con nombre)
+    if (op === "teles" && this.telesCache && Date.now() - this.telesCache.at < 60_000) return this.telesCache.r;
     // el más nuevo que siga abierto (uno recién reemplazado puede seguir en la lista un momento)
     const ws = this.socketsTelefono().filter((x) => x.readyState === 1).pop();
     if (!ws) return { ok: false, error: "Mochi Puente no está conectado. Abre Mochi Puente en el celular (y revisa que tenga internet)." };
-    return this.enviar(ws, "telefono", { t: "cmd", op, args }, "El celular no contestó a tiempo.");
+    const r = await this.enviar(ws, "telefono", { t: "cmd", op, args }, "El celular no contestó a tiempo.");
+    if (op === "teles") this.telesCache = r.ok ? { at: Date.now(), r } : null;
+    return r;
   }
+
+  /** 1.6: las últimas 30 órdenes a teles con el tiempo de cada tramo (sin argumentos: ni enlaces ni búsquedas). */
+  async anotarTiempo(fila) {
+    const lista = (await this.ctx.storage.get("tiempos")) || [];
+    lista.push(fila);
+    await this.ctx.storage.put("tiempos", lista.slice(-30));
+  }
+  async tiempos() { return (await this.ctx.storage.get("tiempos")) || []; }
 
   // manda una orden y espera la respuesta con el mismo id, que debe llegar por el mismo socket
   enviar(ws, quien, mensaje, sinRespuesta) {

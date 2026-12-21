@@ -1,6 +1,6 @@
 # Protocolo Mochi TV (Mamá) ↔ Mochi Hija
 
-**Versión del protocolo: 16**
+**Versión del protocolo: 19**
 
 Este archivo es el contrato entre las dos apps. Mochi TV (`com.mochi.twitch`, celular) decide qué pedir;
 Mochi Hija (`com.mochi.twitch.tele`, Chromecast) es la única que toca la tele (ADB por Shizuku).
@@ -41,6 +41,7 @@ Si una función nueva necesita que la tele haga algo distinto, se cambia **aquí
 | 16 | 5.6 | 3.6 | **Apps de la TCL por enlace** (revisión de Mochi Puente, 20/12/2026). `open_url` elige la app instalada que acepta el enlace: YouTube → SmartTube (`org.smarttube.stable`) y si no la oficial; `music.youtube.com` → Mochy Music (`com.mochy.mochymusic`) y si no YouTube Music; `t.me/<canal>/<n>` → TMPlayer (`com.tmplayer`, familia nueva). Si ninguna lo acepta responde error al tiro (antes «Abriendo…»); la respuesta suma `app`. `pluto.tv/live-tv/<nombre>` se rechaza (solo id). Orden nueva `pluto_find {q, limit?}` → `{results:[{id,name,number,category}]}` (también en `PUENTE_OK` y `PUENTE_DIRECTO_OK`; Mochi TV la contesta sola por el camino del celular con su lista de Pluto). Mochi TV tolera una Hija 3.5: solo `pluto_find` directo a la tele falla con «acción desconocida» |
 | 17 | 5.7 | 3.7 | Orden nueva `tmplayer {accion, id}` (accion: lista, poner o seguir): `lista` → `{videos:[{id:"chat:mensaje:archivo", tipo: seguir o nuevo, titulo, chat, visto(ms)}]}` desde las tarjetas de TMPlayer en la pantalla de inicio; `poner {id}` reproduce una de esa lista (com.tmplayer.action.PLAY_FROM_HOME); `seguir` abre TMPlayer en «Seguir viendo». Está en `PUENTE_OK` y `PUENTE_DIRECTO_OK` (exige TMPlayer en `apps_ok`). Todo es agregado |
 | 18 | 5.8 | 3.8 | `state.now.media` `{app, titulo, estado}` (MediaSession: lo que suena o está en pausa). Orden nueva `vol_pasos {pasos}` (−100 a 100, en `PUENTE_OK` y `PUENTE_DIRECTO_OK`). En la propia tele (`ro.hdmi.device_type=0`), `tv_volume` deja el número exacto con teclas en vez de HDMI-CEC. Todo es agregado |
+| 19 | 5.9 | 3.9 | **Órdenes más rápidas.** `key` acepta `veces` (1‑30, en un solo `input keyevent`) y responde `veces`; `tv_volume` en la propia tele (TCL) aprieta solo la diferencia (comprobada con el volumen de Android) y contesta cuando quedó. Toda respuesta de orden suma `_ms` (tiempo en la tele); por el camino del celular Mamá suma `_ms_mama`. Todo es agregado: una Hija vieja ignora `veces` (Puente lo nota porque falta `veces` en la respuesta y sigue de a una) |
 | 3 | 3.7 | 2.1 | Nueva orden `tv_volume` `{level}`: activa CEC, baja la TV a 0 y la sube a `level`, y apaga CEC si estaba apagado |
 
 ## 2. Transporte

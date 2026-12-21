@@ -70,3 +70,27 @@ test("todas las herramientas tienen nombre, título, descripción y esquema", ()
     nombres.add(h.name);
   }
 });
+
+test("tecla_tele: un solo viaje con Hija 3.9; de a una con una Hija vieja", async () => {
+  for (const [vieja, viajes] of [[false, 1], [true, 11]]) {
+    const enviadas = [];
+    const ctx = {
+      telesDirecto: async () => [],
+      pedir: async (op, a) => {
+        if (op === "teles") return { teles: [] };
+        const args = JSON.parse(a.args);
+        enviadas.push(args);
+        return vieja ? { message: args.key } : { message: args.key, veces: args.veces };
+      },
+    };
+    await tele.usar("tecla_tele", { tecla: "volume_down", veces: 11 }, ctx);
+    assert.equal(enviadas.length, viajes);
+    assert.equal(enviadas[0].veces, 11);
+  }
+});
+
+test("tiempos_tele: muestra cada tramo", async () => {
+  const ctx = { tiempos: async () => [{ at: 0, herramienta: "volumen_tele", ms: 1500, tramos: [{ camino: "celular", cmd: "tv_volume", ms: 1400, ok: true, ms_mama: 900, ms_tele: 300, ruta: "wifi" }] }] };
+  const r = await tele.usar("tiempos_tele", {}, ctx);
+  assert.match(r, /volumen_tele: 1\.5 s — tv_volume por celular \(wifi\) 1\.4 s, Mamá↔tele 0\.9 s, en la tele 0\.3 s/);
+});

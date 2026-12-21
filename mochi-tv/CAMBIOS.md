@@ -1,5 +1,10 @@
 # Cambios de Mochi TV
 
+## 5.9 (proto 19)
+
+- Para Mochi Puente: cada orden de Claude responde `_ms_mama` (lo que tardó Mamá → tele → Mamá, por Wi‑Fi o Telegram),
+  para ver dónde se demoran las órdenes. Funciona igual con Hijas viejas.
+
 ## 5.8 (proto 18)
 
 - Claude puede subir o bajar el volumen de la tele varios puntos de una vez (`vol_pasos`).

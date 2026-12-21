@@ -73,9 +73,11 @@ public class PuenteProvider extends ContentProvider {
                 out.putString("json", plutoFind(ctx, args.optString("q"), args.optInt("limit", 8)).put("route", "celular").toString());
                 return out;
             }
+            long t0 = android.os.SystemClock.elapsedRealtime();
             Transport.Result r = t.callOn(slot, cmd, args);
             JSONObject j = r.json != null ? r.json : new JSONObject();
             j.put("route", r.route);
+            j.put("_ms_mama", android.os.SystemClock.elapsedRealtime() - t0);   // 5.9: Mamá → tele → Mamá (Wi‑Fi o Telegram)
             if (r.bytes != null) out.putString("jpg_b64", Base64.encodeToString(r.bytes, Base64.NO_WRAP));
             out.putString("json", j.toString());
         } catch (Exception e) {

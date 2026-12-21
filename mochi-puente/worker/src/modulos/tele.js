@@ -84,11 +84,14 @@ export const herramientas = [
   { name: "abrir_en_tele", title: "Abrir un enlace en la tele",
     description: "Forma general: abre en la tele un enlace https de YouTube (SmartTube), YouTube Music (Mochy Music), Twitch, Kick, Pluto TV (con id) o un post de Telegram (TMPlayer). La tele elige la app instalada que lo acepta y, si ninguna, responde error. Acepta también canal (Twitch), kick o paquete. Mejor usa la herramienta específica de cada app.",
     inputSchema: { type: "object", properties: { ...tele, enlace: { type: "string" }, canal: { type: "string" }, kick: { type: "string" }, paquete: { type: "string" } } } },
+  { name: "tiempos_tele", title: "Tiempos de las órdenes a las teles",
+    description: "Cuánto tardaron las últimas órdenes a las teles y en qué tramo: total, camino (directo o celular), Mamá → tele (Wi-Fi o Telegram) y la tele misma. Úsala si Nacho dice que algo se demora.",
+    inputSchema: { type: "object", properties: { limite: { type: "integer", minimum: 1, maximum: 30, default: 10 } } }, annotations: leer },
   { name: "tecla_tele", title: "Tecla del control",
-    description: "Aprieta una tecla del control de la tele: " + TECLAS.join(", ") + ". Con veces se repite (máx. 10). Solo por el camino del celular. Úsala solo si no hay una herramienta que lo haga directo.",
-    inputSchema: { type: "object", required: ["tecla"], properties: { ...tele, tecla: { type: "string", enum: TECLAS }, veces: { type: "integer", minimum: 1, maximum: 10, default: 1 } } } },
+    description: "Aprieta una tecla del control de la tele: " + TECLAS.join(", ") + ". Con veces se repite (máx. 30), todo en un solo viaje. Solo por el camino del celular. Úsala solo si no hay una herramienta que lo haga directo (para el volumen usa volumen_tele o subir_volumen_tele).",
+    inputSchema: { type: "object", required: ["tecla"], properties: { ...tele, tecla: { type: "string", enum: TECLAS }, veces: { type: "integer", minimum: 1, maximum: 30, default: 1 } } } },
   { name: "volumen_tele", title: "Volumen de la tele (número exacto)",
-    description: "Deja el volumen de la tele en el número que muestra la tele (0 a 100). En una tele con Android (TCL) es exacto: baja a 0 y sube punto por punto. En Chromecast o TV-Box va por HDMI-CEC. Para 'súbele un poco' usa subir_volumen_tele.",
+    description: "Deja el volumen de la tele en el número que muestra la tele (0 a 100). En una tele con Android (TCL) es exacto y rápido: aprieta solo la diferencia en un viaje y lo comprueba (si no puede leer el volumen, baja a 0 y sube). En Chromecast o TV-Box va por HDMI-CEC. Para 'súbele un poco' usa subir_volumen_tele.",
     inputSchema: { type: "object", required: ["nivel"], properties: { ...tele, nivel: { type: "integer", minimum: 0, maximum: 100 } } } },
   { name: "subir_volumen_tele", title: "Subir o bajar el volumen unos puntos",
     description: "Sube (pasos positivos) o baja (negativos) el volumen de la tele esa cantidad de puntos, en un solo viaje. En la TCL cada punto es 1 en la escala 0-100 de la tele. «Súbele un poco» ≈ 5, «bájale harto» ≈ -15.",
@@ -369,11 +372,22 @@ export async function usar(nombre, a, ctx) {
       const r = await orden(ctx, a, "apps");
       return (r.apps || []).map((x) => "• " + (x.label || x.name || x.package) + " — " + (x.package || x.pkg)).join("\n") || "Sin apps.";
     }
+    case "tiempos_tele": {
+      const filas = (ctx.tiempos ? await ctx.tiempos() : []).slice(-lim(a.limite, 10)).reverse();
+      if (!filas.length) return "Todavía no hay tiempos anotados.";
+      const s = (ms) => (ms / 1000).toFixed(1) + " s";
+      const hora = (t) => new Date(t).toLocaleTimeString("es-CL", { timeZone: "America/Santiago", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      return filas.map((f) => `${hora(f.at)} ${f.herramienta}: ${s(f.ms)} — ` + (f.tramos || []).map((t) =>
+        `${t.cmd} por ${t.camino}${t.ruta ? " (" + t.ruta + ")" : ""} ${s(t.ms)}` +
+        (t.ms_mama != null ? `, Mamá↔tele ${s(t.ms_mama)}` : "") + (t.ms_tele != null ? `, en la tele ${s(t.ms_tele)}` : "") + (t.ok ? "" : " ✗")).join("; ")).join("\n");
+    }
     case "tecla_tele": {
       if (!TECLAS.includes(a.tecla)) throw new Error("Tecla desconocida");
-      const n = Math.max(1, Math.min(10, parseInt(a.veces || 1, 10) || 1));
+      const n = Math.max(1, Math.min(30, parseInt(a.veces || 1, 10) || 1));
       const slot = await slotDe(ctx, a.tele);
-      for (let i = 0; i < n; i++) await ordenCelular(ctx, a, "key", { key: a.tecla }, slot);
+      // 1.6: un solo viaje (Hija 3.9 repite la tecla sola); una Hija vieja contesta sin «veces» y se siguen mandando de a una
+      const r = await ordenCelular(ctx, a, "key", { key: a.tecla, veces: n }, slot);
+      if (r.veces !== n) for (let i = 1; i < n; i++) await ordenCelular(ctx, a, "key", { key: a.tecla }, slot);
       return "Listo: " + a.tecla + (n > 1 ? " ×" + n : "");
     }
     case "volumen_tele": {

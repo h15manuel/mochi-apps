@@ -79,6 +79,10 @@ Contexto para Claude Code: `claude-code/CLAUDE.md` (cópialo a `~/CLAUDE.md` en 
   arregla `worker/src/modulos/ytmusic.js`.
 
 ## Cambios
+- **Conector 1.6.0** (21/12/2026, velocidad): `tecla_tele` con `veces` hasta 30 en un solo viaje (Hija 3.9; con una
+  Hija vieja sigue de a una); la lista de teles del celular se guarda 60 s (un viaje menos por orden con nombre);
+  herramienta nueva **`tiempos_tele`**: las últimas 30 órdenes a teles con el tiempo de cada tramo (total, directo o
+  celular, Mamá ↔ tele por Wi‑Fi o Telegram, y en la tele). No guarda argumentos (ni enlaces ni búsquedas).
 - **Conector 1.3.0** (21/12/2026, revisión del 20/12; solo Cloudflare, la app del celular no cambia):
   - **Una herramienta por comando de la tele**, con descripción clara y las instrucciones del servidor, para que
     cualquier cliente MCP (Claude, ChatGPT u otro) sepa usarlas sin explicarle nada: `abrir_app_tele`, `twitch_tele`,

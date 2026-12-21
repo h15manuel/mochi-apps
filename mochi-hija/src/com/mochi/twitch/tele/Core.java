@@ -14,9 +14,9 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "3.8.0";
+    static final String VERSION = "3.9.0";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
-    static final int PROTO = 18;
+    static final int PROTO = 19;
     final Store store;
     final Twitch twitch;
     final Kick kick;
@@ -329,13 +329,37 @@ final class Core {
         return b.toString();
     }
 
-    private void tvVolumeNow(int level) {
-        if (soyLaTele()) {   // 3.8: la Hija corre en la propia tele (TCL): sin HDMI-CEC; a 0 y después 1 punto por tecla
+    private static final java.util.regex.Pattern VOL_ANDROID = java.util.regex.Pattern.compile("volume is (\\d+) in range \\[(\\d+)\\.\\.(\\d+)\\]");
+
+    /** Volumen de música según Android: {actual, máximo}, o null si no se pudo leer. */
+    private static int[] volumenAndroid() {
+        java.util.regex.Matcher m = VOL_ANDROID.matcher(Shell.run("cmd media_session volume --stream 3 --get", 6).text());
+        return m.find() ? new int[]{Integer.parseInt(m.group(1)), Integer.parseInt(m.group(3))} : null;
+    }
+
+    /**
+     * 3.9: volumen exacto en la propia tele (TCL), rápido. Si Android sabe el volumen actual en la misma escala 0-100,
+     * solo aprieta la diferencia (de 15 a 4 = 11 toques en un proceso) y lo comprueba; si no cuadra, el camino seguro
+     * de la 3.8 (bajar a 0 y subir punto por punto). Devuelve el texto para la respuesta.
+     */
+    private String volumenEnLaTele(int level) {
+        synchronized (device.lock) {
+            int[] v = volumenAndroid();
+            if (v != null && v[1] == 100) {
+                int d = level - v[0];
+                if (d != 0) Shell.run(teclasVolumen(d > 0 ? 24 : 25, Math.abs(d)), 30);
+                int[] w = volumenAndroid();
+                if (w != null && w[0] == level) return "🔊 Volumen de la tele en " + level + (d == 0 ? " (ya estaba)" : "");
+                Log.w("VOLUMEN", "la diferencia no cuadró (" + v[0] + " → " + (w == null ? "?" : w[0]) + "); uso el camino seguro");
+            }
             Shell.run(teclasVolumen(25, 100), 40);
             if (level > 0) Shell.run(teclasVolumen(24, level), 40);
-            result("🔊 Volumen de la tele en " + level);
-            return;
+            return "🔊 Volumen de la tele en " + level;
         }
+    }
+
+    private void tvVolumeNow(int level) {
+        if (soyLaTele()) { result(volumenEnLaTele(level)); return; }
         boolean wasOff = !Shell.run("cmd hdmi_control cec_setting get hdmi_cec_enabled", 8).text().replace(" ", "").contains("=1");
         if (wasOff && !setCec(true)) { Log.w("VOLUMEN", "Android no activó HDMI-CEC"); return; }
         store.setState("cec_cleanup_pending", true);
@@ -1173,7 +1197,15 @@ final class Core {
         return run(name, a);
     }
 
+    /** 3.9: cada orden responde cuánto tardó en la tele («_ms»), para ver dónde se va el tiempo (Puente lo anota). */
     private JSONObject run(String name, JSONObject a) throws Exception {
+        long t0 = android.os.SystemClock.elapsedRealtime();
+        JSONObject r = runOrden(name, a);
+        if (r != null) try { r.put("_ms", android.os.SystemClock.elapsedRealtime() - t0); } catch (Exception ignored) { }
+        return r;
+    }
+
+    private JSONObject runOrden(String name, JSONObject a) throws Exception {
         switch (name) {
             // 3.5 (proto 15): Puente directo. Solo Mamá (no están en ninguna lista de Puente)
             case "puente_pub": return new JSONObject().put("pub", PuenteDirecto.publicKey());
@@ -1219,10 +1251,12 @@ final class Core {
                 return state();
             case "cec_info":
                 return new JSONObject().put("message", pieza.diag.isEmpty() ? cecInfo() : pieza.diag);
-            case "key": {
+            case "key": {   // 3.9: «veces» (1-30) en un solo proceso: antes Puente mandaba una orden por toque
                 String k = a.optString("key");
-                if (!device.key(k)) throw new RuntimeException("Android no aceptó la tecla");
-                return new JSONObject().put("message", k);
+                int veces = a.optInt("veces", 1);
+                if (veces < 1 || veces > 30) throw new IllegalArgumentException("veces: de 1 a 30");
+                if (!device.key(k, veces)) throw new RuntimeException("Android no aceptó la tecla");
+                return new JSONObject().put("message", veces > 1 ? k + " ×" + veces : k).put("veces", veces);
             }
             case "toggle": {
                 String what = a.optString("what");
@@ -1316,6 +1350,8 @@ final class Core {
                 if (pieza.enabled() && !soyLaTele()) throw new IllegalStateException("Con «Tele compartida» activado no se usa HDMI-CEC");
                 int level = a.getInt("level");
                 if (level < 0 || level > 100) throw new IllegalArgumentException("Volumen inválido (0 a 100)");
+                // 3.9: en la propia tele se hace al tiro y se contesta cuando quedó (antes «unos 15 s…» y sin confirmar)
+                if (soyLaTele()) return new JSONObject().put("message", volumenEnLaTele(level)).put("level", level);
                 pool.execute(() -> tvVolumeNow(level));
                 return new JSONObject().put("message", "🔊 Dejando la TV en " + level + " (unos 15 s)…");
             }

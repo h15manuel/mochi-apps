@@ -269,11 +269,16 @@ final class Device {
         return r.code == 0 && !r.text().contains("Error");
     }
 
-    boolean key(String name) {
+    boolean key(String name) { return key(name, 1); }
+
+    /** 3.9: la misma tecla varias veces en un solo «input keyevent» (un proceso en vez de uno por toque). */
+    boolean key(String name, int veces) {
         int[] k = KEYS.get(name);
         if (k == null) throw new IllegalArgumentException("botón desconocido");
         lastWakeAt = android.os.SystemClock.elapsedRealtime();
-        return Shell.run("input keyevent " + k[0], 6).code == 0;
+        StringBuilder b = new StringBuilder("input keyevent");
+        for (int i = 0; i < Math.max(1, Math.min(30, veces)); i++) b.append(' ').append(k[0]);
+        return Shell.run(b.toString(), 6 + veces).code == 0;
     }
 
     void home() { Shell.run("input keyevent 3", 6); }

@@ -1,5 +1,12 @@
 # Mochi Hija 2.7 — una sola app para el Chromecast y la TV-Box de la pieza
 
+> **3.9.0 (versionCode 55, proto 19), 21/12/2026: órdenes más rápidas** (pedido de Nacho).
+> - **Volumen exacto en la TCL sin bajar a 0:** lee el volumen actual de Android y, si está en la misma escala 0-100,
+>   aprieta solo la diferencia en un proceso (de 15 a 4 = 11 toques) y lo comprueba; si no cuadra, usa el camino de la
+>   3.8. Además `tv_volume` en la propia tele contesta cuando ya quedó (antes «unos 15 s…» sin confirmar).
+> - **`key` acepta `veces` (1-30):** la tecla se repite en un solo `input keyevent` (antes una orden por toque).
+> - **Cada orden responde `_ms`** (lo que tardó en la tele), para medir dónde se va el tiempo.
+
 > **3.8.0 (versionCode 54, proto 18), 21/12/2026: qué hay en pantalla y volumen en la TCL.** `state.now.media`
 > = lo que suena según Android (MediaSession: app, título, reproduciendo/en pausa), así Claude sabe qué capítulo o
 > video se está viendo (TMPlayer, SmartTube, Mochy…). Orden nueva `vol_pasos {pasos}` (−100 a 100): todas las teclas de
