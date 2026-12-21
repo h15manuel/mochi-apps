@@ -174,11 +174,19 @@ final class Device {
     String sensitiveScreen() {
         // 3.6.1 (revisión de seguridad): se juntan TODAS las fuentes y basta una delicada para negar.
         // 1) Un aviso de permiso/ADB/instalador abierto en cualquier ventana, con la tele despierta o dormida.
-        String ventanas = Shell.run("dumpsys window windows | grep -E 'Window #|mCurrentFocus|mFocusedApp'", 10).text();
+        // 3.9.1 (velocidad): todo en UNA sola orden (antes eran tres, ~1 s cada una en la TCL). «dumpsys window windows»
+        // ya trae mCurrentFocus y mFocusedApp; solo si no los trae se pregunta aparte.
+        String todo = Shell.run("dumpsys window windows | grep -E 'Window #|mCurrentFocus|mFocusedApp'; echo @@MOCHI@@; "
+                + "dumpsys activity activities | grep -E 'ResumedActivity'", 12).text();
+        int corte = todo.indexOf("@@MOCHI@@");
+        String ventanas = corte < 0 ? todo : todo.substring(0, corte);
+        String reanudadas = corte < 0 ? "" : todo.substring(corte + 9);
         if (AVISO.matcher(ventanas).find()) return "Hay un aviso de permisos o de instalación abierto en la tele: no abro nada encima";
         // 2) Lo que tiene el foco y lo reanudado: ni ajustes, ni tienda, ni systemui (avisos, panel, diálogos)
-        String foco = Shell.run("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'", 8).text()
-                + "\n" + Shell.run("dumpsys activity activities | grep -E 'ResumedActivity'", 8).text();
+        StringBuilder focoB = new StringBuilder();
+        for (String l : ventanas.split("\n")) if (l.contains("mCurrentFocus") || l.contains("mFocusedApp")) focoB.append(l).append('\n');
+        if (focoB.length() == 0) focoB.append(Shell.run("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'", 8).text()).append('\n');
+        String foco = focoB + reanudadas;
         String home = homePackage();
         boolean algo = false;
         Matcher m = PKG_EN_LINEA.matcher(foco);

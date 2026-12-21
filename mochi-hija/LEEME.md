@@ -10,6 +10,7 @@
 >   tardó ~15 s en verse.
 > - **`key` acepta `veces` (1-30):** la tecla se repite en un solo `input keyevent` (antes una orden por toque).
 > - **Cada orden responde `_ms`** (lo que tardó en la tele), para medir dónde se va el tiempo.
+> - Pantalla delicada en una sola orden de shell (antes tres `dumpsys`, ~1 s cada una en la TCL): abrir algo responde antes.
 
 > **3.8.0 (versionCode 54, proto 18), 21/12/2026: qué hay en pantalla y volumen en la TCL.** `state.now.media`
 > = lo que suena según Android (MediaSession: app, título, reproduciendo/en pausa), así Claude sabe qué capítulo o
