@@ -15,8 +15,8 @@
 const enc = new TextEncoder();
 const MIN = 60_000;
 export const VIDA = { sol: 5 * MIN, cod: 2 * MIN, tok: 60 * MIN, ref: 60 * 24 * 60 * MIN };
-export const NOMBRES = { claude: "Claude", chatgpt: "ChatGPT", gemini: "Gemini", otro: "Otras IA", enlace: "Enlace antiguo (clave en la dirección)" };
-const ORDEN = ["claude", "chatgpt", "gemini", "otro", "enlace"];
+export const NOMBRES = { claude: "Claude", chatgpt: "ChatGPT", gemini: "Gemini", otro: "Otras IA" };
+const ORDEN = ["claude", "chatgpt", "gemini", "otro"];   // 1.7.2: sin el enlace antiguo (se eliminó)
 
 export class ErrorOAuth extends Error {
   constructor(error, descripcion, { status = 400, redirigir = false } = {}) {
@@ -79,7 +79,6 @@ export function proveedorDe(uris, nombre) {
 export const hostDe = (uris) => [...new Set(uris.map((u) => { try { return new URL(u).host; } catch { return ""; } }).filter(Boolean))].join(", ").slice(0, 80);
 
 function permisos(prov, v) {
-  if (prov === "enlace") return { activo: !v || v.activo !== false, teles: !v || v.teles !== false };   // de antes: encendido
   return { activo: !!(v && v.activo), teles: !v || v.teles !== false };
 }
 export async function permisosDe(store, prov) { return permisos(prov, await store.get("prov:" + prov)); }

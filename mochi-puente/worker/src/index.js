@@ -1,7 +1,8 @@
 // Mochi Puente — conector MCP para Claude.
-// Claude habla con /mcp/<MCP_KEY>; la app Mochi Puente del celular se conecta a /telefono por WebSocket
-// (con PHONE_KEY) y hace lo que pide cada módulo. Las claves no viven en el repo: MCP_KEY y PHONE_KEY
-// son secretos del Worker (los carga el workflow desde los secretos de GitHub).
+// Cada IA (Claude, ChatGPT…) habla con /mcp con OAuth y se aprueba en el celular (acceso.js); la app Mochi Puente del
+// celular se conecta a /telefono por WebSocket (con PHONE_KEY) y hace lo que pide cada módulo. Las claves no viven en el
+// repo: PHONE_KEY es un secreto del Worker (lo carga el workflow desde los secretos de GitHub). 1.7.2: ya no existe la
+// dirección larga /mcp/<clave>: cualquier /mcp/<algo> responde 404.
 //
 // Módulos: cada app que maneja el puente es un archivo en src/modulos/ con sus herramientas.
 // El celular solo sabe hacer cosas genéricas (firmar y reenviar «http», leer «sql», «abrir» enlaces),
@@ -17,7 +18,7 @@ import * as acceso from "./acceso.js";
 import { metadatosRecurso, metadatosServidor, paginaAutorizar, paginaError, CORS } from "./paginas.js";
 
 const MODULOS = [puente, mochy, youtube, tele, tmplayer];
-const VERSION = "1.7.1";
+const VERSION = "1.7.2";
 const PROTOCOLOS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const ESPERA_MS = 25_000;
 const MAX_MSG = 2 * 1024 * 1024;   // tope por mensaje de una tele o del celular
@@ -158,13 +159,6 @@ export default {
       if (!quien) return json({ error: "invalid_token", error_description: "Falta iniciar sesión (OAuth)" }, 401,
         { "www-authenticate": `Bearer resource_metadata="${url.origin}/.well-known/oauth-protected-resource"` });
       return mcp(request, env, ec, quien);
-    }
-    // la dirección larga de antes (con MCP_KEY): sigue mientras su interruptor «Enlace antiguo» esté encendido
-    if (partes[0] === "mcp") {
-      if (partes.length !== 2 || !igual(partes[1], env.MCP_KEY)) return new Response("No", { status: 404 });
-      const p = await dob(env).permisos("enlace");
-      if (!p.activo) return new Response("No", { status: 404 });
-      return mcp(request, env, ec, { prov: "enlace", nombre: "el enlace antiguo", ...p });
     }
     const oauth = await rutasOAuth(request, env, url);
     if (oauth) return oauth;

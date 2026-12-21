@@ -4,7 +4,7 @@
 de Hola Soy Germán») y Claude maneje las apps del celular, sin ADB ni depuración.
 
 - Paquete `com.mochi.puente` · Celular (A55) · Android 12 o más nuevo.
-- Versión **1.6** (conector 1.7.0).
+- Versión **1.6.1** (conector 1.7.2).
 
 > **1.6 / conector 1.7.0 (21/12/2026): acceso seguro para varias IA (Claude, ChatGPT, Gemini…).**
 > - **Dirección corta y sin clave:** `https://<worker>/mcp`. Cada IA entra con **OAuth 2.1** (PKCE + registro
@@ -17,8 +17,8 @@ de Hola Soy Germán») y Claude maneje las apps del celular, sin ADB ni depuraci
 >   «Quitar sus conexiones» borra sus sesiones (tendrá que conectarse y aprobarse de nuevo).
 > - La IA se reconoce por la dirección a la que vuelve (claude.ai, chatgpt.com, gemini.google.com), no por el
 >   nombre que dice ser. Las apps de computador (vuelven a localhost) muestran el nombre con ese aviso.
-> - **Enlace antiguo** (`/mcp/<MCP_KEY>`): sigue funcionando y tiene su propio interruptor, encendido para no cortar
->   lo que ya anda. Cuando Claude esté conectado con la dirección nueva, **apágalo** en la app.
+> - **El enlace antiguo con clave (`/mcp/<MCP_KEY>`) se eliminó** en el conector 1.7.2: cualquier `/mcp/<algo>`
+>   responde 404 y el secreto `MCP_KEY` se borró del Worker. Solo se entra por `/mcp` con OAuth.
 > - En el conector solo se guarda el hash de cada token; acceso 1 h, renovación 60 días (cambia en cada uso).
 
 > **1.5 (21/12/2026): la música suena sin abrir Mochy Music en pantalla** (pedido de Nacho: reproducir tardó ~11 s
@@ -67,9 +67,8 @@ Con Claude Code en Termux (Ubuntu + ADB conectado al mismo celular):
    curl -fsSL https://raw.githubusercontent.com/h15manuel/mochi-apps/claude/mochi-puente/mochi-puente/configurar.sh -o ~/configurar.sh
    bash ~/configurar.sh
    ```
-   Guarda los 4 secretos en GitHub, publica el conector, instala la app por ADB, le carga la dirección y la
-   clave directo a la bóveda (receptor `Configurar`, solo para el shell de ADB) y deja la dirección para
-   Claude en *Descargas › mochi-puente-conector.txt*.
+   Guarda los 3 secretos en GitHub, publica el conector, instala la app por ADB y le carga la dirección y la
+   clave directo a la bóveda (receptor `Configurar`, solo para el shell de ADB).
 3. En la IA (Claude: *Ajustes › Conectores › Agregar conector personalizado*; ChatGPT: *Ajustes › Aplicaciones y
    conectores › Modo desarrollador › Crear*) pon `https://<worker>/mcp` (en Mochi Puente: «Copiar dirección»).
    Se abre la página con el código: apruébalo en Mochi Puente.
@@ -90,7 +89,7 @@ Contexto para Claude Code: `claude-code/CLAUDE.md` (cópialo a `~/CLAUDE.md` en 
 - Cada IA entra con OAuth y se aprueba en el celular (ver 1.6). Sin aprobación no hay token; el interruptor de cada IA
   y el de sus teles se revisan en Cloudflare en cada llamada. Solo el celular (con `PHONE_KEY`) aprueba y maneja los
   interruptores: una tele conectada directo no puede.
-- El enlace antiguo con `MCP_KEY` responde 404 si su interruptor está apagado; sin la `PHONE_KEY` nadie puede
+- Ya no existe dirección con clave: sin la aprobación en el celular no hay acceso. Sin la `PHONE_KEY` nadie puede
   hacerse pasar por el celular. Las dos son secretos del Worker, puestos desde los secretos de GitHub.
 - En el celular, la clave del conector y la clave del vínculo con Mochy van cifradas con el almacén de
   Android (`Boveda`). Las llamadas a Mochy van firmadas (HMAC) y solo por 127.0.0.1.
@@ -105,6 +104,8 @@ Contexto para Claude Code: `claude-code/CLAUDE.md` (cópialo a `~/CLAUDE.md` en 
   arregla `worker/src/modulos/ytmusic.js`.
 
 ## Cambios
+- **1.6.1 + conector 1.7.2** (21/12/2026): se **eliminó el enlace antiguo** con clave en la dirección (ruta
+  `/mcp/<MCP_KEY>`, su interruptor en la app y el secreto `MCP_KEY`). `configurar.sh` ya no lo genera.
 - **Conector 1.7.1** (21/12/2026): **regla de dispositivo** en las instrucciones del servidor (las reciben todas las IA).
   Nacho casi nunca dice dónde: lo nombrado manda; música → siempre el celular; series/anime/películas/Twitch/Kick/Pluto →
   la tele por defecto; videos de YouTube → la tele si está en uso (estado_tele: suena algo o hay una app que no es el

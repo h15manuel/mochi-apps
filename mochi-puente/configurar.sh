@@ -39,13 +39,12 @@ BASE="https://mochi-puente.$SUB.workers.dev"
 ok "Cuenta de Cloudflare OK"
 
 paso "Guardando secretos en GitHub"
-MCP_KEY=$(azar); PHONE_KEY=$(azar)
+PHONE_KEY=$(azar)
 printf '%s' "$CF_TOKEN"  | gh secret set CLOUDFLARE_API_TOKEN   -R "$REPO" >/dev/null
 printf '%s' "$CF_CUENTA" | gh secret set CLOUDFLARE_ACCOUNT_ID  -R "$REPO" >/dev/null
-printf '%s' "$MCP_KEY"   | gh secret set MOCHI_PUENTE_MCP_KEY   -R "$REPO" >/dev/null
 printf '%s' "$PHONE_KEY" | gh secret set MOCHI_PUENTE_PHONE_KEY -R "$REPO" >/dev/null
 unset CF_TOKEN CF_CUENTA
-ok "4 secretos guardados"
+ok "3 secretos guardados"
 
 paso "Publicando el conector en Cloudflare (1-2 minutos)"
 RUN=$(gh run list -R "$REPO" -w mochi-puente-worker.yml -b "$RAMA" -L 1 --json databaseId -q '.[0].databaseId')
@@ -71,19 +70,15 @@ sleep 2
 adb shell am broadcast -n "$PAQUETE/.Configurar" --es conector "$BASE" --es clave_celular "$PHONE_KEY" --ez encender true | grep -o 'data="[^"]*"' || true
 unset PHONE_KEY
 
-paso "Dirección para Claude"
-ARCHIVO="$(mktemp)"
-printf '%s\n' "$BASE/mcp/$MCP_KEY" > "$ARCHIVO"
-adb push "$ARCHIVO" /sdcard/Download/mochi-puente-conector.txt >/dev/null
-rm -f "$ARCHIVO"; unset MCP_KEY
-ok "Guardé la dirección en Descargas › mochi-puente-conector.txt"
+paso "Dirección para las IA"
+ok "$BASE/mcp (sin claves: cada IA se aprueba en Mochi Puente)"
 
 cat <<EOF
 
 Falta (a mano, 2 minutos):
-  1. En la app Claude: Ajustes › Conectores › Agregar conector personalizado.
-     Nombre: Mochi Puente. Dirección: la que está en Descargas › mochi-puente-conector.txt
-     Después borra ese archivo.
+  1. En la IA (Claude: Ajustes › Conectores › Agregar conector personalizado; ChatGPT: modo
+     desarrollador › Crear conector): Nombre: Mochi Puente. Dirección: $BASE/mcp
+     Se abre una página con un código: apruébalo en Mochi Puente (mismo código).
   2. En Mochy: Integración de dispositivos › Añadir dispositivo. En Mochi Puente toca
      el módulo Mochy Music y escribe el código de 6 dígitos.
   3. En Mochi Puente, activa los permisos que falten.

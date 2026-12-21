@@ -1,5 +1,5 @@
 # Conector MCP de Mochi Puente (Cloudflare Workers, plan gratis).
-# Secretos (no van aquí): MCP_KEY, PHONE_KEY, NONCE_KEY (al azar en cada publicación) y MAMA_PUB (llave pública
+# Secretos (no van aquí): PHONE_KEY, NONCE_KEY (al azar en cada publicación) y MAMA_PUB (llave pública
 # de Mochi TV, Puente directo), los carga el workflow mochi-puente-worker.yml. N_MIN (opcional) mata boletos viejos.
 name = "mochi-puente"
 main = "src/index.js"

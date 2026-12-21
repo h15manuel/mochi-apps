@@ -5,7 +5,6 @@ name: Mochi Puente (conector en Cloudflare)
 # con «gh run rerun» después de guardar los secretos. Usa estos secretos de GitHub (Settings › Secrets › Actions):
 #   CLOUDFLARE_API_TOKEN   token de Cloudflare con la plantilla «Edit Cloudflare Workers»
 #   CLOUDFLARE_ACCOUNT_ID  id de tu cuenta de Cloudflare
-#   MOCHI_PUENTE_MCP_KEY   clave larga y al azar que va en la dirección del conector de Claude
 #   MOCHI_PUENTE_PHONE_KEY clave larga y al azar que se escribe en la app Mochi Puente
 on:
   push:
@@ -32,7 +31,6 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      MCP_KEY: ${{ secrets.MOCHI_PUENTE_MCP_KEY }}
       PHONE_KEY: ${{ secrets.MOCHI_PUENTE_PHONE_KEY }}
       MAMA_PUB: ${{ secrets.MOCHI_PUENTE_MAMA_PUB }}
       N_MIN: ${{ vars.MOCHI_PUENTE_N_MIN }}
@@ -53,12 +51,11 @@ jobs:
             echo "ok=no" >> "$GITHUB_OUTPUT"; exit 0
           fi
           falta=""
-          for s in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID MCP_KEY PHONE_KEY; do [ -z "${!s}" ] && falta="$falta $s"; done
+          for s in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID PHONE_KEY; do [ -z "${!s}" ] && falta="$falta $s"; done
           if [ -n "$falta" ]; then
             echo "::warning::Faltan secretos:$falta. No se publica el conector (ver mochi-puente/LEEME.md)."
             echo "ok=no" >> "$GITHUB_OUTPUT"
           else
-            [ ${#MCP_KEY} -lt 24 ] && { echo "::error::MOCHI_PUENTE_MCP_KEY es muy corta (mínimo 24 caracteres)"; exit 1; }
             [ ${#PHONE_KEY} -lt 24 ] && { echo "::error::MOCHI_PUENTE_PHONE_KEY es muy corta (mínimo 24 caracteres)"; exit 1; }
             echo "ok=si" >> "$GITHUB_OUTPUT"
           fi
@@ -69,7 +66,8 @@ jobs:
         if: steps.secretos.outputs.ok == 'si'
         run: |
           npx wrangler deploy 2>&1 | grep -v -i "token" | tee "$RUNNER_TEMP/deploy.log"
-          printf '%s' "$MCP_KEY" | npx wrangler secret put MCP_KEY > /dev/null
+          # 1.7.2: la dirección larga con clave se eliminó; se borra su secreto viejo del Worker si sigue ahí
+          if npx wrangler secret list 2>/dev/null | grep -q '"MCP_KEY"'; then echo y | npx wrangler secret delete MCP_KEY > /dev/null && echo "::notice::Secreto MCP_KEY borrado del Worker"; fi
           printf '%s' "$PHONE_KEY" | npx wrangler secret put PHONE_KEY > /dev/null
           # Puente directo: el nonce vive 30 s, así que su clave puede cambiar en cada publicación
           openssl rand -base64 32 | tr -d '\n' | npx wrangler secret put NONCE_KEY > /dev/null

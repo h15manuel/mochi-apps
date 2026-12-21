@@ -91,10 +91,8 @@ test("interruptores: apagar la IA o sus teles se refleja al tiro, aunque el toke
   assert.equal((await a.revisarToken(store, t.access_token)).activo, false);
   // Claude no se ve afectado y empieza apagado hasta que se aprueba
   assert.deepEqual(await a.permisosDe(store, "claude"), { activo: false, teles: true });
-  // el enlace antiguo parte encendido (para no cortar lo que ya funciona) y se puede apagar
-  assert.equal((await a.permisosDe(store, "enlace")).activo, true);
-  await a.accionIa(store, "apagar", "enlace");
-  assert.equal((await a.permisosDe(store, "enlace")).activo, false);
+  // el enlace antiguo ya no existe: no es una IA que se pueda encender
+  assert.equal(await a.accionIa(store, "activar", "enlace"), false);
   // quitar borra las conexiones: el token deja de existir
   await a.accionIa(store, "quitar", "chatgpt");
   assert.equal(await a.revisarToken(store, t.access_token), null);
@@ -108,7 +106,7 @@ test("estadoIas: lo que ve el celular", async () => {
   await a.nuevaSolicitud(store, { client_id: cli.client_id, redirect_uri: cli.redirect_uris[0], response_type: "code",
     code_challenge: await a.s256(VERIF), code_challenge_method: "S256", navegador: "n" });
   const e = await a.estadoIas(store);
-  assert.deepEqual(e.proveedores.map((p) => p.id), ["claude", "chatgpt", "gemini", "enlace"]);
+  assert.deepEqual(e.proveedores.map((p) => p.id), ["claude", "chatgpt", "gemini"]);
   assert.equal(e.proveedores.find((p) => p.id === "chatgpt").conexiones.length, 1);
   assert.equal(e.pendientes.length, 1);
   assert.equal(e.pendientes[0].ia, "Claude");

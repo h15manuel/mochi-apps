@@ -18,10 +18,10 @@ App puente para que Claude (la app de chat) maneje sus apps por un conector MCP,
 - La configuración completa la hace `mochi-puente/configurar.sh`.
 
 ## Reglas de seguridad (no negociables)
-- **Las claves no pasan por ti.** El token de Cloudflare, su Account ID, `MOCHI_PUENTE_MCP_KEY` y
-  `MOCHI_PUENTE_PHONE_KEY` los escribe Nacho. `configurar.sh` lo corre **Nacho en su terminal**, no tú:
-  dile que lo corra él (`bash ~/configurar.sh`). No lo corras tú, no leas sus variables ni el archivo
-  `mochi-puente-conector.txt`, y no imprimas secretos.
+- **Las claves no pasan por ti.** El token de Cloudflare, su Account ID y
+  `MOCHI_PUENTE_PHONE_KEY` los escribe Nacho (las IA entran por `<worker>/mcp` con OAuth, sin clave). `configurar.sh` lo corre **Nacho en su terminal**, no tú:
+  dile que lo corra él (`bash ~/configurar.sh`). No lo corras tú, no leas sus variables y no imprimas secretos.
+- **No apruebes conexiones de IA en Mochi Puente**: eso lo hace Nacho tocando «Aprobar» en su celular.
 - No inicies sesión por él en ningún sitio: las contraseñas las escribe él.
 - Antes de borrar, desinstalar o cambiar ajustes del sistema, pregúntale.
 - No subas nada a `main` sin que lo pida; los cambios van en ramas.

@@ -253,19 +253,16 @@ public class Principal extends Activity {
 
     private View proveedor(JSONObject p) {
         String id = p.optString("id");
-        boolean enlace = "enlace".equals(id), activo = p.optBoolean("activo");
+        boolean activo = p.optBoolean("activo");
         JSONArray con = p.optJSONArray("conexiones");
         int n = con == null ? 0 : con.length();
         long ultimo = 0;
         for (int i = 0; i < n; i++) ultimo = Math.max(ultimo, con.optJSONObject(i).optLong("ultimo"));
         LinearLayout t = new LinearLayout(this);
         t.setOrientation(LinearLayout.VERTICAL);
-        String detalle = enlace
-            ? (activo ? "Cualquiera con la dirección larga entra. Apágalo cuando hayas conectado tus IA con la dirección nueva."
-                      : "Apagado: la dirección larga ya no sirve.")
-            : n == 0 ? "Sin conectar"
+        String detalle = n == 0 ? "Sin conectar"
             : n + (n == 1 ? " conexión" : " conexiones") + (ultimo > 0 ? " · usada " + hace(ultimo) : "") + (activo ? "" : " · apagada");
-        boolean conInterruptor = enlace || n > 0;
+        boolean conInterruptor = n > 0;
         t.addView(filaInterruptor(p.optString("nombre"), detalle, conInterruptor ? activo : null,
             on -> Ias.accion(on ? "activar" : "apagar", id)));
         if (conInterruptor && activo) {
@@ -275,7 +272,7 @@ public class Principal extends Activity {
             f.setPadding(dp(18), dp(6), 0, 0);
             t.addView(f);
         }
-        if (!enlace && n > 0) {
+        if (n > 0) {
             TextView quitar = texto("Quitar sus conexiones", 13.5f, ROJO, true);
             quitar.setPadding(0, dp(8), 0, 0);
             quitar.setOnClickListener(v -> new AlertDialog.Builder(this)
