@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.mochi.twitch.tele" android:versionCode="67" android:versionName="3.18.0">
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="33"/>
+    <uses-feature android:name="android.software.leanback" android:required="false"/>
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"/>
+    <uses-permission android:name="moe.shizuku.manager.permission.API_V23"/>
+    <!-- Sin Shizuku: tele normal y depuración encendida (Llave). Se da una vez: pm grant com.mochi.twitch.tele android.permission.WRITE_SECURE_SETTINGS -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"/>
+    <application android:label="Mochi Hija" android:icon="@drawable/banner" android:banner="@drawable/banner"
+        android:allowBackup="false" android:debuggable="false" android:usesCleartextTraffic="true"
+        android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+        <meta-data android:name="moe.shizuku.client.V3_SUPPORT" android:value="true"/>
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <!-- 3.3: solo el shell (permiso DUMP: el núcleo) puede abrirlo desde afuera, para pedir la notificación fija en teles que la bloquean -->
+        <service android:name=".HijaService" android:exported="true" android:permission="android.permission.DUMP"/>
+        <!-- 3.4: accesibilidad vacía (no lee la pantalla). Solo el sistema la conecta. En la TCL evita el bloqueo del primer plano y el congelamiento -->
+        <service android:name=".Acceso" android:exported="true" android:label="Mochi Hija"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/acceso"/>
+        </service>
+        <!-- Puente para abrir canales en Kick TV: sin pantalla; solo el shell (permiso DUMP) puede abrirlo -->
+        <activity android:name=".KickPuente" android:exported="true" android:permission="android.permission.DUMP"
+            android:theme="@android:style/Theme.NoDisplay" android:excludeFromRecents="true"
+            android:noHistory="true" android:taskAffinity=""/>
+        <!-- Twitch en el navegador propio (ajuste twitch_web): proceso aparte que se cierra al salir; solo el shell la abre -->
+        <activity android:name=".TwitchWeb" android:exported="true" android:permission="android.permission.DUMP"
+            android:process=":web" android:launchMode="singleTask" android:taskAffinity="com.mochi.twitch.tele.twitch"
+            android:excludeFromRecents="true" android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"/>
+        <!-- Claves por ADB: solo el shell (permiso DUMP) puede mandarlo -->
+        <receiver android:name=".SetupReceiver" android:exported="true" android:permission="android.permission.DUMP"/>
+        <receiver android:name=".BootReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            </intent-filter>
+        </receiver>
+        <!-- 3.3: el núcleo propio entrega aquí su Binder. Solo el shell/root (se revisa el uid en el código) -->
+        <provider android:name=".NucleoProvider" android:authorities="com.mochi.twitch.tele.nucleo"
+            android:multiprocess="false" android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"/>
+        <provider android:name="rikka.shizuku.ShizukuProvider" android:authorities="com.mochi.twitch.tele.shizuku"
+            android:multiprocess="false" android:enabled="true" android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"/>
+    </application>
+</manifest>
