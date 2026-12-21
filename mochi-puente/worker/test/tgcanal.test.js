@@ -64,3 +64,31 @@ test("capítulo subido como archivo de video cuenta", () => {
   assert.equal(v.length, 1);
   assert.match(v[0].texto, /Mao 12/);
 });
+
+import { terminos, calza, videosCanalVarios } from "../src/modulos/tgcanal.js";
+const simple = (s) => String(s || "").normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+test("apodo + nombres reales: sin repetir y con tope", () => {
+  assert.deepEqual(terminos("Mao", ["Los diarios de la boticaria", "The Apothecary Diaries", "mao", "Kusuriya no Hitorigoto"]),
+    ["Mao", "Los diarios de la boticaria", "The Apothecary Diaries", "Kusuriya no Hitorigoto"]);
+  assert.equal(terminos("a", ["b", "c", "d", "e", "f", "g", "h"]).length, 6);
+});
+
+test("calza por palabras en cualquier orden, sin falsos con palabras cortas", () => {
+  const ts = ["Mao", "Apothecary Diaries", "Kusuriya no Hitorigoto"];
+  assert.equal(calza("The Apothecary Diaries — Temporada 2 Cap 12", ts, simple), true);
+  assert.equal(calza("Kusuriya no Hitorigoto 2nd Season 05", ts, simple), true);
+  assert.equal(calza("Documental de los maoríes", ts, simple), false);
+  assert.equal(calza("Gato con Botas", ts, simple), false);
+});
+
+test("buscar con varios nombres junta los posts y deja el más nuevo primero", async () => {
+  const pagina = { "Mao": [3], "Los diarios de la boticaria": [7, 3], "The Apothecary Diaries": [9] };
+  const f = async (u) => {
+    const q = decodeURIComponent(new URL(u).searchParams.get("q") || "");
+    const ids = pagina[q] || [];
+    return { status: 200, ok: true, text: async () => '<div class="tgme_channel_info"></div>' + ids.map((i) => post("AnimeCanal", i)).join("") };
+  };
+  const r = await videosCanalVarios("AnimeCanal", "Mao", ["Los diarios de la boticaria", "The Apothecary Diaries"], 5, f);
+  assert.deepEqual(r.videos.map((v) => v.post), [9, 7, 3]);
+});

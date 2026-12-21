@@ -4,7 +4,7 @@
 //  • celular: Mochi Puente → Mochi TV → la tele, por Wi-Fi o Telegram (como antes). Respaldo cuando no hay directo.
 import { buscarCanciones } from "./ytmusic.js";
 import { lim } from "../texto.js";
-import { videosCanal, cuando, dato, AVISO_DATOS } from "./tgcanal.js";
+import { videosCanalVarios, cuando, dato, AVISO_DATOS, terminos, calza } from "./tgcanal.js";
 // Lista cerrada de uso diario: Mochi TV y la Hija la vuelven a revisar. Nunca claves, vincular, instalar ni ajustes.
 const TECLAS = ["home", "back", "up", "down", "left", "right", "select", "volume_up", "volume_down", "mute", "play_pause", "media_next", "media_previous"];
 const tele = { tele: { type: "string", description: "Nombre de la tele (de la herramienta teles). Si no se da, se usa la tele por defecto." } };
@@ -61,17 +61,20 @@ export const herramientas = [
     inputSchema: { type: "object", properties: { ...tele,
       enlace: { type: "string", description: "Enlace del post, por ejemplo https://t.me/canal/123." },
       canal: { type: "string", description: "Canal público de Telegram (como en t.me/<canal>, con o sin @)." },
-      buscar: { type: "string", description: "Texto a buscar dentro del canal: nombre de la serie, «capítulo 12», etc." } } } },
+      buscar: { type: "string", description: "Lo que dijo Nacho (apodo, nombre corto, «capítulo 12»…)." },
+      nombres: { type: "array", items: { type: "string" }, maxItems: 5, description: "Nombres REALES de la serie o película para buscar además: título oficial en español, en inglés y en japonés (romaji). Nacho usa apodos (p. ej. «Mao» o «la boticaria» = «Los diarios de la boticaria», «The Apothecary Diaries», «Kusuriya no Hitorigoto»): tradúcelos siempre aquí." } } } },
   { name: "videos_telegram", title: "Videos de un canal de Telegram",
     description: "Lista los videos más nuevos de un canal PÚBLICO de Telegram (título o texto del post, fecha en hora de Chile, duración y enlace), sin tocar la tele. Con buscar, solo los que calzan. Úsala para elegir antes de poner algo con telegram_tele, o para responder «¿salió el capítulo nuevo de X?».",
     inputSchema: { type: "object", required: ["canal"], properties: {
       canal: { type: "string", description: "Canal público (como en t.me/<canal>)." },
-      buscar: { type: "string", description: "Texto a buscar dentro del canal (opcional)." },
+      buscar: { type: "string", description: "Lo que dijo Nacho (opcional)." },
+      nombres: { type: "array", items: { type: "string" }, maxItems: 5, description: "Nombres REALES de la serie o película para buscar además: título oficial en español, en inglés y en japonés (romaji). Nacho usa apodos (p. ej. «Mao» o «la boticaria» = «Los diarios de la boticaria», «The Apothecary Diaries», «Kusuriya no Hitorigoto»): tradúcelos siempre aquí." },
       limite: { type: "integer", minimum: 1, maximum: 20, default: 8 } } }, annotations: { readOnlyHint: true } },
   { name: "seguir_viendo_tele", title: "Seguir viendo en TMPlayer",
     description: "Lo que Nacho estaba viendo en TMPlayer (Telegram) en la tele: lee «Seguir viendo» y «Recién agregados» de TMPlayer. Sin buscar y sin solo_lista: pone lo último que vio («pon el último video que puse», «sigue con lo que estaba viendo»). Con buscar: pone el de esa lista que calce por título o chat («sigue con Mao»). Con solo_lista=true: solo devuelve la lista para elegir (con su id) y no cambia nada; después pasa id para ponerlo.",
     inputSchema: { type: "object", properties: { ...tele,
-      buscar: { type: "string", description: "Parte del título del video o del nombre del chat/canal." },
+      buscar: { type: "string", description: "Lo que dijo Nacho: parte del título o del chat (puede ser un apodo)." },
+      nombres: { type: "array", items: { type: "string" }, maxItems: 5, description: "Nombres REALES de la serie o película para buscar además: título oficial en español, en inglés y en japonés (romaji). Nacho usa apodos (p. ej. «Mao» o «la boticaria» = «Los diarios de la boticaria», «The Apothecary Diaries», «Kusuriya no Hitorigoto»): tradúcelos siempre aquí." },
       id: { type: "string", description: "Id de un video de la lista (de solo_lista)." },
       solo_lista: { type: "boolean", description: "true = solo listar, sin poner nada." } } } },
   { name: "abrir_en_tele", title: "Abrir un enlace en la tele",
@@ -106,6 +109,7 @@ export const instrucciones = "Teles (Mochi TV y Mochi Hija): si Nacho no dice qu
   "Música en la tele: musica_tele (el id sale de buscar_canciones u otras herramientas de música). " +
   "Pluto TV: siempre por id; si solo tienes el nombre, buscar_pluto y elige. " +
   "TMPlayer (videos de Telegram): 'pon lo último que vi' o 'sigue con X' → seguir_viendo_tele; 'pon el capítulo nuevo de X' → telegram_tele con canal y buscar (o videos_telegram para ver la lista primero); si no sabes el canal, pregúntalo una vez. " +
+  "Nacho nombra series por apodos o personajes («Mao», «la boticaria», «el de los titanes»): pasa SIEMPRE en nombres los títulos reales (español, inglés y japonés romaji) además de lo que dijo. " +
   "Si una herramienta responde error, dilo tal cual: no digas que se abrió. tecla_tele y captura_tele son el último recurso. " +
   "No cambies lo que está viendo Nacho si no lo pidió.";
 
@@ -301,14 +305,14 @@ export async function usar(nombre, a, ctx) {
         return abrirEnlace(ctx, a, e);
       }
       if (!a.canal) throw new Error("Dime el enlace del post o el canal de Telegram (y qué buscar). Si es algo que ya estaba viendo, usa seguir_viendo_tele.");
-      const r = await videosCanal(a.canal, a.buscar, 5);
+      const r = await videosCanalVarios(a.canal, a.buscar, a.nombres, 5);
       if (!r.videos.length) return `No encontré videos${a.buscar ? " de «" + String(a.buscar).slice(0, 60) + "»" : ""} en el canal «${r.canal}».`;
       const v = r.videos[0];
       const abierto = await abrirEnlace(ctx, a, v.enlace);
       return `${abierto}\n${AVISO_DATOS}\n${dato(v.texto) || "(sin texto)"} · ${cuando(v.fecha)}${v.duracion ? " · " + v.duracion : ""} · ${v.enlace}`;
     }
     case "videos_telegram": {
-      const r = await videosCanal(a.canal, a.buscar, lim(a.limite, 8));
+      const r = await videosCanalVarios(a.canal, a.buscar, a.nombres, lim(a.limite, 8));
       if (!r.videos.length) return `No hay videos${a.buscar ? " de «" + String(a.buscar).slice(0, 60) + "»" : ""} en las últimas publicaciones de «${r.canal}».`;
       return AVISO_DATOS + "\n" + r.videos.map((v, i) => `${i + 1}. ${dato(v.texto) || "(sin texto)"} · ${cuando(v.fecha)}${v.duracion ? " · " + v.duracion : ""} · ${v.enlace}`).join("\n");
     }
@@ -331,9 +335,9 @@ export async function usar(nombre, a, ctx) {
       if (a.solo_lista) return lista.length ? AVISO_DATOS + "\n" + lista.map(fila).join("\n") : "TMPlayer no tiene nada en «Seguir viendo» ni en «Recién agregados».";
       if (!lista.length) return "TMPlayer no tiene nada en «Seguir viendo». Dime el canal y qué buscar, y lo busco con telegram_tele.";
       let v = lista[0];
-      if (a.buscar && simple(a.buscar)) {
-        const q = simple(a.buscar);
-        const hits = lista.filter((x) => simple(x.titulo).includes(q) || simple(x.chat).includes(q));
+      const ts = terminos(a.buscar, a.nombres).filter((x) => simple(x));
+      if (ts.length) {
+        const hits = lista.filter((x) => calza(x.titulo + " " + x.chat, ts, simple));
         if (!hits.length) return "No encontré eso en lo que estaba viendo. " + AVISO_DATOS + " Lista:\n" + lista.slice(0, 10).map(fila).join("\n");
         v = hits[0];
       }

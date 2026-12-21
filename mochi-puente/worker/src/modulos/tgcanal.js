@@ -68,3 +68,40 @@ export function cuando(iso, ahora = new Date()) {
   if (dia(d) === dia(new Date(ahora.getTime() - 86_400_000))) return "ayer " + hora;
   return f(d, { day: "numeric", month: "short" });
 }
+
+/** Los términos de búsqueda: lo que dijo Nacho más los nombres reales de la serie (máx. 6, sin repetir). */
+export function terminos(buscar, nombres) {
+  const lista = [buscar, ...(Array.isArray(nombres) ? nombres : [])]
+    .map((x) => String(x || "").replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 60)).filter(Boolean);
+  return [...new Map(lista.map((x) => [x.toLowerCase(), x])).values()].slice(0, 6);
+}
+
+/** Busca con varios nombres (apodo, título en español, inglés, japonés) y junta: el más nuevo primero. */
+export async function videosCanalVarios(canal, buscar, nombres, limite = 8, fetcher = fetch) {
+  const ts = terminos(buscar, nombres);
+  if (!ts.length) return videosCanal(canal, "", limite, fetcher);
+  let c = null;
+  const todos = new Map();
+  let error = null;
+  for (const t of ts) {
+    try {
+      const r = await videosCanal(canal, t, 20, fetcher);
+      c = r.canal;
+      for (const v of r.videos) if (!todos.has(v.post)) todos.set(v.post, v);
+    } catch (e) {
+      if (/no es público/.test(String(e.message))) throw e;   // el canal no sirve: no se sigue probando
+      error = e;
+    }
+  }
+  if (c === null && error) throw error;
+  return { canal: c, videos: [...todos.values()].sort((a, b) => b.post - a.post).slice(0, Math.max(1, Math.min(20, limite))) };
+}
+
+/** ¿El texto calza con alguno de los términos? Cada palabra del término debe estar (en cualquier orden). */
+export function calza(texto, ts, simple) {
+  const t = " " + simple(texto) + " ";
+  return ts.some((x) => {
+    const palabras = simple(x).split(" ").filter((p) => p.length > 1);
+    return palabras.length > 0 && palabras.every((p) => (p.length <= 3 ? t.includes(" " + p + " ") : t.includes(p)));   // «mao» no calza con «maori»
+  });
+}
