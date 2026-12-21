@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="pill_tcl" type="id" />
+    <item name="pill_settings" type="id" />
+    <item name="media_play" type="id" />
+</resources>
