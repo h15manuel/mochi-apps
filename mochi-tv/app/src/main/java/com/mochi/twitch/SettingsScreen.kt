@@ -281,7 +281,7 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
                         MSwitch(defecto) { v -> if (v) { defecto = true; PuenteMama.setDefecto(ctx, slot); PuenteMama.refirmarTodas(ctx); app.snack("Tele por defecto") } }
                     }
                     Sub("Apps que Claude puede abrir:", maxLines = 1, modifier = Modifier.padding(start = 6.dp, top = 6.dp))
-                    PuenteMama.APPS_BASE.forEachIndexed { i, pkg ->
+                    PuenteMama.APPS_OPCION.forEachIndexed { i, pkg ->
                         OptionRow(PuenteMama.APPS_NOMBRE[i], pkg) {
                             MSwitch(pkg in apps) { v ->
                                 apps = if (v) apps + pkg else apps - pkg

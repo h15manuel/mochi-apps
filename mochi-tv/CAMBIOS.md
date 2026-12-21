@@ -2,6 +2,9 @@
 
 ## 5.6 (proto 16)
 
+- Revisión de seguridad: TMPlayer se ofrece en «Apps que Claude puede abrir» pero parte **apagado** (lo eliges tú).
+  Mochi Player vale con los dos paquetes (`com.casita.player` y `com.mochi.player`); ya no se cambia uno por otro solo.
+
 Para Mochi Hija 3.6 (apps de la TCL por enlace). Funciona igual con una Hija 3.5.
 
 - **Mochi Player en «Apps que Claude puede abrir»** ahora es `com.mochi.player` (antes `com.casita.player`, el paquete

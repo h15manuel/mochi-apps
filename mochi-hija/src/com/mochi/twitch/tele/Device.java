@@ -129,8 +129,10 @@ final class Device {
             "com.android.vending", "com.android.packageinstaller", "com.google.android.packageinstaller",
             "com.android.settings", "com.android.tv.settings", "com.android.permissioncontroller",
             "com.google.android.permissioncontroller"));
-    /** De systemui solo los avisos que piden permiso (ADB, USB, grabar la pantalla, sensores); lo demás es parte de la tele. */
-    private static final Pattern SYSTEMUI_SENSITIVE = Pattern.compile("(?i)debugging|permission|projection|usb|confirm|sensor");
+    /** 3.6.1: avisos que, si existen en cualquier parte (aunque la tele duerma o no tengan el foco), bloquean todo open_*. */
+    private static final Pattern AVISO = Pattern.compile("(?i)Debugging|UsbPermission|UsbConfirm|UsbAccessory|MediaProjection|"
+            + "PackageInstaller|InstallStart|InstallStaging|UninstallerActivity|GrantPermissions|permissioncontroller|vpndialogs|DeviceAdminAdd");
+    private static final Pattern PKG_EN_LINEA = Pattern.compile("([a-zA-Z][\\w.]+)/[\\w.$]+");
 
     /**
      * 3.6: ¿hay en pantalla algo sobre lo que Claude no debe abrir nada? Devuelve el motivo o null.
@@ -139,12 +141,25 @@ final class Device {
      * de permiso; y si de verdad no se sabe qué hay con la pantalla prendida, se sigue negando (más vale no abrir).
      */
     String sensitiveScreen() {
-        String[] t = top();
-        if (t == null) return awake() ? "No pude saber qué hay en la pantalla de la tele: no abro nada encima" : null;
-        if (t[0].equals(homePackage())) return null;
-        boolean bad = SENSITIVE.contains(t[0])
-                || (t[0].equals("com.android.systemui") && SYSTEMUI_SENSITIVE.matcher(t[1]).find());
-        return bad ? "La tele está en una pantalla delicada (" + t[0] + "): no abro nada encima" : null;
+        // 3.6.1 (revisión de seguridad): se juntan TODAS las fuentes y basta una delicada para negar.
+        // 1) Un aviso de permiso/ADB/instalador abierto en cualquier ventana, con la tele despierta o dormida.
+        String ventanas = Shell.run("dumpsys window windows | grep -E 'Window #|mCurrentFocus|mFocusedApp'", 10).text();
+        if (AVISO.matcher(ventanas).find()) return "Hay un aviso de permisos o de instalación abierto en la tele: no abro nada encima";
+        // 2) Lo que tiene el foco y lo reanudado: ni ajustes, ni tienda, ni systemui (avisos, panel, diálogos)
+        String foco = Shell.run("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'", 8).text()
+                + "\n" + Shell.run("dumpsys activity activities | grep -E 'ResumedActivity'", 8).text();
+        String home = homePackage();
+        boolean algo = false;
+        Matcher m = PKG_EN_LINEA.matcher(foco);
+        while (m.find()) {
+            String p = m.group(1);
+            algo = true;
+            if (!home.isEmpty() && p.equals(home)) continue;
+            if (SENSITIVE.contains(p) || p.equals("com.android.systemui") || p.contains("permission") || p.contains("packageinstaller"))
+                return "La tele está en una pantalla delicada (" + p + "): no abro nada encima";
+        }
+        // 3) Si no se sabe qué hay, se niega (más vale no abrir)
+        return algo ? null : "No pude saber qué hay en la pantalla de la tele: no abro nada encima";
     }
 
     /** El launcher de la tele (paquete que atiende INICIO), o "" si no se sabe. */
@@ -477,6 +492,11 @@ final class Device {
         if (pkg == null) return "Ninguna app de la tele abre ese enlace";
         if (pkg.equals(PLUTO)) return openPluto(url);
         if (!openUrl(url, pkg)) return "Android no aceptó abrir el enlace en " + appName(pkg);
+        // 3.6.1: una búsqueda o un listado no suena: basta con que la app quede adelante
+        if (url.matches("(?i).*(/results\\?|search_query=|/search\\b|/playlist\\?|/channel/|/c/|/@).*") && !url.contains("method=play")) {
+            for (int i = 0; i < 5; i++) { Core.sleep(1500); if (pkg.equals(foreground())) return null; }
+            return "Lo mandé a " + appName(pkg) + ", pero no quedó en pantalla";
+        }
         // solo la app oficial de YouTube muestra «¿Quién está mirando?»; en las otras, Aceptar podría pausar o elegir otra cosa
         boolean officialYt = pkg.startsWith("com.google.android.youtube");
         for (int attempt = 0; attempt < 3; attempt++) {

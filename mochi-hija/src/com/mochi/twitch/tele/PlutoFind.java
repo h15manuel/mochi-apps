@@ -61,7 +61,19 @@ final class PlutoFind {
         List<Hit> hits = new ArrayList<>();
         try {
             if (c.getResponseCode() != 200) throw new IllegalStateException("Pluto TV respondió " + c.getResponseCode());
-            try (JsonReader r = new JsonReader(new InputStreamReader(c.getInputStream(), "UTF-8"))) {
+            // 3.6.1: tope de 8 MB y 25 s en total (la lista viene de afuera: no puede trabar la orden)
+            final long fin = System.currentTimeMillis() + 25_000;
+            java.io.InputStream topado = new java.io.FilterInputStream(c.getInputStream()) {
+                long leidos;
+                private void revisar(long n) throws java.io.IOException {
+                    leidos += Math.max(0, n);
+                    if (leidos > 8L * 1024 * 1024) throw new java.io.IOException("lista de Pluto demasiado grande");
+                    if (System.currentTimeMillis() > fin) throw new java.io.IOException("Pluto tardó demasiado");
+                }
+                @Override public int read() throws java.io.IOException { int b = super.read(); revisar(b < 0 ? 0 : 1); return b; }
+                @Override public int read(byte[] b, int o, int l) throws java.io.IOException { int n = super.read(b, o, l); revisar(n); return n; }
+            };
+            try (JsonReader r = new JsonReader(new InputStreamReader(topado, "UTF-8"))) {
                 r.beginArray();
                 while (r.hasNext()) {
                     String id = "", name = "", cat = "";
@@ -83,7 +95,10 @@ final class PlutoFind {
                     if (s > 0) {
                         hits.add(new Hit(id.toLowerCase(Locale.ROOT), name.length() > 80 ? name.substring(0, 80) : name, num,
                                 cat.length() > 40 ? cat.substring(0, 40) : cat, s));
-                        if (hits.size() > 200) break;   // tope: una búsqueda demasiado amplia no llena la memoria
+                        if (hits.size() > 200) {   // tope de memoria sin perder las mejores (sigue leyendo)
+                            hits.sort((x, y) -> Integer.compare(y.score, x.score));
+                            hits.subList(100, hits.size()).clear();
+                        }
                     }
                 }
             }

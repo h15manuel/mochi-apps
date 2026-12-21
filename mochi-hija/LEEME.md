@@ -1,5 +1,15 @@
 # Mochi Hija 2.7 — una sola app para el Chromecast y la TV-Box de la pieza
 
+> **3.6.1 (versionCode 50), 21/12/2026: arreglos de la revisión de seguridad de la 3.6.0.**
+> - **Pantalla delicada más estricta:** se revisan a la vez el foco, lo reanudado y TODAS las ventanas. Un aviso de
+>   ADB, USB, permisos, instalador, VPN o administrador de dispositivo abierto en cualquier parte (aunque la tele
+>   duerma) bloquea todo `open_*`. systemui con el foco bloquea siempre. Si no se sabe qué hay, se niega.
+> - **Enlaces y canales respetan las apps de Mochi TV:** `open_url` mira en qué app se abriría el enlace (SmartTube,
+>   Mochy Music, TMPlayer, Twitch, Kick…) y la exige en `apps_ok`; `open` exige Twitch y `open_kick` exige Kick.
+> - Búsquedas y listados de YouTube ya no dicen «no empezó a reproducirse» (basta con que la app quede adelante).
+> - `pluto_find`: tope de 8 MB y 25 s; con muchas coincidencias guarda las mejores en vez de cortar la lectura.
+> - Ojo (desde 3.6.0): con SmartTube instalado, los enlaces de YouTube van a SmartTube en todos los aparatos.
+
 > **3.6.0 (versionCode 49, proto 16), 21/12/2026: abrir apps en la TCL como corresponde** (revisión de Mochi Puente del 20/12).
 > - **Enlaces de YouTube → SmartTube** (`org.smarttube.stable`) si está instalado; si no, la app oficial. La TCL no tiene
 >   YouTube oficial. SmartTube entiende `watch?v=<id>`, `results?search_query=<texto>` (buscar) y

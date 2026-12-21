@@ -165,11 +165,14 @@ async function plutoBuscar(ctx, a, texto, limite) {
   let r;
   try { r = await orden(ctx, a, "pluto_find", { q, limit: Math.min(10, limite) }); }
   catch (e) {
-    try { r = await ctx.pedir("tele", { slot: "", cmd: "pluto_find", args: JSON.stringify({ q, limit: Math.min(10, limite) }) }); }
+    // si fue el veto, un permiso o un tope, no se busca otro camino: se respeta el «no»
+    if (/no deja|permiso|permitid|Demasiad|vigente/i.test(String(e && e.message))) throw e;
+    try { r = await ordenCelular(ctx, a, "pluto_find", { q, limit: Math.min(10, limite) }); }
     catch { throw e; }
   }
+  const limpio = (t, n) => String(t || "").replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, n);   // nombres que vienen de Pluto
   return (r.results || []).filter((x) => x && PLUTO_ID.test(String(x.id || ""))).slice(0, limite)
-    .map((x) => ({ id: String(x.id).toLowerCase(), name: String(x.name || "").slice(0, 80), category: String(x.category || "").slice(0, 40), number: Number(x.number) || 0 }));
+    .map((x) => ({ id: String(x.id).toLowerCase(), name: limpio(x.name, 80), category: limpio(x.category, 40), number: Number(x.number) || 0 }));
 }
 
 const msg = (r, otro) => (r && typeof r.message === "string" ? r.message.slice(0, 500) : otro);

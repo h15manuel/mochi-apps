@@ -32,10 +32,11 @@ final class PuenteMama {
     private static final long DURA = 48 * 3600, RENOVAR_SI_QUEDA = 36 * 3600;
     /** Apps que Claude puede abrir si Nacho no eligió otras (las que pidió el 20/12). */
     static final String[] APPS_BASE = {"tv.twitch.android.app", "tv.pluto.android", "org.smarttube.stable",
-            "com.mochi.player", "com.mochy.mochymusic", "com.tmplayer", "com.casita.box"};
-    static final String[] APPS_NOMBRE = {"Twitch", "Pluto TV", "SmartTube", "Mochi Player", "Mochy Music", "TMPlayer", "Mochi Home"};
-    /** 5.6: Mochi Player pasó a com.mochi.player (4.0); las listas guardadas con el paquete viejo se corrigen al leerlas. */
-    private static final String PLAYER_VIEJO = "com.casita.player", PLAYER = "com.mochi.player";
+            "com.casita.player", "com.mochi.player", "com.mochy.mochymusic", "com.casita.box"};
+    /** Lo que se muestra en Ajustes para elegir (TMPlayer se ofrece, pero parte apagado: lo elige Nacho). */
+    static final String[] APPS_OPCION = {"tv.twitch.android.app", "tv.pluto.android", "org.smarttube.stable",
+            "com.casita.player", "com.mochi.player", "com.mochy.mochymusic", "com.tmplayer", "com.casita.box"};
+    static final String[] APPS_NOMBRE = {"Twitch", "Pluto TV", "SmartTube", "Mochi Player", "Mochi Player (nuevo)", "Mochy Music", "TMPlayer", "Mochi Home"};
 
     private PuenteMama() { }
 
@@ -114,11 +115,7 @@ final class PuenteMama {
             String raw = p(c).getString("apps@" + slot, null);
             if (raw == null) { for (String a : APPS_BASE) out.add(a); return out; }
             JSONArray a = new JSONArray(raw);
-            for (int i = 0; i < a.length(); i++) {
-                String pkg = a.getString(i);
-                if (PLAYER_VIEJO.equals(pkg)) pkg = PLAYER;
-                if (!out.contains(pkg)) out.add(pkg);
-            }
+            for (int i = 0; i < a.length(); i++) if (!out.contains(a.getString(i))) out.add(a.getString(i));   // nada se agrega solo
         } catch (Exception ignored) { }
         return out;
     }

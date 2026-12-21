@@ -14,7 +14,7 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "3.6.0";
+    static final String VERSION = "3.6.1";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
     static final int PROTO = 16;
     final Store store;
@@ -1103,6 +1103,11 @@ final class Core {
         if (name.equals("toggle") && !"auto".equals(a.optString("what"))) throw new SecurityException("Por el Puente directo solo se cambia el automático");
         if (name.equals("open_app") && !puente.appPermitida(a.optString("package")))
             throw new SecurityException("Esa app no está permitida para Claude (se cambia en Mochi TV)");
+        // 3.6.1: un canal o un enlace también abre una app: tiene que estar en la lista de Mochi TV
+        if (name.equals("open") && !puente.appPermitida(Device.TWITCH))
+            throw new SecurityException("Twitch no está permitida para Claude (se cambia en Mochi TV)");
+        if (name.equals("open_kick") && !puente.appPermitida(device.kickPkg()))
+            throw new SecurityException("Kick no está permitida para Claude (se cambia en Mochi TV)");
         if (name.equals("open_url")) {
             String u = a.optString("url").trim();
             java.net.URI uri;
@@ -1110,8 +1115,13 @@ final class Core {
             if (u.length() > 2048 || !"https".equals(uri.getScheme()) || uri.getRawUserInfo() != null || uri.getHost() == null)
                 throw new IllegalArgumentException("Solo enlaces https normales");
             a.put("url", uri.toString());
+            String url = uri.toString();
+            String pkg = url.matches("(?i)^https://(www\\.)?kick\\.com/.*") ? device.kickPkg()
+                    : Device.TWITCH.equals(Device.appFor(url)) ? Device.TWITCH : device.target(url);
+            if (pkg == null) throw new IllegalArgumentException("Ninguna app de la tele abre ese enlace");
+            if (!puente.appPermitida(pkg)) throw new SecurityException("Ese enlace se abre en " + pkg + ", que no está permitida para Claude (se cambia en Mochi TV)");
         }
-        if (name.startsWith("open")) {   // 3.6: Device.sensitiveScreen (el launcher ya no da falso positivo)
+        if (name.startsWith("open")) {   // 3.6.1: Device.sensitiveScreen revisa el foco, lo reanudado y los avisos abiertos
             String delicada = device.sensitiveScreen();
             if (delicada != null) throw new SecurityException(delicada);
         }
