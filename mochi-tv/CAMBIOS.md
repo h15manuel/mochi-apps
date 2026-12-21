@@ -1,6 +1,6 @@
 # Cambios de Mochi TV
 
-## 5.6 (proto 16)
+## 5.6.1 (proto 16)
 
 - **«Sin conexión con la tele»:** si la tele no contesta, Inicio lo dice en rojo en vez de mostrar «En casa», la
   temperatura y el núcleo en verde con datos guardados (pasó con la TV-Box desenchufada).
