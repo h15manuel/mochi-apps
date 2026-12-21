@@ -159,6 +159,7 @@ public class Principal extends Activity {
         Registro.escuchar(() -> runOnUiThread(this::pintar));
         pintar();
         revisarModulos();
+        if (Ias.estado == null) Ias.pedir();
     }
 
     @Override

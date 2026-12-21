@@ -89,6 +89,7 @@ public class Servicio extends Service {
                 Registro.estado("Conectado", null);
                 Registro.anotar("Conectado al conector");
                 aviso("Conectado · listo para tus IA");
+                try { s.enviar("{\"t\":\"ias?\"}"); } catch (Exception ignorada) { }   // 1.6: pedir las IA e interruptores
                 Thread latido = new Thread(() -> {
                     while (encendido && s.abierto()) {
                         try { s.enviar("ping"); } catch (Exception e) { s.close(); break; }

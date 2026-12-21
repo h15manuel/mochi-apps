@@ -44,6 +44,12 @@ final class Ias {
         Registro.estado(null, null);
     }
 
+    /** Pide al conector la lista de IA (si la pantalla se abre y todavía no llegó). */
+    static void pedir() {
+        if (!Servicio.conectado()) return;
+        ENVIO.execute(() -> Servicio.enviarAlConector("{\"t\":\"ias?\"}"));
+    }
+
     /** accion: activar | apagar | teles_si | teles_no | quitar. */
     static boolean accion(String accion, String id) {
         try { return enviar(new JSONObject().put("t", "ia").put("accion", accion).put("id", id)); }
