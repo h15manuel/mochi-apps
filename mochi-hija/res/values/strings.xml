@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="acceso_desc">Mochi Hija no lee la pantalla ni recibe eventos. Está activada solo para que la tele no la cierre ni la congele.</string>
+</resources>
