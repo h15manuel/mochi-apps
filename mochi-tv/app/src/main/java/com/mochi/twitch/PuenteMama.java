@@ -104,8 +104,9 @@ final class PuenteMama {
     }
     /** El veto. Por defecto apagado: el Puente directo se da tele por tele. */
     static boolean claude(Context c, String slot) { return p(c).getBoolean("claude@" + slot, false); }
-    /** Vetada = Nacho apagó a Claude en esta tele. Sin elegir nada, el camino viejo del celular sigue como antes. */
-    static boolean vetada(Context c, String slot) { return p(c).contains("claude@" + slot) && !claude(c, slot); }
+    /** Vetada = el interruptor «Claude puede manejar esta tele» está apagado. 5.10: vale igual por los dos caminos, también si
+     *  nunca se tocó (antes, sin elegir nada, el camino del celular dejaba pasar todo aunque la pantalla lo mostrara apagado). */
+    static boolean vetada(Context c, String slot) { return !claude(c, slot); }
     static boolean esDefecto(Context c, String slot) { return slot.equals(p(c).getString("defecto", "")); }
     static void setDefecto(Context c, String slot) { p(c).edit().putString("defecto", slot).apply(); }
 

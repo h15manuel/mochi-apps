@@ -46,7 +46,9 @@ public class PuenteProvider extends ContentProvider {
             Transport t = Transport.get(ctx);
             if ("teles".equals(method)) {
                 JSONArray a = new JSONArray();
-                for (Transport.Dev d : t.devices()) a.put(new JSONObject().put("slot", d.slot).put("name", d.name));
+                // 5.10: solo las teles que Nacho dejó a la IA (las demás ni aparecen)
+                for (Transport.Dev d : t.devices())
+                    if (!PuenteMama.vetada(ctx, d.slot)) a.put(new JSONObject().put("slot", d.slot).put("name", d.name));
                 out.putString("json", new JSONObject().put("teles", a).toString());
                 return out;
             }

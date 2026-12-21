@@ -1,5 +1,12 @@
 # Cambios de Mochi TV
 
+## 5.10
+
+- **Permiso de la IA por tele, arreglado:** «Claude puede manejar esta tele» apagado ahora bloquea por los dos caminos
+  (directo y por el celular) aunque nunca se haya tocado. Antes, si no se había tocado, la pantalla lo mostraba apagado
+  pero el camino del celular dejaba pasar todo (así ChatGPT veía la TV Box). Una tele nueva parte bloqueada.
+- La lista de teles que recibe Mochi Puente solo trae las teles permitidas.
+
 ## 5.9 (proto 19)
 
 - Para Mochi Puente: cada orden de Claude responde `_ms_mama` (lo que tardó Mamá → tele → Mamá, por Wi‑Fi o Telegram),
