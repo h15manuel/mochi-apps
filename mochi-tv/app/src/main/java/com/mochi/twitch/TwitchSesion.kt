@@ -81,7 +81,7 @@ object TwitchSesion {
         return try {
             send(ctx, Transport.get(ctx)).optString("message", "Sesión de Twitch guardada en la tele")
         } catch (e: Exception) {
-            "Guardé la sesión en el teléfono, pero no pude pasarla a la tele: ${e.message}. Probá «Volver a mandar» con Wi‑Fi."
+            "Guardé la sesión en el teléfono, pero no pude pasarla a la tele: ${e.message}. Prueba «Volver a mandar» con Wi‑Fi."
         }
     }
 }

@@ -99,26 +99,26 @@ fun ChannelsScreen(app: AppState) {
         }
     }
 
-    // ── canales que seguís ──
+    // ── canales que sigues ──
     Section("Seguidos en vivo", if (app.twitchUser) "Actualizar" else null) { app.loadFollowed() }
     Card(Modifier.fillMaxWidth().animateContentSize(springSoft()), pad = if (app.twitchUser) 10.dp else 22.dp) {
         val code = app.twitchCode
         when {
             code != null -> {
-                Sub("1. Se abrió ${code.optString("url")}. 2. Escribí este código y aceptá:")
+                Sub("1. Se abrió ${code.optString("url")}. 2. Escribe este código y acepta:")
                 Gap(12.dp)
                 Text(code.optString("code"), Modifier.align(Alignment.CenterHorizontally), color = p.pri, fontFamily = Fonts.display, fontSize = 32.sp)
                 Gap(6.dp)
                 Sub("Esperando que autorices…")
             }
             !app.twitchUser -> {
-                Sub("Conectá tu cuenta de Twitch para ver acá los canales que seguís cuando están en vivo.")
+                Sub("Conectá tu cuenta de Twitch para ver acá los canales que sigues cuando están en vivo.")
                 Gap(14.dp)
                 BigButton("Conectar mi Twitch", icon = Ic.person) { app.twitchLogin() }
             }
             app.followedError != null -> Sub("No pude traer tus canales: ${app.followedError}", modifier = Modifier.padding(12.dp))
             app.followed == null -> Sub("Cargando…", modifier = Modifier.padding(12.dp))
-            app.followed!!.isEmpty() -> Sub("Ninguno de los canales que seguís está en vivo", modifier = Modifier.padding(12.dp))
+            app.followed!!.isEmpty() -> Sub("Ninguno de los canales que sigues está en vivo", modifier = Modifier.padding(12.dp))
             else -> app.followed!!.forEachIndexed { i, c -> androidx.compose.runtime.key(c.optString("login").lowercase()) {
                 ChannelRow(c, true, liveSub(c), onClick = { app.openChannel(c.optString("login"), c.optString("name")) }, index = i) {
                     SmallButton("+ Lista") { app.addChannel(c.optString("login"), c.optString("name")) }
@@ -131,7 +131,7 @@ fun ChannelsScreen(app: AppState) {
     val chans = s.optJSONArray("channels").objects()
     Section(if (Fonts.mochy) "Tu lista" else "Mi lista del automático", if (editing) "Listo" else "Editar") { editing = !editing }
     Card(Modifier.fillMaxWidth(), pad = 10.dp) {
-        if (chans.isEmpty()) Sub(if (Fonts.mochy) "Vacía · buscá un canal y tocá +" else "La lista está vacía. Buscá un canal arriba y tocá «+ Lista».", modifier = Modifier.padding(12.dp))
+        if (chans.isEmpty()) Sub(if (Fonts.mochy) "Vacía · busca un canal y toca +" else "La lista está vacía. Busca un canal arriba y toca «+ Lista».", modifier = Modifier.padding(12.dp))
         chans.forEachIndexed { i, c -> androidx.compose.runtime.key(c.optString("login").lowercase()) {
             val sub = if (c.optBoolean("live")) liveSub(c) else app.endedText(c.optString("login"))
             ChannelRow(c, c.optBoolean("live"), sub, onClick = if (editing) null else ({ app.openChannel(c.optString("login"), c.optString("name")) }), index = i) {
@@ -145,7 +145,7 @@ fun ChannelsScreen(app: AppState) {
         } }
     }
     if (!Fonts.mochy) Sub(
-        "El automático abre el primero de esta lista que esté en vivo. Para agregar, buscá arriba y tocá «+ Lista».",
+        "El automático abre el primero de esta lista que esté en vivo. Para agregar, busca arriba y toca «+ Lista».",
         modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp), maxLines = 3,
     )
 
@@ -173,7 +173,7 @@ fun ChannelsScreen(app: AppState) {
     }
     Gap(10.dp)
     Card(Modifier.fillMaxWidth(), pad = 10.dp) {
-        if (kchans.isEmpty()) Sub("Sin canales de Kick. Escribí uno arriba.", modifier = Modifier.padding(12.dp))
+        if (kchans.isEmpty()) Sub("Sin canales de Kick. Escribe uno arriba.", modifier = Modifier.padding(12.dp))
         kchans.forEachIndexed { i, c -> androidx.compose.runtime.key("k" + c.optString("login").lowercase()) {
             val live = c.optBoolean("live")
             ChannelRow(c, live, if (live) liveSub(c) else "Desconectado", onClick = if (kEditing) null else ({ app.openKick(c.optString("login"), c.optString("name")) }), index = i) {

@@ -58,7 +58,7 @@ object Pluto {
         val list = channels(c)
         val s = slug.lowercase()
         val match = list.firstOrNull { it.slug.equals(s, true) } ?: list.firstOrNull { slugify(it.name) == s }
-            ?: throw Exception("No encontré el canal «$slug» en Pluto TV. Elegilo de la lista.")
+            ?: throw Exception("No encontré el canal «$slug» en Pluto TV. Elígelo de la lista.")
         return urlFor(match.id) to match.name
     }
 

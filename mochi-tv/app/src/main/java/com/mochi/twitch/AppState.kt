@@ -89,6 +89,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
 
     var state by mutableStateOf<JSONObject?>(null)
     var fresh by mutableStateOf(false)            // el estado vino de la tele en esta sesión (no de la caché)
+    var caida by mutableStateOf(false)            // 5.6: la última consulta falló (lo que se ve es lo guardado)
     var loading by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
     var route by mutableStateOf("")
@@ -146,11 +147,11 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         if (slot == activeSlot) { launch { refresh() }; return }
         t.setActive(slot)
         activeSlot = t.activeSlot()
-        state = null; fresh = false; error = null; shot = null; shotAt = ""; shotLoading = false
+        state = null; fresh = false; caida = false; error = null; shot = null; shotAt = ""; shotLoading = false
         // «Seguidos en vivo», la búsqueda y los últimos directos son de tu cuenta de Twitch: sirven para las dos teles
         loadCache()
-        snack("Ahora manejás " + activeName)
-        // si cambiás varias veces seguidas, solo se le pide estado y captura a la última que elegiste
+        snack("Ahora manejas " + activeName)
+        // si cambias varias veces seguidas, solo se le pide estado y captura a la última que elegiste
         switchJob?.cancel()
         switchJob = launch { delay(450); refresh(); loadShot(quiet = true) }
     }
@@ -221,7 +222,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     private var shareJob: Job? = null
 
     private fun shareLists(from: String, st: JSONObject) {
-        // 4.12: si movés la lista varias veces seguidas, se reparte una sola vez, 4 s después del último cambio
+        // 4.12: si mueves la lista varias veces seguidas, se reparte una sola vez, 4 s después del último cambio
         // (antes cada toque mandaba 2 órdenes a cada tele + 3 a Telegram y Telegram pedía esperar).
         shareJob?.cancel()
         shareJob = scope.launch {
@@ -312,12 +313,12 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
             noteRoute(r.optString("_route"))
             applyState(r)
             history = readHistory()
-            if (slot == activeSlot) { error = null; fetchLastStreams(r) }   // si elegiste otra tele mientras tanto, no se mezcla
+            if (slot == activeSlot) { error = null; caida = false; fetchLastStreams(r) }   // si elegiste otra tele mientras tanto, no se mezcla
         } catch (e: CancellationException) {
             loading = false
             throw e
         } catch (e: Exception) {
-            if (slot == activeSlot) error = e.message ?: "No pude hablar con la tele"
+            if (slot == activeSlot) { error = e.message ?: "No pude hablar con la tele"; caida = true; fresh = false }
         }
         loading = false
         checkKeys()
@@ -445,7 +446,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
                 // activar y desactivar pasan por setCfg: la tarjeta cambia al tocar y vuelve atrás si la tele lo rechaza
                 !on -> setCfg("auto_enabled", true, "Automático activado")
                 // ya no hay interruptor en Ajustes: se apaga acá, con un segundo toque para no hacerlo sin querer
-                System.currentTimeMillis() - autoOffArmed > 4000 -> { autoOffArmed = System.currentTimeMillis(); snack("Tocá otra vez para desactivar el automático") }
+                System.currentTimeMillis() - autoOffArmed > 4000 -> { autoOffArmed = System.currentTimeMillis(); snack("Toca otra vez para desactivar el automático") }
                 else -> { autoOffArmed = 0; setCfg("auto_enabled", false, "Automático desactivado") }
             }
         }
@@ -464,7 +465,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     val alarmExtras get() = state?.optJSONObject("alarm")?.has("days") == true
 
     fun saveAlarm(time: String, url: String, enabled: Boolean, days: Set<Int>, volume: Int) {
-        if (alarmExtras && days.isEmpty()) { snack("Elegí al menos un día"); return }
+        if (alarmExtras && days.isEmpty()) { snack("Elige al menos un día"); return }
         scope.launch {
             val u = plutoReady(url) ?: return@launch
             val args = JSONObject().put("pluto_alarm_time", time).put("alarm_url", u).put("pluto_alarm_enabled", enabled)
@@ -501,7 +502,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         }
     }
 
-    fun alarmTest() = scope.launch { call("alarm_test")?.let { snack("Probando en la tele… mirá la pantalla") } }
+    fun alarmTest() = scope.launch { call("alarm_test")?.let { snack("Probando en la tele… mira la pantalla") } }
 
     /** 4.13: abre la depuración inalámbrica de la tele unos minutos (0 = cerrarla). */
     fun adbOpen(minutes: Int) = scope.launch {
@@ -556,7 +557,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
 
     fun addKick(raw: String) {
         val c = raw.trim().removePrefix("@").replace(Regex("(?i)^https?://(www\\.)?kick\\.com/"), "").substringBefore('/').substringBefore('?').lowercase()
-        if (!c.matches(Regex("[a-z0-9_-]{2,40}"))) { snack("Escribí el nombre del canal de Kick (como sale en kick.com/…)"); return }
+        if (!c.matches(Regex("[a-z0-9_-]{2,40}"))) { snack("Escribe el nombre del canal de Kick (como sale en kick.com/…)"); return }
         val l = kickLogins()
         if (l.any { it.equals(c, true) }) { snack("$c ya está en la lista de Kick"); return }
         if (l.size >= 10) { snack("La lista de Kick admite hasta 10 canales"); return }
@@ -646,7 +647,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
                 }
             }
             twitchCode = null
-            snack("Se venció el código de Twitch. Probá de nuevo.")
+            snack("Se venció el código de Twitch. Prueba de nuevo.")
         }
     }
 
@@ -695,7 +696,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
 
     /** Apaga la tele (segundo toque para confirmar, como al desactivar el automático). */
     fun tvOff() {
-        if (System.currentTimeMillis() - tvOffArmed > 4000) { tvOffArmed = System.currentTimeMillis(); snack("Tocá otra vez para apagar la tele"); return }
+        if (System.currentTimeMillis() - tvOffArmed > 4000) { tvOffArmed = System.currentTimeMillis(); snack("Toca otra vez para apagar la tele"); return }
         tvOffArmed = 0
         once("tv_off") {
             val slot = activeSlot
@@ -735,7 +736,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     /** Restaura en la tele elegida la copia guardada de [from] (la suya, o las listas y el despertador de otra). */
     fun restoreBackup(from: String) {
         val key = "$from>$activeSlot"
-        if (restoreArmed != key || System.currentTimeMillis() - restoreArmedAt > 5000) { restoreArmed = key; restoreArmedAt = System.currentTimeMillis(); snack("Tocá otra vez para reemplazar los ajustes de $activeName"); return }
+        if (restoreArmed != key || System.currentTimeMillis() - restoreArmedAt > 5000) { restoreArmed = key; restoreArmedAt = System.currentTimeMillis(); snack("Toca otra vez para reemplazar los ajustes de $activeName"); return }
         restoreArmed = ""
         once("cfg_import") {
             val slot = activeSlot
@@ -893,7 +894,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
                     val host = Vincular.parseAddress(ip).substringBefore(':')   // solo IPs de la red de casa
                     val tv = AdbTv(host, port, adbKeys())
                     try {
-                        tv.conn(90) { scope.launch { adbMsg = "Mirá la tele: aceptá «¿Permitir la depuración?» y marcá «Permitir siempre desde esta computadora»." } }
+                        tv.conn(90) { scope.launch { adbMsg = "Mira la tele: acepta «¿Permitir la depuración?» y marca «Permitir siempre desde esta computadora»." } }
                         AdbDev(host, port, tv.model().ifEmpty { "Tele $host" })
                     } finally { tv.close() }
                 }
@@ -905,7 +906,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
                 snack("${dev.name} quedó guardada ✦")
             } catch (e: Exception) {
                 Bitacora.w("ADB", "$ip:$port: " + e); adbMsg = when (e) {
-                    is java.net.ConnectException, is java.net.SocketTimeoutException -> "No contesta en $ip:$port. En esa tele activá la depuración por red (Opciones de desarrollador) y revisá el puerto."
+                    is java.net.ConnectException, is java.net.SocketTimeoutException -> "No contesta en $ip:$port. En esa tele activa la depuración por red (Opciones de desarrollador) y revisa el puerto."
                     else -> e.message ?: "No pude conectar"
                 }
             }
@@ -997,8 +998,8 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
             try {
                 val f = File(act.cacheDir, "MochiTV-nueva.apk")
                 withContext(Dispatchers.IO) { Updater.download(act, r, f) { pct -> scope.launch { updProgress = pct } } }
-                if (Updater.installSelf(act, f)) snack("Tocá «Actualizar» en la ventana de Android")
-                else snack("Activá «Permitir de esta fuente», volvé y tocá Actualizar otra vez")
+                if (Updater.installSelf(act, f)) snack("Toca «Actualizar» en la ventana de Android")
+                else snack("Activa «Permitir de esta fuente», vuelve y toca Actualizar otra vez")
             } catch (e: Exception) { snack(e.message ?: "No pude actualizar") }
             updBusy = null
         }
@@ -1106,7 +1107,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     /** Tele nueva esperando claves (anunciada en el Wi‑Fi). */
     val newTv get() = teles.values.firstOrNull { tv -> tv.mode == "recibir" && devices.none { d -> runCatching { t.on(d.slot) { t.lanAddress() } }.getOrDefault("") == tv.address } }
 
-    /** add: es OTRA tele (se agrega a la lista) y no un reemplazo de la que manejás. Por defecto, si ya hay una tele vinculada. */
+    /** add: es OTRA tele (se agrega a la lista) y no un reemplazo de la que manejas. Por defecto, si ya hay una tele vinculada. */
     fun openPair(give: Boolean, address: String? = null, add: Boolean? = null) {
         pairMsg = null; pairDone = false; pairBusy = false
         sheet = Sheet.Pair(give, address, add ?: (give && t.on(Transport.MAIN) { t.pref("key").length >= 32 }))
@@ -1179,7 +1180,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     fun cancelApk() { if (apkProgress < 0 || apkProgress == 100) ApkTools.file(act).delete() }
 
     fun closeSheet() {
-        if (sheet is Sheet.Apk && apkProgress in 0..99) { snack("Esperá a que termine la instalación"); return }
+        if (sheet is Sheet.Apk && apkProgress in 0..99) { snack("Espera a que termine la instalación"); return }
         if (sheet is Sheet.Apk) cancelApk()
         sheet = null
     }

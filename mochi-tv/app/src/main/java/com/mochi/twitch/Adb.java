@@ -154,14 +154,14 @@ final class Adb {
                 Msg m;
                 try { m = read(); }
                 catch (java.net.SocketTimeoutException e) {
-                    throw new Exception(sentKey ? "Nadie aceptó en la tele: tocá «Permitir» cuando aparezca el aviso" : "La tele no respondió");
+                    throw new Exception(sentKey ? "Nadie aceptó en la tele: toca «Permitir» cuando aparezca el aviso" : "La tele no respondió");
                 }
                 if (m.cmd == CNXN) {
                     maxData = Math.max(1024, Math.min(m.a1, MAX_DATA));
                     banner = new String(m.data, "UTF-8");
                     return;
                 }
-                if (m.cmd == STLS) throw new Exception("Ese puerto pide TLS (depuración inalámbrica de Android 11+). Usá el puerto de «adb tcpip», normalmente 5555");
+                if (m.cmd == STLS) throw new Exception("Ese puerto pide TLS (depuración inalámbrica de Android 11+). Usa el puerto de «adb tcpip», normalmente 5555");
                 if (m.cmd != AUTH || m.a0 != AUTH_TOKEN) throw new Exception("Respuesta inesperada de la tele");
                 if (!signed) {
                     send(AUTH, AUTH_SIGNATURE, 0, sign(kp, m.data));

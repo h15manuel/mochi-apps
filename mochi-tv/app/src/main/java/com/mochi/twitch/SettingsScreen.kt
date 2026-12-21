@@ -148,14 +148,14 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
                         }
                         Sub(
                             if (tw.optBoolean("logged")) "Sesión de Twitch: " + tw.optString("login").ifEmpty { "iniciada" } +
-                                ". Te avisamos la racha, si está en peligro y cuando hay cofre; el cofre lo reclamás vos: Mochi no toca nada de Twitch."
+                                ". Te avisamos la racha, si está en peligro y cuando hay cofre; el cofre lo reclamas vos: Mochi no toca nada de Twitch."
                             else "Sin sesión de Twitch en la tele: el directo se ve, pero no te cuenta la racha ni los puntos.",
                             maxLines = 6, modifier = Modifier.padding(start = 6.dp, end = 6.dp, bottom = 8.dp),
                         )
                         Label("Sesión de Twitch")
                         Gap(6.dp)
                         Sub("Twitch no deja iniciar sesión adentro de la tele. En Keta: Cookie-Editor → Exportar → JSON, y después " +
-                            "compartilo con Mochi TV o tocá «Pegar sesión». Queda cifrada en el teléfono y viaja cifrada, solo por el Wi‑Fi de casa.",
+                            "compartilo con Mochi TV o toca «Pegar sesión». Queda cifrada en el teléfono y viaja cifrada, solo por el Wi‑Fi de casa.",
                             maxLines = 6, modifier = Modifier.padding(start = 6.dp, end = 6.dp, bottom = 8.dp))
                         BigButton("Pegar sesión del portapapeles", Modifier.fillMaxWidth(), tonal = true) { app.twitchSessionFromClipboard() }
                         if (app.twitchSessionSaved) {
@@ -345,7 +345,7 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
         more = {
             OptionRow("Vincular tele nueva", "La tele nueva muestra un código: Mochi TV la encuentra sola en el Wi‑Fi", Ic.tv, onClick = { app.openPair(give = true) })
             OptionRow(if (tr.telegramReady()) "Cambiar el bot de Mochi TV" else "Poner el bot de Mochi TV", "Para manejar las teles fuera de casa (el bot del celular, no el de la tele)", Ic.key, onClick = { app.sheet = Sheet.Bot })
-            OptionRow("Traer las claves desde mi tele", "Para un celular nuevo: en la tele tocá «Vincular un celular» y escribí acá su código", Ic.link, onClick = { app.openPair(give = false) })
+            OptionRow("Traer las claves desde mi tele", "Para un celular nuevo: en la tele toca «Vincular un celular» y escribe acá su código", Ic.link, onClick = { app.openPair(give = false) })
         },
     )
     Gap(16.dp)
@@ -360,7 +360,7 @@ fun SettingsScreen(act: MainActivity, actions: Actions) {
             var armed by remember { mutableStateOf(false) }
             androidx.compose.runtime.LaunchedEffect(armed) { if (armed) { kotlinx.coroutines.delay(4000); armed = false } }
             OptionRow(
-                if (armed) "¿Seguro? Tocá otra vez" else "Cambiar clave del buzón",
+                if (armed) "¿Seguro? Toca otra vez" else "Cambiar clave del buzón",
                 "Genera una clave nueva y se la pasa a la tele por el Wi‑Fi de casa", Ic.refresh,
                 onClick = { if (!armed) armed = true else { armed = false; app.rotateKey() } },
             )

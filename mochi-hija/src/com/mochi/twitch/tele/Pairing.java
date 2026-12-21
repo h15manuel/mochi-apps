@@ -177,7 +177,7 @@ final class Pairing {
             case "hola":
                 return new JSONObject().put("mode", mode).put("v", 1).put("name", "Mochi Hija " + Core.VERSION).put("device", deviceName(core.ctx));
             case "r1": {
-                if (sid != null && now < sidUntil && !ip.equals(peer)) throw new IllegalStateException("Otro celular se está vinculando; probá en un minuto");
+                if (sid != null && now < sidUntil && !ip.equals(peer)) throw new IllegalStateException("Otro celular se está vinculando; prueba en un minuto");
                 String s = in.getString("sid");
                 if (!s.matches("[A-Za-z0-9_-]{16,64}")) throw new IllegalArgumentException("sesión inválida");
                 resetSession();
@@ -208,7 +208,7 @@ final class Pairing {
                     if (fails >= MAX_FAILS) {
                         if (mode.equals("recibir")) newCode(); else stop("Demasiados intentos");
                         Log.w("VINCULAR", "3 intentos fallidos: código nuevo");
-                        throw new IllegalStateException("Código incorrecto 3 veces: mirá el código nuevo en la tele");
+                        throw new IllegalStateException("Código incorrecto 3 veces: mira el código nuevo en la tele");
                     }
                     Log.w("VINCULAR", "Código incorrecto (" + fails + "/" + MAX_FAILS + ")");
                     throw new IllegalStateException("Código incorrecto (" + fails + " de " + MAX_FAILS + ")");

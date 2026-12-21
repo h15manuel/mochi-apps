@@ -82,11 +82,17 @@ fun MochyHome(app: AppState, actions: Actions) {
         Modifier.enter(0).clip(RoundedCornerShape(50)).background(p.surf).tap { app.showSys = !app.showSys }.padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(if (app.route == "telegram") Ic.send else Ic.wifi, null, Modifier.size(18.dp), tint = p.on)
-        Text(if (app.route == "telegram") "Fuera de casa" else if (app.loading && !app.fresh) "Conectando" else "En casa", color = p.on, fontFamily = Fonts.semi, fontSize = 14.sp)
-        if (!temp.isNaN()) { Dot(tempColor(temp)); Text("${Math.round(temp)}°", color = p.on, fontFamily = Fonts.semi, fontSize = 14.sp) }
-        Dot(if (shizOk) p.ok else p.live)
-        Text(if (shizOk) llave else "Sin $llave", color = if (shizOk) p.onVar else p.live, fontFamily = Fonts.semi, fontSize = 14.sp)
+        if (app.caida && !app.loading) {
+            // 5.6: la tele no contestó: no se muestra lo guardado como si estuviera en línea
+            Dot(p.live)
+            Text("Sin conexión con la tele", color = p.live, fontFamily = Fonts.semi, fontSize = 14.sp)
+        } else {
+            Icon(if (app.route == "telegram") Ic.send else Ic.wifi, null, Modifier.size(18.dp), tint = p.on)
+            Text(if (app.route == "telegram") "Fuera de casa" else if (app.loading && !app.fresh) "Conectando" else "En casa", color = p.on, fontFamily = Fonts.semi, fontSize = 14.sp)
+            if (!temp.isNaN()) { Dot(tempColor(temp)); Text("${Math.round(temp)}°", color = p.on, fontFamily = Fonts.semi, fontSize = 14.sp) }
+            Dot(if (shizOk) p.ok else p.live)
+            Text(if (shizOk) llave else "Sin $llave", color = if (shizOk) p.onVar else p.live, fontFamily = Fonts.semi, fontSize = 14.sp)
+        }
     }
     AnimatedVisibility(app.showSys, enter = expandVertically(springSoft()) + fadeIn(), exit = shrinkVertically() + fadeOut()) {
         Column { Gap(12.dp); SystemPanel(s) }
@@ -156,10 +162,10 @@ fun MochyHome(app: AppState, actions: Actions) {
         ) { app.sheet = Sheet.Alarm }
     }
 
-    // ── tus canales y los que seguís en vivo: carruseles de tarjetas grandes ──
+    // ── tus canales y los que sigues en vivo: carruseles de tarjetas grandes ──
     val chans = s.optJSONArray("channels").objects().sortedByDescending { it.optBoolean("live") }
     RowTitle("Tu lista") { app.tab = 1 }
-    if (chans.isEmpty()) Text("Agregá canales desde Canales", color = p.onVar, fontFamily = Fonts.medium, fontSize = 15.sp, modifier = Modifier.padding(start = 6.dp))
+    if (chans.isEmpty()) Text("Agrega canales desde Canales", color = p.onVar, fontFamily = Fonts.medium, fontSize = 15.sp, modifier = Modifier.padding(start = 6.dp))
     else Carousel(chans, channel) { c -> app.openChannel(c.optString("login"), c.optString("name")) }
     val follows = app.followed.orEmpty().filter { f -> chans.none { it.optString("login").equals(f.optString("login"), true) } }
     if (follows.isNotEmpty()) {

@@ -14,7 +14,7 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "3.6.1";
+    static final String VERSION = "3.6.2";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
     static final int PROTO = 16;
     final Store store;
@@ -1284,7 +1284,7 @@ final class Core {
                     synchronized (device.lock) { device.wake(); ok = device.openWeb("https://www.twitch.tv/login"); }
                     result(ok ? "🔑 Inicio de sesión de Twitch abierto en la tele" : "❌ Android no aceptó abrir el navegador");
                 });
-                return new JSONObject().put("message", "🔑 Abriendo el inicio de sesión de Twitch en la tele… Usá el touchpad de Control.");
+                return new JSONObject().put("message", "🔑 Abriendo el inicio de sesión de Twitch en la tele… Usa el touchpad de Control.");
             }
             case "alarm_test":
                 pool.execute(this::runAlarm);

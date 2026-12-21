@@ -70,9 +70,38 @@ final class Avisos implements Transport.EventListener {
         return sec <= 0 ? "—" : new SimpleDateFormat("HH:mm", Locale.US).format(new Date(sec * 1000));
     }
 
+    // ── 5.6: tele que deja de dar señales (desenchufada o sin internet) ──────────────────
+    // Cada tele manda un pulso cada 10 min. Si una pasa 25 min sin mandar nada mientras otra sí habla, se avisa una vez;
+    // cuando vuelve a hablar, se avisa que volvió.
+    private static final long SILENCIO_MS = 25 * 60_000L;
+
+    private void señales(String from) {
+        android.content.SharedPreferences sp = ctx.getSharedPreferences("señales", Context.MODE_PRIVATE);
+        long ahora = System.currentTimeMillis();
+        String prev = slot;
+        try {
+            if (sp.getBoolean("muda@" + from, false)) {
+                sp.edit().putBoolean("muda@" + from, false).apply();
+                slot = from;
+                post(CH_TV, "✅ " + t.deviceName(from) + " volvió", "La tele vuelve a dar señales", null, null, null);
+            }
+            sp.edit().putLong("visto@" + from, ahora).apply();
+            for (Transport.Dev dv : t.devices()) {
+                if (dv.slot.equals(from)) continue;
+                long visto = sp.getLong("visto@" + dv.slot, 0);
+                if (visto == 0 || ahora - visto < SILENCIO_MS || sp.getBoolean("muda@" + dv.slot, false)) continue;
+                sp.edit().putBoolean("muda@" + dv.slot, true).apply();
+                slot = dv.slot;
+                post(CH_TV, "📴 " + dv.name + " no da señales", "Desde las " + clock(visto / 1000)
+                        + " no llega nada de esa tele. ¿Está desenchufada o sin internet?", null, null, null);
+            }
+        } finally { slot = prev; }
+    }
+
     @Override
     public synchronized void onEvent(String type, JSONObject d, long ts, String from) {
         slot = from == null ? Transport.MAIN : from;
+        try { señales(slot); } catch (Exception ignored) { }
         boolean kick = "kick".equals(d.optString("pf"));
         try {
             switch (type) {
@@ -189,7 +218,7 @@ final class Avisos implements Transport.EventListener {
                 break;
             case "racha_peligro":
                 postUrl("⚠️ Racha en peligro" + (ch.isEmpty() ? "" : " en " + ch),
-                        (text.isEmpty() ? "Se detuvo tu racha" : text) + " Tocá para abrir el canal y mirar un clip o un video.",
+                        (text.isEmpty() ? "Se detuvo tu racha" : text) + " Toca para abrir el canal y mirar un clip o un video.",
                         ch.isEmpty() ? url : "https://www.twitch.tv/" + ch + "/videos", null);
                 break;
             case "racha_aviso":

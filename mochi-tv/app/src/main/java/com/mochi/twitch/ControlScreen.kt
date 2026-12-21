@@ -56,7 +56,7 @@ fun ControlScreen(app: AppState) {
         Card(Modifier.fillMaxWidth()) {
             CardHeader(Ic.wifi, "Fuera de casa")
             Gap(12.dp)
-            Sub("El control y el touchpad funcionan con el Wi‑Fi de casa. Por Telegram igual podés abrir canales, apps y el despertador.", maxLines = 4)
+            Sub("El control y el touchpad funcionan con el Wi‑Fi de casa. Por Telegram igual puedes abrir canales, apps y el despertador.", maxLines = 4)
         }
         return
     }
@@ -198,7 +198,7 @@ private fun TouchPad(app: AppState) {
         val d = dot
         if (d != null) Box(Modifier.offset { IntOffset(d.x.roundToInt() - 36, d.y.roundToInt() - 36) }.size(26.dp).clip(Cookie).background(p.pri.copy(alpha = .5f)))
         else Sub(
-            "Deslizá para mover · tocá para hacer clic · mantené para arrastrar · dos dedos para desplazar",
+            "Deslizá para mover · toca para hacer clic · mantén para arrastrar · dos dedos para desplazar",
             modifier = Modifier.align(Alignment.Center).padding(36.dp), maxLines = 4,
         )
     }

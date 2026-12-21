@@ -95,7 +95,7 @@ final class Bot {
                 if (a0.equals("celular") || a0.equals("escritorio")) { core.action("set", new JSONObject().put("twitch_web_mode", a0.equals("celular") ? "mobile" : "desktop")); return "🌐 Twitch en modo " + a0 + "."; }
                 if (a0.equals("chat")) { core.action("set", new JSONObject().put("twitch_web_chat", true)); return "💬 Twitch con el chat al costado."; }
                 if (a0.equals("sinchat")) { core.action("set", new JSONObject().put("twitch_web_chat", false)); return "📺 Twitch a pantalla completa, sin chat."; }
-                if (a0.startsWith("ses")) { core.action("twitch_login", new JSONObject()); return "🔑 Abrí el inicio de sesión de Twitch en la tele. Completalo con el touchpad de Mochi TV."; }
+                if (a0.startsWith("ses")) { core.action("twitch_login", new JSONObject()); return "🔑 Abrí el inicio de sesión de Twitch en la tele. Complétalo con el touchpad de Mochi TV."; }
                 boolean on = core.store.cfg.optBoolean("twitch_web");
                 return "🌐 Navegador de Mochi para Twitch: " + (on ? "activado" : "desactivado")
                         + " · " + (core.device.twitchWebMobile() ? "celular" : "escritorio") + (core.store.cfg.optBoolean("twitch_web_chat") ? ", con chat" : ", sin chat")
@@ -123,7 +123,7 @@ final class Bot {
             case "/cec": return "🔌 HDMI‑CEC (solo lectura)\n" + core.action("cec_info", new JSONObject()).optString("message");
             case "/start": case "/ayuda": case "/help": return help(core);
             default:
-                return "Hola ✦ Soy Mochi Hija en " + core.label() + ". Escribí /ayuda para ver lo que entiendo.";
+                return "Hola ✦ Soy Mochi Hija en " + core.label() + ". Escribe /ayuda para ver lo que entiendo.";
         }
     }
 
@@ -150,7 +150,7 @@ final class Bot {
         if (!args.isEmpty()) return edit(core, pf, args, true);   // «/kick canal» = agregar
         String[] chans = current(core, pf);
         String name = pf.equals("kick") ? "Kick" : "Twitch";
-        if (chans.length == 0) return "Tu lista de " + name + " está vacía. Agregá con /" + pf + "_agregar canal";
+        if (chans.length == 0) return "Tu lista de " + name + " está vacía. Agrega con /" + pf + "_agregar canal";
         Map<String, JSONObject> info = null;
         String err = "";
         try {

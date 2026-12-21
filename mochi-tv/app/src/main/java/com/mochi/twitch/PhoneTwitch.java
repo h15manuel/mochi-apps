@@ -158,7 +158,7 @@ final class PhoneTwitch {
         return new JSONObject(new String(d, "UTF-8"));
     }
 
-    /** Canales que seguís y están en vivo ahora (con foto). */
+    /** Canales que sigues y están en vivo ahora (con foto). */
     JSONArray followedLive() throws Exception {
         JSONArray d = userGet("streams/followed?first=40&user_id=" + enc(t.pref("tw_user_id"))).optJSONArray("data");
         JSONArray out = new JSONArray();

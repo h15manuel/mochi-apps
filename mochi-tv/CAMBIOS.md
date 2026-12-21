@@ -2,6 +2,12 @@
 
 ## 5.6 (proto 16)
 
+- **«Sin conexión con la tele»:** si la tele no contesta, Inicio lo dice en rojo en vez de mostrar «En casa», la
+  temperatura y el núcleo en verde con datos guardados (pasó con la TV-Box desenchufada).
+- **Aviso «📴 <tele> no da señales»** cuando una tele pasa 25 min sin mandar nada mientras otra sí habla, y
+  «✅ <tele> volvió» cuando vuelve.
+- Textos en «tú» (se fueron «tocá», «esperá», «probá», «elegí», «manejás»…).
+
 - Revisión de seguridad: TMPlayer se ofrece en «Apps que Claude puede abrir» pero parte **apagado** (lo eliges tú).
   Mochi Player vale con los dos paquetes (`com.casita.player` y `com.mochi.player`); ya no se cambia uno por otro solo.
 

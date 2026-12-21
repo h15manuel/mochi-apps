@@ -159,7 +159,7 @@ private fun AppInfoSheet(app: AppState, s: Sheet.AppInfo) {
         }
         Gap(10.dp)
         Row(Modifier.enter(11), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (a.optBoolean("can_uninstall")) BigButton(if (armed) "¿Seguro? Tocá otra vez" else "Desinstalar", Modifier.weight(1f), danger = true) {
+            if (a.optBoolean("can_uninstall")) BigButton(if (armed) "¿Seguro? Toca otra vez" else "Desinstalar", Modifier.weight(1f), danger = true) {
                 if (!armed) armed = true else app.appDo(s.kind, a.optString("package"), "uninstall")
             }
             BigButton("‹ Apps", Modifier.weight(1f), tonal = true) { app.openApps(s.kind) }
@@ -248,7 +248,7 @@ private fun AlarmBody(app: AppState) {
     }) {
         Label("Hora")
         Num(time, 40f, p.on)
-        Sub("Tocá para cambiarla")
+        Sub("Toca para cambiarla")
     }
     Gap(12.dp)
     if (app.alarmExtras) {
@@ -341,7 +341,7 @@ private fun PairSheet(app: AppState, s: Sheet.Pair) = Scroll {
     SheetTitle(if (!s.give) "Traer las claves desde mi tele" else if (add) "Agregar otra tele" else "Vincular tele nueva")
     Sub(
         if (s.give) "En la tele nueva, Mochi Hija muestra un código de 6 números. Mochi TV la busca sola en tu Wi‑Fi."
-        else "En tu tele, abrí Mochi Hija y tocá «Vincular un celular». Mochi TV la busca sola en tu Wi‑Fi.",
+        else "En tu tele, abre Mochi Hija y toca «Vincular un celular». Mochi TV la busca sola en tu Wi‑Fi.",
         maxLines = 4, modifier = Modifier.padding(horizontal = 6.dp),
     )
     Gap(12.dp)
@@ -350,7 +350,7 @@ private fun PairSheet(app: AppState, s: Sheet.Pair) = Scroll {
         Gap(8.dp)
         Sub(
             if (add) "Se suma a tu lista con su propio bot y su propia clave: las dos teles no se pisan. Después elegís cuál manejar arriba en Inicio."
-            else "La tele nueva recibe las mismas claves que " + app.devices.first().name + " (para cuando cambiás un aparato por otro).",
+            else "La tele nueva recibe las mismas claves que " + app.devices.first().name + " (para cuando cambias un aparato por otro).",
             maxLines = 4, modifier = Modifier.padding(horizontal = 6.dp),
         )
         Gap(12.dp)
@@ -363,7 +363,7 @@ private fun PairSheet(app: AppState, s: Sheet.Pair) = Scroll {
             Gap(6.dp)
             Field(botToken, "123456789:ABC… (de @BotFather)", androidx.compose.ui.text.input.KeyboardType.Password, password = true) { botToken = it.trim() }
             Gap(6.dp)
-            Sub("Queda solo en este celular y en la tele, cifrado. Agregá ese bot como administrador del canal privado. Sin token funciona solo por Wi‑Fi.", maxLines = 4, modifier = Modifier.padding(horizontal = 6.dp))
+            Sub("Queda solo en este celular y en la tele, cifrado. Agrega ese bot como administrador del canal privado. Sin token funciona solo por Wi‑Fi.", maxLines = 4, modifier = Modifier.padding(horizontal = 6.dp))
             Gap(12.dp)
         }
     }
@@ -376,7 +376,7 @@ private fun PairSheet(app: AppState, s: Sheet.Pair) = Scroll {
     }
     val chosen = found.firstOrNull { it.address == addr }
     if (found.isNotEmpty()) {
-        Label(if (found.size == 1) "Tele encontrada" else "Elegí la tele", modifier = Modifier.padding(start = 6.dp))
+        Label(if (found.size == 1) "Tele encontrada" else "Elige la tele", modifier = Modifier.padding(start = 6.dp))
         Gap(6.dp)
         found.forEach { t ->
             val sel = addr == t.address
@@ -402,7 +402,7 @@ private fun PairSheet(app: AppState, s: Sheet.Pair) = Scroll {
             Icon(if (app.scanning) Ic.search else Ic.tv, null, Modifier.size(22.dp), tint = p.on)
             Sub(
                 if (app.scanning) "Buscando la tele en el Wi‑Fi…"
-                else "No encontré ninguna tele mostrando un código. Revisá que esté en el mismo Wi‑Fi y con el código en pantalla.",
+                else "No encontré ninguna tele mostrando un código. Revisa que esté en el mismo Wi‑Fi y con el código en pantalla.",
                 color = p.on, maxLines = 3, modifier = Modifier.weight(1f),
             )
         }
@@ -448,7 +448,7 @@ private fun PairSheet(app: AppState, s: Sheet.Pair) = Scroll {
 private fun DevicesSheet(app: AppState) = Scroll {
     val p = LocalPal.current
     val control = app.tab == 2
-    SheetTitle("¿Qué tele manejás?")
+    SheetTitle("¿Qué tele manejas?")
     app.devices.forEach { d ->
         val sel = d.slot == app.activeSlot && (!control || app.adbTarget == null)
         Card(Modifier.fillMaxWidth(), color = if (sel) p.priCont else p.surfHigh, pad = 16.dp, onClick = {
@@ -461,7 +461,7 @@ private fun DevicesSheet(app: AppState) = Scroll {
                 Box(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(d.name, color = if (sel) p.onPriCont else p.on, fontFamily = Fonts.title, fontSize = 18.sp)
-                    Sub(if (sel) "La que manejás ahora" else "Mochi Hija", color = if (sel) p.onPriCont else p.onVar, maxLines = 1)
+                    Sub(if (sel) "La que manejas ahora" else "Mochi Hija", color = if (sel) p.onPriCont else p.onVar, maxLines = 1)
                 }
                 SmallButton("Nombre") { app.sheet = Sheet.Tele(d.slot) }
             }
@@ -519,7 +519,7 @@ private fun TeleSheet(app: AppState, s: Sheet.Tele) = Scroll {
         Gap(10.dp)
     }
     if (d.slot != Transport.MAIN) {
-        BigButton(if (armed) "¿Seguro? Tocá otra vez" else "Quitar de Mochi TV", Modifier.fillMaxWidth(), danger = true, tonal = true) {
+        BigButton(if (armed) "¿Seguro? Toca otra vez" else "Quitar de Mochi TV", Modifier.fillMaxWidth(), danger = true, tonal = true) {
             if (!armed) armed = true else app.removeDevice(d.slot)
         }
         Gap(6.dp)
@@ -536,7 +536,7 @@ private fun AddAdbSheet(app: AppState) = Scroll {
     androidx.compose.runtime.LaunchedEffect(Unit) { app.adbMsg = null }
     SheetTitle("Agregar otro aparato")
     Sub(
-        "Para manejar otra tele (por ejemplo la TCL) con el control y el touchpad. En esa tele: Opciones de desarrollador → activá la depuración por red (ADB). Su IP está en Ajustes → Red.",
+        "Para manejar otra tele (por ejemplo la TCL) con el control y el touchpad. En esa tele: Opciones de desarrollador → activa la depuración por red (ADB). Su IP está en Ajustes → Red.",
         maxLines = 6, modifier = Modifier.padding(horizontal = 6.dp),
     )
     Gap(12.dp)
@@ -569,7 +569,7 @@ private fun BotSheet(app: AppState) = Scroll {
     androidx.compose.runtime.LaunchedEffect(Unit) { app.botMsg = null }
     SheetTitle("Bot de Mochi TV")
     Sub(
-        (if (app.transport.telegramReady()) "Ya hay un bot guardado. Si ponés otro, reemplaza al actual. " else "") +
+        (if (app.transport.telegramReady()) "Ya hay un bot guardado. Si pones otro, reemplaza al actual. " else "") +
             "Es el bot del celular (no el de la tele): deja las órdenes en el canal privado y lee las respuestas y avisos. Sin él, Mochi TV funciona solo en el Wi‑Fi de casa.",
         maxLines = 6, modifier = Modifier.padding(horizontal = 6.dp),
     )
@@ -616,7 +616,7 @@ private fun BackupSheet(app: AppState, s: Sheet.Backup, actions: Actions) = Scro
     SheetTitle(if (s.export) "Exportar copia cifrada" else "Importar copia cifrada")
     Sub(
         if (s.export) "Guarda en un archivo todas las claves de este celular (bot de Mochi TV, Twitch, GitHub y las claves de la tele), cifradas con una contraseña tuya. Sirve para dejar listo un celular nuevo."
-        else "Elegí el archivo de la copia y escribí su contraseña. Se cargan todas las claves en este celular.",
+        else "Elige el archivo de la copia y escribe su contraseña. Se cargan todas las claves en este celular.",
         maxLines = 6, modifier = Modifier.padding(horizontal = 6.dp),
     )
     Gap(12.dp)

@@ -358,7 +358,7 @@ public final class Transport {
                 lanDown.put(activeSlot(), System.currentTimeMillis() + 20_000);
             }
         }
-        if (!telegramReady()) throw new Exception(onWifi() ? "La tele no responde por Wi‑Fi" : "Fuera de casa hace falta el bot de Mochi TV (importá tu copia cifrada)");
+        if (!telegramReady()) throw new Exception(onWifi() ? "La tele no responde por Wi‑Fi" : "Fuera de casa hace falta el bot de Mochi TV (importa tu copia cifrada)");
         Result r = telegram(cmd, args);
         lastRoute = "telegram";
         return r;

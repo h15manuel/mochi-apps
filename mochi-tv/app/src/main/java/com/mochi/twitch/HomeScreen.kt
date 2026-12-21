@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.sp
 import org.json.JSONObject
 
 /**
- * Qué aparato manejás: un solo botón con el nombre; al tocarlo se abre la lista para elegir (y cambiar nombres,
+ * Qué aparato manejas: un solo botón con el nombre; al tocarlo se abre la lista para elegir (y cambiar nombres,
  * agregar otra tele y, en Control, los aparatos por ADB).
  */
 @Composable
@@ -74,12 +74,17 @@ fun HomeScreen(app: AppState, actions: Actions) {
     val adbFijo = shz?.optString("mode") == "adb" || (shz?.optString("mode").isNullOrEmpty() && shz?.optString("adb_kind") == "fijo")
     val llave = if (shz?.optString("mode") == "nucleo" || shz?.optBoolean("nucleo") == true) "Núcleo" else if (adbFijo) "ADB fijo" else "Shizuku"   // Hija 3.3
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        FilterChip(
-            when { app.loading && !app.fresh -> "Conectando…"; app.route == "wifi" -> "Wi‑Fi"; app.route == "telegram" -> "Telegram"; else -> "Tele" },
-            selected = true, icon = if (app.route == "telegram") Ic.send else Ic.wifi,
-        ) { app.launch { app.refresh() } }
-        if (!temp.isNaN()) FilterChip("${Math.round(temp)} °C", app.showSys, dot = if (app.showSys) null else tempColor(temp)) { app.showSys = !app.showSys }
-        FilterChip(if (shizOk) llave else "$llave caído", false, dot = if (shizOk) p.ok else p.live) { app.checkShizuku() }
+        if (app.caida && !app.loading) {
+            // 5.6: la tele no contestó: no se muestran temperatura ni llave en verde con datos viejos
+            FilterChip("Sin conexión", false, dot = p.live) { app.launch { app.refresh() } }
+        } else {
+            FilterChip(
+                when { app.loading && !app.fresh -> "Conectando…"; app.route == "wifi" -> "Wi‑Fi"; app.route == "telegram" -> "Telegram"; else -> "Tele" },
+                selected = true, icon = if (app.route == "telegram") Ic.send else Ic.wifi,
+            ) { app.launch { app.refresh() } }
+            if (!temp.isNaN()) FilterChip("${Math.round(temp)} °C", app.showSys, dot = if (app.showSys) null else tempColor(temp)) { app.showSys = !app.showSys }
+            FilterChip(if (shizOk) llave else "$llave caído", false, dot = if (shizOk) p.ok else p.live) { app.checkShizuku() }
+        }
         if (!app.fresh) FilterChip("Guardado", false, icon = Ic.refresh) { app.launch { app.refresh() } }
     }
     Gap(14.dp)
@@ -149,7 +154,7 @@ fun HomeScreen(app: AppState, actions: Actions) {
                     Num(info.optString("name").ifEmpty { channel.ifEmpty { "Nada abierto" } }, 26f, p.onPriCont)
                     Sub(
                         when {
-                            channel.isEmpty() -> "Elegí un canal abajo"
+                            channel.isEmpty() -> "Elige un canal abajo"
                             playing -> info.optString("game", "En vivo") + (if (info.optInt("viewers") > 0) " · " + fmtViewers(info.optInt("viewers")) + " espectadores" else "")
                             now.optString("foreground").let { it.isNotEmpty() && !it.contains("twitch") } -> "La tele está en otra app"
                             else -> "Sin video reproduciéndose"
@@ -165,7 +170,7 @@ fun HomeScreen(app: AppState, actions: Actions) {
         Box(Modifier.fillMaxWidth().enter(1).aspectRatio(16f / 9f).clip(R28).background(p.card).tap(pressed = .98f) { app.sheet = Sheet.Shot }) {
             val shot = app.shot
             if (shot != null) Image(shot, "Captura de la tele", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            else CenterBox(Modifier.fillMaxSize()) { Sub("Tocá acá para capturar la tele", modifier = Modifier.padding(24.dp)) }
+            else CenterBox(Modifier.fillMaxSize()) { Sub("Toca acá para capturar la tele", modifier = Modifier.padding(24.dp)) }
             Row(Modifier.align(Alignment.TopStart).padding(14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (playing) Pill("EN VIVO", p.live, Color.White)
                 if (app.shotAt.isNotEmpty()) Pill("CAPTURA ${app.shotAt}", Color.Black.copy(alpha = .55f), Color.White)
@@ -180,7 +185,7 @@ fun HomeScreen(app: AppState, actions: Actions) {
         Gap(14.dp)
     }
 
-    // ── Las otras teles (Hija 2.11+): qué muestra cada una; tocá para pasar a manejarla ──
+    // ── Las otras teles (Hija 2.11+): qué muestra cada una; toca para pasar a manejarla ──
     s.optJSONObject("peers")?.let { peers ->
         val shown = peers.optJSONArray("others").objects()
         app.devices.filter { it.slot != app.activeSlot }.forEach { d ->
@@ -240,11 +245,11 @@ fun HomeScreen(app: AppState, actions: Actions) {
                 else -> "Activado"
             },
             when (if (!autoOn) "off" else a.optString("reason").ifEmpty { if (a.optBoolean("paused")) "manual" else "" }) {
-                "off" -> "Tocá para activarlo"
+                "off" -> "Toca para activarlo"
                 "pieza_busy" -> "Tele en uso · se reanuda cuando quede libre"
-                "pieza_wait" -> "Tele libre · tocá para reanudar"
+                "pieza_wait" -> "Tele libre · toca para reanudar"
                 "pieza_resume" -> "Tele libre · se reanuda en un minuto"
-                "manual" -> "Uso manual" + (if (until > 0) " · se reanuda a las ${clock(until * 1000)}" else "") + " · tocá para reanudar"
+                "manual" -> "Uso manual" + (if (until > 0) " · se reanuda a las ${clock(until * 1000)}" else "") + " · toca para reanudar"
                 else -> s.optJSONObject("peers")?.let { peersText(it) } ?: "Abre tus canales"
             },
             Modifier.weight(1f), size = 21f, trailing = Ic.auto,
@@ -254,7 +259,7 @@ fun HomeScreen(app: AppState, actions: Actions) {
             "Despertador",
             if (al.optBoolean("enabled")) al.optString("time", "—") else "Desactivado",
             if (al.optBoolean("enabled")) al.optString("content", "Pluto TV") + (if (al.has("days") && al.alarmDays() != ALL_DAYS) " · " + daysText(al.alarmDays()) else "")
-                + (if (pz?.optBoolean("enabled") == true) " · sin prender la tele" else "") else "Tocá para configurar",
+                + (if (pz?.optBoolean("enabled") == true) " · sin prender la tele" else "") else "Toca para configurar",
             Modifier.weight(1f), size = 21f, trailing = Ic.alarm,
             valueColor = if (al.optBoolean("enabled")) p.on else p.onVar,
         ) { app.sheet = Sheet.Alarm }
@@ -292,7 +297,7 @@ fun HomeScreen(app: AppState, actions: Actions) {
     // ── mis canales ──
     val chans = s.optJSONArray("channels").objects().sortedByDescending { it.optBoolean("live") }
     Section("Mis canales", "Ver todos") { app.tab = 1 }
-    if (chans.isEmpty()) Card(Modifier.fillMaxWidth()) { Sub("La lista está vacía. En Canales buscá uno y tocá «+ Lista».") }
+    if (chans.isEmpty()) Card(Modifier.fillMaxWidth()) { Sub("La lista está vacía. En Canales busca uno y toca «+ Lista».") }
     else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         for (c in chans) androidx.compose.runtime.key(c.optString("login").lowercase()) {
             val sel = channel.isNotEmpty() && c.optString("login").equals(channel, true)
@@ -393,7 +398,7 @@ internal fun MochyHero(app: AppState, info: JSONObject, channel: String, playing
             Gap(10.dp)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 when {
-                    channel.isEmpty() -> OutlineTag("Elegí un canal en Canales")
+                    channel.isEmpty() -> OutlineTag("Elige un canal en Canales")
                     !playing -> OutlineTag(if (now.optString("foreground").let { it.isNotEmpty() && !it.contains("twitch") }) "La tele está en otra app" else "Sin video")
                     else -> {
                         info.optString("game").takeIf { it.isNotEmpty() }?.let { OutlineTag(it) }

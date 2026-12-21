@@ -136,7 +136,7 @@ object Vincular {
 
     /** «192.168.1.9» o «192.168.1.9:8767» → dirección validada (solo IPs privadas). */
     fun parseAddress(s: String): String {
-        val m = Regex("^(\\d{1,3}(?:\\.\\d{1,3}){3})(?::(\\d{2,5}))?$").matchEntire(s.trim()) ?: throw Exception("Escribí la IP que muestra la tele (por ejemplo 192.168.1.9)")
+        val m = Regex("^(\\d{1,3}(?:\\.\\d{1,3}){3})(?::(\\d{2,5}))?$").matchEntire(s.trim()) ?: throw Exception("Escribe la IP que muestra la tele (por ejemplo 192.168.1.9)")
         val ip = InetAddress.getByName(m.groupValues[1])
         if (!privateIp(ip)) throw Exception("Solo se puede vincular con una tele de la red de casa")
         return m.groupValues[1] + ":" + (m.groupValues[2].ifEmpty { "8767" })
@@ -179,7 +179,7 @@ object Vincular {
         val r3 = post(addr, "r3", JSONObject().put("sid", sid).put("r3", JSONObject().put("id", mine.participantId).put("mac", mine.macTag.toString(16))))
         val t3 = r3.getJSONObject("r3")
         try { me.validateRound3PayloadReceived(JPAKERound3Payload(t3.getString("id"), BigInteger(t3.getString("mac"), 16)), keying) }
-        catch (e: Exception) { throw Exception("La tele no confirmó el código: empezá de nuevo") }
+        catch (e: Exception) { throw Exception("La tele no confirmó el código: empieza de nuevo") }
         progress("Pasando las claves…")
         val key = sessionKey(sid, keying)
         val sealed = seal(key, sid, "tv>hija", payload.toString().toByteArray())
@@ -200,8 +200,8 @@ object Vincular {
                  progress: (String) -> Unit): Hecho {
         val addr = parseAddress(address)
         val hi = hello(addr)
-        if (give && hi.optString("mode") != "recibir") throw Exception("Esa tele ya tiene claves. Para pasárselas a este celular usá «Traer las claves desde mi tele».")
-        if (!give && hi.optString("mode") != "entregar") throw Exception("En la tele tocá «Vincular un celular» para que muestre el código.")
+        if (give && hi.optString("mode") != "recibir") throw Exception("Esa tele ya tiene claves. Para pasárselas a este celular usa «Traer las claves desde mi tele».")
+        if (!give && hi.optString("mode") != "entregar") throw Exception("En la tele toca «Vincular un celular» para que muestre el código.")
         val device = hi.optString("device").ifEmpty { "la tele" }
         return if (give && add) {
             // OTRA tele: su propio bot y su propia clave del buzón; se agrega a la lista sin tocar las demás
@@ -213,7 +213,7 @@ object Vincular {
             t.on(slot) { notePaired(t, r.optString("version"), trusted = true) }
             t.renameDevice(slot, name)
             Hecho(if (bundle.optString("telegram_token").isEmpty()) "$name agregada ✦ Funciona por Wi‑Fi. Para usarla fuera de casa le falta su bot."
-                  else "$name agregada ✦ Con su propio bot. Agregá ese bot como administrador del canal privado para manejarla fuera de casa.", name, slot)
+                  else "$name agregada ✦ Con su propio bot. Agrega ese bot como administrador del canal privado para manejarla fuera de casa.", name, slot)
         } else if (give) {
             val bundle = bundleForNewTv(t)
             if (bundle.optString("mailbox_key").length < 32) throw Exception("Este celular no tiene claves para darle a la tele")
@@ -227,7 +227,7 @@ object Vincular {
             afterReceive(t, r.getJSONObject("claves"), r.optString("address").ifEmpty { addr })
             notePaired(t, hi.optString("name"), trusted = false)
             Hecho(if (t.telegramReady()) "Listo ✦ Este celular tiene las claves de la tele."
-                  else "Listo ✦ Ya funciona en casa. Para usarlo fuera de casa importá tu copia cifrada (trae el bot de Mochi TV).", device)
+                  else "Listo ✦ Ya funciona en casa. Para usarlo fuera de casa importa tu copia cifrada (trae el bot de Mochi TV).", device)
         }
     }
 

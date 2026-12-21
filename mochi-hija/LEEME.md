@@ -1,5 +1,7 @@
 # Mochi Hija 2.7 — una sola app para el Chromecast y la TV-Box de la pieza
 
+> **3.6.2 (versionCode 51), 21/12/2026:** textos del bot y de la pantalla de vincular en «tú» (sin voseo). Sin cambios de comportamiento.
+
 > **3.6.1 (versionCode 50), 21/12/2026: arreglos de la revisión de seguridad de la 3.6.0.**
 > - **Pantalla delicada más estricta:** se revisan a la vez el foco, lo reanudado y TODAS las ventanas. Un aviso de
 >   ADB, USB, permisos, instalador, VPN o administrador de dispositivo abierto en cualquier parte (aunque la tele

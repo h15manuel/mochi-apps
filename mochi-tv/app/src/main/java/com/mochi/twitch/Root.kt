@@ -184,7 +184,7 @@ private fun MochiScreen(act: MainActivity) {
                 if (!app.configured) {
                     Onboarding(app)
                 } else if (app.state == null) {
-                    Gate(if (app.error != null) app.error + "\nTocá para reintentar" else "Conectando con la tele…") { app.error = null; app.launch { app.refresh() } }
+                    Gate(if (app.error != null) app.error + "\nToca para reintentar" else "Conectando con la tele…") { app.error = null; app.launch { app.refresh() } }
                 } else AnimatedContent(
                     app.tab, label = "tab",
                     transitionSpec = {
@@ -266,7 +266,7 @@ private fun Onboarding(app: AppState) {
             Gap(12.dp)
             Text("Este celular todavía no tiene las claves de tu tele.", color = p.on, fontFamily = Fonts.semi, fontSize = 17.sp)
             Gap(6.dp)
-            Sub("En la tele abrí Mochi Hija y tocá «Vincular un celular»: aparece un código de 6 números. Después tocá acá abajo y escribilo.", maxLines = 5)
+            Sub("En la tele abre Mochi Hija y toca «Vincular un celular»: aparece un código de 6 números. Después toca acá abajo y escríbelo.", maxLines = 5)
             Gap(14.dp)
             BigButton("Vincular con mi tele", Modifier.fillMaxWidth(), icon = Ic.tv) { app.openPair(give = false) }
             Gap(10.dp)
@@ -332,7 +332,7 @@ private fun FloatingNav(app: AppState) {
     }
 }
 
-/** Estilo Mochy: «mini reproductor» de la tele (qué muestra, foto de la captura y Pausa). Tocá para ver la captura. */
+/** Estilo Mochy: «mini reproductor» de la tele (qué muestra, foto de la captura y Pausa). Toca para ver la captura. */
 @Composable
 private fun TvMini(app: AppState) {
     val p = LocalPal.current
