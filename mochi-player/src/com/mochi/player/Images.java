@@ -71,6 +71,23 @@ final class Images {
         return b;
     }
 
+    /** ¿Es puro ruido? Hay teles que entregan revuelto el cuadro que se les fotografía. */
+    static boolean ruido(Bitmap b) {
+        int w = b.getWidth(), h = b.getHeight(); int[] px = new int[w * h];
+        b.getPixels(px, 0, w, 0, 0, w, h);
+        return ruido(px, w, h);
+    }
+    /** En una imagen de verdad los puntos vecinos se parecen (medido: 2 a 9 de 255 en promedio); en el ruido de la TCL, 34. */
+    static boolean ruido(int[] px, int w, int h) {
+        long s = 0, n = 0;
+        for (int y = 1; y < h; y++) for (int x = 1; x < w; x++) {
+            int l = luz(px[y * w + x]);
+            s += Math.abs(l - luz(px[y * w + x - 1])) + Math.abs(l - luz(px[(y - 1) * w + x])); n += 2;
+        }
+        return n > 0 && s > 20 * n;
+    }
+    private static int luz(int c) { return ((c >> 16 & 255) * 77 + (c >> 8 & 255) * 150 + (c & 255) * 29) >> 8; }
+
     private static boolean fetch(String u, int max, File f) {
         HttpURLConnection con = null;
         try {

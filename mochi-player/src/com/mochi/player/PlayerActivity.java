@@ -2702,7 +2702,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     @Override public void onPictureInPictureModeChanged(boolean en, android.content.res.Configuration c) {
         super.onPictureInPictureModeChanged(en, c);
         applyFit();   // la ampliación no vale en la ventana flotante
-        if (en) { hideOverlay(); infoView.setVisibility(View.GONE); infoOn = false; }
+        if (en) { savePosition(); hideOverlay(); infoView.setVisibility(View.GONE); infoOn = false; }
     }
     @Override protected void onUserLeaveHint() {
         super.onUserLeaveHint();
@@ -3732,6 +3732,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 if (res != android.view.PixelCopy.SUCCESS) return;
                 new Thread(() -> {
                     File f = shotFile(u);
+                    if (Images.ruido(b)) { f.delete(); return; }   // la TCL entrega revueltos los cuadros AV1: queda la imagen del sitio
                     try (FileOutputStream o = new FileOutputStream(f)) { b.compress(Bitmap.CompressFormat.JPEG, 82, o); } catch (Exception e) { return; }
                     identify(u, f, false);
                 }, "shot").start();
