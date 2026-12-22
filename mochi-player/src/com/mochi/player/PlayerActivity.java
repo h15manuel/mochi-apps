@@ -2691,7 +2691,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             it.add(new Item("FAVORITOS", false, null));
             for (int i = 0; i < favs.size() && i < 15; i++) canalItem(it, favs, favs.get(i));
         }
-        it.add(new Item(chPlaying.size() + " CANALES", false, null));
+        it.add(new Item(chPlaying.size() == 1 ? "AHORA" : chPlaying.size() + " CANALES", false, null));
         int de = Math.max(0, chIdx - 40), a = Math.min(chPlaying.size(), chIdx + 80);
         final List<Iptv.Ch> set = chPlaying;
         for (int i = de; i < a; i++) canalItem(it, set, set.get(i));

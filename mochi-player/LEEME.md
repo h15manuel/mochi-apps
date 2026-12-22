@@ -11,6 +11,7 @@
 > - Celular: lo último que veías en grande, canales en un panel sobre el video, «Saltar opening» flotante solo al principio.
 > - Series de TMDB: botón «Ver T1 E1» / «Seguir T2 E5».
 > - Arreglo: abrir una película de la cartelera cerraba la app en el celular.
+> - **5.1.1:** el título de la portada se lee también sobre imágenes claras.
 >
 > **5.0 (22/12/2026) — anime en nuestro reproductor, y también en el celular (mismo APK):**
 > - **AnimeAV1 ya no se ve en el navegador**: lo decodifica ExoPlayer, con reanudar, historial, descarga completa, reconexión y

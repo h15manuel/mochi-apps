@@ -132,7 +132,9 @@ final class Backdrop extends View {
         // sombra donde van las letras (izquierda) y bajo la cabecera (arriba)
         if (shadeW != w || shadeH != hh) {
             shadeW = w; shadeH = hh;
-            left = new LinearGradient(0, 0, w * 0.45f, 0, 0x8C000000, 0x00000000, Shader.TileMode.CLAMP);
+            // de pie (celular) las letras van sobre la imagen: más oscuro, y a todo el ancho, para que se lean con fondos claros
+            left = hh > w ? new LinearGradient(0, 0, w, 0, 0xB8000000, 0x59000000, Shader.TileMode.CLAMP)
+                    : new LinearGradient(0, 0, w * 0.45f, 0, 0x8C000000, 0x00000000, Shader.TileMode.CLAMP);
             top = new LinearGradient(0, 0, 0, hh * 0.22f, 0x80000000, 0x00000000, Shader.TileMode.CLAMP);
         }
         shade.setShader(left); c.drawRect(0, 0, w, hh, shade);

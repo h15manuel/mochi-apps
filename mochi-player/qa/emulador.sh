@@ -39,6 +39,14 @@ if [ "$T" = telefono ]; then
   s svc wifi enable; s svc data enable; sleep 22; di "con red de nuevo: $(pos) $(foco)"
   s svc wifi disable; s svc data disable; sleep 3; abre https://animeav1.com/media/psyren/4; sleep 8; cap 12-sin-red; di "sin red: $(pos) $(foco)"
   s svc wifi enable; s svc data enable; sleep 9; s input tap $((AL/2)) $((AN/3)); sleep 12; di "reintentar con red: $(pos)"; cap 13-reintentado
+  # aviso de capítulo nuevo: se finge que lo último avisado de Psyren fue el 1 y se fuerza la revisión dos veces
+  adb root >/dev/null 2>&1; sleep 3; adb wait-for-device; s am force-stop $P; s pm grant $P android.permission.POST_NOTIFICATIONS
+  U=$(s stat -c %u /data/data/$P); N=$(curl -s https://animeav1.com/ | grep -oE 'slug:"[a-z0-9-]+",title:"[^"]*"\},number:[0-9]+' | head -1 | sed -E 's/slug:"([^"]+)".*/\1/')
+  adb shell "mkdir -p /data/data/$P/shared_prefs; echo '<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\" ?><map><string name=\"avisos\">{&quot;$N&quot;:{&quot;t&quot;:&quot;Prueba&quot;,&quot;n&quot;:0}}</string></map>' > /data/data/$P/shared_prefs/avisos.xml; chown $U:$U /data/data/$P/shared_prefs/avisos.xml; restorecon /data/data/$P/shared_prefs/avisos.xml"
+  s am start -n $P/.PlayerActivity >/dev/null; sleep 6
+  av(){ s dumpsys notification --noredact | grep -c "NotificationRecord.*pkg=$P"; }
+  s cmd jobscheduler run -f $P 51 >/dev/null; sleep 9; di "aviso de $N: $(av) $(s dumpsys notification --noredact | grep -A40 "pkg=$P" | grep -m1 'android.text=')"
+  s service call notification 1 >/dev/null 2>&1; s cmd jobscheduler run -f $P 51 >/dev/null; sleep 8; di "segunda revisión (no debe repetir): $(av)"; s cmd statusbar expand-notifications; sleep 2; cap 14-aviso; s cmd statusbar collapse
   s am start -n $P/.PlayerActivity >/dev/null; sleep 2; k KEYCODE_BACK; sleep 1; k KEYCODE_BACK; sleep 3; cap 11-portada-despues; di "después de salir: $(foco) $(vivo)"
 else
   k 20 20 22 22; sleep 1; cap 02-filas; k 20 20; sleep 1; cap 03-mas-filas
