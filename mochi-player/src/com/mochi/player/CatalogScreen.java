@@ -671,6 +671,34 @@ final class CatalogScreen {
 
     // ---------------------------------------------------------------- buscar
 
+    // 5.1: el anime de AnimeAV1 se busca aparte: lo de TMDB se ve al tiro y el anime se suma adelante cuando llega
+    private final List<Catalog.Title> animeListo = new ArrayList<>();
+    private int animeDe = -1;
+    private boolean tmdbVacio;
+    private void buscarAnime(final String q, final int g) {
+        new Thread(() -> {
+            final List<Catalog.Title> an = new ArrayList<>();
+            try {
+                for (FuenteWeb.Serie s : FuenteAv1.buscarBien(q)) {
+                    if (an.size() >= 6) break;
+                    Catalog.Title t = new Catalog.Title(s.id, "av1", s.titulo, 0, Catalog.Kind.SERIES, s.imagen, "", false);
+                    t.av1 = s.id; an.add(t);
+                }
+            } catch (Exception e) { android.util.Log.i("Catalogo", "sin AnimeAV1 en la búsqueda"); }
+            a.h.post(() -> {
+                if (g != gen || !isOpen()) return;
+                animeListo.clear(); animeListo.addAll(an); animeDe = g;
+                if (tmdbVacio && an.isEmpty()) { state("🔍", "Sin resultados para «" + q + "».\nPrueba con otro título o revisa cómo está escrito.", false); search.requestFocus(); return; }
+                if (an.isEmpty() || (results.isEmpty() && !tmdbVacio)) return;   // TMDB todavía no responde: los suma él
+                int sel = grid.getSelectedItemPosition();
+                results.addAll(0, an);
+                showResults();
+                if (tmdbVacio) grid.requestFocus();
+                if (sel > 0) grid.setSelection(sel + an.size());   // en la tele, sigue donde estaba
+            });
+        }, "buscar-anime").start();
+    }
+
     private void doSearch() {
         final String q = search.getText().toString().trim();
         if (q.length() < 2) { a.toast("Escribe al menos 2 letras"); search.requestFocus(); return; }
@@ -684,24 +712,17 @@ final class CatalogScreen {
         results.clear(); adapter.notifyDataSetChanged();
         state("⏳", "Buscando «" + q + "»…", false);
         a.airi.play(Airi.WORK, false, Airi.IDLE); a.airiNote("Busco «" + q + "»…");
+        tmdbVacio = false;
+        if (!man) buscarAnime(q, g);
         io.execute(() -> {
             List<Catalog.Title> got = null;
             Catalog.CatalogException err = null;
             try { got = pv.search(q); } catch (Catalog.CatalogException e) { err = e; } catch (Throwable e) { err = new Catalog.CatalogException("No pude buscar: " + e.getClass().getSimpleName(), e); }
-            // 5.1: primero el anime de AnimeAV1 (también con nombres en español)
-            if (!man) try {
-                List<Catalog.Title> an = new ArrayList<>();
-                for (FuenteWeb.Serie s : FuenteAv1.buscarBien(q)) {
-                    if (an.size() >= 6) break;
-                    Catalog.Title t = new Catalog.Title(s.id, "av1", s.titulo, 0, Catalog.Kind.SERIES, s.imagen, "", false);
-                    t.av1 = s.id; an.add(t);
-                }
-                if (!an.isEmpty()) { if (got != null) an.addAll(got); got = an; err = null; }
-            } catch (Exception e) { android.util.Log.i("Catalogo", "sin AnimeAV1 en la búsqueda"); }
             final List<Catalog.Title> r = got;
             final Catalog.CatalogException ex = err;
             a.h.post(() -> {
                 if (g != gen || !isOpen()) return;
+                if (ex != null && !man && animeDe == g && !animeListo.isEmpty()) { results.clear(); results.addAll(animeListo); showResults(); grid.requestFocus(); return; }
                 if (ex != null) {
                     if (man) state("🔑", ex.getMessage(), false);
                     else state("⚠", "No se pudo completar la búsqueda.\n" + ex.getMessage(), true);
@@ -710,7 +731,10 @@ final class CatalogScreen {
                     return;
                 }
                 results.clear();
+                if (animeDe == g) results.addAll(animeListo);
                 if (r != null) for (Catalog.Title t : r) if (t != null && t.name != null) results.add(t);
+                tmdbVacio = results.isEmpty();
+                if (tmdbVacio && !man && animeDe != g) return;   // el anime viene en camino: se sigue buscando
                 if (results.isEmpty()) {
                     state("🔍", "Sin resultados para «" + q + "».\nPrueba con otro título o revisa cómo está escrito.", false);
                     search.requestFocus();

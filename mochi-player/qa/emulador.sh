@@ -1,5 +1,6 @@
 #!/bin/bash
 # Prueba Mochi Player en un emulador (teléfono o tele): capturas + mediciones. Uso: emulador.sh <apk> <carpeta> <telefono|tele>
+# 5.1: buscador en español, ficha de anime y cartelera
 APK=$1; OUT=$2; T=$3; mkdir -p "$OUT"; R="$OUT/resultado.txt"; P=com.mochi.player; AV1=https://animeav1.com/media/sousou-no-frieren/5
 s(){ adb shell "$@" </dev/null | tr -d '\r'; }
 cap(){ adb exec-out screencap -p > "$OUT/$T-$1.png"; }

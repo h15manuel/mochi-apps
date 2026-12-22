@@ -77,16 +77,30 @@ final class AnimeAv1 {
         return anilist("query($s:String){Page(perPage:20){media(search:$s,type:ANIME){" + CAMPOS + " relations{edges{relationType(version:2) node{type " + CAMPOS + "}}}}}}", "s", q, todas);
     }
 
-    /** Nombres japoneses (en letras latinas) de lo que AniList encuentra con cualquier nombre, sin repetir la misma serie. */
+    /**
+     * Nombres japoneses (en letras latinas) de lo que en AniList se llama como lo pedido, en cualquier idioma: tiene que calzar
+     * alguno de sus títulos o sinónimos. Lo parecido no sirve. Sin repetir la misma serie.
+     */
     static List<String> romaji(String q) throws Catalog.CatalogException {
         Set<String> out = new LinkedHashSet<>();
-        for (Ficha f : buscar(q, new HashMap<>())) {
-            if (f.romaji == null || f.romaji.isEmpty()) continue;
-            String b = ProveedorIA.base(f.romaji);
-            boolean esta = false;
-            for (String x : out) esta |= ProveedorIA.base(x).equals(b);
-            if (!esta) out.add(f.romaji);
-        }
+        try {
+            String body = new JSONObject().put("query", "query($s:String){Page(perPage:10){media(search:$s,type:ANIME,countryOfOrigin:JP){title{romaji english native} synonyms}}}")
+                    .put("variables", new JSONObject().put("s", q)).toString();
+            JSONArray a = new JSONObject(http("https://graphql.anilist.co", body, "AniList")).getJSONObject("data").getJSONObject("Page").getJSONArray("media");
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject t = a.getJSONObject(i).getJSONObject("title");
+                String r = t.isNull("romaji") ? "" : t.optString("romaji");
+                if (r.isEmpty()) continue;
+                boolean es = ProveedorIA.calza(r, q) || (!t.isNull("english") && ProveedorIA.calza(t.optString("english"), q)) || q.trim().equals(t.optString("native"));
+                JSONArray y = a.getJSONObject(i).optJSONArray("synonyms");
+                for (int k = 0; !es && y != null && k < y.length(); k++) es = ProveedorIA.calza(y.optString(k), q);
+                if (!es) continue;
+                String b = ProveedorIA.base(r);
+                boolean esta = false;
+                for (String x : out) esta |= ProveedorIA.base(x).equals(b);
+                if (!esta) out.add(r);
+            }
+        } catch (org.json.JSONException e) { throw new Catalog.CatalogException("AniList respondió algo que no entiendo.", e); }
         return new ArrayList<>(out);
     }
 

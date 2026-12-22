@@ -70,6 +70,8 @@ public class WebVideoActivity extends Activity {
         if (u == null || !"https".equals(u.getScheme()) || u.getHost() == null || u.getUserInfo() != null) { finish(); return; }
         host = u.getHost().toLowerCase(java.util.Locale.ROOT);
 
+        long dormir = getIntent().getLongExtra("dormir_ms", 0);   // el temporizador para dormir también vale aquí
+        if (dormir > 0) h.postDelayed(this::finish, dormir);
         web = new WebView(this);
         if (android.os.Build.VERSION.SDK_INT >= 26) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         web.setBackgroundColor(Color.BLACK);

@@ -160,7 +160,7 @@ final class AnimeScreen {
         estado.setVisibility(n == 0 ? View.VISIBLE : View.GONE);
         estado.setText(n == 0 ? "Cuando salga el primero, aparece aquí." : "");
         tempBtn.setVisibility(x.otras.isEmpty() ? View.GONE : View.VISIBLE);
-        avisoBtn.setVisibility(a.movil && (x.emision || n == 0) ? View.VISIBLE : View.GONE);
+        avisoBtn.setVisibility(a.movil && (x.emision || n == 0 || Avisos.sigue(a, slug)) ? View.VISIBLE : View.GONE);
         ordenBtn.setVisibility(n > 6 ? View.VISIBLE : View.GONE);
         lista = new ArrayList<>(x.capitulos);
         ordenLista(); textoAviso(); principal();
@@ -175,7 +175,13 @@ final class AnimeScreen {
         caps.notifyDataSetChanged();
     }
 
-    private boolean visto(double n) { return a.vistos(slug).contains(FuenteWeb.numero(n)); }
+    private boolean visto(double n) {
+        if (a.vistos(slug).contains(FuenteWeb.numero(n))) return true;
+        JSONObject r = reciente(n);   // terminado antes de la 5.1
+        return r != null && r.optBoolean("fin");
+    }
+    /** Volvió del navegador: lo visto al día. */
+    void refrescar() { if (serie != null) { caps.notifyDataSetChanged(); principal(); } }
     private JSONObject reciente(double n) { return a.recent(FuenteAv1.enlace(slug, n)); }
 
     /** El botón grande: seguir a medias, el que sigue a lo último visto, o empezar. */
@@ -201,6 +207,9 @@ final class AnimeScreen {
     }
 
     private void ver(double n) {
+        if ("no".equals(a.prefs.getString("extraer", "auto"))) {   // «nunca»: el navegador, con la ficha debajo
+            a.verPagina(FuenteAv1.enlace(slug, n), (serie == null ? "" : serie.titulo) + " · " + FuenteWeb.numero(n), false); return;
+        }
         a.arteProximo = serie == null ? null : serie.fondo;
         gen++;
         root.setVisibility(View.GONE);

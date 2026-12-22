@@ -596,6 +596,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     // ---- 5.1: temporizador para dormir
     private boolean dormirAlFinal; private long dormirA;
     private final Runnable dormir = new Runnable() { @Override public void run() {
+        if (player == null && url != null) { h.postDelayed(this, 5000); return; }   // justo cargando otro capítulo
         dormirA = 0;
         if (player == null || !player.getPlayWhenReady()) return;
         final float v0 = player.getVolume();
@@ -1039,7 +1040,11 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     private String webUrl, webTitulo;
     private boolean webPrivado;   // pedido sin dejar rastro: tampoco si termina en el navegador
-    private void aWeb(String u, String t, Intent i) { webUrl = webPrivado ? null : u; webPrivado = false; webTitulo = t; startActivityForResult(i, 7); }
+    private void aWeb(String u, String t, Intent i) {
+        webUrl = webPrivado ? null : u; webPrivado = false; webTitulo = t;
+        if (dormirA > 0) i.putExtra("dormir_ms", Math.max(1000, dormirA - System.currentTimeMillis()));
+        startActivityForResult(i, 7);
+    }
 
     /** Lo que se alcanzó a ver en el navegador de Mochi también queda en «Seguir viendo». */
     @Override protected void onActivityResult(int req, int res, Intent d) {
@@ -1055,6 +1060,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
             neu.put(me);
             for (int i = 0; i < old.length() && neu.length() < 80; i++) if (!webUrl.equals(old.getJSONObject(i).optString("u"))) neu.put(old.getJSONObject(i));
             prefs.edit().putString("recents", neu.toString()).apply();
+            FuenteWeb fw = FuenteWeb.de(webUrl);
+            if (fin && fw != null) { String s = FuenteWeb.serieDe(webUrl); s = s.substring(0, s.length() - 1); marcarVisto(s.substring(s.lastIndexOf('/') + 1), Double.parseDouble(webUrl.substring(webUrl.lastIndexOf('/') + 1)), true); }
+            if (anime.isOpen()) anime.refrescar();
             if (home.getVisibility() == View.VISIBLE) fillHome(false);
         } catch (Exception e) { Log.w(TAG, "recents web", e); }
     }
@@ -2576,6 +2584,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     /** Sale del video: abierto desde la ficha, la portada o los canales, vuelve ahí; desde afuera, se cierra. */
     void atrasVideo() {
         boolean ch = chPlaying != null && listUrl != null, cat = volverACatalogo;
+        dormirAlFinal = false;   // «al terminar» era para este video
         grabShot();
         stopPlayback();
         if (cat) { volverACatalogo = false; if (movil) Movil.modoVideo(this, false); volverAFicha(); }
