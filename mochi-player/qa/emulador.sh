@@ -47,6 +47,13 @@ if [ "$T" = telefono ]; then
   s svc wifi enable; s svc data enable; sleep 22; di "con red de nuevo: $(pos) $(foco)"
   s svc wifi disable; s svc data disable; sleep 3; abre https://animeav1.com/media/psyren/4; sleep 8; cap 12-sin-red; di "sin red: $(pos) $(foco)"
   s svc wifi enable; s svc data enable; sleep 9; s input tap $((AL/2)) $((AN/3)); for i in 1 2 3 4 5 6 7 8; do sleep 2.5; X=$(pos); case "$X" in *PLAYING*) break;; esac; done; di "reintentar con red: $X tras $i pasos de ~3 s"; cap 13-reintentado
+  # mala red: 3 Mbps con demora, tres microcortes y un salto. Tiene que avanzar y seguir en nuestro reproductor
+  s am force-stop $P; s am start -n $P/.PlayerActivity >/dev/null; sleep 4; adb emu network speed 3000:3000 >/dev/null; adb emu network delay 120:250 >/dev/null
+  abre https://animeav1.com/media/sousou-no-frieren/9; sleep 20; di "mala red, a los 20 s: $(pos)"
+  for c in 1 2 3; do s svc wifi disable; s svc data disable; sleep 4; s svc wifi enable; s svc data enable; sleep 26; di "mala red, corte $c: $(pos) $(foco)"; done
+  for i in 1 2 3 4 5 6 7 8; do s input keyevent KEYCODE_MEDIA_FAST_FORWARD; sleep 0.3; done
+  for i in 1 2 3 4 5 6 7 8 9 10; do sleep 4; case "$(pos)" in *PLAYING*) break;; esac; done; di "mala red, salto de 4 min: $(pos) tras $((i*4)) s"; sleep 30; di "mala red, 30 s después: $(pos) $(foco)"
+  adb emu network speed full >/dev/null; adb emu network delay none >/dev/null
   # letra del sistema al 130 %: nada cortado ni encimado
   s am force-stop $P; s settings put system font_scale 1.3; s am start -n $P/.PlayerActivity >/dev/null; sleep 9; cap 20-letra-grande-inicio
   s input tap $((AN*38/100)) $((AL*925/1000)); sleep 2; s input text psyren; s input keyevent 66; sleep 9; cap 21-letra-grande-buscar; s input tap $((AN*20/100)) $((AL*32/100)); sleep 6; cap 22-letra-grande-ficha
@@ -69,7 +76,7 @@ else
   abre $AV1; sleep 4; cap 06-cargando; sleep 14; cap 07-video; di "AnimeAV1 en la tele: $(foco)"
   k 19; sleep 1; cap 08-controles; k 22; k 23; sleep 1; cap 09-idioma; k 20; k 23; sleep 6; cap 10-otro-audio
   k 22 22; sleep 3; cap 11-adelantado
-  abre https://prueba.mochi.invalid/psyren/2; sleep 14; cap 11b-nativo; k 19; sleep 1; cap 11c-controles; k 4; sleep 1; di "otra fuente en la tele: $(foco)"
+  abre https://prueba.mochi.invalid/psyren/2; sleep 14; cap 11b-nativo; k 19; sleep 1; cap 11c-controles; k 22 22 22 22 22; sleep 0.5; k 23; sleep 1; cap 11d-mas; k 4; sleep 0.5; k 4; sleep 1; di "otra fuente en la tele: $(foco)"
   k 26; sleep 5; k 224; sleep 9; cap 12-tras-standby; di "tras standby: $(foco) $(vivo)"
   s svc wifi disable; s svc data disable; sleep 3; abre https://animeav1.com/media/psyren/4; sleep 9; cap 12b-sin-red; k 4; sleep 2; di "sin red, un Atrás: $(foco)"; s svc wifi enable; s svc data enable
   k 4; sleep 1; k 4; sleep 4; cap 13-atras; di "tras Atrás: $(foco) $(vivo)"

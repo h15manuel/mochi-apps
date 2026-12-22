@@ -81,3 +81,14 @@ test("series de otros sitios llevan prefijo; las de AnimeAV1 siguen igual", asyn
   }
   await assert.rejects(() => usar("player_ver_anime", { serie: "a:b:c" }, ctxCon()));
 });
+
+test("velocidad, saltar y avisarme", async () => {
+  const ctx = ctxCon({ titulo: "X" });
+  assert.match(await usar("player_control", { accion: "velocidad", velocidad: 1.25 }, ctx), /1.25×/);
+  await assert.rejects(() => usar("player_control", { accion: "velocidad", velocidad: 3 }, ctxCon()));
+  await usar("player_control", { accion: "saltar" }, ctx);
+  assert.deepEqual(ctx.pedidos[1][1].args, { accion: "saltar" });
+  assert.match(await usar("player_avisarme", { nombres: ["Psyren"] }, ctxCon({ titulo: "Psyren", activo: true })), /te aviso/);
+  assert.match(await usar("player_avisarme", { nombres: ["Naruto"] }, ctxCon({ elegir: [{ titulo: "A", serie: "a" }] })), /no activé nada/);
+  await assert.rejects(() => usar("player_avisarme", {}, ctxCon()));
+});

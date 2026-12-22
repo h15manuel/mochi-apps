@@ -55,7 +55,7 @@ final class FuenteAv1 extends FuenteWeb {
         if (ml.find()) v.mal = Long.parseLong(ml.group(1));
         capitulos(html, v.capitulos);
         Matcher id = Pattern.compile("media:\\{id:(\\d+),").matcher(html);
-        if (id.find()) v.imagen = CDN + "/backdrops/" + id.group(1) + ".jpg";
+        if (id.find()) { v.imagen = CDN + "/backdrops/" + id.group(1) + ".jpg"; v.captura = CDN + "/screenshots/" + id.group(1) + "/" + numero(v.numero) + ".jpg"; }
         double ant = -1, sig = Double.MAX_VALUE;
         for (double d : v.capitulos) { if (d < v.numero && d > ant) ant = d; if (d > v.numero && d < sig) sig = d; }
         if (ant >= 0) v.anterior = enlace(slug, ant);

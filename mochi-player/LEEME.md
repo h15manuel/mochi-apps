@@ -1,5 +1,12 @@
 # Mochi Player — reproductor de streams para la tele y el celular (com.mochi.player)
 
+> **5.3 (22/12/2026) — mala red, tele más clara y más por IA:**
+> - Al volver el internet ya no espera 12 s a una conexión muerta: a los 7 s sin respuesta abre otro navegador oculto (`PuenteWeb.renovar`).
+> - **Tele:** los botones del video son Capítulos, Idioma, Velocidad, Opening y Más; lo demás (imagen, calidad, dormir, caché, enlaces,
+>   buscar, información) está en Más. El buffer y la descarga se ven en Información.
+> - **IA:** `player_control` suma `saltar` y `velocidad`; `player_avisarme` activa el aviso de capítulos nuevos («avísame cuando salga X»).
+> - «Seguir viendo» usa la imagen del sitio mientras no hay foto propia.
+>
 > **5.2 (22/12/2026) — saltos exactos, zoom y otras páginas de verdad:**
 > - **Saltar opening, resumen y ending** con los tiempos de AniSkip (gente que los anota por capítulo). Botón, automático o nada: celular,
 >   Más › Opening y ending; tele, botón «Opening». Sin tiempos anotados queda el salto fijo de 85 s. A `api.aniskip.com` solo va el número
@@ -55,7 +62,8 @@
 > | `player_buscar_anime`, `player_anime_nuevo` | buscar sin abrir; lo recién salido |
 > | `player_canales`, `player_ver_canal` | canales IPTV por nombre |
 > | `player_seguir` | lo último que veías, o algo del historial |
-> | `player_control` | pausa, seguir, siguiente, anterior, adelantar, retroceder, ir_a, doblado, subtitulado, dormir, dormir_al_terminar |
+> | `player_control` | pausa, seguir, siguiente, anterior, adelantar, retroceder, ir_a, doblado, subtitulado, dormir, dormir_al_terminar, saltar, velocidad |
+> | `player_avisarme` | activar o quitar el aviso de capítulos de una serie |
 > | `player_cartelera` | Muvix Talca |
 >
 > **Falta probar (22/12):** la 5.0 en la TCL real (AV1 por hardware, arranque en frío). Probado en el A55 y en emuladores.

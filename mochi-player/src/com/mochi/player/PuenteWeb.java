@@ -69,7 +69,7 @@ final class PuenteWeb {
     private final String host;
     private final Map<Integer, Pedido> pedidos = new ConcurrentHashMap<>();
     private final AtomicInteger ids = new AtomicInteger();
-    private WebView web;                 // solo en el hilo principal
+    private volatile WebView web;                 // solo en el hilo principal
     private volatile boolean lista;               // la página ya puede recibir pedidos
     private final java.util.ArrayDeque<String> porHacer = new java.util.ArrayDeque<>();
 
@@ -139,9 +139,13 @@ final class PuenteWeb {
     }
 
     /** Cierra este navegador y corta lo que tuviera pendiente: el próximo pedido abre uno nuevo. */
-    private void renovar() {
-        if (web == null) return;
-        for (Pedido p : pedidos.values()) if (p.estado != 0) return;   // otro pedido sí está recibiendo: el navegador anda bien
+    private volatile boolean paciente;
+    private void renovar(WebView malo) {
+        if (web == null || web != malo) return;   // otro pedido ya lo renovó
+        long t = android.os.SystemClock.uptimeMillis();
+        for (Pedido p : pedidos.values()) if (p.estado != 0 && (p.frenado || t - p.ultimo < 3000)) return;   // otro pedido sí está recibiendo: anda bien
+        Log.i(TAG, "abro otro navegador");
+        paciente = true;
         WebView v = web; web = null; lista = false;
         fallarTodo("Se reinició la conexión");
         try { v.destroy(); } catch (Throwable ignored) { }
@@ -178,7 +182,7 @@ final class PuenteWeb {
             Pedido p = pedidos.get(id);
             if (p == null) return;
             try { p.largo = largo == null || largo.isEmpty() ? -1 : Long.parseLong(largo); } catch (NumberFormatException e) { p.largo = -1; }
-            p.tipo = tipo; p.servidor = servidor; p.estado = estado;
+            p.tipo = tipo; p.servidor = servidor; p.ultimo = android.os.SystemClock.uptimeMillis(); p.estado = estado;
             p.cola.add(CABECERA);
         }
         /** false = hay mucho sin leer: la página espera a que la llamen con seguir(). */
@@ -186,7 +190,7 @@ final class PuenteWeb {
             Pedido p = pedidos.get(id);
             if (p == null) return true;
             byte[] b = Base64.decode(b64, Base64.DEFAULT);
-            p.pendiente.addAndGet(b.length);
+            p.pendiente.addAndGet(b.length); p.ultimo = android.os.SystemClock.uptimeMillis();
             if (b.length > 0) p.cola.add(b);
             return p.pendiente.get() < FRENO;
         }
@@ -214,6 +218,7 @@ final class PuenteWeb {
         volatile long largo = -1;
         volatile String tipo = "", servidor = "", error;
         volatile boolean frenado;
+        volatile long ultimo;   // hora del último dato que llegó
         void terminar(String e) { error = e; cola.add(FIN); }
     }
 
@@ -273,11 +278,13 @@ final class PuenteWeb {
                 try { b = p.cola.poll(500, TimeUnit.MILLISECONDS); }
                 catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new InterruptedIOException(); }
                 long t = android.os.SystemClock.uptimeMillis();
-                if (b != null) { if (t - t0 > 3000) Log.i(TAG, "respuesta lenta: " + (t - t0) + " ms"); return b; }
+                if (b != null) { if (t - t0 > 3000) Log.i(TAG, "respuesta lenta: " + (t - t0) + " ms"); if (b == CABECERA) pw.paciente = false; return b; }
                 if (desde < 0 && pw.lista) desde = t;
-                if (desde < 0 ? t - t0 < ARRANQUE_MS : t - desde < RESPUESTA_MS) continue;
-                Log.w(TAG, "sin respuesta en " + (t - t0) + " ms: abro otro navegador");
-                final PuenteWeb x = pw; MAIN.post(x::renovar);
+                // recién renovado se le da más tiempo: puede ser que el sitio sea lento y no que esté muerto
+                if (desde < 0 ? t - t0 < ARRANQUE_MS : t - desde < (pw.paciente ? ESPERA_MS : RESPUESTA_MS)) continue;
+                if (desde < 0) throw new java.net.SocketTimeoutException("El navegador todavía no abre");   // sigue abriendo: sirve para el próximo intento
+                Log.w(TAG, "sin respuesta en " + (t - t0) + " ms");
+                final PuenteWeb x = pw; final WebView malo = pw.web; MAIN.post(() -> x.renovar(malo));
                 throw new java.net.SocketTimeoutException("El sitio no contesta");
             }
         }

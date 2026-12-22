@@ -40,17 +40,21 @@ export const herramientas = [
     description: "Abre lo último que Nacho vio en Mochi Player en el CELULAR, donde quedó; o, con buscar, lo que calce de su historial.",
     inputSchema: { type: "object", properties: { buscar: { type: "string", maxLength: 60 } } } },
   { name: "player_control", title: "Controlar Mochi Player (celular)",
-    description: "Maneja lo que se está viendo en Mochi Player en el CELULAR: pausa, seguir, siguiente o anterior (capítulo o canal), adelantar, retroceder, ir_a un minuto, cambiar el audio a doblado o subtitulado, o el temporizador para dormir (dormir con minutos; 0 lo apaga; dormir_al_terminar).",
+    description: "Maneja lo que se está viendo en Mochi Player en el CELULAR: pausa, seguir, siguiente o anterior (capítulo o canal), adelantar, retroceder, ir_a un minuto, cambiar el audio a doblado o subtitulado, o el temporizador para dormir (dormir con minutos; 0 lo apaga; dormir_al_terminar), saltar el opening o ending que está sonando, o la velocidad.",
     inputSchema: { type: "object", required: ["accion"], properties: {
-      accion: { type: "string", enum: ["pausa", "seguir", "siguiente", "anterior", "adelantar", "retroceder", "ir_a", "doblado", "subtitulado", "dormir", "dormir_al_terminar"] },
+      accion: { type: "string", enum: ["pausa", "seguir", "siguiente", "anterior", "adelantar", "retroceder", "ir_a", "doblado", "subtitulado", "dormir", "dormir_al_terminar", "saltar", "velocidad"] },
+      velocidad: { type: "number", enum: [0.5, 0.75, 1, 1.25, 1.5, 2], description: "Solo para velocidad. Se recuerda en esa serie." },
       minutos: { type: "integer", minimum: 0, maximum: 180, description: "Solo para dormir: en cuántos minutos se pausa (0 = apagar)." },
       segundos: { type: "integer", minimum: 0, maximum: 10800, description: "Para adelantar y retroceder (10 si no dice) o el punto exacto en ir_a." } } } },
+  { name: "player_avisarme", title: "Avisar capítulos nuevos de un anime",
+    description: "Activa (o quita, con activar=false) el aviso en el celular cuando salga un capítulo nuevo de un anime en emisión: «avísame cuando salga X».",
+    inputSchema: { type: "object", properties: { nombres: NOMBRES, serie: { type: "string", maxLength: 120 }, activar: { type: "boolean" } } } },
   { name: "player_cartelera", title: "Cartelera del cine (Muvix Talca)",
     description: "Qué películas hay en cartelera en Muvix Talca, con sus funciones, las preventas y los próximos estrenos.",
     inputSchema: { type: "object", properties: {} } },
 ];
 
-export const instrucciones = "Mochi Player en el CELULAR: 'ponme el último capítulo de X' → player_ver_anime sin capitulo; 'el capítulo 5 de X' → con capitulo; '¿qué anime salió?' → player_anime_nuevo; 'pon el canal X en el celular' → player_ver_canal; 'sigue con lo que veía en el Player del celular' → player_seguir; pausa, siguiente, adelantar o 'ponlo doblado' → player_control; '¿qué hay en cartelera?' → player_cartelera (no importa el lugar). " +
+export const instrucciones = "Mochi Player en el CELULAR: 'ponme el último capítulo de X' → player_ver_anime sin capitulo; 'el capítulo 5 de X' → con capitulo; '¿qué anime salió?' → player_anime_nuevo; 'pon el canal X en el celular' → player_ver_canal; 'sigue con lo que veía en el Player del celular' → player_seguir; pausa, siguiente, adelantar 'ponlo doblado', 'salta el opening' o 'más rápido' → player_control; 'avísame cuando salga X' → player_avisarme; '¿qué hay en cartelera?' → player_cartelera (no importa el lugar). " +
   "Los apodos los traduces tú a títulos reales en nombres, con el japonés en letras latinas primero ('la Mao' → Kusuriya no Hitorigoto); si no estás segura de qué serie es, pregunta. Usa player_* cuando diga 'en el celular', 'en el teléfono' o 'aquí', o si pide anime sin decir dónde y no hay ninguna tele encendida.";
 
 export async function usar(nombre, a, ctx) {
@@ -125,10 +129,20 @@ export async function usar(nombre, a, ctx) {
         args.segundos = Number.isFinite(s) ? Math.max(0, Math.min(10800, Math.round(s))) : 10;
       }
       if (acc === "dormir") { const m = Number(a.minutos); args.minutos = Number.isFinite(m) ? Math.max(0, Math.min(180, Math.round(m))) : 30; }
+      if (acc === "velocidad") { const v = Number(a.velocidad); if (![0.5, 0.75, 1, 1.25, 1.5, 2].includes(v)) throw new Error("Velocidades: 0.5, 0.75, 1, 1.25, 1.5 o 2."); args.velocidad = v; }
       const r = await pedir(ctx, "control", args);
+      if (acc === "velocidad") return `Listo: ${r.titulo} a ${args.velocidad}×.`;
       if (acc === "dormir") return args.minutos ? `Listo: se pausa en ${args.minutos} minutos.` : "Temporizador apagado.";
       if (acc === "dormir_al_terminar") return "Listo: se pausa al terminar lo que ves.";
       return `Listo, en el celular: ${r.titulo || acc}${r.pausado ? " (en pausa)" : ""}.`;
+    }
+    case "player_avisarme": {
+      const args = { activar: a.activar !== false }, n = nombresDe(a);
+      if (a.serie) { if (!SERIE.test(String(a.serie))) throw new Error("Serie inválida: sale de player_buscar_anime."); args.serie = String(a.serie); }
+      else if (n.length) args.nombres = n; else throw new Error("Dime de qué anime.");
+      const r = await pedir(ctx, "avisarme", args);
+      if (r.elegir) return "Hay más de una posible; no activé nada. Vuelve a llamar con su serie:\n" + r.elegir.map(linea).join("\n");
+      return r.activo ? `Listo: te aviso en el celular cuando salga un capítulo de ${r.titulo}.` : `Ya no te aviso de ${r.titulo}.`;
     }
     case "player_cartelera": {
       const r = await pedir(ctx, "cartelera"), l = r.cartelera || [], p = r.proximamente || [];

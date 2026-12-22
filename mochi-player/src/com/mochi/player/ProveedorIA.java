@@ -29,7 +29,7 @@ import org.json.JSONObject;
  */
 public class ProveedorIA extends ContentProvider {
     static final String PERMISO = "com.mochi.player.permission.PUENTE", IA = "ia";
-    private static final Set<String> METODOS = new HashSet<>(Arrays.asList("estado", "buscar_anime", "ver_anime", "anime_nuevo", "canales", "recientes", "ver", "control", "cartelera"));
+    private static final Set<String> METODOS = new HashSet<>(Arrays.asList("estado", "buscar_anime", "ver_anime", "anime_nuevo", "canales", "recientes", "ver", "control", "cartelera", "avisarme"));
     /** Lo que se preparó para abrir (id → datos). Solo en memoria: vale por un rato. */
     private static final Map<String, JSONObject> PREPARADO = new LinkedHashMap<String, JSONObject>() {
         @Override protected boolean removeEldestEntry(Map.Entry<String, JSONObject> e) { return size() > 40; }
@@ -87,6 +87,7 @@ public class ProveedorIA extends ContentProvider {
             }
             case "ver_anime": return verAnime(c, a);
             case "control": return control(a);
+            case "avisarme": return avisarme(c, a);
             case "cartelera": return cartelera(c);
             default: throw new SecurityException("Acción no permitida");
         }
@@ -197,6 +198,20 @@ public class ProveedorIA extends ContentProvider {
         return new JSONObject().put("abrir", id).put("titulo", t).put("sin_doblaje", faltaDoblado);
     }
 
+    /** Activa o quita el aviso de capítulos nuevos de una serie. */
+    private static JSONObject avisarme(Context c, JSONObject a) throws Exception {
+        boolean on = a.optBoolean("activar", true);
+        FuenteWeb.Serie s;
+        if (!a.optString("serie").isEmpty()) s = FuenteWeb.serie(a.optString("serie"));
+        else { List<String> n = nombres(a); List<FuenteWeb.Serie> l = candidatas(n); s = l.size() == 1 ? l.get(0) : ultimaTemporada(l, n); if (s == null && l.size() > 1) return elegir(l); }
+        if (s == null) throw new IllegalArgumentException("No lo encontré. Prueba con el nombre japonés en letras latinas");
+        if (on && !s.emision && !s.capitulos.isEmpty()) throw new IllegalArgumentException("«" + s.titulo + "» ya terminó: no van a salir capítulos nuevos");
+        if (on && android.os.Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            throw new IllegalStateException("Falta el permiso de notificaciones: en Mochi Player abre la ficha de un anime en emisión y toca «Avisarme» una vez");
+        Avisos.seguir(c, s.id, s.titulo, s.ultimo(), on);
+        return new JSONObject().put("titulo", s.titulo).put("activo", on);
+    }
+
     // ---------------------------------------------------------------- lo que se está viendo
 
     private interface Hacer { JSONObject con(PlayerActivity p) throws Exception; }
@@ -259,6 +274,17 @@ public class ProveedorIA extends ContentProvider {
                     if (!p.webVideo.audios.containsKey(k)) throw new IllegalStateException("Este capítulo no está " + q);
                     p.cambiarAudioWeb(k, true);
                     break;
+                }
+                case "saltar": {
+                    Saltos.Oferta o = p.oferta(true);
+                    if (o == null || o.que == Saltos.SIGUIENTE) throw new IllegalStateException(o == null ? "Ahora no hay opening ni ending que saltar" : "Ya está terminando: pide el siguiente");
+                    p.usarOferta(o); break;
+                }
+                case "velocidad": {
+                    double v = a.optDouble("velocidad", 1);
+                    if (p.live) throw new IllegalStateException("En vivo no se cambia la velocidad");
+                    if (v != 0.5 && v != 0.75 && v != 1 && v != 1.25 && v != 1.5 && v != 2) throw new IllegalArgumentException("Velocidades: 0,5 · 0,75 · 1 · 1,25 · 1,5 · 2");
+                    p.ponerVelocidad((float) v); break;
                 }
                 case "dormir": p.ponerDormir((int) Math.max(0, Math.min(180, a.optLong("minutos", 30)))); break;
                 case "dormir_al_terminar": p.ponerDormir(-1); break;

@@ -594,6 +594,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     private JSONObject velocidades() { try { return new JSONObject(prefs.getString("veloc", "{}")); } catch (Exception e) { return new JSONObject(); } }
     /** La velocidad que elegiste para esta serie; los demás videos parten normal. */
     private float velocidadGuardada() { return webVideo == null || webVideo.id == null ? 1f : (float) velocidades().optDouble(webVideo.id, 1); }
+    void ponerVelocidad(float v) { if (player != null) { player.setPlaybackParameters(new PlaybackParameters(v)); recordarVelocidad(v); refreshButtons(); } }
     private void recordarVelocidad(float v) {
         if (webVideo == null || webVideo.id == null) return;
         JSONObject o = velocidades();
@@ -867,6 +868,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 neu.put(ya != null && ya.optLong("p") > 0 ? ya : new JSONObject().put("u", sigU).put("t", (webVideo.serie == null ? "" : webVideo.serie + " · ") + FuenteWeb.numero(n))
                         .put("p", 0).put("sig", true).put("w", System.currentTimeMillis()));
             }
+            if (webVideo != null && webVideo.captura != null) { me.put("im", webVideo.captura); if (sigU != null && neu.length() > 0 && !neu.getJSONObject(0).has("im")) neu.getJSONObject(0).put("im", webVideo.captura); }
             neu.put(me);
             for (int i = 0; i < old.length() && neu.length() < (channel ? 30 : 80); i++) {
                 String ou = old.getJSONObject(i).optString("u");
@@ -2796,6 +2798,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         it.add(new Item("Calidad", false, this::menuQuality));
         it.add(new Item("Caché y descarga", false, this::menuCache));
         it.add(new Item("Lista de enlaces", false, this::menuQueue));
+        if (!movil) it.add(new Item("Buscar películas y series", false, () -> { closePanel(); catalog.open(true); }));
         it.add(new Item("Información del video", infoOn, () -> { closePanel(); toggleInfo(); }));
         final boolean mon = prefs.getBoolean("monitor", false);
         it.add(new Item("Monitor de FPS y cortes", mon, () -> { prefs.edit().putBoolean("monitor", !mon).apply(); h.post(fpsTick); closePanel(); }));
@@ -2939,16 +2942,11 @@ public class PlayerActivity extends Activity implements Player.Listener {
         buttons = new LinearLayout(this);
         buttons.setGravity(Gravity.CENTER_VERTICAL);
         buttons.setPadding(dp(6), dp(10), dp(6), dp(8));
-        bFirst = button(Ui.Icon.HD, "Calidad", this::menuQuality); addBtn(bFirst);
+        bFirst = button(Ui.Icon.LIST, "Capítulos", this::menuCapitulos); addBtn(bFirst);
         addBtn(button(Ui.Icon.SUBS, "Idioma", this::menuLang));
         bSpeed = button(Ui.Icon.SPEED, "Velocidad", this::menuSpeed); addBtn(bSpeed);
         bOpening = button(Ui.Icon.NEXT, "Opening", this::menuSaltar); addBtn(bOpening);
-        addBtn(button(Ui.Icon.FIT, "Imagen", this::menuFit));
-        addBtn(button(Ui.Icon.LIVE, "Dormir", this::menuDormir));
-        bCache = button(Ui.Icon.STORAGE, "Caché", this::menuCache); addBtn(bCache);
-        addBtn(button(Ui.Icon.LIST, "Lista", this::menuCapitulos));
-        addBtn(button(Ui.Icon.SEARCH, "Buscar", () -> catalog.open(true)));
-        addBtn(button(Ui.Icon.INFO, "Info", this::toggleInfo));
+        addBtn(button(Ui.Icon.MORE, "Más", this::menuMas));   // lo demás: imagen, calidad, dormir, caché, enlaces, buscar e información
         bLive = button(Ui.Icon.LIVE, "Ir al directo", this::goLive); addBtn(bLive);
         bChan = button(Ui.Icon.TV, "Canales", this::reopenBrowser); addBtn(bChan);
         HorizontalScrollView hs = new HorizontalScrollView(this);
@@ -3782,9 +3780,15 @@ public class PlayerActivity extends Activity implements Player.Listener {
         final String name = videoName(u, o.optString("t", ""));
         String sub = p > 0 ? "Seguir desde " + time(p) + (d > 0 ? " de " + time(d) : "") : o.optBoolean("sig") ? "Siguiente capítulo"
                 : d > 0 ? (o.optBoolean("fin", true) ? "Completo · " : "Desde el comienzo · ") + time(d) : "Ver otra vez";
-        return card(row, dp(176), dp(98), shot(u), null, "▶", name, sub, p > 0 ? ACCENT : SUB, d > 0 && p > 0 ? p / (float) d : 0,
+        final Bitmap foto = shot(u); final String im = o.optString("im");
+        View vc = card(row, dp(176), dp(98), foto, null, foto == null && !im.isEmpty() ? null : "▶", name, sub, p > 0 ? ACCENT : SUB, d > 0 && p > 0 ? p / (float) d : 0,
                 () -> openRecent(o), () -> videoSheet(o),
                 name + (p > 0 ? "\nTe quedaste en " + time(p) + ". OK para seguir." : "\nMantén OK para más opciones"));
+        if (foto == null && !im.isEmpty()) {   // todavía sin foto propia: la que publica el sitio
+            ImageView iv = new ImageView(this); iv.setScaleType(ImageView.ScaleType.CENTER_CROP); Images.into(iv, im, Images.POSTER);
+            ((ViewGroup) ((ViewGroup) ((ViewGroup) vc).getChildAt(0)).getChildAt(0)).addView(iv, 0, new FrameLayout.LayoutParams(-1, -1));
+        }
+        return vc;
     }
 
     void videoSheet(final JSONObject o) {
@@ -4135,7 +4139,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         FrameLayout f = new FrameLayout(this);
         f.setBackground(box(SURFACE, 24)); f.setClipToOutline(true);
         ImageView iv = new ImageView(this); iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        Bitmap b = shot(u); if (b != null) iv.setImageBitmap(b);
+        Bitmap b = shot(u); if (b != null) iv.setImageBitmap(b); else if (!o.optString("im").isEmpty()) Images.into(iv, o.optString("im"), Images.POSTER);
         f.addView(iv, new FrameLayout.LayoutParams(-1, -1));
         View v = new View(this); v.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[] { 0xF5000000, 0x99000000, 0x1A000000 }));
         f.addView(v, new FrameLayout.LayoutParams(-1, -1));
@@ -4582,6 +4586,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         bChan.setVisibility(chPlaying != null ? View.VISIBLE : View.GONE);
         bSpeed.setVisibility(live ? View.GONE : View.VISIBLE);
         bOpening.setVisibility(webVideo != null ? View.VISIBLE : View.GONE);
+        bFirst.setText(chPlaying != null ? "Lista" : webVideo != null ? "Capítulos" : "Lista");
         bar.setVisibility(player.isCurrentMediaItemSeekable() || !live ? View.VISIBLE : View.INVISIBLE);
         float sp = player.getPlaybackParameters().speed;
         bSpeed.setText(Math.abs(sp - 1f) < 0.01f ? "Velocidad" : ("Velocidad " + sp + "x").replace(".0x", "x"));
@@ -4593,7 +4598,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         Format vf = player.getVideoFormat();
         mRes.setText(vf == null ? "audio" : vf.height + "p");
         mBuf.setText("Buffer " + player.getTotalBufferedDuration() / 1000 + " s");
-        mDl.setVisibility(pf != null && pf.percent >= 0 ? View.VISIBLE : View.GONE);
+        mBuf.setVisibility(View.GONE); mDl.setVisibility(View.GONE);   // lo técnico va en Más › Información
         if (pf != null) mDl.setText(pf.complete ? "Descargado" : "Descarga " + pf.percent + " %");
         mClock.setText(new java.text.SimpleDateFormat("HH:mm", Locale.US).format(new java.util.Date()));
         long dur = player.getDuration(), pos = player.getCurrentPosition(), buf = player.getBufferedPosition();
