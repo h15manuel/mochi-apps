@@ -422,11 +422,12 @@ final class Tactil {
         }
         if (m == MotionEvent.ACTION_DOWN) {
             a.h.removeCallbacks(mantener);
+            if (rapido) soltar(true);   // resguardo: un dedo nuevo nunca encuentra el 2× pegado
             arrastre = NADA; pellizcado = false; destino = -1;
             x0 = e.getX(); y0 = e.getY();
             enProximo = dentro(cajaOferta, e) || dentro(deshacer, e);
             ajeno = visibles() && enBoton(e) || enBorde(e);
-            if (!ajeno && a.player != null && !a.live) a.h.postDelayed(mantener, MANTENER_MS);
+            if (!ajeno && !enProximo && a.player != null && !a.live) a.h.postDelayed(mantener, MANTENER_MS);
         }
         if (enProximo) return false;
         if (ajeno) return !visibles();

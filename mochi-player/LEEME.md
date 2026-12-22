@@ -7,6 +7,8 @@
 > - El globo de Airi elige el lugar donde no tape letras.
 > - En las grillas (búsqueda, canales, capítulos) solo se marca lo que tiene el foco: `Ui.aro(grilla, radio)`.
 > - El texto junto al título de cada fila y la ayuda del destacado se leen sobre cualquier fondo.
+> - Celular: tocar «Saltar opening» o «Siguiente» dejaba el video pegado en 2×; ya no. Acostado, ese botón no se monta sobre los del medio.
+> - Las fotos casi negras no se usan de miniatura: queda el afiche.
 >
 > **5.4 (22/12/2026) — Airi sabe lo que ves, y arreglos vistos en la TCL:**
 > - **Airi**: cuenta por dónde vas y cuánto te falta, explica las funciones nuevas sin repetirse, tiene modo normal, callada o apagada,
