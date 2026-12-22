@@ -201,15 +201,32 @@ public class ProveedorIA extends ContentProvider {
     /** Activa o quita el aviso de capítulos nuevos de una serie. */
     private static JSONObject avisarme(Context c, JSONObject a) throws Exception {
         boolean on = a.optBoolean("activar", true);
-        FuenteWeb.Serie s;
+        if (!on) {   // quitar no usa la red: funciona aunque el sitio ya no tenga la serie
+            List<String[]> con = new ArrayList<>();
+            for (String[] x : Avisos.lista(c)) {
+                boolean es = x[0].equals(a.optString("serie"));
+                if (a.optString("serie").isEmpty()) for (String n : nombres(a)) es |= calza(x[1], n);
+                if (es) con.add(x);
+            }
+            if (con.isEmpty()) throw new IllegalArgumentException("No tenías un aviso con ese nombre");
+            StringBuilder t = new StringBuilder();
+            for (String[] x : con) { Avisos.seguir(c, x[0], x[1], 0, false); t.append(t.length() > 0 ? ", " : "").append(x[1]); }
+            return new JSONObject().put("titulo", t.toString()).put("activo", false);
+        }
+        FuenteWeb.Serie s = null;
         if (!a.optString("serie").isEmpty()) s = FuenteWeb.serie(a.optString("serie"));
-        else { List<String> n = nombres(a); List<FuenteWeb.Serie> l = candidatas(n); s = l.size() == 1 ? l.get(0) : ultimaTemporada(l, n); if (s == null && l.size() > 1) return elegir(l); }
+        else {   // sirven las que están saliendo o por estrenar, no la última que ya terminó
+            List<FuenteWeb.Serie> todas = candidatas(nombres(a)), viva = new ArrayList<>();
+            for (FuenteWeb.Serie x : todas) if (x.emision || x.capitulos.isEmpty()) viva.add(x);
+            if (viva.size() > 1) return elegir(viva);
+            s = !viva.isEmpty() ? viva.get(0) : todas.isEmpty() ? null : todas.get(0);
+        }
         if (s == null) throw new IllegalArgumentException("No lo encontré. Prueba con el nombre japonés en letras latinas");
-        if (on && !s.emision && !s.capitulos.isEmpty()) throw new IllegalArgumentException("«" + s.titulo + "» ya terminó: no van a salir capítulos nuevos");
-        if (on && android.os.Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+        if (!s.emision && !s.capitulos.isEmpty()) throw new IllegalArgumentException("«" + s.titulo + "» ya terminó y no veo una temporada nueva anunciada");
+        if (android.os.Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
             throw new IllegalStateException("Falta el permiso de notificaciones: en Mochi Player abre la ficha de un anime en emisión y toca «Avisarme» una vez");
-        Avisos.seguir(c, s.id, s.titulo, s.ultimo(), on);
-        return new JSONObject().put("titulo", s.titulo).put("activo", on);
+        Avisos.seguir(c, s.id, s.titulo, s.ultimo(), true);
+        return new JSONObject().put("titulo", s.titulo).put("activo", true);
     }
 
     // ---------------------------------------------------------------- lo que se está viendo

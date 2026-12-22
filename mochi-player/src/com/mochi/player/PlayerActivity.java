@@ -2744,6 +2744,12 @@ public class PlayerActivity extends Activity implements Player.Listener {
         volverACatalogo = cat;
     }
 
+    private void ajustesAvisos() {
+        List<Item> it = new ArrayList<>();
+        for (final String[] s : Avisos.lista(this)) it.add(new Item("Quitar «" + s[1] + "»", false, () -> { Avisos.seguir(this, s[0], s[1], 0, false); toast("Ya no te aviso de " + s[1]); }));
+        sheet("Avisos de capítulos nuevos", it);
+    }
+
     /** Celular: los ajustes de toda la app, desde el engranaje de la portada. */
     void ajustes() {
         List<Item> it = new ArrayList<>();
@@ -2754,6 +2760,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
         }));
         it.add(new Item("Abrir un enlace", false, this::askLink));
         it.add(new Item("Fuente de películas y series", false, () -> { catalog.open(false); catalog.settings(); }));
+        int av = Avisos.cuantas(this);
+        if (av > 0) it.add(new Item("Avisos de capítulos nuevos: " + av + (av == 1 ? " serie" : " series"), false, this::ajustesAvisos));
         it.add(new Item("Monitor de FPS y cortes: " + (mon ? "activado" : "apagado"), mon, () -> { prefs.edit().putBoolean("monitor", !mon).apply(); h.post(fpsTick); }));
         it.add(new Item("Borrar la caché de videos (" + size(Media.used()) + ")", false, () -> { Media.clear(); toast("Caché borrada"); }));
         sheet("Ajustes", it);
@@ -2942,7 +2950,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         buttons = new LinearLayout(this);
         buttons.setGravity(Gravity.CENTER_VERTICAL);
         buttons.setPadding(dp(6), dp(10), dp(6), dp(8));
-        bFirst = button(Ui.Icon.LIST, "Capítulos", this::menuCapitulos); addBtn(bFirst);
+        bFirst = button(Ui.Icon.LIST, "Capítulos", () -> { if (chPlaying != null) reopenBrowser(); else menuCapitulos(); }); addBtn(bFirst);
         addBtn(button(Ui.Icon.SUBS, "Idioma", this::menuLang));
         bSpeed = button(Ui.Icon.SPEED, "Velocidad", this::menuSpeed); addBtn(bSpeed);
         bOpening = button(Ui.Icon.NEXT, "Opening", this::menuSaltar); addBtn(bOpening);
@@ -4583,10 +4591,10 @@ public class PlayerActivity extends Activity implements Player.Listener {
         mState.setText(failed ? "Error" : !playing ? "En pausa" : live ? "En vivo" : "Reproduciendo");
         mState.setBackground(box(failed || (live && playing) ? RED : playing ? GREEN : PEACH, 14));
         bLive.setVisibility(live ? View.VISIBLE : View.GONE);
-        bChan.setVisibility(chPlaying != null ? View.VISIBLE : View.GONE);
+        bChan.setVisibility(View.GONE);   // con un canal puesto, «Canales» es el primer botón
         bSpeed.setVisibility(live ? View.GONE : View.VISIBLE);
         bOpening.setVisibility(webVideo != null ? View.VISIBLE : View.GONE);
-        bFirst.setText(chPlaying != null ? "Lista" : webVideo != null ? "Capítulos" : "Lista");
+        bFirst.setText(chPlaying != null ? "Canales" : webVideo != null ? "Capítulos" : "Lista");
         bar.setVisibility(player.isCurrentMediaItemSeekable() || !live ? View.VISIBLE : View.INVISIBLE);
         float sp = player.getPlaybackParameters().speed;
         bSpeed.setText(Math.abs(sp - 1f) < 0.01f ? "Velocidad" : ("Velocidad " + sp + "x").replace(".0x", "x"));

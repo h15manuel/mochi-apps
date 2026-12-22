@@ -35,6 +35,12 @@ public class Avisos extends JobService {
 
     static boolean sigue(Context c, String slug) { return todas(c).has(slug); }
     static int cuantas(Context c) { return todas(c).length(); }
+    /** Series con aviso: {clave, título}. Sin red: sirve para quitarlas aunque el sitio ya no las tenga. */
+    static List<String[]> lista(Context c) {
+        List<String[]> l = new java.util.ArrayList<>(); JSONObject o = todas(c);
+        for (Iterator<String> it = o.keys(); it.hasNext();) { String k = it.next(); JSONObject s = o.optJSONObject(k); l.add(new String[] { k, s == null ? k : s.optString("t", k) }); }
+        return l;
+    }
 
     static synchronized void seguir(Context c, String slug, String titulo, double ultimo, boolean on) {
         JSONObject o = todas(c);
