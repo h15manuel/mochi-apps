@@ -11,7 +11,7 @@
 >   Sigue en el mismo punto y recuerda tu elección; si un capítulo no está doblado, avisa y va subtitulado. (↓ ya no atrasa 60 s.)
 > - **Monitor de FPS y cortes** (Ajustes u Opciones): cuántas veces se detuvo a cargar y por cuánto tiempo, sin contar el
 >   arranque ni los saltos. En BingeAPI solo cortes: el sitio no deja leer los FPS.
-> - Si BingeAPI no parte en 25 s, se explica y se ofrece **«Otro servidor»**.
+> - Si BingeAPI no parte en 25 s o no tiene el título, se explica y se ofrece **«Otro servidor»**.
 > - BingeAPI sigue en el mismo punto al cambiar servidor o subtítulos (el sitio a veces volvía al inicio).
 > - El reproductor web ya no escribe en el archivo de ajustes de la app (podía pisar historial y listas).
 > - Por IA (Mochi Puente) no hay herramientas nuevas: la fuente se elige en la tele.

@@ -210,7 +210,7 @@ public final class EmbedActivity extends Activity {
         LinearLayout er = new LinearLayout(this);
         er.addView(button(Ui.Icon.REFRESH, "Reintentar", () -> { errorBox.setVisibility(View.GONE); loadHost(); }, Ui.PRIMARY, Ui.ON_PRIMARY));
         er.addView(button(null, "Otro servidor", this::otroServidor, Ui.SURFACE_HIGHEST, Ui.ON_SURFACE), conMargen());
-        er.addView(button(null, "Ver la página", () -> { errorBox.setVisibility(View.GONE); web.requestFocus(); }, Ui.SURFACE_HIGHEST, Ui.ON_SURFACE), conMargen());
+        er.addView(button(null, "Ver la página", () -> { if (!playerReady) avisa(false); errorBox.setVisibility(View.GONE); web.requestFocus(); }, Ui.SURFACE_HIGHEST, Ui.ON_SURFACE), conMargen());
         TextView back = button(Ui.Icon.BACK, "Volver", this::finish, Ui.SECONDARY_CONTAINER, Ui.ON_SECONDARY_CONTAINER);
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2); bp.leftMargin = dp(12);
         er.addView(back, bp);
@@ -409,8 +409,13 @@ public final class EmbedActivity extends Activity {
         if (Math.abs(posSec - r) > 5 && command("seek", r)) { cortes.salto(); posSec = r; }
     }
 
+    /** El sitio manda eventos en esta tele (se vio al menos una vez). Archivo propio de este proceso. */
+    boolean avisa() { return getSharedPreferences("web", 0).getBoolean("binge_ev", false); }
+    void avisa(boolean si) { if (avisa() != si) getSharedPreferences("web", 0).edit().putBoolean("binge_ev", si).apply(); }
+
     /** El video avanza: si estaba el aviso de «no partió», sobra. */
     void avanza() {
+        if (!partioCarga) avisa(true);
         partioCarga = true;
         if (avisoNoParte) { avisoNoParte = false; errorBox.setVisibility(View.GONE); web.requestFocus(); }
     }
@@ -436,7 +441,8 @@ public final class EmbedActivity extends Activity {
     /** Pasaron 25 s y no hay video: se explica y se ofrece otro servidor, en vez de dejar la pantalla del sitio. */
     final Runnable noParte = () -> {
         if (web == null || partioCarga || errorBox.getVisibility() == View.VISIBLE || optsBox.getVisibility() == View.VISIBLE) return;
-        if (!playerReady) { flash("¿No parte? Mantén OK y ↓ para otras opciones"); return; }   // sin eventos no se sabe si el video anda: no se tapa
+        // sin eventos no se sabe si el video anda: solo se tapa si en esta tele el sitio ya los mandó (un título que no tiene no manda ninguno)
+        if (!playerReady && !avisa()) { flash("¿No parte? Atrás para volver y probar otra fuente"); return; }
         avisoNoParte = true;
         showError("BingeAPI no partió. Puede que el servidor esté lento o no tenga este título: prueba otro servidor, u otra fuente desde la ficha.");
     };
