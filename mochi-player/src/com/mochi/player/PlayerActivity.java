@@ -2695,6 +2695,15 @@ public class PlayerActivity extends Activity implements Player.Listener {
         int de = Math.max(0, chIdx - 40), a = Math.min(chPlaying.size(), chIdx + 80);
         final List<Iptv.Ch> set = chPlaying;
         for (int i = de; i < a; i++) canalItem(it, set, set.get(i));
+        final Iptv.Ch yo = playingCh;
+        if (set.size() < 12 && yo != null && yo.list != null) {   // abierto desde «Recientes» o favoritos: también los de su grupo
+            final List<Iptv.Ch> gr = new ArrayList<>();
+            for (Iptv.Ch c : cachedList(yo.list)) if (String.valueOf(c.group).equals(String.valueOf(yo.group)) && !dead(c)) gr.add(c);
+            if (gr.size() > 1) {
+                it.add(new Item(String.valueOf(yo.group).toUpperCase(new Locale("es")), false, null));
+                for (int i = 0; i < gr.size() && i < 80; i++) if (!gr.get(i).url.equals(url)) canalItem(it, gr, gr.get(i));
+            }
+        }
         showPanel("Canales", it);
     }
     private void canalItem(List<Item> it, final List<Iptv.Ch> set, final Iptv.Ch c) {
@@ -4050,7 +4059,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         ImageView iv = new ImageView(this); iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
         Bitmap b = shot(u); if (b != null) iv.setImageBitmap(b);
         f.addView(iv, new FrameLayout.LayoutParams(-1, -1));
-        View v = new View(this); v.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[] { 0xF2000000, 0x59000000, 0x1A000000 }));
+        View v = new View(this); v.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[] { 0xF5000000, 0x99000000, 0x1A000000 }));
         f.addView(v, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setPadding(dp(18), 0, dp(18), dp(18));
         TextView n = label(t, 20, TEXT); n.setTypeface(monoB); n.setMaxLines(2); n.setEllipsize(TextUtils.TruncateAt.END); c.addView(n);
