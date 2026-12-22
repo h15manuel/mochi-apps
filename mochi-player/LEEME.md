@@ -1,5 +1,16 @@
 # Mochi Player — reproductor de streams para la tele (com.mochi.player)
 
+> **4.5 (22/12/2026) — AnimeAV1 y enlaces HLS dentro de páginas:**
+> - Abre `animeav1.com/media/<nombre>/<número>` y `player.zilla-networks.com/m3u8/<id>`: parte solo, en pantalla completa y con
+>   el título sacado del enlace («Psyren · 9»). El `.m3u8` que pide la página se ve en una página mínima propia dentro del
+>   navegador de Mochi (`WebVideoActivity`); si falla, vuelve al reproductor del sitio, manejado con teclado (TAB, ESPACIO, flechas).
+>   No copia cookies ni cambia el navegador. Corrige las barras duplicadas que impedían abrir enlaces directos desde la 4.4.
+> - Control: OK pausa, ←/→ 10 s, ↑/↓ 60 s, MENÚ muestra el monitor de FPS. En una página: mantener OK alterna el puntero.
+> - **Monitor de FPS** (Películas y series → Ajustes): FPS, resolución, cuadros perdidos y buffer.
+> - **Páginas web · video en Mochi Player** (mismos Ajustes): según la red, siempre o nunca.
+> - La clave de TMDB viene al compilar (secreto `TMDB_API_KEY`): ya no se pide, y la portada también la usa.
+> - En AnimeAV1 y zilla ya no vale el aviso de la 4.2 sobre Cloudflare.
+
 > **4.2 (22/12/2026, revisión de seguridad):** se ofrece para enlaces HLS sin extensión (`…/m3u8/<código>`, `…/hls/…`);
 > un enlace que falla ya no se guarda como «lista de canales» basura; dentro de las listas solo se aceptan direcciones de red
 > (nada de `file://` ni `content://`). Ojo: algunos sitios (p. ej. player.zilla-networks.com) protegen los segmentos con un

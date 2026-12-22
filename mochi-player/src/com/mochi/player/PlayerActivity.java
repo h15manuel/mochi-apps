@@ -388,6 +388,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (t == null || t.isEmpty()) title = videoName(u, title);
         }
         titleView.setText(title);
+        // 4.5: sitios que solo abren en un navegador: directo ahí, sin el intento que siempre falla
+        if (u.startsWith("https://") && WebVideoActivity.soloNavegador(Uri.parse(u).getHost())) { abrirEnNavegador(!WebVideoActivity.esStream(Uri.parse(u))); return; }
         status("Abriendo…", true);
         final String u0 = u, hint = mimeHint;
         final Map<String, String> h0 = new HashMap<>(hd);
@@ -396,6 +398,14 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (k == IPTV) { loadList(u0, h0, s); return; }
             h.post(() -> { if (s == session) { kind = k; startPlayer(); } });
         }, "detect").start();
+    }
+
+    /** AnimeAV1: el enlace ya dice todo: /media/<nombre>/<número> → «Psyren · 9». null si no es de ahí. */
+    static String tituloAv1(String u) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("https://(?:www\\.)?animeav1\\.com/media/([a-z0-9-]+)/(\\d+(?:\\.\\d+)?)/?(?:[?#].*)?", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(u == null ? "" : u.trim());
+        if (!m.matches()) return null;
+        String n = m.group(1).replace('-', ' ').trim();
+        return n.isEmpty() ? null : Character.toUpperCase(n.charAt(0)) + n.substring(1) + " · " + m.group(2);
     }
 
     static String niceName(String u) {
@@ -654,17 +664,60 @@ public class PlayerActivity extends Activity implements Player.Listener {
         catch (Exception e) { return true; }
     }
 
+    // ---- 4.5: monitor de FPS (Películas y series → Ajustes; en el navegador también con MENÚ)
+    private TextView fpsView;
+    private long fpsAntes, fpsHora;
+    private androidx.media3.exoplayer.DecoderCounters fpsDe;
+    final Runnable fpsTick = new Runnable() { @Override public void run() {
+        h.removeCallbacks(this);
+        if (isFinishing() || isDestroyed()) return;
+        boolean on = prefs.getBoolean("monitor", false);
+        androidx.media3.exoplayer.DecoderCounters c = on && player != null && url != null ? player.getVideoDecoderCounters() : null;
+        Format v = c == null ? null : player.getVideoFormat();
+        if (v == null) { if (fpsView != null) fpsView.setVisibility(View.GONE); fpsDe = null; }
+        else {
+            c.ensureUpdated();
+            long t = android.os.SystemClock.uptimeMillis();
+            double f = c != fpsDe || t <= fpsHora ? 0 : (c.renderedOutputBufferCount - fpsAntes) * 1000.0 / (t - fpsHora);
+            fpsDe = c; fpsAntes = c.renderedOutputBufferCount; fpsHora = t;
+            if (fpsView == null) { fpsView = vistaMonitor(PlayerActivity.this); root.addView(fpsView); }
+            fpsView.setVisibility(View.VISIBLE);
+            fpsView.setText(textoMonitor(f, (long) c.renderedOutputBufferCount + c.droppedBufferCount, c.droppedBufferCount, v.width, v.height,
+                    player.getTotalBufferedDuration() / 1000.0, !player.isPlaying()));
+        }
+        if (on) h.postDelayed(this, 1000);
+    } };
+
+    static TextView vistaMonitor(android.content.Context c) {
+        float d = c.getResources().getDisplayMetrics().density;
+        TextView t = new TextView(c);
+        t.setTextColor(0xFFFFFFFF); t.setTextSize(13); t.setTypeface(android.graphics.Typeface.MONOSPACE);
+        t.setBackgroundColor(0xB0000000);
+        t.setPadding(Math.round(8 * d), Math.round(5 * d), Math.round(8 * d), Math.round(5 * d));
+        t.setFocusable(false);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP | android.view.Gravity.START);
+        lp.setMargins(Math.round(24 * d), Math.round(16 * d), 0, 0);
+        t.setLayoutParams(lp);
+        return t;
+    }
+
+    static String textoMonitor(double fps, long total, long perdidos, int w, int alto, double buffer, boolean pausa) {
+        return String.format(Locale.US, "%s · %d×%d\nPerdidos: %d de %d (%.1f%%)%s",
+                pausa ? "En pausa" : String.format(Locale.US, "%.0f FPS", fps), w, alto, perdidos, total, total == 0 ? 0 : perdidos * 100.0 / total,
+                buffer < 0 ? "" : String.format(Locale.US, "\nBuffer: %.0f s", buffer));
+    }
+
     void abrirEnNavegador(boolean pagina) {
         final String u0 = url, t0 = title;
         stopPlayback(false); showHome();
-        startActivity(new Intent(this, WebVideoActivity.class).putExtra("url", u0).putExtra("title", t0).putExtra("pagina", pagina).putExtra("extraer", extraerOn()));
+        startActivity(new Intent(this, WebVideoActivity.class).putExtra("url", u0).putExtra("title", t0).putExtra("pagina", pagina).putExtra("extraer", extraerOn()).putExtra("monitor", prefs.getBoolean("monitor", false)));
     }
 
     /** Abre una página en el navegador de Mochi. sinNativo: no volver a probar el reproductor nativo (ya falló con Cloudflare). */
     void abrirPagina(String pag, String t0, boolean sinNativo) {
         stopPlayback(false); showHome();
         startActivity(new Intent(this, WebVideoActivity.class).putExtra("url", pag).putExtra("title", t0)
-                .putExtra("pagina", true).putExtra("sin_nativo", sinNativo).putExtra("extraer", extraerOn()));
+                .putExtra("pagina", true).putExtra("sin_nativo", sinNativo).putExtra("extraer", extraerOn()).putExtra("monitor", prefs.getBoolean("monitor", false)));
     }
 
     static boolean esCloudflare(PlaybackException e) {
@@ -1773,6 +1826,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
         JSONObject e = queue.get(i);
         String t = e.optString("t", "");
         if (!t.isEmpty()) return t;
+        String av1 = tituloAv1(e.optString("u"));
+        if (av1 != null) return av1;
         String n = niceName(e.optString("u"));
         return queue.size() > 1 || !n.contains(".") || n.matches("[a-z0-9.-]+\\.[a-z]{2,}") ? "Capítulo " + (i + 1) : n;
     }
@@ -2346,6 +2401,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         airi.bringToFront();
         loadQueue();
         setContentView(root);
+        h.post(fpsTick);
     }
 
     void addBtn(View v) {

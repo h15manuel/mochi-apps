@@ -844,6 +844,12 @@ final class CatalogScreen {
         it.add(new PlayerActivity.Item("🗣  PlayLatin · audio: " + PlayLatin.langName(lang()), false, this::pickLang));
         it.add(new PlayerActivity.Item("💬  BingeAPI · subtítulos en español: " + (subsOn() ? "activado" : "desactivado"), subsOn(), this::toggleSubs));
         it.add(new PlayerActivity.Item("🖥  BingeAPI · " + serverText(), false, this::pickServer));
+        final boolean mon = a.prefs.getBoolean("monitor", false);
+        it.add(new PlayerActivity.Item("📊  Monitor de FPS: " + (mon ? "activado" : "apagado"), mon, () -> {
+            a.prefs.edit().putBoolean("monitor", !mon).apply();
+            a.h.post(a.fpsTick);
+            a.toast(mon ? "Monitor de FPS apagado" : "Verás FPS, cuadros perdidos y buffer sobre el video");
+        }));
         final String ex = a.prefs.getString("extraer", "auto");
         it.add(new PlayerActivity.Item("🎞  Páginas web · video en Mochi Player: " + ("si".equals(ex) ? "siempre" : "no".equals(ex) ? "nunca" : "según la red"), false, () -> {
             String n = "auto".equals(ex) ? "si" : "si".equals(ex) ? "no" : "auto";

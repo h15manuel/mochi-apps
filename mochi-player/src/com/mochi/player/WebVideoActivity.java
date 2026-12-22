@@ -30,7 +30,14 @@ import org.json.JSONObject;
 public class WebVideoActivity extends Activity {
     private WebView web;
     private String video, host, titulo;
-    private boolean enVideo, pagina, sinNativo;
+    private volatile boolean enVideo, pagina, sinNativo;
+    // 4.5: «directo»: el .m3u8 que pidió la página se ve en nuestra página mínima, dentro del mismo navegador. Si falla, se vuelve a la página.
+    private volatile boolean yaDirecto;
+    private String paginaUrl;
+    private boolean avanzo, monitor;
+    private int esperas;
+    private android.widget.TextView fps;
+    private long cuadrosAntes = -1, horaAntes;
     private volatile boolean yaProbado;   // se lee y escribe fuera del hilo principal (shouldInterceptRequest)
     private boolean extraer = true;    // 4.5: ¿intentar sacar el stream de la página para el reproductor nativo? (apagable)
     private boolean videoAlcanzable;   // en modo página: ¿hay un <video> del mismo origen que puedo controlar por JS?
@@ -98,7 +105,12 @@ public class WebVideoActivity extends Activity {
                 // 4.5: en modo página, si veo el stream real que carga el reproductor del sitio, lo mando a NUESTRO reproductor.
                 // Pero NO en sitios que protegen los segmentos con Cloudflare (p. ej. AnimeAV1): ahí el nativo da 403 y solo
                 // provoca rebotes; mejor quedarse en el navegador. Se puede apagar del todo con el interruptor «extraer».
-                if (pagina && extraer && !soloNavegador(host) && !sinNativo && !yaProbado && esStream(x)) olfateado(x, r.getRequestHeaders());
+                if (pagina && !yaDirecto && esStream(x) && (!extraer || sinNativo || soloNavegador(host) || soloNavegador(h))) {
+                    yaDirecto = true;
+                    runOnUiThread(() -> directo(x));
+                    return null;
+                }
+                if (pagina && extraer && !soloNavegador(h) && !soloNavegador(host) && !sinNativo && !yaProbado && esStream(x)) olfateado(x, r.getRequestHeaders());
                 return null;
             }
             @Override public void onPageFinished(WebView v, String url) {
@@ -121,7 +133,7 @@ public class WebVideoActivity extends Activity {
         });
         web.setWebChromeClient(new WebChromeClient() {
             @Override public void onReceivedTitle(WebView v, String t) {
-                if (enVideo && "MOCHI_ERR".equals(t)) { aviso("Ni el navegador pudo abrir este video"); finish(); }
+                if (enVideo && "MOCHI_ERR".equals(t)) fallo();
             }
             // el reproductor de la página pide pantalla completa
             @Override public void onShowCustomView(View view, CustomViewCallback cb) {
@@ -147,21 +159,74 @@ public class WebVideoActivity extends Activity {
         puntero = new EmbedActivity.Pointer(this);
         raiz.addView(puntero, new android.widget.FrameLayout.LayoutParams(dp(26), dp(26)));
         puntero.setVisibility(pagina ? View.VISIBLE : View.GONE);
-        if (pagina) ponerTapa();
+        monitor = getIntent().getBooleanExtra("monitor", false);
+        ponerTapa();
         setContentView(raiz);
         raiz.post(() -> { px = raiz.getWidth() / 2f; py = raiz.getHeight() / 2f; moverPuntero(0, 0, 0); });
         web.requestFocus(View.FOCUS_DOWN);
-        if (!pagina) aviso("Abriendo en el navegador de Mochi…");
         if (pagina) web.loadUrl(video);   // la página tal cual, como en Chrome
         else web.loadUrl("https://" + host + "/");   // primero el sitio: Cloudflare revisa al navegador
     }
 
+    /** La página pidió su lista HLS: se ve en nuestra página mínima, sin la web, su publicidad ni su reproductor detrás. */
+    private void directo(Uri x) {
+        if (web == null || !pagina) return;
+        paginaUrl = video;
+        pagina = false; teclado = false; videoAlcanzable = false;
+        h.removeCallbacks(partir);
+        puntero.setVisibility(View.GONE);
+        salirDeCompleta();
+        video = x.toString();
+        host = x.getHost().toLowerCase(java.util.Locale.ROOT);
+        mostrarVideo();
+    }
+
+    /** El video directo no anduvo: si venía de una página, se vuelve a ella (con su propio reproductor). */
+    private void fallo() {
+        h.removeCallbacks(vigilar);
+        if (paginaUrl == null) { aviso("Ni el navegador pudo abrir este video"); finish(); return; }
+        video = paginaUrl; paginaUrl = null;
+        host = Uri.parse(video).getHost().toLowerCase(java.util.Locale.ROOT);
+        enVideo = false; pagina = true; conFoco = false; partio = false;
+        if (fps != null) fps.setVisibility(View.GONE);
+        ponerTapa();
+        web.loadUrl(video);
+    }
+
+    /** Cada segundo: ¿ya parte? (quita la carga), ¿quedó pegado al empezar? (vuelve a la página), y el monitor de FPS. */
+    private final Runnable vigilar = new Runnable() { @Override public void run() {
+        if (web == null || !enVideo) return;
+        web.evaluateJavascript("(function(){var v=document.getElementById('v');if(!v)return null;var q=v.getVideoPlaybackQuality(),b=v.buffered,e=0;"
+                + "for(var i=0;i<b.length;i++)if(b.start(i)<=v.currentTime+0.5)e=b.end(i);"
+                + "return [v.currentTime,q.totalVideoFrames,q.droppedVideoFrames,v.videoWidth,v.videoHeight,(v.duration&&e>=v.duration-1?-1:Math.max(0,e-v.currentTime)),v.paused?1:0]})()", r -> {
+            if (web == null || !enVideo) return;
+            try {
+                org.json.JSONArray a = new org.json.JSONArray(r);
+                if (a.getDouble(0) > 0 && !avanzo) { avanzo = true; quitarTapa(); }
+                pintarMonitor(a);
+            } catch (Exception ignored) { }
+            if (!avanzo && ++esperas > 20) { fallo(); return; }
+            h.removeCallbacks(this); h.postDelayed(this, 1000);
+        });
+    } };
+
+    private void pintarMonitor(org.json.JSONArray a) throws org.json.JSONException {
+        long ahora = android.os.SystemClock.uptimeMillis(), total = a.getLong(1), perdidos = a.getLong(2), vistos = total - perdidos;
+        double f = cuadrosAntes < 0 || ahora <= horaAntes ? 0 : (vistos - cuadrosAntes) * 1000.0 / (ahora - horaAntes);
+        cuadrosAntes = vistos; horaAntes = ahora;
+        if (!monitor) { if (fps != null) fps.setVisibility(View.GONE); return; }
+        if (fps == null) { fps = PlayerActivity.vistaMonitor(this); raiz.addView(fps); }
+        fps.setVisibility(View.VISIBLE);
+        fps.setText(PlayerActivity.textoMonitor(f, total, perdidos, a.getInt(3), a.getInt(4), a.getDouble(5), a.getInt(6) == 1));
+    }
+
     private void mostrarVideo() {
-        enVideo = true;
+        enVideo = true; avanzo = false; esperas = 0; cuadrosAntes = -1;
+        h.removeCallbacks(vigilar); h.postDelayed(vigilar, 1000);
         String html = "<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
                 + "<title>" + esc(titulo == null ? "Mochi" : titulo) + "</title>"
                 + "<style>html,body{margin:0;height:100%;background:#000}video{width:100%;height:100%;object-fit:contain}</style></head>"
-                + "<body><video id=v autoplay playsinline controls src=" + JSONObject.quote(video).replace("<", "%3C") + "></video>"
+                + "<body><video id=v autoplay playsinline controls src=\"" + esc(video).replace("\"", "%22") + "\"></video>"
                 + "<script>var v=document.getElementById('v');v.onerror=function(){document.title='MOCHI_ERR'};v.play().catch(function(){});</script>"
                 + "</body></html>";
         web.loadDataWithBaseURL("https://" + host + "/", html, "text/html", "utf-8", null);
@@ -350,13 +415,14 @@ public class WebVideoActivity extends Activity {
     }
 
     private void ponerTapa() {
+        if (tapa != null) return;
         android.widget.LinearLayout l = new android.widget.LinearLayout(this);
         l.setOrientation(android.widget.LinearLayout.VERTICAL);
         l.setGravity(android.view.Gravity.CENTER);
         l.setBackgroundColor(Color.BLACK);
         l.addView(new android.widget.ProgressBar(this), dp(48), dp(48));
         android.widget.TextView t = new android.widget.TextView(this);
-        t.setText((titulo == null || titulo.isEmpty() ? "" : titulo + "\n") + "Cargando el capítulo…");
+        t.setText((titulo == null || titulo.isEmpty() ? "" : titulo + "\n") + "Cargando el video…");
         t.setTextColor(Color.WHITE); t.setTextSize(16); t.setGravity(android.view.Gravity.CENTER);
         t.setPadding(dp(24), dp(16), dp(24), 0);
         l.addView(t);
@@ -409,6 +475,10 @@ public class WebVideoActivity extends Activity {
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         if (pagina && web != null && teclaPagina(e)) return true;
+        if (enVideo && e.getKeyCode() == KeyEvent.KEYCODE_MENU) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) { monitor = !monitor; aviso(monitor ? "Monitor de FPS activado" : "Monitor de FPS apagado"); }
+            return true;
+        }
         if (enVideo && e.getAction() == KeyEvent.ACTION_DOWN) {
             switch (e.getKeyCode()) {
                 case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
