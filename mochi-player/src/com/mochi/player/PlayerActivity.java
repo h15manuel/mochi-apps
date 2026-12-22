@@ -203,6 +203,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         guia = new AiriGuia(this);   // antes que las pantallas: la de carga ya pregunta si va Airi
         buildUi();
         if (movil) { Movil.ventana(this); sesion = new Sesion(this); }
+        limpiarFotos();
         handleIntent(getIntent());
         h.post(tick);
     }
@@ -3707,6 +3708,18 @@ public class PlayerActivity extends Activity implements Player.Listener {
         return new File(d, Integer.toHexString(u.hashCode()) + ".jpg");
     }
 
+    /** Una vez: borra las fotos con ruido que dejaron las versiones anteriores en la tele. */
+    void limpiarFotos() {
+        if (prefs.getBoolean("fotos54", false)) return;
+        final File d = new File(getFilesDir(), "shots");
+        new Thread(() -> {
+            File[] l = d.listFiles();
+            if (l != null) for (File f : l) { Bitmap b = BitmapFactory.decodeFile(f.getPath()); if (b != null && Images.ruido(b)) f.delete(); }
+            prefs.edit().putBoolean("fotos54", true).apply();
+            h.post(() -> { if (home != null && home.getVisibility() == View.VISIBLE && tab == 2) fillHome(false); });
+        }, "limpiar-fotos").start();
+    }
+
     Bitmap shot(String u) {
         File f = shotFile(u);
         if (!f.exists()) f = thumbFile(u);
@@ -3726,7 +3739,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     /** Nombre para mostrar de un video: serie y capítulo si se sabe; si no, su título. */
     String videoName(String u, String fallback) {
-        if (FuenteWeb.de(u) != null && fallback != null && !fallback.isEmpty()) return fallback;   // 5.0: el sitio ya dice serie y capítulo
+        if (FuenteWeb.de(u) != null && fallback != null && !fallback.isEmpty()) return FuenteWeb.titulo(u, fallback);   // 5.0: el sitio ya dice serie y capítulo
         JSONObject m = meta(u);
         String s = m.optString("s", "");
         if (!s.isEmpty()) return s + (m.optInt("e", 0) > 0 ? " · Cap. " + m.optInt("e") : "");

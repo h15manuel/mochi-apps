@@ -108,7 +108,7 @@ final class AiriGuia {
 
     /** Una tarjeta de «Seguir viendo» en limpio; null si no es de un sitio con series. */
     private static AiriSabe.Serie serie(JSONObject o, JSONObject notas, List<FuenteWeb.Serie> nuevos) {
-        String u = o.optString("u"), t = o.optString("t"); FuenteWeb f = FuenteWeb.de(u);
+        String u = o.optString("u"), t = FuenteWeb.titulo(u, o.optString("t")); FuenteWeb f = FuenteWeb.de(u);
         if (f == null) return null;
         AiriSabe.Serie s = new AiriSabe.Serie();
         s.clave = FuenteWeb.serieDe(u);

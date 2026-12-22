@@ -14,7 +14,7 @@ vivo(){ [ -n "$(s pidof $P)" ] && echo vivo || echo CAIDO; }
 if [ "$T" = telefono ] && [ -f viejo.apk ]; then
   adb root >/dev/null 2>&1; sleep 3; adb wait-for-device; adb install -r viejo.apk >/dev/null; s am start -n $P/.PlayerActivity >/dev/null; sleep 8
   abre $AV1; sleep 14; for i in 1 2 3 4 5 6; do s input keyevent KEYCODE_MEDIA_FAST_FORWARD; sleep 0.4; done; sleep 4; di "5.1.1, cap. 5 en: $(pos)"; k KEYCODE_MEDIA_PAUSE; sleep 2; k KEYCODE_HOME; sleep 2; s am force-stop $P
-  hist(){ s "grep -oE 'name=.recents.>.{0,260}' /data/data/$P/shared_prefs/p.xml" | sed 's/&quot;//g' | cut -c1-200; }   # lo que se estaba viendo, tal cual quedó guardado
+  hist(){ s "grep -oE 'name=.recents.>.{0,200}' /data/data/$P/shared_prefs/p.xml" | sed 's/&quot;//g' | cut -c1-200; }   # lo que se estaba viendo, tal cual quedó guardado
   # toca «Seguir» donde esté en la pantalla (sin él no hay medición que valga)
   seguir(){ s uiautomator dump /sdcard/v.xml >/dev/null 2>&1; local b=$(s cat /sdcard/v.xml | grep -oE 'text="Seguir"[^>]*bounds="[^"]*"' | grep -oE '[0-9]+' | tail -4 | tr '\n' ' '); set -- $b; [ $# = 4 ] || { di "«Seguir» NO está en la pantalla"; return 1; }; s logcat -c; s input tap $((($1+$3)/2)) $((($2+$4)/2)); }
   di "historial en la 5.1.1: $(hist)"

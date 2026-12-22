@@ -87,6 +87,13 @@ abstract class FuenteWeb {
         return Character.toUpperCase(n.charAt(0)) + n.substring(1) + " · " + numero(f.capituloDelEnlace(url));
     }
 
+    /** El título guardado, o el que dice el enlace si quedó genérico: antes de la 5.0 todos se llamaban «Capítulo 1». */
+    static String titulo(String url, String guardado) {
+        if (guardado != null && !guardado.isEmpty() && !guardado.matches("Capítulo \\d+")) return guardado;
+        String t = tituloDe(url);
+        return t == null ? guardado : t;
+    }
+
     // ---------------------------------------------------------------- todas las fuentes a la vez
 
     static String enlace(String clave, double n) { FuenteWeb f = deClave(clave); return f == null ? null : f.pagina(nombreDe(clave), n); }
