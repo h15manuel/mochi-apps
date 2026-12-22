@@ -55,8 +55,10 @@ const paraParlante = (songs) => songs.filter((c) => c && c.id).map((c) => ({ id:
 async function cargar(ctx, a, songs, empezar = 0) {
   if (!songs.length) throw new Error("No hay canciones para poner.");
   const r = await ctx.pedir("parlante", { accion: "cargar", canciones: paraParlante(songs).slice(0, 80), empezar, ...nombreDe(a) });
+  const bajo = r.silencio ? " Ojo: el parlante está en SILENCIO; dile a Nacho o usa volumen_parlante con silencio=false."
+    : (r.volumen === 0 ? " Ojo: el parlante está en volumen 0 % (no se escucha); dile a Nacho o súbelo con volumen_parlante." : "");
   return `Sonando en ${r.parlante || "el parlante"}: ${r.sonando || "?"}${r.artista ? " — " + r.artista : ""} (${r.formato || "?"}). ` +
-    `Cola de ${r.en_cola} canciones en el parlante (se termina de cargar en ~30 s): sigue sola y sus botones funcionan.`;
+    `Cola de ${r.en_cola} canciones en el parlante (se termina de cargar en ~30 s): sigue sola y sus botones funcionan.` + bajo;
 }
 
 async function conRadio(songs, max = 60) {

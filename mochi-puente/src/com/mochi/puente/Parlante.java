@@ -142,7 +142,10 @@ final class Parlante {
                 List<Cancion> resto = new ArrayList<>(l.subList(primera + 1, l.size()));
                 if (!resto.isEmpty()) agregarEnFondo(c, nombre, resto, gen);
                 Registro.anotar("Parlante: cola de " + (l.size() - primera) + " canciones");
-                return new JSONObject().put("sonando", s.titulo).put("artista", s.artista).put("estado", estado)
+                // 1.7.2: si el parlante está en 0 % o en silencio, la IA lo avisa (si no, «suena» pero no se oye)
+                JSONObject vol = k.estadoReceptor().optJSONObject("volume");
+                return new JSONObject().put("volumen", vol == null ? -1 : Math.round(vol.optDouble("level") * 100))
+                    .put("silencio", vol != null && vol.optBoolean("muted")).put("sonando", s.titulo).put("artista", s.artista).put("estado", estado)
                     .put("formato", it.getJSONObject("media").getJSONObject("customData").optInt("itag") == 251 ? "Opus 160 kbps" : "AAC 128 kbps")
                     .put("en_cola", l.size() - primera).put("parlante", ultimo == null ? nombre : ultimo.nombre);
             }

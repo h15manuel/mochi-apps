@@ -104,6 +104,8 @@ Contexto para Claude Code: `claude-code/CLAUDE.md` (cópialo a `~/CLAUDE.md` en 
   arregla `worker/src/modulos/ytmusic.js`.
 
 ## Cambios
+- **1.7.2 + conector 1.8.1** (22/12/2026): si el parlante está en volumen 0 % o en silencio al poner música, la IA lo
+  avisa (antes decía «sonando» y no se oía nada).
 - **1.7.1** (21/12/2026): arreglos de la revisión del módulo Parlante (nunca repite una orden ya enviada; el plazo de
   respuesta se cumple aunque el parlante mande latidos; cargas que no se mezclan; direcciones de audio que duran la cola
   entera; solo IPs de la casa) y **pantalla plegable**: cada tarjeta se abre y cierra tocando su título, muestra un resumen

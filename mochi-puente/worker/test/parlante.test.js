@@ -24,6 +24,15 @@ test("musica_parlante con ids y radio=false: manda la cola con título, artista 
   assert.match(t, /Sonando en JBL/);
 });
 
+test("avisa si el parlante está en volumen 0 o en silencio", async () => {
+  let r = falso({ volumen: 0 });
+  assert.match(await parlante.usar("musica_parlante", { canciones: ["gh87sZtbYTA"], radio: false }, r.ctx), /volumen 0 %/);
+  r = falso({ silencio: true, volumen: 40 });
+  assert.match(await parlante.usar("musica_parlante", { canciones: ["gh87sZtbYTA"], radio: false }, r.ctx), /SILENCIO/);
+  r = falso({ volumen: 30 });
+  assert.doesNotMatch(await parlante.usar("musica_parlante", { canciones: ["gh87sZtbYTA"], radio: false }, r.ctx), /Ojo/);
+});
+
 test("controles y volumen: órdenes simples", async () => {
   const { ctx, pedidos } = falso();
   await parlante.usar("control_parlante", { accion: "siguiente" }, ctx);
