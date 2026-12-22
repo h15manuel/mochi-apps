@@ -1,5 +1,11 @@
 # Mochi Player — reproductor de streams para la tele y el celular (com.mochi.player)
 
+> **5.5 (22/12/2026) — una sola lógica de diseño:**
+> - Lo que sube al desplazarse se desvanece bajo la cabecera, sin la franja con corte duro que había en la tele, en todas las pantallas.
+> - Mismos radios, letras, foco, botones y separaciones en todas (reglas en la sección «Diseño»; componentes en `Ui`).
+> - Celular: sin franjas negras arriba y abajo; el contenido pasa por detrás de la hora.
+> - El globo de Airi elige el lugar donde no tape letras.
+>
 > **5.4 (22/12/2026) — Airi sabe lo que ves, y arreglos vistos en la TCL:**
 > - **Airi**: cuenta por dónde vas y cuánto te falta, explica las funciones nuevas sin repetirse, tiene modo normal, callada o apagada,
 >   looks de colores y versión chica en el celular (detalle en la sección «Airi»).
