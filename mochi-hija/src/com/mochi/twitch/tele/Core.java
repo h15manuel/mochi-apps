@@ -14,7 +14,7 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "3.10.0";
+    static final String VERSION = "3.11.0";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
     static final int PROTO = 21;
     final Store store;
@@ -1192,7 +1192,7 @@ final class Core {
                 throw new IllegalArgumentException("Solo enlaces https normales");
             a.put("url", uri.toString());
             String url = uri.toString();
-            String pkg = url.matches("(?i)^https://(www\\.)?kick\\.com/.*") ? device.kickPkg()
+            String pkg = Device.KICK_CANAL.matcher(url).matches() ? device.kickPkg()
                     : Device.TWITCH.equals(Device.appFor(url)) ? Device.TWITCH
                     : Device.appFor(url) == null && Device.red(url) ? PLAYER_PKG   // 3.11: solo redes conocidas, nunca un enlace cualquiera
                     : device.target(url);
@@ -1232,7 +1232,7 @@ final class Core {
             }
             if (name.equals("open_url")) {   // 3.11: la IA solo manda enlaces de apps o redes conocidas
                 String u = a.optString("url").trim();
-                if (Device.appFor(u) == null && !Device.red(u) && !u.matches("(?i)^https://(www\\.)?kick\\.com/[A-Za-z0-9_-]{2,40}/?"))
+                if (Device.appFor(u) == null && !Device.red(u) && !(u.startsWith("https://") && Device.KICK_CANAL.matcher(u).matches()))
                     throw new SecurityException("Mochi Puente no puede abrir ese enlace en la tele");
             }
             if (name.equals("key")) {   // 3.9: teclas de Puente con tope por tecla, ritmo y pantalla delicada
@@ -1481,7 +1481,7 @@ final class Core {
                 return new JSONObject().put("message", "⏰ Probando el despertador en la tele…");
             case "open_url": {
                 String url = a.optString("url").trim();
-                java.util.regex.Matcher km = java.util.regex.Pattern.compile("^https?://(?:www\\.)?kick\\.com/([A-Za-z0-9_-]{2,40})/?(?:[?#].*)?$").matcher(url);
+                java.util.regex.Matcher km = Device.KICK_CANAL.matcher(url);
                 if (km.find()) return action("open_kick", new JSONObject().put("channel", km.group(1)));
                 String app = Device.appFor(url);
                 if (app == null) {   // 3.11: sin app propia (Facebook, TikTok, Instagram, .m3u8, otras webs) → Mochi Player

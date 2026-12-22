@@ -75,6 +75,7 @@ public class PuenteProvider extends ContentProvider {
         if (h.equals("youtube.com") || h.endsWith(".youtube.com") || h.equals("youtu.be")) return "org.smarttube.stable";
         if (h.equals("pluto.tv") || h.endsWith(".pluto.tv")) return "tv.pluto.android";
         if (h.equals("t.me") || h.equals("telegram.me")) return "com.tmplayer";
+        if (h.startsWith("l.") || h.startsWith("lm.")) return null;   // «salidas» de Facebook e Instagram: llevan a otro sitio
         for (String d : REDES) if (h.equals(d) || h.endsWith("." + d)) return "com.mochi.player";   // 5.13: videos de redes
         return null;
     }

@@ -468,11 +468,14 @@ final class Device {
     /** 3.11: redes cuyos videos se ven en Mochi Player. Es también lo ÚNICO sin app propia que puede mandar la IA. */
     static final String[] REDES = {"facebook.com", "fb.watch", "tiktok.com", "instagram.com", "instagr.am",
             "x.com", "twitter.com", "vimeo.com", "dailymotion.com", "dai.ly", "streamable.com"};
+    /** Un canal de Kick: la misma regla para revisar y para abrir. */
+    static final java.util.regex.Pattern KICK_CANAL = java.util.regex.Pattern.compile("(?i)^https?://(?:www\\.)?kick\\.com/([A-Za-z0-9_-]{2,40})/?(?:[?#].*)?$");
     static boolean red(String url) {
         try {
             java.net.URI u = new java.net.URI(url);
             if (!"https".equalsIgnoreCase(u.getScheme()) || u.getHost() == null || u.getRawUserInfo() != null) return false;
             String h = u.getHost().toLowerCase(java.util.Locale.ROOT);
+            if (h.startsWith("l.") || h.startsWith("lm.") || "/l.php".equals(u.getPath())) return false;   // «salidas» de Facebook e Instagram: llevan a otro sitio
             for (String d : REDES) if (inDomain(h, d)) return true;
         } catch (Exception ignored) { }
         return false;
