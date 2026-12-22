@@ -187,8 +187,7 @@ final class CatalogScreen {
         grid.setClipToPadding(false);
         grid.setPadding(a.dp(4), a.dp(6), a.dp(4), a.dp(40));
         Ui.grilla(grid, true);
-        grid.setSelector(Ui.aro(Ui.R_CARD + 6));
-        grid.setDrawSelectorOnTop(true);
+        Ui.aro(grid, Ui.R_CARD + 6);
         adapter = new TitleAdapter();
         grid.setAdapter(adapter);
         grid.setOnItemClickListener((p, v, i, id) -> {
@@ -343,8 +342,7 @@ final class CatalogScreen {
         episodes.setClipToPadding(false);
         episodes.setPadding(a.dp(4), a.dp(4), a.dp(4), a.dp(30));
         Ui.grilla(episodes, false);
-        episodes.setSelector(Ui.aro(Ui.R_CARD + 6));
-        episodes.setDrawSelectorOnTop(true);
+        Ui.aro(episodes, Ui.R_CARD + 6);
         epAdapter = new EpAdapter();
         episodes.setAdapter(epAdapter);
         episodes.setOnItemClickListener((p, v, i, id) -> { if (current != null && i >= 0 && i < eps.size()) watch(current, eps.get(i)); });

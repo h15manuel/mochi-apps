@@ -80,10 +80,7 @@ final class AnimeScreen {
         grilla.setHorizontalSpacing(a.dp(a.movil ? 12 : 14)); grilla.setVerticalSpacing(a.dp(14));
         grilla.setVerticalScrollBarEnabled(false); grilla.setClipToPadding(false);
         Ui.grilla(grilla, false);
-        GradientDrawable aro = Ui.aro(Ui.R_CARD + 6);
-        if (a.movil) grilla.setSelector(new android.graphics.drawable.ColorDrawable(0)); else grilla.setSelector(aro);
-        grilla.setDrawSelectorOnTop(true);
-        if (!a.movil) { aro.setAlpha(0); grilla.setOnFocusChangeListener((v, f) -> { aro.setAlpha(f ? 255 : 0); grilla.invalidate(); }); }   // el aro solo con el foco adentro
+        if (a.movil) grilla.setSelector(new android.graphics.drawable.ColorDrawable(0)); else Ui.aro(grilla, Ui.R_CARD + 6);
         grilla.setAdapter(caps);
         grilla.setOnItemClickListener((p, v, i, id) -> ver(lista.get(i)));
         grilla.setOnItemLongClickListener((p, v, i, id) -> {

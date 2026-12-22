@@ -226,6 +226,15 @@ final class Ui {
         return g;
     }
 
+    /** Pone el aro en una grilla: solo se ve con el foco adentro (o al tocar), así nunca hay dos cosas marcadas a la vez. */
+    static void aro(android.widget.GridView g, float radio) {
+        android.graphics.drawable.StateListDrawable s = new android.graphics.drawable.StateListDrawable();
+        s.addState(new int[]{android.R.attr.state_focused}, aro(radio));
+        s.addState(new int[]{android.R.attr.state_pressed}, aro(radio));
+        s.addState(new int[0], new android.graphics.drawable.ColorDrawable(0));
+        g.setSelector(s); g.setDrawSelectorOnTop(true);
+    }
+
     /**
      * Lista de opciones dentro de una ventana o panel: se desvanece en los bordes, no pasa sobre el título, y la fila
      * elegida puede crecer sin que se le corten los costados. El padre de sv tiene que recortar (lo normal).

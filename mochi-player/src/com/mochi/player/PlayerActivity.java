@@ -1928,8 +1928,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         grid.setClipToPadding(false);
         grid.setPadding(dp(4), dp(6), dp(4), dp(40));
         Ui.grilla(grid, true);
-        grid.setSelector(Ui.aro(Ui.R_CARD));
-        grid.setDrawSelectorOnTop(true);
+        Ui.aro(grid, Ui.R_CARD);
         chanAdapter = new ChanAdapter();
         grid.setAdapter(chanAdapter);
         grid.setOnItemClickListener((p, v, i, id) -> playChannel(i));
