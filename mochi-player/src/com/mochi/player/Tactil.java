@@ -448,7 +448,7 @@ final class Tactil {
         @Override public boolean onDoubleTap(MotionEvent e) {
             a.h.removeCallbacks(mantener);
             int l = lado(e);
-            if (l == 0) a.togglePlay(); else if (!(l == sumaLado && SystemClock.uptimeMillis() < sumaHasta)) sumar(l);
+            if (l == 0) a.togglePlay(); else sumar(l);
             return true;
         }
         @Override public boolean onScroll(MotionEvent s, MotionEvent e, float dx, float dy) {

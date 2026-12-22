@@ -3352,6 +3352,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     /** Nombre para mostrar de un video: serie y capítulo si se sabe; si no, su título. */
     String videoName(String u, String fallback) {
+        if (FuenteWeb.de(u) != null && fallback != null && !fallback.isEmpty()) return fallback;   // 5.0: el sitio ya dice serie y capítulo
         JSONObject m = meta(u);
         String s = m.optString("s", "");
         if (!s.isEmpty()) return s + (m.optInt("e", 0) > 0 ? " · Cap. " + m.optInt("e") : "");
@@ -3380,6 +3381,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     /** Pregunta a trace.moe qué anime es (hasta 3 intentos por video). Corre fuera del hilo principal. */
     void identify(final String u, File f, final boolean asked) {
+        if (!asked && FuenteWeb.de(u) != null) return;   // ya se sabe qué es: no se le pregunta a nadie
         JSONObject m = meta(u);
         if (!asked && (!m.optString("s", "").isEmpty() || m.optInt("tries", 0) >= 3)) return;
         final JSONObject r = Ident.fromShot(f);
