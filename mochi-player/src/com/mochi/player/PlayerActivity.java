@@ -3115,6 +3115,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     static final int HEAD = 76;
     LinearLayout homeRows, rail;
     View engranaje;  // ajustes, arriba a la derecha (solo en el celular)
+    View veloInicio, veloCine;   // sombra bajo la barra de estado (solo en el celular)
     View homeCard;   // la hora y la marca, arriba a la derecha (solo en la tele)
     AlignScroll homeScroll;
     TextView clockView, pageTitle;
