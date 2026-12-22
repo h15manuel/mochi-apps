@@ -57,7 +57,11 @@ final class FuenteAv1 extends FuenteWeb {
         return v;
     }
 
-    static String enlace(String slug, double n) { return AnimeAv1.WEB + "/media/" + slug + "/" + (n == Math.rint(n) ? String.valueOf((long) n) : String.valueOf(n)); }
+    static String enlace(String slug, double n) { return AnimeAv1.WEB + "/media/" + slug + "/" + numero(n); }
+    @Override String capitulo(Video v, double n) {
+        Matcher m = PAGINA.matcher(v.pagina);
+        return m.matches() ? enlace(m.group(1), n) : null;
+    }
 
     /** Texto escapado de JavaScript a texto normal. */
     static String texto(String s) {

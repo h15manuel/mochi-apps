@@ -80,12 +80,13 @@ final class CineScreen {
         poster.setClipToOutline(true);
         poster.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(a.dp(170), a.dp(255));
-        pp.rightMargin = a.dp(30);
+        if (a.movil) { pp.width = a.dp(116); pp.height = a.dp(174); }
+        pp.rightMargin = a.dp(a.movil ? 16 : 30);
         top.addView(poster, pp);
         LinearLayout info = new LinearLayout(a);
         info.setOrientation(LinearLayout.VERTICAL);
         info.setClipChildren(false);
-        title = a.label("", 34, PlayerActivity.TEXT);
+        title = a.label("", a.movil ? 22 : 34, PlayerActivity.TEXT);
         title.setTypeface(a.monoB); title.setMaxLines(2); title.setEllipsize(TextUtils.TruncateAt.END);
         title.setLineSpacing(0, 0.92f);
         info.addView(title);
@@ -96,13 +97,13 @@ final class CineScreen {
         release.setPadding(0, a.dp(4), 0, 0);
         info.addView(release);
         synopsis = a.label("", 14, PlayerActivity.SUB);
-        synopsis.setMaxLines(4); synopsis.setEllipsize(TextUtils.TruncateAt.END);
+        synopsis.setMaxLines(a.movil ? 6 : 4); synopsis.setEllipsize(TextUtils.TruncateAt.END);
         synopsis.setLineSpacing(a.dp(3), 1f);
-        synopsis.setPadding(0, a.dp(12), a.dp(80), 0);
+        synopsis.setPadding(0, a.dp(12), a.dp(a.movil ? 0 : 80), 0);
         info.addView(synopsis);
         people = a.label("", 12, PlayerActivity.OVER);
         people.setMaxLines(2); people.setEllipsize(TextUtils.TruncateAt.END);
-        people.setPadding(0, a.dp(8), a.dp(80), 0);
+        people.setPadding(0, a.dp(8), a.dp(a.movil ? 0 : 80), 0);
         info.addView(people);
         actions = new LinearLayout(a);
         actions.setClipChildren(false);
@@ -111,7 +112,7 @@ final class CineScreen {
         actions.addView(trailerBtn);
         TextView back = a.button(Ui.Icon.BACK, "Volver", this::close);
         LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-2, -2); bl.leftMargin = a.dp(10);
-        actions.addView(back, bl);
+        if (!a.movil) actions.addView(back, bl);   // en el celular está el gesto Atrás
         info.addView(actions);
         top.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
         col.addView(top);
@@ -143,6 +144,11 @@ final class CineScreen {
         hs.setPadding(a.dp(2), a.dp(10), a.dp(60), a.dp(6));
         hs.addView(row);
         return hs;
+    }
+
+    void medidasMovil() {
+        if (content == null) return;
+        ((android.view.ViewGroup) content).getChildAt(0).setPadding(a.bL + a.dp(16), a.bT + a.dp(16), a.bR + a.dp(16), a.bB + a.dp(24));
     }
 
     private void buildQr() {

@@ -331,7 +331,9 @@ final class Ui {
         static final String HOME = "home", SEARCH = "search", TV = "tv", VIDEOS = "videos", ADD = "add", LIST = "list", STAR = "star",
                 SETTINGS = "settings", REFRESH = "refresh", KEY = "key", LINK = "link", PASTE = "paste", CLEAN = "clean", MOVIE = "movie",
                 FOLDER = "folder", PLAY = "play", INFO = "info", BACK = "back", SUBS = "subs", SPEED = "speed", FIT = "fit",
-                STORAGE = "storage", LIVE = "live", HD = "hd", TICKET = "ticket", QR = "qr", CHECK = "check", CHEVRON = "chevron";
+                STORAGE = "storage", LIVE = "live", HD = "hd", TICKET = "ticket", QR = "qr", CHECK = "check", CHEVRON = "chevron",
+                PAUSE = "pause", NEXT = "next", PREV = "prev", REW = "rew10", FWD = "fwd10", PIP = "pip", LOCK = "lock", ROTATE = "rotate", MORE = "more",
+                VOLUME = "volume", SUN = "sun", CLOSE = "close";
         private static final Map<String, Path[]> CACHE = new HashMap<>();
         /** Símbolos de texto que se dibujan como ícono vectorial. */
         private static final Map<String, String> ALIAS = new HashMap<>();
@@ -344,9 +346,9 @@ final class Ui {
 
         static boolean has(String name) { return name != null && (ALIAS.containsKey(name) || build(name) != null); }
 
-        final String name;
+        String name;
         private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG), fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path[] paths;
+        private Path[] paths;
 
         Icon(String name, int color) {
             this.name = ALIAS.containsKey(name) ? ALIAS.get(name) : name;
@@ -356,6 +358,8 @@ final class Ui {
             fill.setStyle(Paint.Style.FILL);
             setColor(color);
         }
+
+        void setName(String n) { name = ALIAS.containsKey(n) ? ALIAS.get(n) : n; paths = build(name); invalidateSelf(); }
 
         void setColor(int c) {
             if (stroke.getColor() == c) return;
@@ -493,6 +497,43 @@ final class Ui {
                 case CHEVRON:
                     poly(s, false, 9.5f, 6, 15.5f, 12, 9.5f, 18);
                     break;
+                case PAUSE:
+                    f.addRoundRect(new RectF(6, 4.5f, 10.2f, 19.5f), 1.4f, 1.4f, Path.Direction.CW); f.addRoundRect(new RectF(13.8f, 4.5f, 18, 19.5f), 1.4f, 1.4f, Path.Direction.CW);
+                    break;
+                case NEXT:
+                    poly(f, true, 5, 5, 15, 12, 5, 19); f.addRoundRect(new RectF(16.5f, 5, 19, 19), 1, 1, Path.Direction.CW);
+                    break;
+                case PREV:
+                    poly(f, true, 19, 5, 9, 12, 19, 19); f.addRoundRect(new RectF(5, 5, 7.5f, 19), 1, 1, Path.Direction.CW);
+                    break;
+                case REW:
+                    s.addArc(new RectF(4, 4.5f, 20, 20.5f), -100, -285); poly(s, false, 13.5f, 1.6f, 10, 4.6f, 13.2f, 7.8f);
+                    break;
+                case FWD:
+                    s.addArc(new RectF(4, 4.5f, 20, 20.5f), -80, 285); poly(s, false, 10.5f, 1.6f, 14, 4.6f, 10.8f, 7.8f);
+                    break;
+                case PIP:
+                    rr(s, 3, 5, 21, 19, 2.5f); f.addRoundRect(new RectF(11.5f, 11.5f, 18.5f, 16.5f), 1, 1, Path.Direction.CW);
+                    break;
+                case LOCK:
+                    rr(s, 5, 10.5f, 19, 20.5f, 2.5f); s.addArc(new RectF(8, 3.5f, 16, 11.5f), 180, 180); line(s, 8, 7.5f, 8, 10.5f); line(s, 16, 7.5f, 16, 10.5f);
+                    break;
+                case ROTATE:
+                    rr(s, 8, 5.5f, 16, 18.5f, 2); s.addArc(new RectF(2, 2, 22, 22), 200, 50); s.addArc(new RectF(2, 2, 22, 22), 20, 50);
+                    break;
+                case MORE:
+                    f.addCircle(12, 5.5f, 1.8f, Path.Direction.CW); f.addCircle(12, 12, 1.8f, Path.Direction.CW); f.addCircle(12, 18.5f, 1.8f, Path.Direction.CW);
+                    break;
+                case VOLUME:
+                    poly(f, true, 4, 9.5f, 7.5f, 9.5f, 12, 5.5f, 12, 18.5f, 7.5f, 14.5f, 4, 14.5f); s.addArc(new RectF(9, 7.5f, 18, 16.5f), -50, 100);
+                    break;
+                case SUN:
+                    s.addCircle(12, 12, 4, Path.Direction.CW);
+                    for (int i = 0; i < 8; i++) { double g = Math.toRadians(i * 45); line(s, 12 + (float) Math.cos(g) * 7, 12 + (float) Math.sin(g) * 7, 12 + (float) Math.cos(g) * 9.5f, 12 + (float) Math.sin(g) * 9.5f); }
+                    break;
+                case CLOSE:
+                    line(s, 6, 6, 18, 18); line(s, 18, 6, 6, 18);
+                    break;
                 default:
                     CACHE.put(n, null);
                     return null;
@@ -512,6 +553,24 @@ final class Ui {
             if (close) p.close();
         }
     }
+
+    /** Celular: fondo y respuesta al toque (se hunde un poco y vuelve con muelle). fondo 0 = sin fondo. */
+    static void presion(final View v, int fondo, float radio) {
+        GradientDrawable forma = box(0xFFFFFFFF, radio);
+        v.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33FFFFFF), fondo == 0 ? null : box(fondo, radio), forma));
+        v.setClickable(true); v.setFocusable(true);
+        hundir(v);
+    }
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    static void hundir(final View v) {
+        v.setOnTouchListener((x, e) -> {
+            int m = e.getActionMasked();
+            if (m == android.view.MotionEvent.ACTION_DOWN) v.animate().scaleX(0.95f).scaleY(0.95f).setStartDelay(0).setDuration(90).setInterpolator(EASE).start();
+            else if (m == android.view.MotionEvent.ACTION_UP || m == android.view.MotionEvent.ACTION_CANCEL) v.animate().scaleX(1f).scaleY(1f).setStartDelay(0).setDuration(LONG).setInterpolator(SPRING).start();
+            return false;
+        });
+    }
+    static void cambiarIcono(View v, String n) { if (v.getTag() instanceof Icon) { ((Icon) v.getTag()).setName(n); v.invalidate(); } }
 
     /** Vista de ícono suelto (tarjetas de acción, barra lateral). */
     static View icon(Context c, String name, int color, final int sizeDp) {

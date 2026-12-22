@@ -40,6 +40,9 @@ abstract class FuenteWeb {
     abstract Video leer(String url) throws IOException;
     /** Cómo se llama cada audio en el menú. */
     abstract String nombreAudio(String clave);
+    /** Página de otro capítulo de la misma serie. */
+    abstract String capitulo(Video v, double numero);
+    static String numero(double n) { return n == Math.rint(n) ? String.valueOf((long) n) : String.valueOf(n); }
     /** Sitio que conviene tener listo en el navegador antes de partir; null si no hace falta. */
     String sitioDelVideo() { return null; }
 }
