@@ -65,6 +65,9 @@ jobs:
           true
 
       - name: Compilar
+        # Clave de TMDB incluida al compilar desde el secreto del repo; en los PR no se pasa. No se escribe en el registro.
+        env:
+          TMDB_API_KEY: ${{ github.event_name != 'pull_request' && secrets.TMDB_API_KEY || '' }}
         run: |
           set -o pipefail
           sh mochi-player/build.sh 2>&1 | tee "$RUNNER_TEMP/build.log"

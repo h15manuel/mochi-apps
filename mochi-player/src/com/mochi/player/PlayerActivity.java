@@ -125,6 +125,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     HomeFeed feed;
     long resumePos;
     boolean puenteConfiable; long puenteGen;
+    String paginaOrigen;    // 4.4: la página desde la que el navegador detectó este stream (para volver si falla con Cloudflare)
     Iptv.Ch playingCh;      // 4.3: el canal que suena (para guardarlo bien aunque ya se haya elegido otro)
     JSONObject retomar;     // 4.3: lo que sonaba al salir con Inicio/standby, para seguir al volver
     int session;
@@ -275,6 +276,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
         nextExternal = true;
         nextTcp = i.getBooleanExtra("rtsp_tcp", false);
         nextPrivate = i.getBooleanExtra("no_history", false);
+        // 4.4: si este stream lo detectó el navegador de Mochi en una página, guardo la página por si el stream falla con Cloudflare
+        paginaOrigen = trusted ? i.getStringExtra("pagina_origen") : null;
         // Canal elegido desde el Panel Casita: se carga su lista para poder cambiar de canal con CH+ / CH−
         final String il = trusted ? i.getStringExtra("iptv_list") : null;
         if (il != null) {
@@ -624,6 +627,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
         }
         // 4.4: el sitio protege el video con Cloudflare → abrirlo en el navegador de Mochi (pasa la revisión como Chrome)
         if (esCloudflare(e) && url != null && url.startsWith("https://")) {
+            // si el stream lo había detectado el navegador en una página, vuelvo a esa página y me quedo ahí (sin reintentar el nativo)
+            if (paginaOrigen != null) { String p0 = paginaOrigen; paginaOrigen = null; abrirPagina(p0, title, true); return; }
             abrirEnNavegador(false);
             return;
         }
@@ -645,6 +650,13 @@ public class PlayerActivity extends Activity implements Player.Listener {
         final String u0 = url, t0 = title;
         stopPlayback(false); showHome();
         startActivity(new Intent(this, WebVideoActivity.class).putExtra("url", u0).putExtra("title", t0).putExtra("pagina", pagina));
+    }
+
+    /** Abre una página en el navegador de Mochi. sinNativo: no volver a probar el reproductor nativo (ya falló con Cloudflare). */
+    void abrirPagina(String pag, String t0, boolean sinNativo) {
+        stopPlayback(false); showHome();
+        startActivity(new Intent(this, WebVideoActivity.class).putExtra("url", pag).putExtra("title", t0)
+                .putExtra("pagina", true).putExtra("sin_nativo", sinNativo));
     }
 
     static boolean esCloudflare(PlaybackException e) {

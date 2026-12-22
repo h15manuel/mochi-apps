@@ -1,6 +1,7 @@
 package com.mochi.player;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
@@ -31,7 +32,7 @@ import org.json.JSONObject;
 public class WebVideoActivity extends Activity {
     private WebView web;
     private String video, host, titulo;
-    private boolean enVideo, pagina;
+    private boolean enVideo, pagina, sinNativo, yaProbado;
     private View pantallaCompleta;
     private WebChromeClient.CustomViewCallback salirCompleta;
 
@@ -41,6 +42,7 @@ public class WebVideoActivity extends Activity {
         video = getIntent().getStringExtra("url");
         titulo = getIntent().getStringExtra("title");
         pagina = getIntent().getBooleanExtra("pagina", false);   // la página del capítulo, con su propio reproductor
+        sinNativo = getIntent().getBooleanExtra("sin_nativo", false);   // ya se probó el reproductor nativo y falló con Cloudflare: quedarse en el navegador
         Uri u = video == null ? null : Uri.parse(video);
         if (u == null || !"https".equals(u.getScheme()) || u.getHost() == null || u.getUserInfo() != null) { finish(); return; }
         host = u.getHost().toLowerCase(java.util.Locale.ROOT);
@@ -68,9 +70,12 @@ public class WebVideoActivity extends Activity {
             }
             // 4.4: publicidad y rastreadores fuera (lo que traba la tele); el video y la página cargan normal
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
-                String h = r.getUrl().getHost();
+                Uri x = r.getUrl();
+                String h = x.getHost();
                 if (h != null && esPublicidad(h.toLowerCase(java.util.Locale.ROOT)))
                     return new WebResourceResponse("text/plain", "utf-8", new java.io.ByteArrayInputStream(new byte[0]));
+                // 4.4: en modo página, si veo el stream real que carga el reproductor del sitio, lo mando a NUESTRO reproductor
+                if (pagina && !sinNativo && !yaProbado && esStream(x)) olfateado(x, r.getRequestHeaders());
                 return null;
             }
             @Override public void onPageFinished(WebView v, String url) {
@@ -134,6 +139,43 @@ public class WebVideoActivity extends Activity {
     static boolean esPublicidad(String h) {
         for (String d : PUBLICIDAD) if (h.equals(d) || h.endsWith("." + d)) return true;
         return false;
+    }
+
+    /** ¿La URL parece el video real (lista HLS o archivo)? Mira el path, sin cuenta de las query. */
+    static boolean esStream(Uri x) {
+        if (!"https".equals(x.getScheme())) return false;
+        String p = x.getPath();
+        if (p == null) return false;
+        p = p.toLowerCase(java.util.Locale.ROOT);
+        return p.endsWith(".m3u8") || p.endsWith(".mpd") || p.endsWith(".mp4") || p.contains("/m3u8/") || p.contains("/hls/");
+    }
+
+    /**
+     * Detecté el stream que carga el reproductor del sitio. Lo paso a NUESTRO reproductor con el Referer/Origin que la
+     * misma página ya mandó (información pública de la página, no un pase secreto). Si allá falla con Cloudflare, el
+     * reproductor vuelve a esta página con sin_nativo=true y me quedo en el navegador.
+     */
+    private void olfateado(Uri stream, java.util.Map<String, String> cab) {
+        yaProbado = true;
+        final String u = stream.toString();
+        final JSONObject hd = new JSONObject();
+        try {
+            if (cab != null) for (java.util.Map.Entry<String, String> e : cab.entrySet()) {
+                String k = e.getKey();
+                if (k != null && (k.equalsIgnoreCase("Referer") || k.equalsIgnoreCase("Origin"))) hd.put(k, e.getValue());
+            }
+            if (hd.length() == 0) hd.put("Referer", video);   // al menos la página del capítulo
+        } catch (Exception ignored) { }
+        runOnUiThread(() -> {
+            if (web == null) return;
+            Intent i = new Intent(this, PlayerActivity.class)
+                    .putExtra("url", u).putExtra("title", titulo)
+                    .putExtra("headers", hd.toString())
+                    .putExtra("pagina_origen", video)   // la página, por si el stream falla con Cloudflare
+                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(i);
+            finish();
+        });
     }
 
     /**

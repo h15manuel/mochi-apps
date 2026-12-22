@@ -93,9 +93,10 @@ final class Catalog {
         List<Episode> episodes(Title series, Season season) throws CatalogException;
     }
 
-    /** TMDB si hay clave en el aparato; si no, la búsqueda manual por ID. */
+    /** TMDB con la clave del aparato (Ajustes/ADB) o, si no hay, la que vino al compilar; si ninguna, búsqueda manual por ID. */
     static CatalogProvider current(Context c) {
         String key = Secrets.get(c, Secrets.TMDB);
+        if (key == null || key.isEmpty()) key = BuildKeys.TMDB;   // 4.4: clave incluida al compilar (secreto de GitHub)
         return key == null || key.isEmpty() ? new Manual() : new Tmdb(key);
     }
 
