@@ -837,7 +837,7 @@ final class CatalogScreen {
                 seasonRows.notifyDataSetChanged();
                 int first = 0;
                 if (wantSE != null) for (int i = 0; i < seasons.size(); i++) if (seasons.get(i).number == wantSE[0]) first = i;
-                else { int tg = temporadaGuardada(); for (int i = 0; i < seasons.size(); i++) if (seasons.get(i).number == tg) first = i; }   // la que ibas viendo
+                if (wantSE == null) { int tg = temporadaGuardada(); for (int i = 0; i < seasons.size(); i++) if (seasons.get(i).number == tg) first = i; }   // la que ibas viendo
                 seasonsLv.setSelection(first);
                 pickSeason(first, true);
                 a.airiNote(t.name + "\n" + (seasons.size() == 1 ? "1 temporada" : seasons.size() + " temporadas") + ". Elige un capítulo 🍿");

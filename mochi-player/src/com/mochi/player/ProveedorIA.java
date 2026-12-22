@@ -133,7 +133,7 @@ public class ProveedorIA extends ContentProvider {
     /** El nombre sin lo que solo marca la temporada: «Kusuriya no Hitorigoto 3rd Season» → «kusuriya no hitorigoto». */
     static String base(String s) {
         StringBuilder b = new StringBuilder();
-        for (String p : plano(s).split(" ")) if (!p.matches("\\d+(st|nd|rd|th)?|season|temporada|part|parte|cour|final|the|ii|iii|iv|v|vi")) b.append(p).append(' ');
+        for (String p : plano(s).split(" ")) if (b.length() == 0 || !p.matches("\\d+(st|nd|rd|th)?|season|temporada|part|parte|cour|final|the|ii|iii|iv|v|vi")) b.append(p).append(' ');
         return b.toString().trim();
     }
     /** La serie que corresponde a «el último capítulo de…»: la temporada más nueva. null si hay otra más nueva con otro nombre (que se elija). */
