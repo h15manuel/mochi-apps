@@ -104,6 +104,9 @@ Contexto para Claude Code: `claude-code/CLAUDE.md` (cópialo a `~/CLAUDE.md` en 
   arregla `worker/src/modulos/ytmusic.js`.
 
 ## Cambios
+- **1.7.3** (22/12/2026): el parlante usa **AAC 140 (~130 kbps)** primero: probado el 22/12, el JBL no reproduce ~3 de cada
+  10 canciones en Opus 251 (las salta sin aviso; mismo bitrate, frecuencia y canales que las que sí, no se puede predecir).
+  Si la primera canción falla igual, se reintenta sola en el otro formato. Opus queda de respaldo.
 - **1.7.2 + conector 1.8.1** (22/12/2026): si el parlante está en volumen 0 % o en silencio al poner música, la IA lo
   avisa (antes decía «sonando» y no se oía nada).
 - **1.7.1** (21/12/2026): arreglos de la revisión del módulo Parlante (nunca repite una orden ya enviada; el plazo de

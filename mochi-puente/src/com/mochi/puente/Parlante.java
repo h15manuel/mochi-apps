@@ -133,11 +133,22 @@ final class Parlante {
                     } catch (Exception e) { motivo = e.getMessage(); }
                 }
                 if (it == null) throw new IllegalStateException("No pude sacar el audio de esas canciones" + (motivo == null ? "" : ": " + motivo));
-                JSONObject r = k.media(new JSONObject().put("type", "QUEUE_LOAD").put("items", new JSONArray().put(it))
-                    .put("startIndex", 0).put("repeatMode", "REPEAT_OFF"));
-                sesion = k.conectarReproductor();
-                // ¿de verdad arrancó? (un 403 de la dirección aparece como IDLE con error)
-                String estado = confirmar(k, r);
+                String estado;
+                try {
+                    JSONObject r = k.media(new JSONObject().put("type", "QUEUE_LOAD").put("items", new JSONArray().put(it))
+                        .put("startIndex", 0).put("repeatMode", "REPEAT_OFF"));
+                    sesion = k.conectarReproductor();
+                    estado = confirmar(k, r);   // ¿de verdad arrancó? (un archivo que no puede tocar aparece como IDLE con error)
+                } catch (IllegalStateException e) {
+                    // 1.7.3: si no pudo con ese formato, la misma canción en el otro (AAC ↔ Opus)
+                    Cancion s0 = l.get(primera);
+                    boolean eraOpus = it.getJSONObject("media").getJSONObject("customData").optInt("itag") == 251;
+                    it = item(s0, Audio.resolver(s0.id, VIGENCIA, !eraOpus));
+                    JSONObject r = k.media(new JSONObject().put("type", "QUEUE_LOAD").put("items", new JSONArray().put(it))
+                        .put("startIndex", 0).put("repeatMode", "REPEAT_OFF"));
+                    sesion = k.conectarReproductor();
+                    estado = confirmar(k, r);
+                }
                 Cancion s = l.get(primera);
                 List<Cancion> resto = new ArrayList<>(l.subList(primera + 1, l.size()));
                 if (!resto.isEmpty()) agregarEnFondo(c, nombre, resto, gen);

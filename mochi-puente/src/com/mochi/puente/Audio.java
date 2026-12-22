@@ -41,12 +41,15 @@ final class Audio {
 
     /** id de YouTube (11 caracteres) → mejor audio directo. Lanza excepción con un motivo claro si no se puede. */
     static Pista resolver(String id) throws Exception { return resolver(id, 30 * 60_000L); }
+    static Pista resolver(String id, long minVigencia) throws Exception { return resolver(id, minVigencia, false); }
 
-    /** minVigencia: lo que tiene que durar todavía la dirección guardada (para una cola larga, ~5 h). */
-    static Pista resolver(String id, long minVigencia) throws Exception {
+    /** minVigencia: lo que tiene que durar todavía la dirección guardada (para una cola larga, ~5 h).
+     *  1.7.3: AAC 140 primero (el JBL no reproduce ~3 de cada 10 Opus 251: los salta sin aviso); opus=true pide Opus. */
+    static Pista resolver(String id, long minVigencia, boolean opusPrimero) throws Exception {
         if (id == null || !id.matches("[A-Za-z0-9_-]{11}")) throw new IllegalArgumentException("id de canción inválido");
+        String clave = id + (opusPrimero ? "/opus" : "/aac");
         synchronized (CACHE) {
-            Pista p = CACHE.get(id);
+            Pista p = CACHE.get(clave);
             if (p != null && p.vence - System.currentTimeMillis() > minVigencia) return p;
         }
         iniciar();
@@ -60,7 +63,7 @@ final class Audio {
             else if (opus == null && a.getFormat() == MediaFormat.WEBMA_OPUS && (aac == null)) opus = a;
             else if (aac == null && a.getFormat() == MediaFormat.M4A) aac = a;
         }
-        AudioStream elegido = opus != null ? opus : aac;
+        AudioStream elegido = opusPrimero ? (opus != null ? opus : aac) : (aac != null ? aac : opus);
         if (elegido == null) throw new IllegalStateException("YouTube no dio un audio directo para " + id);
         boolean esOpus = elegido == opus;
         String url = elegido.getContent();
@@ -69,7 +72,7 @@ final class Audio {
             info.getDuration(), System.currentTimeMillis() + venceEn(url));
         synchronized (CACHE) {
             if (CACHE.size() > 300) CACHE.clear();
-            CACHE.put(id, p);
+            CACHE.put(clave, p);
         }
         return p;
     }
