@@ -45,6 +45,8 @@ final class Ui {
     /** Superficies de menor a mayor elevación: negro y casi negros. */
     static final int BG = 0xFF000000, SURFACE_LOW = 0xFF0E0E0E, SURFACE = 0xFF151515, SURFACE_HIGH = 0xFF1B1B1B, SURFACE_HIGHEST = 0xFF262626;
     static final int ON_SURFACE = 0xFFFFFFFF, ON_SURFACE_VARIANT = 0xFFA8A8A8, OUTLINE = 0xFF6E6E6E, OUTLINE_VARIANT = 0xFF2A2A2A;
+    /** Texto secundario sobre una imagen de fondo (destacado, fichas) y títulos de fila: más claro, para que se lea. */
+    static final int ON_IMAGE = 0xFFD0D0D0;
     /** Vidrio de las píldoras y paneles flotantes (barra, ventanas): casi negro translúcido con borde fino. */
     static final int GLASS = 0xE6151515, GLASS_EDGE = 0xFF2A2A2A;
     /** Foco: blanco con texto negro; se ve desde el sillón. */
@@ -58,6 +60,41 @@ final class Ui {
     // ---------------------------------------------------------------- tipografía (sp)
 
     static final float DISPLAY = 36, HEADLINE = 26, TITLE_L = 20, TITLE = 16, BODY = 14, LABEL = 13, CAPTION = 11;
+    /** Celular: título de pantalla y título de fila (los de Mochy Music); en la tele son HEADLINE y TITLE. */
+    static final float PAGINA_MOVIL = 30, FILA_MOVIL = 21;
+
+    /** Título de una pantalla (Buscar, canales): una línea. */
+    static void pagina(TextView t, boolean movil) {
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, movil ? PAGINA_MOVIL : HEADLINE);
+        t.setTypeface(medium); t.setIncludeFontPadding(false); t.setLetterSpacing(-0.04f);
+        t.setSingleLine(true); t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    }
+
+    /** Título de una fila o de un bloque dentro de una pantalla. */
+    static void fila(TextView t, boolean movil) {
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, movil ? FILA_MOVIL : TITLE);
+        t.setTextColor(movil ? ON_SURFACE : ON_IMAGE);
+        t.setTypeface(medium); t.setIncludeFontPadding(false); t.setLetterSpacing(-0.02f);
+        t.setSingleLine(true); t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    }
+
+    /** Nombre de la serie o película en su ficha: el mismo en anime, catálogo y cartelera. */
+    static void ficha(TextView t, boolean movil) {
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, movil ? HEADLINE : DISPLAY);
+        t.setTypeface(medium); t.setLetterSpacing(-0.02f); t.setLineSpacing(0, 0.92f);
+        t.setMaxLines(2); t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    }
+
+    /** Campo para escribir: píldora con el mismo alto que los botones y borde blanco con el foco. */
+    static void campo(final TextView e, boolean movil) {
+        e.setSingleLine(true); e.setTextColor(ON_SURFACE); e.setHintTextColor(ON_SURFACE_VARIANT); e.setTypeface(regular);
+        e.setTextSize(TypedValue.COMPLEX_UNIT_SP, BODY + 1);
+        e.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        e.setMinHeight(dp(movil ? TOQUE : BOTON)); e.setPadding(dp(L), dp(S), dp(L), dp(S));
+        final GradientDrawable bg = box(SURFACE_HIGH, R_FULL);
+        e.setBackground(bg);
+        e.setOnFocusChangeListener((v, has) -> bg.setStroke(has ? dp(2) : 0, INVERSE_SURFACE));
+    }
 
     // ---------------------------------------------------------------- espacios, radios, áreas seguras (dp)
 
@@ -65,8 +102,14 @@ final class Ui {
     /** Área segura de la tele: 5 % del ancho (≈48 dp) y del alto (≈27 dp) en 16:9. */
     static final int SAFE_H = 48, SAFE_V = 27;
     static final int R_S = 8, R_M = 12, R_L = 16, R_XL = 28, R_FULL = 100;
+    /** Carátulas, miniaturas y tarjetas: el mismo radio en todas las pantallas. */
+    static final int R_CARD = 16;
+    /** Alto de botones y campos: 44 en la tele; en el celular, 48 (lo mínimo cómodo para el dedo). */
+    static final int BOTON = 44, TOQUE = 48;
     /** Espacio que deja a la izquierda la barra lateral (píldora flotante de 54 dp + márgenes). */
     static final int RAIL = 84;
+    /** Alto del borde donde se desvanece lo que se desplaza (nunca un corte a plomo). */
+    static final int FADE_EDGE = 28;
 
     // ---------------------------------------------------------------- movimiento
 
@@ -159,6 +202,40 @@ final class Ui {
             });
             an[0].start();
         });
+    }
+
+    // ---------------------------------------------------------------- listas y grillas que se desplazan
+
+    /**
+     * Grilla que se desplaza bajo una cabecera: lo que sube se desvanece en su borde y no se dibuja más arriba, aunque
+     * sus contenedores no recorten (los botones de al lado crecen con el foco). A los costados deja aire para el anillo.
+     * negro: el fondo es negro parejo (se pinta un degradado, sin capas); si detrás hay una imagen, borde transparente.
+     */
+    static void grilla(final android.widget.AbsListView g, boolean negro) {
+        g.setVerticalFadingEdgeEnabled(true); g.setFadingEdgeLength(dp(FADE_EDGE));
+        g.setCacheColorHint(negro ? BG : 0);   // con color, Android pinta el borde de ese color; con 0, lo hace transparente
+        g.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (v.getClipBounds() == null || r - l != or - ol || b - t != ob - ot) v.setClipBounds(new Rect(-dp(XL), 0, r - l + dp(XL), b - t));
+        });
+    }
+
+    /** Aro de lo elegido en una grilla. radio: el de la forma que rodea (carátula sin caja: R_CARD + el relleno). */
+    static GradientDrawable aro(float radio) {
+        GradientDrawable g = box(0, radio);
+        g.setStroke(dp(2.5f), INVERSE_SURFACE);
+        return g;
+    }
+
+    /**
+     * Lista de opciones dentro de una ventana o panel: se desvanece en los bordes, no pasa sobre el título, y la fila
+     * elegida puede crecer sin que se le corten los costados. El padre de sv tiene que recortar (lo normal).
+     */
+    static void opciones(android.widget.ScrollView sv, android.widget.LinearLayout lista) {
+        sv.setVerticalScrollBarEnabled(false); sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        sv.setVerticalFadingEdgeEnabled(true); sv.setFadingEdgeLength(dp(XL));
+        lista.setOrientation(android.widget.LinearLayout.VERTICAL);
+        lista.setPadding(dp(XS + 1), dp(2), dp(XS + 1), dp(2));
+        lista.setClipChildren(false); lista.setClipToPadding(false);
     }
 
     /** Ícono a la izquierda de un texto (botones con ícono + etiqueta). */

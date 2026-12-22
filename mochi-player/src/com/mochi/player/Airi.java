@@ -23,7 +23,7 @@ import java.util.Random;
  * quieto un momento y, si nadie la ocupa, hace cosas por su cuenta (patrulla, se asoma, gira, se estira, cuenta algo).
  *
  * Regla de Mochi Player: NUNCA tapa lo seleccionado. Si su cuerpo queda encima, camina a un costado; si el globo
- * quedaría encima, lo pone al otro lado o espera.
+ * quedaría encima, lo pone en otro lado o espera. Entre los lugares libres elige el que no tapa letras (o el que menos).
  *
  * Es una capa transparente a pantalla completa, sin foco ni toques. Dos modos:
  * - pantallas (inicio, IPTV, catálogo, cine): tamaño normal, se pasea y conversa;
@@ -52,6 +52,9 @@ final class Airi extends View {
     float scale;
     boolean browse = true;
     Ideas ideas;
+    /** La pantalla que se está viendo, para saber dónde hay letras. */
+    interface Pantalla { View actual(); }
+    Pantalla pantalla;
 
     // animación y marcha
     int anim = IDLE, afterOnce = IDLE, lookDir = 4, lookTarget = 4, queuedAnim = -1;
@@ -344,6 +347,74 @@ final class Airi extends View {
         scheduleIdea(6500);
     }
 
+    // ------------------------------------------------------------------ lugar del globo
+
+    /** Encima de la cabeza; a la altura de la cabeza (derecha, izquierda); a la altura de los pies (derecha, izquierda). */
+    private static final int ENCIMA = 0, DER = 1, IZQ = 2, DER_PIES = 3, IZQ_PIES = 4, LUGARES = 5;
+    private int lugar = -1;
+    private float lugarX;
+    private long lugarAt;
+    private String lugarSay;
+    private RectF lugarFoco;
+    private final java.util.ArrayList<RectF> letras = new java.util.ArrayList<>();
+
+    /** Deja en «bubble» el globo puesto en ese lugar. false: se sale de la pantalla o tapa lo elegido. */
+    private boolean ubicar(int l, float bw, float bh, float top, RectF f) {
+        float w = spriteW(), zoneL = dp(16), zoneR = getWidth() - dp(16);
+        if (soloGlobo && (l == DER || l == IZQ)) return false;   // sin figura no hay cabeza al lado de la cual ponerse
+        float bx = l == ENCIMA ? Math.max(zoneL, Math.min(x - bw / 2, zoneR - bw)) : l == DER || l == DER_PIES ? x + w * 0.3f : x - w * 0.3f - bw;
+        float by = l == ENCIMA ? top + dp(6) - bh : l == DER || l == IZQ ? Math.max(dp(8), top + dp(12)) : feetY() - bh;
+        bubble.set(bx, by, bx + bw, by + bh);
+        return bx >= zoneL - 1 && bx + bw <= zoneR + 1 && (f == null || !RectF.intersects(bubble, f));
+    }
+
+    private float tapado() {
+        float s = 0;
+        for (RectF r : letras) if (tmp.setIntersect(bubble, r)) s += tmp.width() * tmp.height();
+        return s;
+    }
+
+    /**
+     * Elige dónde va el globo y lo deja en «bubble»; -1 si no hay lugar sin tapar lo elegido. Las letras de la pantalla
+     * se miran solo mientras habla y cuando algo cambió (nunca en cada cuadro), y no se mueve si donde está no molesta.
+     */
+    private int elegirLugar(float bw, float bh, float top, RectF f, long now) {
+        if (!browse) return ubicar(ENCIMA, bw, bh, top, f) ? ENCIMA : -1;
+        boolean igual = say.equals(lugarSay);
+        if (igual && lugar >= 0 && focus == lugarFoco && Math.abs(x - lugarX) < dp(30) && now - lugarAt < 700 && ubicar(lugar, bw, bh, top, f)) return lugar;
+        letras.clear();
+        View p = pantalla == null ? null : pantalla.actual();
+        if (p != null) juntarLetras(p, 0, 0, Math.min(top - bh, feetY() - bh) - dp(8), feetY());
+        int mejor = -1; float menos = Float.MAX_VALUE;
+        if (igual && lugar >= 0 && ubicar(lugar, bw, bh, top, f)) { mejor = lugar; menos = tapado(); }
+        for (int l = 0; l < LUGARES && menos > 0; l++) {
+            if (!ubicar(l, bw, bh, top, f)) continue;
+            float t = tapado();
+            if (t < menos) { menos = t; mejor = l; }
+        }
+        lugar = mejor; lugarX = x; lugarAt = now; lugarSay = say; lugarFoco = focus;
+        if (mejor >= 0) ubicar(mejor, bw, bh, top, f);
+        return mejor;
+    }
+
+    /** Rectángulos de los textos visibles entre esas dos alturas (vx, vy: dónde está el contenido del padre de v). */
+    private void juntarLetras(View v, float vx, float vy, float desde, float hasta) {
+        if (v.getVisibility() != VISIBLE || v.getAlpha() < 0.3f) return;
+        float l = vx + v.getLeft() + v.getTranslationX(), t = vy + v.getTop() + v.getTranslationY();
+        if (t > hasta || t + v.getHeight() < desde || l > getWidth() || l + v.getWidth() < 0) return;
+        if (v instanceof android.widget.TextView) {
+            android.widget.TextView tv = (android.widget.TextView) v;
+            Layout y = tv.getLayout();
+            if (y == null || tv.length() == 0) return;
+            float ancho = 0;
+            for (int i = 0; i < y.getLineCount(); i++) ancho = Math.max(ancho, y.getLineRight(i));
+            letras.add(new RectF(l, t + tv.getPaddingTop(), Math.min(l + v.getWidth(), l + tv.getTotalPaddingLeft() + ancho), t + v.getHeight() - tv.getPaddingBottom()));
+        } else if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) juntarLetras(g.getChildAt(i), l - g.getScrollX(), t - g.getScrollY(), desde, hasta);
+        }
+    }
+
     // ------------------------------------------------------------------ dibujo
 
     private void figura(Canvas c, Bitmap bm, int row, int col, float top, float alto, float w, float sombra) {
@@ -450,7 +521,7 @@ final class Airi extends View {
         if (soloGlobo) top = feet - dp(12);   // el globo, donde estarían sus pies
         else figura(c, bm, row, col, top, hh, w, w * 0.42f * (1 - jump / dp(60)));
 
-        // globo: arriba de la cabeza; si taparía lo seleccionado, a un costado; si igual lo tapa, espera
+        // globo: donde no tape lo seleccionado ni, ojalá, letras; si no hay lugar, espera
         boolean bubbleAnim = false;
         if (say != null) {
             if (now > sayUntil + 250) { say = null; layout = null; }
@@ -469,25 +540,12 @@ final class Airi extends View {
                 float lw = 0;
                 for (int i = 0; i < layout.getLineCount(); i++) lw = Math.max(lw, layout.getLineWidth(i));
                 float bw = lw + 2 * pad, bh = layout.getHeight() + 2 * padV;
-                float zoneL = dp(16), zoneR = getWidth() - dp(16);
-                // 1) encima de la cabeza
-                float bx = Math.max(zoneL, Math.min(x - bw / 2, zoneR - bw)), by = top + dp(6) - bh;
-                int tail = 0;   // 0: abajo; 1: a la izquierda (globo a su derecha); 2: a la derecha (globo a su izquierda)
-                bubble.set(bx, by, bx + bw, by + bh);
                 RectF f = browse && focus != null ? grown(focus, dp(6)) : null;
-                if (f != null && RectF.intersects(bubble, f)) {
-                    // 2) a su derecha o 3) a su izquierda, a la altura de la cabeza
-                    float hy = Math.max(dp(8), top + dp(12));
-                    float rx = x + w * 0.3f, lx = x - w * 0.3f - bw;
-                    bubble.set(rx, hy, rx + bw, hy + bh);
-                    if (rx + bw <= zoneR && !RectF.intersects(bubble, f)) { bx = rx; by = hy; tail = 1; }
-                    else {
-                        bubble.set(lx, hy, lx + bw, hy + bh);
-                        if (lx >= zoneL && !RectF.intersects(bubble, f)) { bx = lx; by = hy; tail = 2; }
-                        else bx = Float.NaN;   // no hay lugar sin tapar: espera
-                    }
-                }
-                if (!Float.isNaN(bx)) {
+                int donde = elegirLugar(bw, bh, top, f, now);
+                if (donde >= 0) {
+                    float bx = bubble.left, by = bubble.top;
+                    boolean pies = donde == DER_PIES || donde == IZQ_PIES;   // la puntita sube: apunta a ella, no a los zapatos
+                    int tail = donde == ENCIMA ? 0 : donde == DER || donde == DER_PIES ? 1 : 2;   // abajo, a la izquierda, a la derecha
                     by -= (1 - a) * dp(8);
                     bubbleBg.setAlpha((int) (240 * a));
                     bubbleText.setAlpha((int) (255 * a));
@@ -496,8 +554,11 @@ final class Airi extends View {
                     c.drawRoundRect(tmp, r, r, bubbleBg);
                     if (soloGlobo) tmp.setEmpty();
                     else if (tail == 0) { float tx = Math.max(bx + r, Math.min(x, bx + bw - r)); tmp.set(tx - dp(6), by + bh - dp(7), tx + dp(6), by + bh + dp(5)); }
-                    else if (tail == 1) tmp.set(bx - dp(6), by + bh - dp(16), bx + dp(8), by + bh - dp(4));
-                    else tmp.set(bx + bw - dp(8), by + bh - dp(16), bx + bw + dp(6), by + bh - dp(4));
+                    else {
+                        float ty = pies ? by + dp(6) : by + bh - dp(16);
+                        if (tail == 1) tmp.set(bx - dp(6), ty, bx + dp(8), ty + dp(12));
+                        else tmp.set(bx + bw - dp(8), ty, bx + bw + dp(6), ty + dp(12));
+                    }
                     c.drawOval(tmp, bubbleBg);
                     c.save();
                     c.translate(bx + pad, by + padV);

@@ -27,6 +27,8 @@ final class Movil {
     static void ventana(final PlayerActivity a) {
         Window w = a.getWindow();
         w.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        // sin esta marca Android ignora los colores (el tema es de los antiguos) y deja una franja negra arriba y otra abajo
+        w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
         w.setStatusBarColor(Color.TRANSPARENT); w.setNavigationBarColor(Color.TRANSPARENT);
         if (Build.VERSION.SDK_INT >= 29) w.setNavigationBarContrastEnforced(false);
         if (Build.VERSION.SDK_INT >= 28) {
@@ -107,6 +109,18 @@ final class Movil {
         try { a.setPictureInPictureParams(params(a, !menu && a.url != null && a.player != null && a.player.isPlaying())); } catch (RuntimeException ignored) { }
     }
 
+    /**
+     * Sombra bajo la hora y la batería donde el contenido pasa por detrás (Inicio y cartelera), para que se lean sobre
+     * una carátula clara. Es un degradado fijo: no usa capas.
+     */
+    private static View velo(PlayerActivity a) {
+        View v = new View(a);
+        v.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[] { Ui.alpha(Ui.BG, 0xB3), Ui.alpha(Ui.BG, 0x73), Ui.alpha(Ui.BG, 0) }));
+        v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return v;
+    }
+
     // ---------------------------------------------------------------- portada, listas y ventanas en vertical
 
     /** Una sola vez, después de armar todo: cambia lo que en la tele va al costado por lo que va abajo. */
@@ -115,6 +129,9 @@ final class Movil {
         a.homeScroll.setVerticalFadingEdgeEnabled(false);
         a.pageTitle.setVisibility(View.VISIBLE);
         a.homeCard.setVisibility(View.GONE);
+        ViewGroup cont = (ViewGroup) a.homeScroll.getParent();
+        cont.addView(a.veloInicio = velo(a), cont.indexOfChild(a.homeScroll) + 1, new FrameLayout.LayoutParams(-1, 0, Gravity.TOP));
+        ((ViewGroup) a.cine.view()).addView(a.veloCine = velo(a), new FrameLayout.LayoutParams(-1, 0, Gravity.TOP));
         // barra de abajo: píldora de vidrio con ícono y nombre
         a.rail.removeAllViews();
         a.rail.setOrientation(LinearLayout.HORIZONTAL);
@@ -164,6 +181,9 @@ final class Movil {
         it.setSelected(sel);
     }
 
+    /** Alto que ocupa una cabecera con la letra que tenga puesta el celular. */
+    static int alto(View v) { v.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)); return v.getMeasuredHeight(); }
+
     private static void margen(View v, int l, int t, int r, int b) {
         ViewGroup.MarginLayoutParams m = (ViewGroup.MarginLayoutParams) v.getLayoutParams();
         if (m.leftMargin == l && m.topMargin == t && m.rightMargin == r && m.bottomMargin == b) return;
@@ -181,6 +201,7 @@ final class Movil {
         margen(a.homeScroll, 0, 0, 0, 0);
         margen(a.pageTitle, a.dp(22), a.bT + a.dp(14), 0, 0);
         margen(a.engranaje, 0, a.bT + a.dp(4), a.dp(16), 0);
+        for (View v : new View[] { a.veloInicio, a.veloCine }) if (v != null && v.getLayoutParams().height != a.bT + a.dp(20)) { v.getLayoutParams().height = a.bT + a.dp(20); v.requestLayout(); }
         a.homeScroll.inset = a.bT + a.dp(60);
         a.homeRows.setPadding(a.dp(12), a.bT + a.dp(56), 0, abajo + a.dp(96));
         FrameLayout.LayoutParams r = (FrameLayout.LayoutParams) a.rail.getLayoutParams();
