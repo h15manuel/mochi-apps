@@ -178,6 +178,8 @@ public class Principal extends Activity {
     protected void onResume() {
         super.onResume();
         Registro.escuchar(() -> runOnUiThread(this::pintar));
+        // tras actualizarse, Android a veces no avisa a Arranque y el servicio quedaba muerto con el interruptor encendido
+        if (Servicio.ajustes(this).getBoolean("encendido", false)) Servicio.encender(this);
         pintar();
         revisarModulos();
         if (Ias.estado == null) Ias.pedir();
