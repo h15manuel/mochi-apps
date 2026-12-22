@@ -56,12 +56,12 @@ final class AnimeScreen {
         cuerpo.setClipChildren(false); cuerpo.setClipToPadding(false);
         TextView sitio = a.label("ANIME", Ui.CAPTION + 1, PlayerActivity.ACCENT); sitio.setTypeface(a.monoB); sitio.setLetterSpacing(0.12f);
         cuerpo.addView(sitio);
-        nombre = a.label("", a.movil ? 26 : 30, PlayerActivity.TEXT); nombre.setTypeface(a.monoB);
-        nombre.setMaxLines(2); nombre.setEllipsize(TextUtils.TruncateAt.END); nombre.setLineSpacing(0, 0.94f); nombre.setPadding(0, a.dp(4), 0, 0);
+        nombre = a.label("", Ui.DISPLAY, PlayerActivity.TEXT);
+        Ui.ficha(nombre, a.movil); nombre.setPadding(0, a.dp(4), 0, 0);
         cuerpo.addView(nombre);
         meta = a.label("", Ui.BODY, PlayerActivity.TEXT); meta.setPadding(0, a.dp(8), 0, 0);
         cuerpo.addView(meta);
-        resumen = a.label("", Ui.BODY, 0xFFC4C4C4); resumen.setMaxLines(2); resumen.setEllipsize(TextUtils.TruncateAt.END);
+        resumen = a.label("", Ui.BODY, Ui.ON_IMAGE); resumen.setMaxLines(2); resumen.setEllipsize(TextUtils.TruncateAt.END);
         resumen.setLineSpacing(a.dp(3), 1f); resumen.setPadding(0, a.dp(8), 0, 0); resumen.setMaxWidth(a.dp(760));
         if (a.movil) resumen.setOnClickListener(v -> resumen.setMaxLines(resumen.getMaxLines() == 2 ? 9 : 2));
         cuerpo.addView(resumen);

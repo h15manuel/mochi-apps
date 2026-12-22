@@ -86,17 +86,16 @@ final class CineScreen {
         LinearLayout info = new LinearLayout(a);
         info.setOrientation(LinearLayout.VERTICAL);
         info.setClipChildren(false);
-        title = a.label("", a.movil ? 22 : 34, PlayerActivity.TEXT);
-        title.setTypeface(a.monoB); title.setMaxLines(2); title.setEllipsize(TextUtils.TruncateAt.END);
-        title.setLineSpacing(0, 0.92f);
+        title = a.label("", Ui.DISPLAY, PlayerActivity.TEXT);
+        Ui.ficha(title, a.movil);
         info.addView(title);
-        meta = a.label("", 15, PlayerActivity.ACCENT);
+        meta = a.label("", Ui.BODY, PlayerActivity.TEXT);   // el celeste queda para lo actual
         meta.setPadding(0, a.dp(8), 0, 0);
         info.addView(meta);
         release = a.label("", 14, PlayerActivity.PEACH);
         release.setPadding(0, a.dp(4), 0, 0);
         info.addView(release);
-        synopsis = a.label("", 14, PlayerActivity.SUB);
+        synopsis = a.label("", Ui.BODY, Ui.ON_IMAGE);
         synopsis.setMaxLines(a.movil ? 6 : 4); synopsis.setEllipsize(TextUtils.TruncateAt.END);
         synopsis.setLineSpacing(a.dp(3), 1f);
         synopsis.setPadding(0, a.dp(12), a.dp(a.movil ? 0 : 80), 0);
@@ -108,17 +107,17 @@ final class CineScreen {
         actions = new LinearLayout(a);
         actions.setClipChildren(false);
         actions.setPadding(0, a.dp(16), 0, 0);
-        trailerBtn = a.button(Ui.Icon.PLAY, "Tráiler", this::trailer);
+        trailerBtn = a.button(Ui.Icon.PLAY, "Tráiler", this::trailer, true);
         actions.addView(trailerBtn);
         TextView back = a.button(Ui.Icon.BACK, "Volver", this::close);
-        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-2, -2); bl.leftMargin = a.dp(10);
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-2, -2); bl.leftMargin = a.dp(Ui.S);
         if (!a.movil) actions.addView(back, bl);   // en el celular está el gesto Atrás
         info.addView(actions);
         top.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
         col.addView(top);
 
-        TextView h = a.label("Funciones", 20, PlayerActivity.TEXT);
-        h.setTypeface(a.monoB);
+        TextView h = a.label("Funciones", Ui.TITLE, PlayerActivity.TEXT);
+        Ui.fila(h, a.movil);
         h.setPadding(a.dp(2), a.dp(26), 0, a.dp(2));
         col.addView(h);
         state = a.label("", 14, PlayerActivity.SUB);
@@ -156,8 +155,8 @@ final class CineScreen {
         q.setOrientation(LinearLayout.VERTICAL);
         q.setGravity(Gravity.CENTER_HORIZONTAL);
         q.setPadding(a.dp(28), a.dp(24), a.dp(28), a.dp(22));
-        q.setBackground(a.surface(32));
-        qrTitle = a.label("", 20, PlayerActivity.TEXT);
+        q.setBackground(a.surface(Ui.R_XL));
+        qrTitle = a.label("", Ui.TITLE_L, PlayerActivity.TEXT);
         qrTitle.setTypeface(a.monoB); qrTitle.setGravity(Gravity.CENTER);
         q.addView(qrTitle);
         qrSub = a.label("", 13, PlayerActivity.SUB);

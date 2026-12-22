@@ -181,6 +181,9 @@ final class Movil {
         it.setSelected(sel);
     }
 
+    /** Alto que ocupa una cabecera con la letra que tenga puesta el celular. */
+    static int alto(View v) { v.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)); return v.getMeasuredHeight(); }
+
     private static void margen(View v, int l, int t, int r, int b) {
         ViewGroup.MarginLayoutParams m = (ViewGroup.MarginLayoutParams) v.getLayoutParams();
         if (m.leftMargin == l && m.topMargin == t && m.rightMargin == r && m.bottomMargin == b) return;

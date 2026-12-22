@@ -39,7 +39,8 @@ final class CatalogScreen {
 
     private FrameLayout root;
     private EditText search;
-    private TextView sub, stateIcon, stateText, retry, back;
+    private TextView sub, stateText, retry, back;
+    private View stateIcon;
     private LinearLayout stateBox;
     private GridView grid;
     private final List<Catalog.Title> results = new ArrayList<>();
@@ -110,10 +111,10 @@ final class CatalogScreen {
         LinearLayout head = new LinearLayout(a);
         head.setOrientation(LinearLayout.VERTICAL);
         head.setGravity(Gravity.END);
-        TextView title = a.label("Películas y series", Ui.HEADLINE - 2, PlayerActivity.TEXT);
-        title.setTypeface(a.monoB);
+        TextView title = a.label("Películas y series", Ui.HEADLINE, PlayerActivity.TEXT);
+        Ui.pagina(title, a.movil);
         head.addView(title);
-        sub = a.label("", 12, PlayerActivity.SUB);
+        sub = a.label("", Ui.CAPTION + 1, PlayerActivity.SUB); sub.setSingleLine(true); sub.setEllipsize(TextUtils.TruncateAt.END); sub.setPadding(0, a.dp(Ui.XS), 0, 0);
         head.addView(sub);
         FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
         hp.setMargins(0, a.dp(Ui.SAFE_V - 6), a.dp(Ui.SAFE_H), 0);
@@ -131,17 +132,12 @@ final class CatalogScreen {
         tools.setPadding(0, 0, 0, 0);
         tools.setClipChildren(false);
         search = new EditText(a);
-        search.setSingleLine(true); search.setTextColor(PlayerActivity.TEXT); search.setHintTextColor(PlayerActivity.OVER);
+        Ui.campo(search, a.movil);
         search.setHint("Título, o ID de IMDb / TMDB…");
         Ui.lead(search, Ui.Icon.SEARCH, 20);
-        search.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15); search.setTypeface(a.mono);
         search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         search.setContentDescription("Buscar películas y series por título o por ID. Pulsa Enter para buscar");
-        final GradientDrawable sbg = a.box(PlayerActivity.CARD, 22);
-        search.setBackground(sbg);
-        search.setPadding(a.dp(16), a.dp(10), a.dp(16), a.dp(10));
-        search.setOnFocusChangeListener((v, has) -> sbg.setStroke(has ? a.dp(2) : 0, PlayerActivity.FOCUS));
         search.setOnEditorActionListener((v, act, e) -> {
             if (e != null && e.getAction() != KeyEvent.ACTION_DOWN) return true;
             doSearch();
@@ -150,7 +146,7 @@ final class CatalogScreen {
         tools.addView(search, new LinearLayout.LayoutParams(0, -2, 1));
         TextView go = a.button(Ui.Icon.SEARCH, "Buscar", this::doSearch);
         LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(-2, -2);
-        glp.leftMargin = a.dp(12);
+        glp.leftMargin = a.dp(Ui.S);
         tools.addView(go, glp);
         TextView opts = a.button(Ui.Icon.SETTINGS, "Ajustes", this::settings);
         LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(-2, -2);
@@ -170,11 +166,9 @@ final class CatalogScreen {
         stateBox = new LinearLayout(a);
         stateBox.setOrientation(LinearLayout.VERTICAL);
         stateBox.setGravity(Gravity.CENTER);
-        stateIcon = a.label("", 40, PlayerActivity.ACCENT);
-        stateIcon.setGravity(Gravity.CENTER);
-        stateIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        stateBox.addView(stateIcon);
-        stateText = a.label("", 15, PlayerActivity.SUB);
+        stateIcon = Ui.icon(a, Ui.Icon.MOVIE, PlayerActivity.ACCENT, 40);
+        stateBox.addView(stateIcon, new LinearLayout.LayoutParams(a.dp(48), a.dp(48)));
+        stateText = a.label("", Ui.BODY, PlayerActivity.SUB);
         stateText.setGravity(Gravity.CENTER);
         stateText.setLineSpacing(a.dp(3), 1f);
         stateText.setPadding(0, a.dp(10), 0, a.dp(16));
@@ -251,15 +245,13 @@ final class CatalogScreen {
         dKind.setTypeface(a.monoB); dKind.setLetterSpacing(0.12f);
         col.addView(dKind);
         dName = a.label("", Ui.DISPLAY, PlayerActivity.TEXT);
-        dName.setTypeface(a.monoB);
-        dName.setMaxLines(2); dName.setEllipsize(TextUtils.TruncateAt.END);
-        dName.setLineSpacing(0, 0.9f); dName.setMaxWidth(a.dp(620));
+        Ui.ficha(dName, a.movil); dName.setMaxWidth(a.dp(620));
         dName.setPadding(0, a.dp(4), 0, 0);
         col.addView(dName);
         dMeta = a.label("", Ui.BODY, PlayerActivity.TEXT);
         dMeta.setPadding(0, a.dp(8), 0, a.dp(8));
         col.addView(dMeta);
-        dOverview = a.label("", Ui.BODY, PlayerActivity.SUB);
+        dOverview = a.label("", Ui.BODY, Ui.ON_IMAGE);
         dOverview.setMaxLines(3); dOverview.setEllipsize(TextUtils.TruncateAt.END);
         dOverview.setLineSpacing(a.dp(3), 1f); dOverview.setMaxWidth(a.dp(560));
         col.addView(dOverview);
@@ -318,7 +310,7 @@ final class CatalogScreen {
         LinearLayout sf = new LinearLayout(a);
         sf.setOrientation(LinearLayout.VERTICAL);
         TextView st = a.label("Temporadas", Ui.TITLE, PlayerActivity.TEXT);
-        st.setTypeface(a.monoB); st.setPadding(a.dp(14), 0, 0, a.dp(8));
+        Ui.fila(st, a.movil); st.setPadding(a.dp(14), 0, 0, a.dp(8));
         sf.addView(st);
         sf.addView(seasonsLv, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout.LayoutParams sfl = new LinearLayout.LayoutParams(a.dp(210), -1);
@@ -422,7 +414,7 @@ final class CatalogScreen {
             Images.into((ImageView) t[0], e.still, Images.POSTER);
             String n = "E" + (e.number < 10 ? "0" : "") + e.number;
             ((TextView) t[1]).setText(n);
-            ((TextView) t[2]).setText(e.name != null && !e.name.isEmpty() ? e.name : "Episodio " + e.number);
+            ((TextView) t[2]).setText(e.name != null && !e.name.isEmpty() ? e.name : "Capítulo " + e.number);
             ((TextView) t[3]).setText(e.durationMs > 0 ? Math.max(1, Math.round(e.durationMs / 60000f)) + " min" : "Temporada " + e.season);
             v.setContentDescription(n + ", " + ((TextView) t[2]).getText());
             return v;
@@ -537,8 +529,8 @@ final class CatalogScreen {
         }
         back.setVisibility(overPlayback ? View.VISIBLE : View.GONE);   // solo si hay un video esperando
         FrameLayout.LayoutParams h = (FrameLayout.LayoutParams) headBox.getLayoutParams();
-        h.gravity = Gravity.TOP | Gravity.START; h.setMargins(a.bL + a.dp(20), a.bT + a.dp(12), a.dp(20), 0); headBox.setLayoutParams(h);
-        bodyBox.setPadding(a.bL + a.dp(16), a.bT + a.dp(ficha ? 140 : 74), a.bR + a.dp(16), Math.max(0, a.teclado));
+        h.gravity = Gravity.TOP | Gravity.START; h.setMargins(a.bL + a.dp(22), a.bT + a.dp(14), a.dp(22), 0); headBox.setLayoutParams(h);
+        bodyBox.setPadding(a.bL + a.dp(Ui.L), a.bT + (ficha ? a.dp(140) : a.dp(14) + Movil.alto(headBox) + a.dp(Ui.M)), a.bR + a.dp(Ui.L), Math.max(0, a.teclado));
         grid.setPadding(0, a.dp(6), 0, a.bB + a.dp(24));
         episodes.setPadding(0, a.dp(12), 0, a.bB + a.dp(24));
         seriesArea.setPadding(0, a.dp(Ui.M), 0, 0);
@@ -654,7 +646,7 @@ final class CatalogScreen {
         grid.setVisibility(View.GONE);
         setDetail(false);
         stateBox.setVisibility(View.VISIBLE);
-        stateIcon.setText(icon);
+        Ui.cambiarIcono(stateIcon, icon);
         stateText.setText(a.dedo(text));
         retry.setVisibility(canRetry ? View.VISIBLE : View.GONE);
     }
@@ -707,7 +699,7 @@ final class CatalogScreen {
         final boolean man = manual();
         final int g = ++gen;
         results.clear(); adapter.notifyDataSetChanged();
-        state("⏳", "Buscando «" + q + "»…", false);
+        state(Ui.Icon.REFRESH, "Buscando «" + q + "»…", false);
         a.airi.play(Airi.WORK, false, Airi.IDLE); a.airiNote("Busco «" + q + "»…");
         tmdbVacio = false;
         if (!man) buscarAnime(q, g);
@@ -722,7 +714,7 @@ final class CatalogScreen {
                 if (ex != null && !man && animeDe == g && !animeListo.isEmpty()) { results.clear(); results.addAll(animeListo); showResults(); grid.requestFocus(); return; }
                 if (ex != null) {
                     if (man) state("🔑", ex.getMessage(), false);
-                    else state("⚠", "No se pudo completar la búsqueda.\n" + ex.getMessage(), true);
+                    else state(Ui.Icon.INFO, "No se pudo completar la búsqueda.\n" + ex.getMessage(), true);
                     (man ? search : retry).requestFocus();
                     a.airiSay(Airi.FAILED, man ? "Necesito un ID de IMDb o TMDB." : "Algo falló al buscar…", 4000);
                     return;

@@ -1859,10 +1859,10 @@ public class PlayerActivity extends Activity implements Player.Listener {
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.VERTICAL);
         head.setGravity(Gravity.END);
-        browserTitle = label("", Ui.HEADLINE - 2, TEXT);
-        browserTitle.setTypeface(monoB);
+        browserTitle = label("", Ui.HEADLINE, TEXT);
+        Ui.pagina(browserTitle, movil);
         head.addView(browserTitle);
-        browserSub = label("", 12, SUB);
+        browserSub = label("", Ui.CAPTION + 1, SUB); browserSub.setSingleLine(true); browserSub.setEllipsize(TextUtils.TruncateAt.END); browserSub.setPadding(0, dp(Ui.XS), 0, 0);
         head.addView(browserSub);
         FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
         hp.setMargins(0, dp(Ui.SAFE_V - 6), dp(Ui.SAFE_H), 0);
@@ -1877,15 +1877,13 @@ public class PlayerActivity extends Activity implements Player.Listener {
         tools.setPadding(0, 0, 0, 0);
         tools.setClipChildren(false);
         searchBox = new EditText(this);
-        searchBox.setSingleLine(true); searchBox.setTextColor(TEXT); searchBox.setHintTextColor(OVER);
-        searchBox.setHint("Buscar canal…"); Ui.lead(searchBox, Ui.Icon.SEARCH, 20); searchBox.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14); searchBox.setTypeface(mono);
+        Ui.campo(searchBox, movil);
+        searchBox.setHint("Buscar canal…"); Ui.lead(searchBox, Ui.Icon.SEARCH, 20);
         searchBox.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         searchBox.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-        final GradientDrawable sbg = box(CARD, 22);
-        searchBox.setBackground(sbg);
-        searchBox.setPadding(dp(14), dp(8), dp(14), dp(8));
+        final View.OnFocusChangeListener borde = searchBox.getOnFocusChangeListener();
         searchBox.setOnFocusChangeListener((v, has) -> {
-            sbg.setStroke(has ? dp(2) : 0, FOCUS);
+            borde.onFocusChange(v, has);
             if (has && !adminBusy()) { airi.play(Airi.REVIEW, false, Airi.IDLE); airiNote("Dime parte del nombre\ny te lo encuentro"); }
         });
         searchBox.addTextChangedListener(new android.text.TextWatcher() {
@@ -1904,7 +1902,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         tools.addView(searchBox, new LinearLayout.LayoutParams(0, -2, 1));
         deadBtn = button("", () -> { showDead = !showDead; applyFilter(); });
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-2, -2);
-        dlp.leftMargin = dp(12);
+        dlp.leftMargin = dp(Ui.S);
         tools.addView(deadBtn, dlp);
         body.addView(tools, new LinearLayout.LayoutParams(-1, -2));
 
@@ -1913,9 +1911,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
         groupsLv = listView();
         groupRows = new Rows();
         groupsLv.setAdapter(groupRows);
-        FrameLayout g = new FrameLayout(this); g.setBackground(surface(22)); g.setPadding(dp(6), dp(8), dp(6), dp(8)); g.addView(groupsLv);
+        FrameLayout g = new FrameLayout(this); g.setBackground(surface(Ui.R_XL)); g.setPadding(dp(6), dp(8), dp(6), dp(8)); g.addView(groupsLv);
         LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(dp(190), -1);
-        glp.rightMargin = dp(12);
+        glp.rightMargin = dp(Ui.M);
         cols.addView(g, glp);
         groupsPane = g;
         grid = new android.widget.GridView(this);
@@ -1944,7 +1942,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         });
         cols.addView(grid, new LinearLayout.LayoutParams(0, -1, 1));
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, 0, 1);
-        clp.topMargin = dp(46);
+        clp.topMargin = dp(30);
         body.addView(cols, clp);
         b.addView(body, new FrameLayout.LayoutParams(-1, -1));
 
@@ -1979,12 +1977,12 @@ public class PlayerActivity extends Activity implements Player.Listener {
             browserBody.addView(hs, 1, new LinearLayout.LayoutParams(-1, -2));
             browserHead.setGravity(Gravity.START);
             grid.setColumnWidth(dp(100));
-            ((LinearLayout.LayoutParams) ((View) grid.getParent()).getLayoutParams()).topMargin = dp(10);
+            ((LinearLayout.LayoutParams) ((View) grid.getParent()).getLayoutParams()).topMargin = dp(Ui.M);
         }
         groupsPane.setVisibility(View.GONE);
         FrameLayout.LayoutParams hp = (FrameLayout.LayoutParams) browserHead.getLayoutParams();
-        hp.gravity = Gravity.TOP | Gravity.START; hp.setMargins(bL + dp(20), bT + dp(12), dp(20), 0); browserHead.setLayoutParams(hp);
-        browserBody.setPadding(bL + dp(14), bT + dp(74), bR + dp(14), Math.max(0, teclado));
+        hp.gravity = Gravity.TOP | Gravity.START; hp.setMargins(bL + dp(22), bT + dp(14), dp(22), 0); browserHead.setLayoutParams(hp);
+        browserBody.setPadding(bL + dp(Ui.L), bT + dp(14) + Movil.alto(browserHead) + dp(Ui.M), bR + dp(Ui.L), Math.max(0, teclado));
         grid.setPadding(dp(2), dp(6), dp(2), bB + dp(24));
     }
 
@@ -2896,12 +2894,12 @@ public class PlayerActivity extends Activity implements Player.Listener {
         t.setTypeface(monoB); t.setIncludeFontPadding(false);
         t.setGravity(Gravity.CENTER_VERTICAL);
         t.setPadding(dp(icon != null ? 18 : 22), dp(12), dp(22), dp(12));
-        t.setMinHeight(dp(44));
+        t.setMinHeight(dp(movil ? Ui.TOQUE : Ui.BOTON));
         t.setSingleLine(true);
         if (icon != null) Ui.lead(t, icon, 20);
-        GradientDrawable bg = box(bgc, 22);
+        GradientDrawable bg = box(bgc, Ui.R_FULL);
         t.setBackground(bg);
-        expressive(t, bg, bgc, 22, 22, Ui.SCALE_BUTTON, new TextView[] { t }, new int[] { fg });
+        expressive(t, bg, bgc, Ui.R_FULL, Ui.R_FULL, Ui.SCALE_BUTTON, new TextView[] { t }, new int[] { fg });
         t.setOnClickListener(v -> { bump(); lastBtn = t; if (r != null) r.run(); });
         return t;
     }
@@ -2956,7 +2954,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         LinearLayout bottom = new LinearLayout(this);
         bottom.setOrientation(LinearLayout.VERTICAL);
         bottom.setPadding(dp(22), dp(12), dp(22), dp(12));
-        bottom.setBackground(surface(32));
+        bottom.setBackground(surface(Ui.R_XL));
         bottom.setClipChildren(false); bottom.setClipToPadding(false);
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -2991,7 +2989,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
         // Información
         infoView = label("", 13, TEXT);
-        infoView.setBackground(surface(24));
+        infoView.setBackground(surface(Ui.R_XL));
         infoView.setPadding(dp(20), dp(16), dp(20), dp(16));
         infoView.setLineSpacing(dp(3), 1f);
         infoView.setVisibility(View.GONE);
@@ -3002,9 +3000,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
         // Panel lateral de opciones
         LinearLayout pn = new LinearLayout(this);
         pn.setOrientation(LinearLayout.VERTICAL);
-        pn.setBackground(surface(32));
+        pn.setBackground(surface(Ui.R_XL));
         pn.setPadding(dp(14), dp(16), dp(14), dp(12));
-        panelTitle = label("", 20, TEXT);
+        panelTitle = label("", Ui.TITLE_L, TEXT);
         panelTitle.setTypeface(monoB);
         panelTitle.setPadding(dp(10), 0, 0, dp(14));
         pn.addView(panelTitle);
@@ -3054,18 +3052,15 @@ public class PlayerActivity extends Activity implements Player.Listener {
         // Ventana para añadir enlaces a la lista
         LinearLayout ab = new LinearLayout(this);
         ab.setOrientation(LinearLayout.VERTICAL);
-        ab.setBackground(surface(32));
+        ab.setBackground(surface(Ui.R_XL));
         ab.setPadding(dp(22), dp(18), dp(22), dp(18));
-        TextView at = label("Añadir a la lista", 20, TEXT); at.setTypeface(monoB);
+        TextView at = label("Añadir a la lista", Ui.TITLE_L, TEXT); at.setTypeface(monoB);
         ab.addView(at);
         ab.addView(label("Pega uno o varios enlaces y pulsa Enter.", 13, SUB));
         addInput = new EditText(this);
-        addInput.setSingleLine(true); addInput.setTextColor(TEXT); addInput.setHintTextColor(OVER); addInput.setHint("https://…");
-        addInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16); addInput.setTypeface(mono);
+        Ui.campo(addInput, movil); addInput.setHint("https://…");
         addInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         addInput.setImeOptions(EditorInfo.IME_ACTION_DONE);
-        addInput.setBackground(box(CARD, 18));
-        addInput.setPadding(dp(14), dp(12), dp(14), dp(12));
         addInput.setOnEditorActionListener((v, a, e) -> {
             if (e != null && e.getAction() != KeyEvent.ACTION_DOWN) return true;
             int n = addLinks(addInput.getText().toString());
@@ -3200,8 +3195,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
         content.addView(homeScroll, slp);
 
         // cabecera: nombre de la sección a la izquierda; hora y marca a la derecha
-        pageTitle = label("Inicio", movil ? 30 : Ui.HEADLINE, TEXT);
-        pageTitle.setTypeface(monoB); pageTitle.setIncludeFontPadding(false); pageTitle.setLetterSpacing(-0.04f);
+        pageTitle = label("Inicio", Ui.HEADLINE, TEXT);
+        Ui.pagina(pageTitle, movil);
         FrameLayout.LayoutParams pt = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
         pt.setMargins(dp(Ui.RAIL + Ui.XL + 4), dp(Ui.SAFE_V), 0, 0);
         content.addView(pageTitle, pt);
@@ -3425,18 +3420,15 @@ public class PlayerActivity extends Activity implements Player.Listener {
         root.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout ub = new LinearLayout(this);
         ub.setOrientation(LinearLayout.VERTICAL);
-        ub.setBackground(surface(28));
+        ub.setBackground(surface(Ui.R_XL));
         ub.setPadding(dp(22), dp(18), dp(22), dp(18));
-        askTitle = label("", 20, TEXT); askTitle.setTypeface(monoB);
+        askTitle = label("", Ui.TITLE_L, TEXT); askTitle.setTypeface(monoB);
         ub.addView(askTitle);
         askSub = label("", 13, SUB);
         ub.addView(askSub);
         urlBox = new EditText(this);
-        urlBox.setSingleLine(true); urlBox.setTextColor(TEXT); urlBox.setHintTextColor(OVER);
-        urlBox.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        Ui.campo(urlBox, movil);
         urlBox.setImeOptions(EditorInfo.IME_ACTION_DONE);
-        urlBox.setBackground(box(CARD, 18)); urlBox.setTypeface(mono);
-        urlBox.setPadding(dp(16), dp(12), dp(16), dp(12));
         urlBox.setOnEditorActionListener((v, a, e) -> { askDone(); return true; });
         LinearLayout.LayoutParams up = new LinearLayout.LayoutParams(-1, -2);
         up.setMargins(0, dp(14), 0, dp(12));
@@ -3448,7 +3440,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (s == null || s.trim().isEmpty()) toast("El portapapeles está vacío"); else urlBox.setText(s.trim());
         });
         LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-2, -2);
-        pp.leftMargin = dp(12);
+        pp.leftMargin = dp(Ui.S);
         r.addView(paste, pp);
         ub.addView(r);
         askBox = ub;
@@ -3457,9 +3449,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
         LinearLayout sb = new LinearLayout(this);
         sb.setOrientation(LinearLayout.VERTICAL);
-        sb.setBackground(surface(28));
+        sb.setBackground(surface(Ui.R_XL));
         sb.setPadding(dp(14), dp(16), dp(14), dp(12));
-        sheetTitle = label("", 18, TEXT); sheetTitle.setTypeface(monoB);
+        sheetTitle = label("", Ui.TITLE_L, TEXT); sheetTitle.setTypeface(monoB);
         sheetTitle.setPadding(dp(10), 0, dp(10), dp(10));
         sheetTitle.setSingleLine(true); sheetTitle.setEllipsize(TextUtils.TruncateAt.END);
         sb.addView(sheetTitle);
@@ -3565,6 +3557,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             final TextView r = label(it.label, 14, it.on ? ACCENT : TEXT);
             r.setIncludeFontPadding(false); r.setSingleLine(true); r.setEllipsize(TextUtils.TruncateAt.END);
             r.setPadding(dp(16), dp(12), dp(16), dp(12));
+            r.setGravity(Gravity.CENTER_VERTICAL); if (movil) r.setMinHeight(dp(Ui.TOQUE));
             r.setTypeface(monoB);
             GradientDrawable bg = box(CARD, 18);
             r.setBackground(bg);
@@ -3594,15 +3587,13 @@ public class PlayerActivity extends Activity implements Player.Listener {
     /** Fila con título y desplazamiento horizontal. */
     LinearLayout section(String title, String hint) {
         LinearLayout tl = new LinearLayout(this);
-        tl.setGravity(Gravity.BOTTOM);
         tl.setGravity(Gravity.CENTER_VERTICAL);
         tl.setPadding(dp(movil ? 10 : Ui.XS), dp(movil ? 26 : Ui.L), 0, dp(movil ? 6 : 2));   // celular: aire y tamaño como en Mochy Music
         // título chico, gris claro y con su flechita, como las filas de la tele de Mochy
-        TextView t = label(title, movil ? 21 : Ui.TITLE, movil ? TEXT : 0xFFD6D6D6);
-        if (movil) { t.setSingleLine(true); t.setEllipsize(TextUtils.TruncateAt.END); }
-        t.setTypeface(monoB); t.setIncludeFontPadding(false); t.setLetterSpacing(-0.02f);
+        TextView t = label(title, Ui.TITLE, TEXT);
+        Ui.fila(t, movil);
         tl.addView(t);
-        tl.addView(Ui.icon(this, Ui.Icon.CHEVRON, 0xFF9E9E9E, 14), new LinearLayout.LayoutParams(dp(18), dp(18)));
+        tl.addView(Ui.icon(this, Ui.Icon.CHEVRON, SUB, 14), new LinearLayout.LayoutParams(dp(18), dp(18)));
         if (hint != null && !(movil && hint.length() > 22)) { TextView hv = label(hint, Ui.CAPTION + 1, Ui.OUTLINE); hv.setPadding(dp(Ui.S), 0, 0, 0); hv.setSingleLine(true); hv.setEllipsize(TextUtils.TruncateAt.END); tl.addView(hv); }
         homeRows.addView(tl);
         HorizontalScrollView hs = new HorizontalScrollView(this);
@@ -4189,7 +4180,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         f.addView(v, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setPadding(dp(18), 0, dp(18), dp(18));
         TextView n = label(t, 20, TEXT); n.setTypeface(monoB); n.setMaxLines(2); n.setEllipsize(TextUtils.TruncateAt.END); c.addView(n);
-        TextView s = label(p > 0 && d > p ? "Quedan " + Math.max(1, (d - p) / 60000) + " min" : o.optBoolean("sig") ? "Siguiente capítulo" : "Ver otra vez", 13, 0xFFD6D6D6); s.setPadding(0, dp(4), 0, dp(12)); c.addView(s);
+        TextView s = label(p > 0 && d > p ? "Quedan " + Math.max(1, (d - p) / 60000) + " min" : o.optBoolean("sig") ? "Siguiente capítulo" : "Ver otra vez", Ui.LABEL, Ui.ON_IMAGE); s.setPadding(0, dp(4), 0, dp(12)); c.addView(s);
         LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL);
         TextView go = button(Ui.Icon.PLAY, p > 0 ? "Seguir" : "Ver", () -> openRecent(o), true);
         ((GradientDrawable) go.getBackground()).setColor(Ui.INVERSE_SURFACE); go.setTextColor(Ui.INVERSE_ON); Ui.lead(go, Ui.Icon.PLAY, 20);
@@ -4197,7 +4188,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (FuenteWeb.de(u) != null) {
             final String slug = FuenteWeb.serieDe(u); final int k = t.lastIndexOf(" · ");
             TextView cs = button(Ui.Icon.LIST, "Capítulos", () -> anime.open(slug, k > 0 ? t.substring(0, k) : t, null, false));
-            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-2, -2); cl.leftMargin = dp(10); r.addView(cs, cl);
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-2, -2); cl.leftMargin = dp(Ui.S); r.addView(cs, cl);
         }
         c.addView(r);
         f.addView(c, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
@@ -4308,15 +4299,15 @@ public class PlayerActivity extends Activity implements Player.Listener {
         col.setPadding(dp(movil ? 10 : Ui.XS + 2), dp(Ui.XL), dp(Ui.XXL + 2), dp(Ui.L));
         col.setClipChildren(false); col.setClipToPadding(false);
         heroCol = col;
-        heroTag = label("", Ui.CAPTION + 1, 0xFFD0D0D0); heroTag.setTypeface(monoB);
+        heroTag = label("", Ui.CAPTION + 1, Ui.ON_IMAGE); heroTag.setTypeface(monoB);
         col.addView(heroTag);
         heroTitle = label("", Ui.DISPLAY, TEXT); heroTitle.setTypeface(monoB); heroTitle.setLetterSpacing(-0.04f);
         heroTitle.setMaxLines(2); heroTitle.setEllipsize(TextUtils.TruncateAt.END); heroTitle.setMaxWidth(dp(620));
         heroTitle.setLineSpacing(0, 0.92f); heroTitle.setPadding(0, dp(Ui.XS), 0, 0);
         col.addView(heroTitle);
-        heroMeta = label("", Ui.LABEL, 0xFFCFCFCF); heroMeta.setPadding(0, dp(6), 0, 0);
+        heroMeta = label("", Ui.LABEL, Ui.ON_IMAGE); heroMeta.setPadding(0, dp(6), 0, 0);
         col.addView(heroMeta);
-        heroText = label("", Ui.LABEL + 1, SUB);
+        heroText = label("", Ui.BODY, Ui.ON_IMAGE);
         heroText.setMaxLines(2); heroText.setEllipsize(TextUtils.TruncateAt.END); heroText.setMaxWidth(dp(560));
         heroText.setLineSpacing(dp(2), 1f); heroText.setPadding(0, dp(Ui.S), 0, 0);
         col.addView(heroText);
@@ -4631,6 +4622,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             r.setIncludeFontPadding(false);
             r.setPadding(dp(16), dp(it.run == null ? 10 : 13), dp(16), dp(it.run == null ? 4 : 13));
             if (it.run != null) {
+                r.setGravity(Gravity.CENTER_VERTICAL); if (movil) r.setMinHeight(dp(Ui.TOQUE));
                 r.setTypeface(monoB);
                 GradientDrawable bg = box(CARD, 18);
                 r.setBackground(bg);
