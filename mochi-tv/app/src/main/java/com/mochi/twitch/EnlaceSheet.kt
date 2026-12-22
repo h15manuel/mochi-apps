@@ -229,7 +229,7 @@ private fun ColumnScope.Elegir(
             }
         }
         Sitio(e)
-        Gap(16.dp)
+        Gap(if (teles.size > 1) 16.dp else 10.dp)
         if (teles.size > 1) {
             Label("¿En qué tele?", modifier = Modifier.padding(start = 6.dp))
             Gap(8.dp)
@@ -256,9 +256,8 @@ private fun ColumnScope.Elegir(
                     Gap(8.dp)
                 }
             }
-            Gap(6.dp)
         } else if (senal == Senal.MUDA) {
-            Row(Modifier.padding(start = 6.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.padding(start = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Dot(p.live); Sub("$nombre: ${textoSenal(senal)}")
             }
         }
@@ -269,9 +268,10 @@ private fun ColumnScope.Elegir(
                 Gap(4.dp)
                 Text("Así puede ver enlaces en Mochi Player. Se actualiza desde Inicio, en Mochi TV.", color = p.on, fontFamily = Fonts.medium, fontSize = 14.sp, lineHeight = 19.sp)
             }
-            Gap(14.dp)
+            Gap(8.dp)
         }
     }
+    Gap(6.dp) // también separa el botón de lo que quede cortado al desplazar
     Boton("Ver en $nombre", Ic.play, enabled = !vieja || senal == Senal.MUDA || senal == Senal.NO_SE, onClick = mandar)
 }
 

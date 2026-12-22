@@ -596,17 +596,19 @@ private fun BotSheet(app: AppState) = Scroll {
 @Composable
 internal fun Field(value: String, hint: String, type: androidx.compose.ui.text.input.KeyboardType, password: Boolean = false, onChange: (String) -> Unit) {
     val p = LocalPal.current
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(p.surfHigh).heightIn(min = 56.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) Text(hint, color = p.onVar, fontFamily = Fonts.medium, fontSize = 16.sp)
-            BasicTextField(
-                value, onChange, Modifier.fillMaxWidth(), singleLine = true,
-                textStyle = TextStyle(color = p.on, fontFamily = Fonts.medium, fontSize = 16.sp), cursorBrush = SolidColor(p.pri),
-                keyboardOptions = KeyboardOptions(keyboardType = type),
-                visualTransformation = if (password) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-            )
-        }
-    }
+    // el fondo va dentro del campo: así toda la píldora se puede tocar y TalkBack lee la pista cuando está vacío
+    BasicTextField(
+        value, onChange, Modifier.fillMaxWidth(), singleLine = true,
+        textStyle = TextStyle(color = p.on, fontFamily = Fonts.medium, fontSize = 16.sp), cursorBrush = SolidColor(p.pri),
+        keyboardOptions = KeyboardOptions(keyboardType = type),
+        visualTransformation = if (password) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+        decorationBox = { campo ->
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(p.surfHigh).heightIn(min = 56.dp).padding(horizontal = 18.dp), contentAlignment = Alignment.CenterStart) {
+                if (value.isEmpty()) Text(hint, color = p.onVar, fontFamily = Fonts.medium, fontSize = 16.sp)
+                campo()
+            }
+        },
+    )
 }
 
 // ── copia cifrada con contraseña ─────────────────────────────────────────────

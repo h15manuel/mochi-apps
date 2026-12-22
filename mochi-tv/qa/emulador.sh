@@ -49,6 +49,7 @@ comparte "https://www.tiktok.com/@scout2015/video/6718335390845095173"; cap 08-t
 comparte "https://www.instagram.com/reel/falla/"; toca "Ver en"; sleep 6.5; cap 09-error; chicos 09; toca "Elegir otra"; sleep 1.5; cap 10-otra-tele; toca "Living"; sleep 1; toca "Ver en"; sleep 9; cap 11-no-responde; s input keyevent 4; sleep 1
 comparte "https://facebook.com.videos.evil.com/share/v/1"; cap 12-tramposo; s input keyevent 4; sleep 1
 comparte "https://l.facebook.com/l.php?u=https%3A%2F%2Fevil.com"; cap 12b-salida; s input keyevent 4; sleep 1
+comparte "Mira https://ejemplo.com/vivo/canal.m3u8?t=1 ahora"; cap 16-m3u8; s input keyevent 4; sleep 1
 comparte "hola sin enlace"; cap 13-sin-enlace; s input keyevent 4; sleep 1
 comparte "abcdefghij0123456789abcdefghij"; cap 14-sesion-twitch; toca "Usar en"; sleep 3; cap 15-sesion-lista; toca "Entendido"; sleep 2; di "sesión cierra: $(pantalla)"
 prefs 3 "$CLARO"; s cmd uimode night no; comparte "$FB"; cap 20-claro-varias; toca "TV-Box"; sleep 1.5; cap 21-claro-sin-actualizar; s input keyevent 4; sleep 1
@@ -59,12 +60,12 @@ prefs 3 "$CAJITA"; s cmd uimode night yes; comparte "$YT"; cap 27-cajita-oscuro;
 prefs 0 "$NEGRO"; comparte "$FB"; cap 28-sin-teles; s input keyevent 4
 # dentro de la app: atajo «Enlace» y pegar
 prefs 3 "$NEGRO"; s am start -n $P/.MainActivity >/dev/null; sleep 10; s input swipe 500 1700 500 900 300; sleep 2; cap 30-inicio; toca "Enlace"; sleep 2; cap 31-pegar; chicos 31
-toca "Pegar lo que"; sleep 1.5; cap 32-portapapeles-vacio; toca "https://"; sleep 1.5; s input text "https://vimeo.com/76979871"; sleep 1.5; cap 33-escrito; s input keyevent 4; sleep 1; toca "Seguir"; sleep 6; cap 34-desde-la-app; s input keyevent 4; sleep 1.5; di "Atrás en la app: $(pantalla)"
+toca "Pegar lo que"; sleep 1.5; cap 32-portapapeles-vacio; toca android.widget.EditText; sleep 2.5; s input text "https://vimeo.com/76979871"; sleep 1.5; cap 33-escrito; toca "Seguir"; sleep 6; cap 34-desde-la-app; s input keyevent 4; sleep 1.5; di "Atrás en la app: $(pantalla)"
 # otras hojas de siempre (se movió su marco): que sigan igual
 s input swipe 500 700 500 1900 200; sleep 1.5; toca "Pieza"; sleep 2; cap 35-hoja-teles; s input keyevent 4; sleep 1
 # acostado, letra grande, interfaz al 70 %, pantalla chica
 prefs 3 "$NEGRO"; s settings put system accelerometer_rotation 0; s settings put system user_rotation 1; sleep 2; comparte "$YT"; cap 40-acostado; chicos 40; s settings put system user_rotation 0; sleep 3; cap 41-vuelta-a-parado; s input keyevent 4
-s settings put system font_scale 1.8; comparte "$YT"; cap 42-letra-grande; toca "Ver en"; sleep 6.2; cap 43-letra-grande-listo; sleep 4; s settings put system font_scale 1.0
+s settings put system font_scale 1.8; comparte "$YT"; cap 42-letra-grande; toca "Ver en"; sleep 4; cap 43-letra-grande-listo; sleep 4; s settings put system font_scale 1.0
 prefs 3 '{"mode":"dark","color":2,"ui":70,"style":"mochy"}'; comparte "$FB"; cap 44-interfaz-70; chicos 44; s input keyevent 4
 prefs 3 "$NEGRO"; s wm size 720x1280; s wm density 320; sleep 3; comparte "$YT"; cap 45-pantalla-chica; s input keyevent 4; s wm size reset; s wm density reset
 s logcat -d -s AndroidRuntime tele ORDEN | tail -120 > "$OUT/logcat.txt"; di "caídas: $(grep -c 'FATAL EXCEPTION' "$OUT/logcat.txt")"; kill $TF
