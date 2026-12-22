@@ -3042,6 +3042,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
         });
         airi.setVisibility(View.INVISIBLE);
         airi.ideas = guia::idea;
+        airi.pantalla = () -> anime != null && anime.isOpen() ? anime.view() : cine != null && cine.isOpen() ? cine.view()
+                : catalog != null && catalog.isOpen() ? catalog.view() : browser != null && browser.getVisibility() == View.VISIBLE ? browser : home;
         root.addView(airi, new FrameLayout.LayoutParams(-1, -1));
 
         // Miniaturas: un segundo reproductor mudo dibuja aquí y se le saca una foto
