@@ -209,7 +209,7 @@ public final class EmbedActivity extends Activity {
         errorBox.addView(errorText);
         LinearLayout er = new LinearLayout(this);
         er.addView(button(Ui.Icon.REFRESH, "Reintentar", () -> { errorBox.setVisibility(View.GONE); loadHost(); }, Ui.PRIMARY, Ui.ON_PRIMARY));
-        er.addView(button(null, "Otro servidor", () -> { avisoNoParte = false; errorBox.setVisibility(View.GONE); openOptions(); }, Ui.SURFACE_HIGHEST, Ui.ON_SURFACE), conMargen());
+        er.addView(button(null, "Otro servidor", this::otroServidor, Ui.SURFACE_HIGHEST, Ui.ON_SURFACE), conMargen());
         er.addView(button(null, "Ver la página", () -> { errorBox.setVisibility(View.GONE); web.requestFocus(); }, Ui.SURFACE_HIGHEST, Ui.ON_SURFACE), conMargen());
         TextView back = button(Ui.Icon.BACK, "Volver", this::finish, Ui.SECONDARY_CONTAINER, Ui.ON_SECONDARY_CONTAINER);
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2); bp.leftMargin = dp(12);
@@ -245,7 +245,8 @@ public final class EmbedActivity extends Activity {
     /** La página propia: el iframe con el embed y el puente de postMessage (solo órdenes y eventos del reproductor). */
     void loadHost() {
         cortes.reiniciar();
-        partioCarga = false; avisoNoParte = false;
+        partioCarga = false; avisoNoParte = false; desdeError = false;
+        if (errorBox.getVisibility() == View.VISIBLE) { errorBox.setVisibility(View.GONE); web.requestFocus(); }
         h.removeCallbacks(noParte); h.postDelayed(noParte, 25000);
         pageLoaded = false; playerReady = false;
         if (port != null) { try { port.close(); } catch (Exception ignored) { } port = null; }
@@ -457,10 +458,23 @@ public final class EmbedActivity extends Activity {
 
     void optMonitor() { addOpt((monitor ? "✓ " : "") + "Monitor de cortes: " + (monitor ? "activado" : "apagado"), () -> monitor = !monitor); }
 
+    /** Las opciones se abrieron desde el aviso de error: si se cierran sin recargar, el aviso vuelve. */
+    boolean desdeError;
+
+    void otroServidor() {
+        avisoNoParte = false;
+        errorBox.setVisibility(View.GONE);
+        openOptions();
+        desdeError = true;
+        for (int i = 0; i < optsList.getChildCount(); i++)
+            if (((TextView) optsList.getChildAt(i)).getText().toString().startsWith("HD primero")) { optsList.getChildAt(i).requestFocus(); break; }
+    }
+
     void closeOptions() {
         optsBox.setVisibility(View.GONE);
         pointer.setVisibility(pointerMode ? View.VISIBLE : View.GONE);
         web.requestFocus();
+        if (desdeError) { desdeError = false; if (!partioCarga) { avisoNoParte = true; showError(errorText.getText().toString()); } }
     }
 
     /**
