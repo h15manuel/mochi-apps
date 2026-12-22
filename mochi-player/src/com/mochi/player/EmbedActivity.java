@@ -282,6 +282,7 @@ public final class EmbedActivity extends Activity {
     /** La página propia: el iframe con el embed y el puente de postMessage (solo órdenes y eventos del reproductor). */
     void loadHost() {
         cortes.reiniciar();
+        partioCarga = false; ultimoAvance = 0;
         h.removeCallbacks(noParte); h.postDelayed(noParte, 25000);
         h.removeCallbacks(kick1); h.removeCallbacks(kick2);   // eran del video anterior
         pageLoaded = false; playerReady = false;
@@ -349,14 +350,14 @@ public final class EmbedActivity extends Activity {
             switch (ev) {
                 case "timeupdate": {
                     double np = field(info, "currentTime", posSec);
-                    if (np > posSec + 0.05 || np < posSec - 2) { lastAdvance = SystemClock.uptimeMillis(); stallTries = 0; }
+                    if (np > posSec + 0.05 || np < posSec - 2) { lastAdvance = SystemClock.uptimeMillis(); stallTries = 0; if (np > posSec + 0.05) avanza(); }
                     posSec = np; double du = field(info, "duration", 0); if (du > 0) durSec = du;
                     if (!playing && np > 0.5) { playing = true; loadingBox.setVisibility(View.GONE); }
                     return;
                 }
                 case "loadedmetadata": double dd = field(info, "duration", 0); if (dd > 0) durSec = dd; loadingBox.setVisibility(View.GONE); kickPlay(); return;
                 case "seeked": posSec = field(info, "currentTime", posSec); return;
-                case "seeking": return;
+                case "seeking": cortes.salto(); return;
                 case "ready": loadingBox.setVisibility(View.GONE); kickPlay(); return;
                 case "sourceused": ev = "serverchange"; info = shortInfo(info); break;
                 case "volumechange": case "ratechange": case "response": case "close": return;
@@ -366,13 +367,14 @@ public final class EmbedActivity extends Activity {
         switch (ev) {
             case "play":
                 playing = true; userPaused = false; loadingBox.setVisibility(View.GONE);
+                avanza();
                 lastAdvance = SystemClock.uptimeMillis();
                 if (pointerMode && !userPicked) setPointerMode(false, "Modo control: OK pausa · ←/→ 10 s · ↓ opciones · ↑ info · mantén OK: puntero");
                 h.removeCallbacks(hideInfo); h.postDelayed(hideInfo, 3000);
                 break;
             case "pause": playing = false; showInfo(0); break;
             case "ended": playing = false; break;
-            case "time": posSec = num(info, posSec); break;
+            case "time": double nt = num(info, posSec); if (nt > posSec + 0.05) avanza(); posSec = nt; break;
             case "duration": durSec = num(info, durSec); break;
             case "seek": posSec = num(info, posSec); cortes.salto(); break;
             case "volume": vol = num(info, vol); break;
@@ -489,7 +491,7 @@ public final class EmbedActivity extends Activity {
 
     final Runnable kick1 = () -> { if (latin() && !playing && !userPaused) command("play", null); };
     final Runnable kick2 = () -> {
-        if (resumeAt > 5 && (posSec >= resumeAt - 5 || command("seek", resumeAt))) resumeAt = 0;   // aunque ya haya partido solo
+        if (resumeAt > 5 && (posSec >= resumeAt - 5 || command("seek", resumeAt))) { resumeAt = 0; this.cortes.salto(); }   // aunque ya haya partido solo
         if (latin() && !playing && !userPaused) command("play", null);
     };
 
@@ -517,15 +519,22 @@ public final class EmbedActivity extends Activity {
     // ---------------------------------------------------------------- monitor de calidad y «no parte»
 
     final Cortes cortes = new Cortes();
-    boolean monitor;
+    boolean monitor, partioCarga, avisoNoParte;
+    long ultimoAvance;   // aparte de lastAdvance, que el vigía de trabas reinicia
+
+    /** El video avanza: si estaba el aviso de «no partió», sobra. */
+    void avanza() {
+        partioCarga = true; ultimoAvance = SystemClock.uptimeMillis();
+        if (avisoNoParte) { avisoNoParte = false; errorBox.setVisibility(View.GONE); web.requestFocus(); }
+    }
     TextView vistaMon;
 
     /** Cada segundo. El video está dentro de otro sitio, que no deja leer los FPS: aquí se miden los cortes. */
     final Runnable medir = new Runnable() {
         @Override public void run() {
             h.postDelayed(this, 1000);
-            if (latin() && lastAdvance > 0) {   // PlayLatin no avisa que carga: se nota porque el tiempo no avanza
-                if (playing && !userPaused && SystemClock.uptimeMillis() - lastAdvance > 2000) cortes.corta(); else cortes.sigue();
+            if (latin() && ultimoAvance > 0) {   // PlayLatin no avisa que carga: se nota porque el tiempo no avanza
+                if (playing && !userPaused && SystemClock.uptimeMillis() - ultimoAvance > 2000) cortes.corta(); else cortes.sigue();
             }
             boolean ver = monitor && playing && (Build.VERSION.SDK_INT < 24 || !isInPictureInPictureMode());
             if (!ver) { if (vistaMon != null) vistaMon.setVisibility(View.GONE); return; }
@@ -542,7 +551,9 @@ public final class EmbedActivity extends Activity {
 
     /** Pasaron 25 s y no hay video: se explica y se ofrece la otra fuente, en vez de dejar la pantalla del sitio. */
     final Runnable noParte = () -> {
-        if (web == null || playing || posSec > 0.5 || userPaused || errorBox.getVisibility() == View.VISIBLE || optsBox.getVisibility() == View.VISIBLE) return;
+        if (web == null || partioCarga || userPaused || errorBox.getVisibility() == View.VISIBLE || optsBox.getVisibility() == View.VISIBLE) return;
+        if (!latin() && !playerReady) { flash("¿No parte? Mantén OK y ↓ para otras opciones"); return; }   // sin eventos no se sabe si el video anda: no se tapa
+        avisoNoParte = true;
         showError(latin() ? "PlayLatin no partió. Suele pasar cuando la tele o la red bloquean anuncios (por ejemplo, con el DNS de AdGuard): el sitio lo detecta y no muestra el video."
                 : "BingeAPI no partió. Puede que el servidor esté lento o no tenga este título.");
     };

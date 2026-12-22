@@ -575,11 +575,13 @@ public class PlayerActivity extends Activity implements Player.Listener {
     String cortesDe;
 
     @Override public void onPositionDiscontinuity(Player.PositionInfo a, Player.PositionInfo b, int motivo) {
-        if (motivo != Player.DISCONTINUITY_REASON_INTERNAL) cortes.salto();
+        if (motivo != Player.DISCONTINUITY_REASON_INTERNAL && !recovering) cortes.salto();
     }
 
     @Override public void onPlaybackStateChanged(int st) {
-        if (st == Player.STATE_BUFFERING && player != null && player.getPlayWhenReady() && player.getCurrentPosition() > 1000) cortes.corta(); else cortes.sigue();
+        if (url != null && !url.equals(cortesDe)) { cortesDe = url; cortes.reiniciar(); }
+        if (st == Player.STATE_BUFFERING && player != null && player.getPlayWhenReady() && player.getCurrentPosition() > 1000) cortes.corta();
+        else if (st == Player.STATE_READY || st == Player.STATE_ENDED) cortes.sigue();
         if (st == Player.STATE_READY) {
             if (resumePos > 0) {
                 long p = resumePos; resumePos = 0;
@@ -684,7 +686,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
         Format v = c == null ? null : player.getVideoFormat();
         if (v == null) { if (fpsView != null) fpsView.setVisibility(View.GONE); fpsDe = null; }
         else {
-            if (!url.equals(cortesDe)) { cortesDe = url; cortes.reiniciar(); }
             c.ensureUpdated();
             long t = android.os.SystemClock.uptimeMillis();
             double f = c != fpsDe || t <= fpsHora ? 0 : (c.renderedOutputBufferCount - fpsAntes) * 1000.0 / (t - fpsHora);
@@ -769,6 +770,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     // ---------------------------------------------------------------- recuperación y vigilante
 
     void recover(String why) {
+        cortes.corta();   // se cayó: cuenta como corte hasta que vuelva la imagen
         if (player == null || recovering) return;
         recovering = true;
         attempts++;

@@ -119,7 +119,7 @@ public class WebVideoActivity extends Activity {
                     if (tp.contains("just a moment") || tp.contains("un momento") || tp.contains("attention")) { quitarTapa(); return; }   // la casilla la marca la persona, con el puntero
                     agrandarReproductor(); return;
                 }
-                if (enVideo) return;
+                if (enVideo || buscando) return;
                 String t = v.getTitle() == null ? "" : v.getTitle().toLowerCase(java.util.Locale.ROOT);
                 // mientras Cloudflare revisa ("Just a moment…", "Attention Required") se espera; si pide casilla, se marca con el control
                 if (t.contains("just a moment") || t.contains("un momento") || t.contains("attention") || t.contains("checking")) return;
@@ -178,13 +178,17 @@ public class WebVideoActivity extends Activity {
         salirDeCompleta();
         video = x.toString();
         host = x.getHost().toLowerCase(java.util.Locale.ROOT);
-        audios.clear(); audio = null;
+        audios.clear(); audio = null; inicio = 0; ultima = 0;
         if (!esReproductorConTeclado(host)) { mostrarVideo(); return; }
         // AnimeAV1 publica en la misma página el capítulo subtitulado (SUB) y, si existe, doblado (DUB)
+        buscando = true;
+        final Runnable espera = () -> { if (buscando && web != null) { buscando = false; mostrarVideo(); } };
+        h.postDelayed(espera, 3000);
         web.evaluateJavascript("(function(){var r={},s=document.scripts;for(var i=0;i<s.length;i++){var t=s[i].textContent,k=t.indexOf('embeds:{');if(k<0)continue;"
                 + "var f=t.indexOf('downloads:',k);t=t.substring(k,f<0?t.length:f);['SUB','DUB'].forEach(function(n){var m=new RegExp(n+':\\\\[([^\\\\]]*)').exec(t);"
                 + "var u=m&&/player\\.zilla-networks\\.com\\/play\\/([0-9a-f]{32})/.exec(m[1]);if(u)r[n]=u[1];});}return r})()", r -> {
-            if (web == null || pagina) return;
+            if (web == null || !buscando) return;
+            buscando = false; h.removeCallbacks(espera);
             try {
                 JSONObject o = new JSONObject(r);
                 for (String k : new String[] { "SUB", "DUB" }) {
@@ -194,6 +198,7 @@ public class WebVideoActivity extends Activity {
                     if (video.contains(id)) audio = k;
                 }
             } catch (Exception ignored) { }
+            if (audio == null) audios.clear();   // la página ya va en otro capítulo: esos enlaces no son de este
             String quiero = getSharedPreferences("web", 0).getString("av1_audio", "SUB");
             if (audio != null && audios.containsKey(quiero)) { audio = quiero; video = audios.get(quiero); }
             mostrarVideo();
@@ -206,6 +211,8 @@ public class WebVideoActivity extends Activity {
 
     private final java.util.LinkedHashMap<String, String> audios = new java.util.LinkedHashMap<>();
     private String audio;          // SUB o DUB: lo que se está viendo
+    private boolean buscando;      // leyendo los audios de la página, antes de abrir el video
+    private double ultima;         // último punto visto
     private double inicio;         // al cambiar de audio, se sigue en el mismo punto
     private android.widget.LinearLayout opciones;
 
@@ -217,7 +224,9 @@ public class WebVideoActivity extends Activity {
         if (u == null || a.equals(audio) || web == null) return;
         web.evaluateJavascript("(function(){var v=document.getElementById('v');return v?v.currentTime:0})()", r -> {
             if (web == null || !enVideo) return;
-            try { inicio = Double.parseDouble(r); } catch (Exception e) { inicio = 0; }
+            double t = 0;
+            try { t = Double.parseDouble(r); } catch (Exception ignored) { }
+            inicio = Math.max(0, avanzo && t > 1 ? t : ultima);   // aún cargando: vale el punto de antes
             getSharedPreferences("web", 0).edit().putString("av1_audio", a).apply();
             audio = a; video = u;
             ponerTapa();
@@ -267,6 +276,12 @@ public class WebVideoActivity extends Activity {
     private void fallo() {
         h.removeCallbacks(vigilar);
         cerrarOpciones();
+        if ("DUB".equals(audio) && audios.containsKey("SUB")) {   // el doblado de este capítulo no anda: subtitulado, en el mismo punto
+            audio = "SUB"; video = audios.get("SUB"); inicio = ultima;
+            aviso("El doblado no abrió: va subtitulado");
+            ponerTapa(); mostrarVideo();
+            return;
+        }
         if (paginaUrl == null) { aviso("Ni el navegador pudo abrir este video"); finish(); return; }
         video = paginaUrl; paginaUrl = null;
         host = Uri.parse(video).getHost().toLowerCase(java.util.Locale.ROOT);
@@ -285,6 +300,7 @@ public class WebVideoActivity extends Activity {
             if (web == null || !enVideo) return;
             try {
                 org.json.JSONArray a = new org.json.JSONArray(r);
+                if (avanzo && a.getDouble(0) > 1) ultima = a.getDouble(0);
                 if (a.getDouble(0) > 0 && !avanzo) { avanzo = true; quitarTapa(); }
                 pintarMonitor(a);
             } catch (Exception ignored) { }
