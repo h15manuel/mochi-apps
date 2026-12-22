@@ -67,13 +67,14 @@ fun SheetContent(app: AppState, s: Sheet, actions: Actions) {
         is Sheet.Tele -> TeleSheet(app, s)
         Sheet.Devices -> DevicesSheet(app)
         Sheet.AddAdb -> AddAdbSheet(app)
+        Sheet.PegarEnlace -> EnlaceSheet(null, cerrar = { app.closeSheet() }, vincular = { app.openPair(give = false) })
         Sheet.Bot -> BotSheet(app)
         is Sheet.Backup -> BackupSheet(app, s, actions)
     }
 }
 
 @Composable
-private fun SheetTitle(text: String) {
+internal fun SheetTitle(text: String) {
     val p = LocalPal.current
     Text(text, Modifier.padding(start = 6.dp, bottom = 14.dp), color = p.on, fontFamily = Fonts.display, fontSize = 24.sp)
 }

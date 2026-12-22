@@ -7,4 +7,10 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
+    <!-- 5.13: hoja sobre otra app («Compartir»): transparente y sin animación propia, la hoja ya sube sola -->
+    <style name="Hoja" parent="Tele">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 </resources>

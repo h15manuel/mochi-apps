@@ -17,7 +17,7 @@ android {
         minSdk = 26
         targetSdk = 33
         versionCode = (System.getenv("MOCHI_BUILD")?.toIntOrNull() ?: 0) + 100
-        versionName = "5.12"
+        versionName = "5.13"
     }
     signingConfigs {
         create("casita") {
@@ -54,4 +54,5 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.animation:animation")
+    testImplementation("junit:junit:4.13.2")
 }

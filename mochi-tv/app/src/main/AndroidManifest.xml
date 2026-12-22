@@ -27,7 +27,9 @@
             </intent-filter>
         </activity>
         <activity android:name=".ShareActivity" android:exported="true" android:label="Abrir en la tele"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" android:noHistory="true">
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|density|fontScale|uiMode"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Hoja" android:excludeFromRecents="true" android:noHistory="true">
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>
                 <category android:name="android.intent.category.DEFAULT"/>

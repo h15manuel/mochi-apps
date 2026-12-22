@@ -17,6 +17,13 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.geometry.Offset
@@ -97,24 +104,30 @@ import androidx.core.view.WindowCompat
 import kotlinx.coroutines.delay
 
 @Composable
-fun MochiRoot(act: MainActivity) {
-    val look = act.look
-    val dark = look.mochy || isAppDark(look.mode)   // el estilo Mochy es siempre oscuro
-    val c = ctx()
-    Fonts.mochy = look.mochy
-    val base = if (look.mochy) mochyPalette(COLORS[look.color])
-        else (if (look.materialYou) systemPalette(c, dark) else null) ?: palette(COLORS[look.color], dark)
-    val pal = base.copy(wall = act.wall != null)
+fun MochiRoot(act: MainActivity) = MochiTheme(act.look, wall = act.wall != null) {
+    val dark = LocalPal.current.dark
     val view = LocalView.current
     SideEffect {
         val ic = WindowCompat.getInsetsController(act.window, view)
         ic.isAppearanceLightStatusBars = !dark
         ic.isAppearanceLightNavigationBars = !dark
     }
+    MochiScreen(act)
+}
+
+/** Colores, letra y tamaño elegidos en Ajustes, para la app entera y para las hojas que se abren desde otras apps. */
+@Composable
+internal fun MochiTheme(look: Look, wall: Boolean = false, content: @Composable () -> Unit) {
+    val dark = look.mochy || isAppDark(look.mode)   // el estilo Mochy es siempre oscuro
+    val c = ctx()
+    Fonts.mochy = look.mochy
+    val base = if (look.mochy) mochyPalette(COLORS[look.color])
+        else (if (look.materialYou) systemPalette(c, dark) else null) ?: palette(COLORS[look.color], dark)
+    val pal = base.copy(wall = wall)
     val d = LocalDensity.current
     val scaled = Density(d.density * look.ui / 100f, d.fontScale)
     CompositionLocalProvider(LocalPal provides pal, LocalDensity provides scaled) {
-        MaterialTheme(colorScheme = pal.scheme()) { MochiScreen(act) }
+        MaterialTheme(colorScheme = pal.scheme(), content = content)
     }
 }
 
@@ -397,10 +410,35 @@ private fun RowScope.NavItem(icon: ImageVector, label: String, selected: Boolean
 // ── hojas desde abajo ────────────────────────────────────────────────────────
 @Composable
 private fun SheetHost(app: AppState, actions: Actions) {
-    val p = LocalPal.current
-    val open = app.sheet != null
     var last by remember { mutableStateOf<Sheet?>(null) }
     if (app.sheet != null) last = app.sheet
+    BottomSheet(app.sheet != null, { app.closeSheet(); app.sheet == null }) {
+        val s = app.sheet ?: last
+        if (s != null) AnimatedContent(
+            s, label = "sheet",
+            contentKey = { sheetKey(it) },
+            transitionSpec = {
+                val fwd = sheetDepth(targetState) - sheetDepth(initialState)
+                if (fwd != 0) {
+                    (slideInHorizontally(springSpatial()) { it / 3 * fwd } + fadeIn(tween(220))) togetherWith
+                        (slideOutHorizontally(tween(200)) { -it / 4 * fwd } + fadeOut(tween(150))) using SizeTransform(clip = false)
+                } else {
+                    (fadeIn(tween(260, delayMillis = 60)) + scaleIn(springSpatial(), initialScale = .97f)) togetherWith
+                        fadeOut(tween(120)) using SizeTransform(clip = false)
+                }
+            },
+        ) { st -> Column { SheetContent(app, st, actions) } }
+    }
+}
+
+/**
+ * Hoja que sube desde abajo: fondo oscurecido, se baja con el dedo y se cierra tocando afuera. [close] devuelve false si
+ * todavía no se puede cerrar. La usan la app y «Compartir» ([ShareActivity]).
+ */
+@Composable
+internal fun BottomSheet(open: Boolean, close: () -> Boolean, maxWidth: Dp = Dp.Unspecified, content: @Composable ColumnScope.() -> Unit) {
+    val p = LocalPal.current
+    val cerrar by rememberUpdatedState(close)
     val scope = rememberCoroutineScope()
     var drag by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(open) { if (open) drag = 0f }
@@ -409,8 +447,7 @@ private fun SheetHost(app: AppState, actions: Actions) {
     fun settle(velocity: Float) {
         scope.launch {
             if (drag > 260f || velocity > 1600f) {
-                app.closeSheet()
-                if (app.sheet != null) animate(drag, 0f, animationSpec = springSpatial()) { v, _ -> drag = v }
+                if (!cerrar()) animate(drag, 0f, animationSpec = springSpatial()) { v, _ -> drag = v }
             } else animate(drag, 0f, animationSpec = springSpatial()) { v, _ -> drag = v }
         }
     }
@@ -434,7 +471,7 @@ private fun SheetHost(app: AppState, actions: Actions) {
 
     val scrim by animateFloatAsState(if (open) .5f else 0f, tween(260), label = "scrim")
     val shown = (scrim * (1f - drag / 1400f)).coerceIn(0f, .5f)
-    if (scrim > 0.01f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = shown)).clickable(remember { MutableInteractionSource() }, null) { app.closeSheet() })
+    if (scrim > 0.01f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = shown)).clickable(remember { MutableInteractionSource() }, null) { cerrar() }.semantics { contentDescription = "Cerrar" })
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         AnimatedVisibility(
             open,
@@ -445,9 +482,9 @@ private fun SheetHost(app: AppState, actions: Actions) {
                    else slideOutVertically(tween(240)) { it } + fadeOut(tween(240)),
         ) {
             Column(
-                Modifier.fillMaxWidth().offset { IntOffset(0, drag.roundToInt()) }
+                Modifier.widthIn(max = maxWidth).fillMaxWidth().offset { IntOffset(0, drag.roundToInt()) }
                     .heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.9f).dp).clip(RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp)).background(p.surf)
-                    .clickable(remember { MutableInteractionSource() }, null) { }
+                    .pointerInput(Unit) { detectTapGestures { } }   // que el toque no pase al fondo (sin volver toda la hoja un solo botón para TalkBack)
                     .nestedScroll(nested)
                     .draggable(
                         rememberDraggableState { d -> drag = (drag + d).coerceAtLeast(0f) }, Orientation.Vertical,
@@ -459,21 +496,7 @@ private fun SheetHost(app: AppState, actions: Actions) {
             ) {
                 Box(Modifier.align(Alignment.CenterHorizontally).size(40.dp, 5.dp).clip(RoundedCornerShape(50)).background(p.outlineVar))
                 Gap(10.dp)
-                val s = app.sheet ?: last
-                if (s != null) AnimatedContent(
-                    s, label = "sheet",
-                    contentKey = { sheetKey(it) },
-                    transitionSpec = {
-                        val fwd = sheetDepth(targetState) - sheetDepth(initialState)
-                        if (fwd != 0) {
-                            (slideInHorizontally(springSpatial()) { it / 3 * fwd } + fadeIn(tween(220))) togetherWith
-                                (slideOutHorizontally(tween(200)) { -it / 4 * fwd } + fadeOut(tween(150))) using SizeTransform(clip = false)
-                        } else {
-                            (fadeIn(tween(260, delayMillis = 60)) + scaleIn(springSpatial(), initialScale = .97f)) togetherWith
-                                fadeOut(tween(120)) using SizeTransform(clip = false)
-                        }
-                    },
-                ) { st -> Column { SheetContent(app, st, actions) } }
+                content()
             }
         }
     }
@@ -494,6 +517,7 @@ private fun sheetKey(s: Sheet): String = when (s) {
     Sheet.Bot -> "bot"
     is Sheet.Tele -> "tele:" + s.slot
     Sheet.Devices -> "devices"
+    Sheet.PegarEnlace -> "enlace"
 }
 
 /** Profundidad para saber si se entra (→) o se vuelve (←). */
