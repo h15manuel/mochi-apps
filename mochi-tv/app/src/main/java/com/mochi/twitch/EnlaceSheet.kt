@@ -430,7 +430,6 @@ private class Ficha(val titulo: String, val autor: String, val foto: String?)
 private fun fichaDe(c: Context, e: Enlace): Ficha? = try {
     val api = when (e.familia) {
         Familia.YOUTUBE, Familia.YT_MUSIC -> "https://www.youtube.com/oembed?format=json&url="
-        Familia.TIKTOK -> "https://www.tiktok.com/oembed?url="
         else -> null
     }
     when {
