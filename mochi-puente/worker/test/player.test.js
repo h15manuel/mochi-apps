@@ -1,0 +1,60 @@
+// Pruebas del módulo Mochi Player del celular (node --test).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { usar, herramientas } from "../src/modulos/player.js";
+
+const ctxCon = (...resp) => { const pedidos = []; return { pedidos, pedir: async (op, a) => { pedidos.push([op, a]); return resp.length > 1 ? resp.shift() : resp[0] || {}; } }; };
+
+test("todas las herramientas tienen caso y ninguna acepta enlaces", async () => {
+  for (const h of herramientas) {
+    assert.ok(h.name.startsWith("player_"));
+    assert.ok(!Object.keys(h.inputSchema.properties).some((k) => /url|enlace|link/i.test(k)), h.name);
+  }
+  assert.equal(await usar("otra_cosa", {}, ctxCon()), undefined);
+});
+
+test("último capítulo: sin número y con los nombres reales", async () => {
+  const ctx = ctxCon({ abrir: "a0123456789abcdef", titulo: "Kusuriya no Hitorigoto 3rd Season · 12" });
+  assert.match(await usar("player_ver_anime", { nombres: ["Kusuriya no Hitorigoto", "x", ""] }, ctx), /3rd Season · 12/);
+  assert.deepEqual(ctx.pedidos, [["app", { app: "player", metodo: "ver_anime", args: { nombres: ["Kusuriya no Hitorigoto"] } }]]);
+});
+
+test("capítulo 0 vale, y lo inválido no llega al celular", async () => {
+  const ok = ctxCon({ titulo: "X · 0" });
+  await usar("player_ver_anime", { serie: "x", capitulo: 0, audio: "doblado" }, ok);
+  assert.deepEqual(ok.pedidos[0][1].args, { serie: "x", capitulo: 0, audio: "doblado" });
+  for (const a of [{}, { serie: "../x" }, { serie: "https://x.y/z" }, { nombres: ["Naruto"], capitulo: "x" }, { nombres: ["Naruto"], audio: "latino" }]) {
+    const ctx = ctxCon();
+    await assert.rejects(() => usar("player_ver_anime", a, ctx));
+    assert.equal(ctx.pedidos.length, 0);
+  }
+});
+
+test("si hay varias temporadas, no dice que abrió", async () => {
+  const r = await usar("player_ver_anime", { nombres: ["Kusuriya"], capitulo: 5 }, ctxCon({ elegir: [{ titulo: "A", serie: "a", capitulos: 24, ultimo: 24 }, { titulo: "B", serie: "b", capitulos: 12, ultimo: 12 }] }));
+  assert.match(r, /no abrí nada/); assert.doesNotMatch(r, /Abriendo/);
+});
+
+test("canal por nombre usa el primero; ids raros se rechazan", async () => {
+  const ctx = ctxCon({ canales: [{ id: "c0123456789abcdef", nombre: "TVN" }] }, { titulo: "TVN" });
+  assert.match(await usar("player_ver_canal", { buscar: "tvn" }, ctx), /TVN/);
+  assert.deepEqual(ctx.pedidos[1][1], { app: "player", metodo: "ver", args: { id: "c0123456789abcdef" } });
+  await assert.rejects(() => usar("player_ver_canal", { id: "http://x" }, ctxCon()));
+});
+
+test("seguir: lo último que sea video, o lo que se busca sin tildes", async () => {
+  const rec = { recientes: [{ id: "r0123456789abcdee", titulo: "TVN", tipo: "canal" }, { id: "r0123456789abcdef", titulo: "Psyren · 9", tipo: "video", quedaste_min: 7 }] };
+  const ctx = ctxCon(rec, {});
+  assert.match(await usar("player_seguir", {}, ctx), /Psyren · 9 \(iba en el minuto 7\)/);
+  assert.match(await usar("player_seguir", { buscar: "Psyrén" }, ctxCon(rec, {})), /Psyren/);
+  await assert.rejects(() => usar("player_seguir", { buscar: "naruto" }, ctxCon(rec, {})));
+});
+
+test("control: solo acciones de la lista y segundos con tope", async () => {
+  await assert.rejects(() => usar("player_control", { accion: "borrar" }, ctxCon()));
+  await assert.rejects(() => usar("player_control", { accion: "ir_a" }, ctxCon()));
+  const ctx = ctxCon({ titulo: "X" });
+  await usar("player_control", { accion: "adelantar", segundos: 99999 }, ctx);
+  await usar("player_control", { accion: "pausa", segundos: 5 }, ctx);
+  assert.deepEqual(ctx.pedidos.map((p) => p[1].args), [{ accion: "adelantar", segundos: 10800 }, { accion: "pausa" }]);
+});

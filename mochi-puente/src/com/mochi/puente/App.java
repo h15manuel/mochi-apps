@@ -19,10 +19,15 @@ final class App {
         }
     }
 
-    static final String PAVLOK = "com.mochi.pavlok";
+    static final String PAVLOK = "com.mochi.pavlok", PLAYER = "com.mochi.player";
     private static final Map<String, Destino> APPS = Map.of(
         "pavlok", new Destino("Mochi Pavlok", PAVLOK, "content://com.mochi.pavlok.puente",
-            "estado", "alarmas", "reglas", "avisar", "detener", "pausar"));
+            "estado", "alarmas", "reglas", "avisar", "detener", "pausar"),
+        // 1.10: Mochi Player en el celular. «abrir» en su respuesta es un id de la propia app, nunca un enlace
+        "player", new Destino("Mochi Player", PLAYER, "content://com.mochi.player.ia",
+            "estado", "buscar_anime", "ver_anime", "anime_nuevo", "canales", "recientes", "ver", "control", "cartelera"));
+    /** Solo miran: no se anotan en el registro. */
+    private static final java.util.Set<String> LECTURA = java.util.Set.of("estado", "alarmas", "reglas", "buscar_anime", "anime_nuevo", "canales", "recientes", "cartelera");
 
     private App() {}
 
@@ -40,7 +45,18 @@ final class App {
         catch (IllegalArgumentException e) { r = null; }
         if (r == null) throw new IllegalStateException("Falta " + d.nombre + " (versión con IA) en el celular");
         if (r.getString("error") != null) throw new IllegalStateException(r.getString("error"));
-        if (!"estado".equals(metodo) && !"alarmas".equals(metodo) && !"reglas".equals(metodo)) Registro.anotar(d.nombre + ": " + metodo);
-        return new JSONObject(r.getString("json", "{}"));
+        JSONObject json = new JSONObject(r.getString("json", "{}"));
+        String abrir = json.optString("abrir");
+        if (!abrir.isEmpty()) abrir(c, d, abrir);
+        if (!LECTURA.contains(metodo)) Registro.anotar(d.nombre + ": " + metodo);
+        return json;
+    }
+
+    /** La app dejó algo preparado con ese id: se abre su reproductor (siempre esa app y esa pantalla). */
+    private static void abrir(Context c, Destino d, String id) {
+        if (!PLAYER.equals(d.paquete) || !id.matches("[acr][0-9a-f]{16}")) throw new IllegalStateException(d.nombre + " respondió algo que no entiendo");
+        if (!Mochy.puedeAbrirseSolo(c)) throw new IllegalStateException("Android no deja abrir apps desde segundo plano: en Mochi Puente, activa «Mostrar sobre otras apps».");
+        c.startActivity(new android.content.Intent().setClassName(PLAYER, "com.mochi.player.PlayerActivity").putExtra("puente_id", id)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 }
