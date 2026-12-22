@@ -1,5 +1,18 @@
 # Cambios de Mochi TV
 
+## 5.13
+
+- **«Abrir en la tele» con el estilo de la app.** Al compartir un enlace sube una hoja que dice qué es (video de Facebook,
+  canal de Pluto TV, video directo…), dónde se abre y en qué tele. El enlace completo ya no ocupa la pantalla: se ve solo
+  el sitio y se despliega al tocarlo. En YouTube y TikTok muestra título y foto.
+- **Elige la tele ahí mismo**, sin cambiar la que manejas en la app. Dice cuál contesta y cuál no.
+- La misma hoja muestra enviando, listo (se cierra sola) o el error en palabras simples, con «Reintentar».
+- **Facebook, TikTok, Instagram, X, Vimeo, Dailymotion, .m3u8 y otras webs** se abren en Mochi Player (pide Mochi Hija 3.11
+  en esa tele; si no la tiene, avisa antes de mandar). YouTube, Twitch, Kick, Pluto TV y Telegram siguen en sus apps.
+- Si vienen varios enlaces pegados toma el primero, y un sitio que se hace pasar por otro se muestra como lo que es.
+- Los canales de Pluto TV compartidos con nombre ahora sí abren (se cambian por su id).
+- Nuevo en Inicio: **Enlace**, para pegar uno copiado. El portapapeles se lee solo al tocar el botón.
+
 ## 5.11 (revisión de seguridad, 22/12/2026)
 
 - La puerta de Mochi Puente (`PuenteProvider.call`) exige el permiso de firma mochi (Android no lo aplicaba a `call()`).

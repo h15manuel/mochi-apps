@@ -28,7 +28,7 @@ jobs:
         run: |
           keytool -genkeypair -keystore "$RUNNER_TEMP/p.keystore" -alias p -keyalg RSA -keysize 2048 -validity 30 -storepass android -keypass android -dname "CN=Prueba" >/dev/null 2>&1
           export MOCHI_KS=$RUNNER_TEMP/p.keystore MOCHI_KS_PASS=android MOCHI_KEY_ALIAS=p MOCHI_KEY_PASS=android
-          gradle --no-daemon testReleaseUnitTest assembleRelease
+          gradle --no-daemon testDebugUnitTest assembleRelease
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: pruebas-enlaces, path: mochi-tv/app/build/test-results, retention-days: 7 }
