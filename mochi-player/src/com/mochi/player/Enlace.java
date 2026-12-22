@@ -91,7 +91,9 @@ final class Enlace {
             if (k == 0) continue;
             char antes = u.charAt(k - 1);
             if (antes == '=') continue;
-            if (antes != '/' || conocida || String.valueOf(host(u)).equals(host(u.substring(k)))) return k;
+            // 5.7: en un sitio cualquiera solo está pegado si viene justo después de una letra o número (…/a.m3u8https://…);
+            // tras «/», «?», «&» o «,» es parte del enlace (listas IPTV, timeshift, proxys)
+            if (conocida || Character.isLetterOrDigit(antes)) return k;
         }
         return -1;
     }
@@ -213,10 +215,13 @@ final class Enlace {
         }
         return n;
     }
+    /** Nos presentamos con nuestro nombre, no como otro navegador. */
+    static final String QUIEN = "MochiPlayer/5.7";
     private static String destino(String u) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
         try {
             c.setInstanceFollowRedirects(false);
+            c.setRequestProperty("User-Agent", QUIEN);   // con el nombre genérico de Java, Facebook manda a iniciar sesión
             c.setConnectTimeout(6000); c.setReadTimeout(6000);
             int k = c.getResponseCode();
             String l = c.getHeaderField("Location");
@@ -239,6 +244,7 @@ final class Enlace {
     static String bajar(String u) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
         try {
+            c.setRequestProperty("User-Agent", QUIEN);
             c.setConnectTimeout(5000); c.setReadTimeout(5000);
             java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
             try (java.io.InputStream in = c.getInputStream()) {

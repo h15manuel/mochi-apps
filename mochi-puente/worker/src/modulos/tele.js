@@ -6,7 +6,7 @@ import { buscarCanciones } from "./ytmusic.js";
 import { lim } from "../texto.js";
 import { videosCanalVarios, cuando, dato, AVISO_DATOS, terminos, calza } from "./tgcanal.js";
 // Lista cerrada de uso diario: Mochi TV y la Hija la vuelven a revisar. Nunca claves, vincular, instalar ni ajustes.
-import { mejorCanal } from "./player.js";
+import { mejorCanal, PROPS_ANIME, PROPS_CONTROL, argsAnime, argsControl, contarAnime, contarEstado, contarControl, listaSeries } from "./player.js";
 const TECLAS = ["home", "back", "up", "down", "left", "right", "select", "volume_up", "volume_down", "mute", "play_pause", "media_next", "media_previous"];
 const tele = { tele: { type: "string", description: "Nombre de la tele (de la herramienta teles). Si no se da, se usa la tele por defecto." } };
 // lo que se puede pedir por el camino directo (la Hija lo vuelve a filtrar con PUENTE_DIRECTO_OK)
@@ -87,6 +87,15 @@ export const herramientas = [
   { name: "seguir_player_tele", title: "Seguir viendo en Mochi Player",
     description: "Lo último que Nacho veía en Mochi Player en la tele: sin argumentos lo pone (videos siguen donde quedó); con solo_lista=true devuelve «Seguir viendo» (videos y canales, con id) sin cambiar nada.",
     inputSchema: { type: "object", properties: { ...tele, solo_lista: { type: "boolean" } } } },
+  { name: "player_ver_anime_tele", title: "Ver anime en la tele",
+    description: "Pone un capítulo de anime en Mochi Player en la TELE («pon Serial Experiments Lain en la tele», «el capítulo 3 de X en la pieza»). Con nombres basta: no hace falta buscar antes. Sin capitulo pone el último que salió; si quiere empezar la serie, capitulo 1. Si hay varias temporadas posibles, no abre nada y las lista (después pasa serie). Con solo_buscar=true solo las lista.",
+    inputSchema: { type: "object", properties: { ...tele, ...PROPS_ANIME, solo_buscar: { type: "boolean", default: false, description: "Solo mirar qué temporadas y capítulos hay, sin abrir nada." } } } },
+  { name: "player_control_tele", title: "Controlar Mochi Player en la tele",
+    description: "Maneja lo que se está viendo en Mochi Player en la TELE: pausa, seguir, siguiente o anterior (capítulo o canal), adelantar, retroceder, ir_a, audio doblado o subtitulado, dormir (minutos; 0 lo apaga), dormir_al_terminar, saltar el opening o ending, o velocidad.",
+    inputSchema: { type: "object", required: ["accion"], properties: { ...tele, ...PROPS_CONTROL } } },
+  { name: "player_estado_tele", title: "Qué se ve en Mochi Player (tele)",
+    description: "Dice qué está puesto en Mochi Player en la TELE: título, minuto, si está en pausa, el audio y si hay capítulo siguiente.",
+    inputSchema: { type: "object", properties: { ...tele } }, annotations: leer },
   { name: "seguir_viendo_tele", title: "Seguir viendo en TMPlayer",
     description: "Lo que Nacho estaba viendo en TMPlayer (Telegram) en la tele: lee «Seguir viendo» y «Recién agregados» de TMPlayer. Sin buscar y sin solo_lista: pone lo último que vio («pon el último video que puse», «sigue con lo que estaba viendo»). Con buscar: pone el de esa lista que calce por título o chat («sigue con Mao»). Con solo_lista=true: solo devuelve la lista para elegir (con su id) y no cambia nada; después pasa id para ponerlo.",
     inputSchema: { type: "object", properties: { ...tele,
@@ -132,6 +141,7 @@ export const instrucciones = "Teles (Mochi TV y Mochi Hija): si Nacho no dice qu
   "Música en la tele: musica_tele (el id sale de buscar_canciones u otras herramientas de música). " +
   "Pluto TV: siempre por id; si solo tienes el nombre, buscar_pluto y elige. " +
   "Mochi Player (listas IPTV de canales en la tele): 'pon TVN' o 'pon el canal X' → player_tele con buscar; 'qué canales tengo' → canales_player_tele; 'sigue con lo que veía en el Player' → seguir_player_tele. " +
+  "Anime en la tele (Mochi Player): 'pon X' → player_ver_anime_tele con los nombres reales (si es una serie terminada que quiere empezar, capitulo 1; 'el último de X', sin capitulo); pausa, siguiente, 'salta el opening', 'ponlo doblado' → player_control_tele; '¿en qué capítulo voy?' → player_estado_tele. " +
   "TMPlayer (videos de Telegram): 'pon lo último que vi' o 'sigue con X' → seguir_viendo_tele; 'pon el capítulo nuevo de X' → telegram_tele con canal y buscar (o videos_telegram para ver la lista primero); si no sabes el canal, pregúntalo una vez. " +
   "Nacho nombra series por apodos o personajes («Mao», «la boticaria», «el de los titanes»): pasa SIEMPRE en nombres los títulos reales (español, inglés y japonés romaji) además de lo que dijo. " +
   "Si una herramienta responde error, dilo tal cual: no digas que se abrió. tecla_tele y captura_tele son el último recurso. " +
@@ -195,6 +205,15 @@ async function ordenCelular(ctx, a, cmd, args = {}, slot) {
     }
   }
   return ctx.pedir("tele", { slot, cmd, args: JSON.stringify(args) });
+}
+
+// anime, estado y controles de Mochi Player en la tele (Hija 3.12, protocolo 22)
+async function playerIA(ctx, a, accion, args = {}) {
+  try { return await orden(ctx, a, "player", { ...args, accion }); }
+  catch (e) {
+    if (/^accion: canales/.test(String(e && e.message))) throw new Error("Esa tele necesita Mochi Hija 3.12 para esto. Se actualiza desde Mochi TV.");
+    throw e;
+  }
 }
 
 // abre un enlace con open_url: la tele elige la app (SmartTube, Mochy Music, TMPlayer…) y responde error si ninguna lo acepta
@@ -357,6 +376,20 @@ export async function usar(nombre, a, ctx) {
       if (!r.videos.length) return `No hay videos${a.buscar ? " de «" + String(a.buscar).slice(0, 60) + "»" : ""} en las últimas publicaciones de «${r.canal}».`;
       return AVISO_DATOS + "\n" + r.videos.map((v, i) => `${i + 1}. ${dato(v.texto) || "(sin texto)"} · ${cuando(v.fecha)}${v.duracion ? " · " + v.duracion : ""} · ${v.enlace}`).join("\n");
     }
+    case "player_ver_anime_tele": {
+      const args = argsAnime(a);
+      if (a.solo_buscar === true) {
+        if (!args.nombres) throw new Error("Para buscar, dime los nombres.");
+        const l = (await playerIA(ctx, a, "buscar_anime", { nombres: args.nombres })).series || [];
+        return l.length ? listaSeries(l) : "No lo encontré. Prueba con el nombre japonés en letras latinas.";
+      }
+      return contarAnime(await playerIA(ctx, a, "ver_anime", args), "la tele");
+    }
+    case "player_control_tele": {
+      const { accion, ...resto } = argsControl(a);
+      return contarControl({ accion, ...resto }, await playerIA(ctx, a, "control", { que: accion, ...resto }), "la tele");
+    }
+    case "player_estado_tele": return contarEstado(await playerIA(ctx, a, "estado"), "de la tele");
     case "canales_player_tele": {
       const r = await orden(ctx, a, "player", { accion: "canales", buscar: buscarPlayer(a.buscar) });
       const l = r.canales || [];

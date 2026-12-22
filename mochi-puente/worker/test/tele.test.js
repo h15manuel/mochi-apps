@@ -111,3 +111,31 @@ test("Mochi Player: solo si está permitida, ids opacos y búsqueda limpia", asy
   assert.deepEqual(llamadas.map((l) => l.args), [{ accion: "canales", buscar: "TVN rm -rf" }, { accion: "poner", id: "c0123456789abcdef" }]);
   await assert.rejects(() => tele.usar("player_tele", { id: "http://x" }, ctx(["com.mochi.player"])), /Id inválido/);
 });
+
+test("anime en la tele: mismos argumentos que el celular, revisados, y respeta el permiso", async () => {
+  const llamadas = [];
+  const con = (r, apps = ["com.mochi.player"]) => ({
+    telesDirecto: async () => [{ id: "t1", nombre: "Pieza", defecto: true, apps_ok: apps }],
+    pedirTele: async (id, cmd, args) => { llamadas.push([cmd, args]); if (r instanceof Error) throw r; return r; },
+    pedir: async () => { throw new Error("sin celular"); },
+  });
+  assert.match(await tele.usar("player_ver_anime_tele", { nombres: ["Serial Experiments Lain"], capitulo: 1 }, con({ titulo: "Serial Experiments Lain · 1", message: "ok" })), /en la tele: Serial Experiments Lain · 1/);
+  assert.match(await tele.usar("player_ver_anime_tele", { nombres: ["Kusuriya"] }, con({ elegir: [{ titulo: "A", serie: "a", capitulos: 24, ultimo: 24 }] })), /no abrí nada[^]*serie: a/);
+  assert.match(await tele.usar("player_ver_anime_tele", { nombres: ["Lain"], solo_buscar: true }, con({ series: [{ titulo: "Lain", serie: "lain", capitulos: 13, ultimo: 13 }] })), /capítulo 13/);
+  assert.match(await tele.usar("player_control_tele", { accion: "adelantar", segundos: 85 }, con({ ok: true, titulo: "Lain · 1" })), /Listo, en la tele: Lain · 1/);
+  assert.match(await tele.usar("player_estado_tele", {}, con({ viendo: false })), /No hay nada puesto en Mochi Player de la tele/);
+  assert.deepEqual(llamadas, [
+    ["player", { nombres: ["Serial Experiments Lain"], capitulo: 1, accion: "ver_anime" }],
+    ["player", { nombres: ["Kusuriya"], accion: "ver_anime" }],
+    ["player", { nombres: ["Lain"], accion: "buscar_anime" }],
+    ["player", { que: "adelantar", segundos: 85, accion: "control" }],
+    ["player", { accion: "estado" }],
+  ]);
+  llamadas.length = 0;
+  for (const [n, a] of [["player_ver_anime_tele", {}], ["player_ver_anime_tele", { serie: "https://x.y/z" }], ["player_ver_anime_tele", { nombres: ["Naruto"], capitulo: -1 }],
+    ["player_ver_anime_tele", { nombres: ["Naruto"], audio: "latino" }], ["player_control_tele", { accion: "instalar" }], ["player_control_tele", { accion: "ir_a" }]])
+    await assert.rejects(() => tele.usar(n, a, con({})), n + JSON.stringify(a));
+  await assert.rejects(() => tele.usar("player_ver_anime_tele", { nombres: ["Naruto"] }, con({}, [])), /no está permitida/);
+  assert.equal(llamadas.length, 0);
+  await assert.rejects(() => tele.usar("player_estado_tele", {}, con(new Error("accion: canales, recientes, poner o seguir"))), /Mochi Hija 3\.12/);
+});

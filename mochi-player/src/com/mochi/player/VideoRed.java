@@ -106,6 +106,7 @@ public class VideoRed extends Activity {
             case TIKTOK: caminos = new int[] { MARCO, PAGINA }; break;   // su reproductor solo anda dentro de otra página
             default: caminos = new int[] { INSERTADO };
         }
+        noInsertable = false;
         if (enlace.falta()) caminos = new int[] { PAGINA };   // el enlace corto no quiso decir qué video es: que lo diga la página
         paso = 0;
         cargar();
@@ -113,10 +114,13 @@ public class VideoRed extends Activity {
     private boolean enPagina() { return camino() >= PAGINA; }
     /** Lo que se dice cuando la red manda a iniciar sesión: no es lo mismo un video privado que un enlace corto que no quiso abrir. */
     private String pidioSesion() {
-        return enlace.falta() ? "No se pudo abrir este enlace: " + enlace.red.nombre + " pidió iniciar sesión\nantes de decir qué video es. Prueba de nuevo en un rato"
+        return noInsertable ? noSale() : enlace.falta() ? "No se pudo abrir este enlace: " + enlace.red.nombre + " pidió iniciar sesión\nantes de decir qué video es. Prueba de nuevo en un rato"
                 : enlace.red.nombre + " pide iniciar sesión para ver este video.\nPuede ser privado, o no lo muestra sin cuenta en esta red";
     }
+    private String noSale() { return enlace.red.nombre + " no deja ver este video fuera de " + enlace.red.nombre + "\nsin iniciar sesión"; }
     private int camino() { return caminos[Math.min(paso, caminos.length - 1)]; }
+    /** Igual que siguiente(), pero fuera del aviso del WebView: cambiar de camino lo destruye y no puede ser desde adentro. */
+    private void despues(final WebView v, final String que) { h.post(() -> { if (v == web && !isFinishing()) siguiente(que); }); }
     /** Por este camino no se pudo: el que sigue, o contar qué pasó. */
     private void siguiente(String que) {
         if (cayo) return;
@@ -160,7 +164,7 @@ public class VideoRed extends Activity {
                 if (!r.isForMainFrame()) return !"https".equals(x.getScheme()) && !"about".equals(x.getScheme()) && !"data".equals(x.getScheme()) && !"blob".equals(x.getScheme());
                 if (partio || !"https".equals(x.getScheme()) || !enlace.red.es(Enlace.host(x.toString())) || Enlace.salida(x.toString())) return true;
                 if (encontrado(x.toString())) return true;
-                if (pideSesion(x)) { Log.i(TAG, "manda a iniciar sesión: " + x.getHost() + x.getPath()); siguiente(pidioSesion()); return true; }
+                if (pideSesion(x)) { Log.i(TAG, "manda a iniciar sesión: " + x.getHost() + x.getPath()); despues(v, pidioSesion()); return true; }
                 Log.i(TAG, "sigue a " + x.getHost() + x.getPath());
                 return enPagina() ? ++saltos > 6 : listaPagina;
             }
@@ -179,7 +183,7 @@ public class VideoRed extends Activity {
                 if (v != web || !r.isForMainFrame() || partio) return;
                 int k = e.getStatusCode();
                 Log.w(TAG, "respuesta " + k);
-                siguiente(k == 429 || k >= 500 ? enlace.red.nombre + " no respondió bien (" + k + "). Prueba de nuevo en un rato" : k == 404 || k == 410 ? "Ese video ya no está en " + enlace.red.nombre : privado());
+                despues(v, k == 429 || k >= 500 ? enlace.red.nombre + " no respondió bien (" + k + "). Prueba de nuevo en un rato" : k == 404 || k == 410 ? "Ese video ya no está en " + enlace.red.nombre : privado());
             }
             @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
                 if (v == web) { cerrarWeb(); fallo("El navegador se cerró por falta de memoria"); }
@@ -204,7 +208,7 @@ public class VideoRed extends Activity {
                 + "<iframe id=f allow='autoplay; encrypted-media; fullscreen' src=\"" + u.replace("&", "&amp;") + "\"></iframe><script>"
                 + "var O='https://www.tiktok.com',S={listo:0,t:0,d:0,e:-1,err:0},quiere=1,n=0;function di(t,v){document.getElementById('f').contentWindow.postMessage({type:t,value:v,'x-tiktok-player':true},O)}"
                 + "addEventListener('message',function(ev){if(ev.origin!==O)return;var m=ev.data;try{if(typeof m=='string')m=JSON.parse(m)}catch(x){return}if(!m||!m['x-tiktok-player'])return;var v=m.value;"
-                + "if(m.type=='onPlayerReady'){S.listo=1;di('unMute');di('play')}else if(m.type=='onStateChange'){S.e=v;if(v==1)di('unMute');if(v==0)quiere=0}"
+                + "if(m.type=='onPlayerReady'){S.listo=1;di('unMute');di('play')}else if(m.type=='onStateChange'){S.e=v;if(v==1){if(quiere)di('unMute');else di('pause')}if(v==0)quiere=0}"
                 + "else if(m.type=='onCurrentTime'&&v){S.t=v.currentTime||0;S.d=v.duration||0;S.listo=1}else if(m.type=='onMute'&&v===true)di('unMute');"
                 + "else if(m.type=='onPlayerError'||m.type=='onError'){var c=v&&v.errorCode||v||1;if(c!=3002)S.err=c}});"
                 + "window.__mochi={leer:function(){if(S.listo&&quiere&&(S.e==2||S.e==-1)&&++n%4==1)di('play');return [S.listo,S.t,S.d,S.e==2?1:0,S.e===0?1:0,0,0,S.err,'','','','']},"
@@ -274,7 +278,7 @@ public class VideoRed extends Activity {
         if (!hay || a.getDouble(1) <= 0) {
             long va = SystemClock.uptimeMillis() - desde;
             if (!partio && a.getInt(7) != 0 && va > (camino() == MARCO ? 2500 : 6000)) { siguiente(a.getInt(7) == 1001 ? privado() : "Este equipo no pudo mostrar ese video"); return; }
-            if (!partio && listaPagina && camino() == INSERTADO && va > 4000 && !hay && NO_ESTA.matcher(a.optString(9)).find()) { siguiente(privado()); return; }
+            if (!partio && listaPagina && camino() == INSERTADO && va > 4000 && !hay && NO_ESTA.matcher(a.optString(9)).find()) { noInsertable = true; siguiente(privado()); return; }
             if (!partio) return;
         }
         pos = a.getDouble(1); dur = a.getDouble(2);
@@ -310,9 +314,10 @@ public class VideoRed extends Activity {
     }
 
     /** Lo que dicen las redes, en español o inglés, cuando el video no se puede ver sin cuenta o ya no está. */
-    private static final java.util.regex.Pattern NO_ESTA = java.util.regex.Pattern.compile("(?i)no longer available|isn.t available|not available|unavailable|no (est[áa]|se encuentra) disponible|ya no est[áa]|"
+    private static final java.util.regex.Pattern NO_ESTA = java.util.regex.Pattern.compile("(?i)no longer available|isn.t available|not available|unavailable|no (?:est[áa] |se encuentra )?disponible|ya no est[áa]|"
             + "may be broken|podr[íi]a no funcionar|removed|eliminad|private|privad|log ?in to|inicia(r)? sesi[óo]n|couldn.t (load|find)|not found|no se pudo");
-    private String privado() { return "Este video es privado, ya no está o pide iniciar sesión en " + enlace.red.nombre; }
+    private boolean noInsertable;   // su reproductor oficial dijo que no está disponible fuera de la red
+    private String privado() { return noInsertable ? noSale() : "Este video es privado, ya no está o pide iniciar sesión en " + enlace.red.nombre; }
 
     /** Le cuenta al reproductor por dónde va, para «Seguir viendo». */
     private void guardar() {
@@ -382,7 +387,7 @@ public class VideoRed extends Activity {
                 @Override public boolean onSingleTapConfirmed(MotionEvent e) { alternar(); return true; }
                 @Override public boolean onDoubleTap(MotionEvent e) { saltar(e.getX() < raiz.getWidth() / 2f ? -10 : 10); return true; }
             });
-            toques.setOnTouchListener((v, e) -> modoPuntero ? tocarWeb(e) : g.onTouchEvent(e));
+            toques.setOnTouchListener((v, e) -> modoPuntero || !partio && web != null && !cayo ? tocarWeb(e) : g.onTouchEvent(e));
         }
         raiz.addView(toques, new FrameLayout.LayoutParams(-1, -1));
         pausa = Ui.icon(this, Ui.Icon.PLAY, Color.WHITE, 34); pausa.setBackground(Ui.box(0x99000000, Ui.R_FULL)); pausa.setVisibility(View.GONE);

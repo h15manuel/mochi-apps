@@ -1,5 +1,9 @@
 # Mochi Hija 2.7 — una sola app para el Chromecast y la TV-Box de la pieza
 
+> **3.12.0 (versionCode 59, proto 22), 22/12/2026: anime de Mochi Player por IA en la tele** (pedido de Nacho: «Pon Serial Experiments Lain»).
+> - La orden `player` ahora también busca y pone anime, dice qué se ve y lo controla (pausa, siguiente, saltar opening, audio, velocidad,
+>   dormir…). Necesita Mochi Player 5.7 en la tele y que esté en «Apps que Claude puede abrir» de Mochi TV.
+>
 > **3.11.1 (versionCode 58), 22/12/2026:** los clips y videos guardados de Twitch ya no abren un canal equivocado: avisa que solo abre canales.
 >
 > **3.11.0 (versionCode 57, proto 21), 22/12/2026: compartir videos de redes a la tele** (pedido de Nacho).

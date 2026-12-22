@@ -249,6 +249,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                         .put("p", !live && player != null ? Math.max(0, player.getCurrentPosition()) : 0);
                 if (!headers.isEmpty()) retomar.put("h", new JSONObject(headers));
                 retomar.put("cat", volverACatalogo);
+                if (paginaOrigen != null) retomar.put("pagina", paginaOrigen);
             } catch (Exception e) { retomar = null; }
             stopPlayback(false); showHome();
         }
@@ -264,6 +265,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             JSONObject hj = r.optJSONObject("h");
             if (hj != null) for (Iterator<String> it = hj.keys(); it.hasNext();) { String k = it.next(); hd.put(k, hj.optString(k)); }
             fromQueue = qi >= 0 && qi < queue.size() && r.optString("u").equals(queue.get(qi).optString("u"));   // la lista sigue igual
+            if (r.has("pagina")) paginaProxima = r.optString("pagina");   // 5.7: si no, «Seguir viendo» guardaba el stream, que vence
             open(r.optString("u"), r.optString("t", null), hd, "auto", r.optLong("p"), null);
             volverACatalogo = r.optBoolean("cat");
         });
@@ -1212,7 +1214,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     /** Igual, pero sin tocar lo que hay debajo: al volver se sigue en la misma pantalla (el catálogo). */
     void verPagina(String pag, String t0, boolean sinNativo) {
         JSONObject r = recent(pag);
-        aWeb(pag, t0, new Intent(this, WebVideoActivity.class).putExtra("url", pag).putExtra("title", t0).putExtra("pos", r == null ? 0 : r.optLong("p"))
+        aWeb(pag, t0, new Intent(this, WebVideoActivity.class).putExtra("no_history", webPrivado).putExtra("url", pag).putExtra("title", t0).putExtra("pos", r == null ? 0 : r.optLong("p"))
                 .putExtra("pagina", true).putExtra("sin_nativo", sinNativo).putExtra("extraer", extraerOn()).putExtra("monitor", prefs.getBoolean("monitor", false)));
     }
 
@@ -1328,6 +1330,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             String u = url, t = title; long p = resumePos; boolean cat = volverACatalogo; Map<String, String> hd = new LinkedHashMap<>(headers);
             arteProximo = arte; nextPrivate = privateNow; nextExternal = external;
             fromQueue = qi >= 0 && qi < queue.size() && u.equals(queue.get(qi).optString("u"));
+            paginaProxima = paginaOrigen;
             open(u, t, hd, mode, p, null);
             volverACatalogo = cat;
             return;

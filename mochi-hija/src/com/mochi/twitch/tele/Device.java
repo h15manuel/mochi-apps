@@ -493,6 +493,11 @@ final class Device {
         } catch (Exception e) { return false; }
     }
     /** Por qué Mochi Player no puede con este enlace en esta tele, o null si puede. */
+    /** Desde esta versión Mochi Player recibe anime, estado y controles en la tele. */
+    static final int PLAYER_IA = 41;
+    long playerVersion() {
+        try { return ctx.getPackageManager().getPackageInfo(PLAYER, 0).getLongVersionCode(); } catch (Exception e) { return 0; }
+    }
     String playerProblem(String url) {
         if (!webNormal(url)) return "Ese enlace no está bien escrito";
         try {

@@ -14,9 +14,9 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "3.11.1";
+    static final String VERSION = "3.12.0";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
-    static final int PROTO = 21;
+    static final int PROTO = 22;
     final Store store;
     final Twitch twitch;
     final Kick kick;
@@ -1151,14 +1151,68 @@ final class Core {
             "media_volume", "brightness", "toggle", "resume_auto", "tmplayer", "vol_pasos", "player"));
     static final String PLAYER_PKG = "com.mochi.player";
     static boolean playerAbre(String name, JSONObject a) {
-        return name.equals("player") && ("poner".equals(a.optString("accion")) || "seguir".equals(a.optString("accion")));
+        return name.equals("player") && ("poner".equals(a.optString("accion")) || "seguir".equals(a.optString("accion")) || "ver_anime".equals(a.optString("accion")));
+    }
+    /** 3.12: anime, estado y controles de Mochi Player 5.7+, igual que en el celular. Aquí se arma de nuevo el pedido: solo pasa lo conocido. */
+    static final java.util.Set<String> PLAYER_IA = new java.util.HashSet<>(java.util.Arrays.asList("buscar_anime", "ver_anime", "anime_nuevo", "estado", "control"));
+    static final java.util.Set<String> PLAYER_CONTROL = new java.util.HashSet<>(java.util.Arrays.asList("pausa", "seguir", "siguiente", "anterior",
+            "adelantar", "retroceder", "ir_a", "doblado", "subtitulado", "dormir", "dormir_al_terminar", "saltar", "velocidad"));
+    static JSONObject playerArgs(String acc, JSONObject a) throws Exception {
+        JSONObject o = new JSONObject();
+        if (acc.equals("buscar_anime") || acc.equals("ver_anime")) {
+            String serie = a.optString("serie");
+            if (acc.equals("ver_anime") && !serie.isEmpty()) {
+                if (!serie.matches("(?:[a-z0-9]{2,12}:)?[a-z0-9-]{1,120}")) throw new IllegalArgumentException("Serie inválida");
+                o.put("serie", serie);
+            } else {
+                org.json.JSONArray n = a.optJSONArray("nombres"), l = new org.json.JSONArray();
+                for (int i = 0; n != null && i < n.length() && l.length() < 5; i++) {
+                    String s = n.optString(i).replaceAll("\\p{Cntrl}", " ").trim();
+                    if (s.length() > 1 && s.length() <= 80) l.put(s);
+                }
+                if (l.length() == 0) throw new IllegalArgumentException("Falta el nombre del anime");
+                o.put("nombres", l);
+            }
+        }
+        if (acc.equals("ver_anime")) {
+            if (a.has("capitulo")) {
+                double c = a.optDouble("capitulo", -1);
+                if (!(c >= 0 && c <= 5000)) throw new IllegalArgumentException("Capítulo inválido");
+                o.put("capitulo", c);
+            }
+            String audio = a.optString("audio");
+            if (!audio.isEmpty() && !audio.equals("subtitulado") && !audio.equals("doblado")) throw new IllegalArgumentException("audio: subtitulado o doblado");
+            if (!audio.isEmpty()) o.put("audio", audio);
+        }
+        if (acc.equals("control")) {
+            String que = a.optString("que");
+            if (!PLAYER_CONTROL.contains(que)) throw new IllegalArgumentException("Control no permitido");
+            o.put("accion", que);
+            if (a.has("segundos")) o.put("segundos", Math.max(0, Math.min(10800, a.optLong("segundos", 10))));
+            if (a.has("minutos")) o.put("minutos", Math.max(0, Math.min(180, a.optLong("minutos", 30))));
+            if (a.has("velocidad")) o.put("velocidad", Math.max(0.5, Math.min(2, a.optDouble("velocidad", 1))));   // Mochi Player revisa que sea una de las suyas
+        }
+        return o;
+    }
+    /** El pedido viaja en b64 (solo letras, números, - y _): nada de lo que escriba la IA llega suelto al shell. */
+    static JSONObject playerIA(String acc, JSONObject args) throws Exception {
+        return playerPedir(acc, android.util.Base64.encodeToString(args.toString().getBytes("UTF-8"),
+                android.util.Base64.URL_SAFE | android.util.Base64.NO_WRAP | android.util.Base64.NO_PADDING));
+    }
+    /** Abre lo que Mochi Player dejó listo con ese id (siempre esa app y esa pantalla). */
+    private void playerAbrir(String id) throws Exception {
+        pauseForManualUse();
+        peers.clearMine();
+        synchronized (device.lock) { device.wake(); }
+        Shell.Result r = Shell.run("am start -n " + PLAYER_PKG + "/.PlayerActivity --es puente_id " + id, 15);
+        if (!r.ok() || r.text().matches("(?s).*(^|\\n)Error.*")) throw new IllegalStateException("Android no aceptó abrir Mochi Player");
     }
     /** Pregunta a Mochi Player 4.3+ por su puerta de IA (permiso DUMP: solo el shell). q ya viene validado. */
     static JSONObject playerPedir(String metodo, String q) throws Exception {
         Shell.Result r = Shell.run("content call --uri content://com.mochi.player.puente --method " + metodo
-                + (q.isEmpty() ? "" : " --arg '" + q + "'"), 20);
+                + (q.isEmpty() ? "" : " --arg '" + q + "'"), 17);   // Mamá y el conector esperan 20-25 s
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("b64=([A-Za-z0-9+/=]+)").matcher(r.text());
-        if (!m.find()) throw new IllegalStateException("Falta Mochi Player 4.3 o más nueva en esta tele");
+        if (!m.find()) throw new IllegalStateException(PLAYER_IA.contains(metodo) ? "Mochi Player no contestó a tiempo en la tele. Prueba de nuevo" : "Falta Mochi Player 4.3 o más nueva en esta tele");
         JSONObject j = new JSONObject(new String(android.util.Base64.decode(m.group(1), 0), "UTF-8"));
         if (j.has("error")) throw new IllegalStateException(j.optString("error"));
         return j;
@@ -1371,6 +1425,16 @@ final class Core {
                     return playerPedir("canales", q);
                 }
                 if (acc.equals("recientes")) return playerPedir("recientes", "");
+                if (PLAYER_IA.contains(acc)) {
+                    if (device.playerVersion() < Device.PLAYER_IA) throw new IllegalStateException("Actualiza Mochi Player en esta tele (5.7 o más nueva)");
+                    JSONObject res = playerIA(acc, playerArgs(acc, a));
+                    String abre = res.optString("abrir");
+                    res.remove("abrir");
+                    if (!acc.equals("ver_anime") || abre.isEmpty()) return res;   // con «elegir» no se abre nada
+                    if (!abre.matches("a[0-9a-f]{16}")) throw new IllegalStateException("Respuesta rara de Mochi Player");
+                    playerAbrir(abre);
+                    return res.put("message", "▶️ Abriendo en Mochi Player: " + res.optString("titulo"));
+                }
                 String id;
                 if (acc.equals("poner")) {
                     id = a.optString("id");
@@ -1380,12 +1444,8 @@ final class Core {
                     if (r == null || r.length() == 0) throw new IllegalStateException("Mochi Player no tiene nada en «Seguir viendo»");
                     id = r.getJSONObject(0).optString("id");
                     if (!id.matches("[cr][0-9a-f]{16}")) throw new IllegalStateException("Respuesta rara de Mochi Player");
-                } else throw new IllegalArgumentException("accion: canales, recientes, poner o seguir");
-                pauseForManualUse();
-                peers.clearMine();
-                synchronized (device.lock) { device.wake(); }
-                Shell.Result r = Shell.run("am start -n " + PLAYER_PKG + "/.PlayerActivity --es puente_id " + id, 15);
-                if (!r.ok() || r.text().matches("(?s).*(^|\\n)Error.*")) throw new IllegalStateException("Android no aceptó abrir Mochi Player");
+                } else throw new IllegalArgumentException("accion: canales, recientes, poner, seguir, buscar_anime, ver_anime, anime_nuevo, estado o control");
+                playerAbrir(id);
                 return new JSONObject().put("message", "▶️ Poniendo en Mochi Player");
             }
             case "tmplayer": {   // 3.7: TMPlayer por comandos (tarjetas de la pantalla de inicio)

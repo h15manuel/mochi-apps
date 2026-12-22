@@ -432,6 +432,7 @@ public class WebVideoActivity extends Activity {
                     .putExtra("url", u).putExtra("title", nombre()).putExtra("position_ms", (long) (desde * 1000))
                     .putExtra("headers", hd.toString())
                     .putExtra("pagina_origen", video)   // la página, por si el stream falla con Cloudflare
+                    .putExtra("no_history", getIntent().getBooleanExtra("no_history", false))   // un pedido sin rastro sigue sin rastro
                     .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
             startActivity(i);
             finish();

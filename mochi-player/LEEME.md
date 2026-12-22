@@ -1,5 +1,13 @@
 # Mochi Player — reproductor de streams para la tele y el celular (com.mochi.player)
 
+> **5.7 (22/12/2026) — la IA también maneja Mochi Player en la tele:**
+> - Por Mochi Hija 3.12 (`PuenteProvider`, permiso DUMP): anime, qué se ve y controles, igual que en el celular. Se apaga sacando
+>   Mochi Player de «Apps que Claude puede abrir» en Mochi TV. Herramientas: `player_ver_anime_tele`, `player_control_tele`,
+>   `player_estado_tele` (más `player_tele`, `canales_player_tele` y `seguir_player_tele`, que ya estaban).
+> - Los enlaces cortos de «compartir» de Facebook abren (la app se presenta con su nombre). Si Facebook no deja ver un video afuera, lo dice al tiro.
+> - TikTok no vuelve a empezar solo al terminar. En el celular se puede tocar la página mientras el video no parte.
+> - Volver de Inicio o reintentar ya no deja una segunda entrada en «Seguir viendo». Los enlaces IPTV con otro enlace adentro no se cortan.
+>
 > **5.6 (22/12/2026) — videos de redes por enlace:**
 > - Abre enlaces de **Facebook, TikTok, Instagram, X y Streamable** a toda la pantalla, solos y con sonido (`VideoRed`). OK pausa,
 >   ← → 10 s (5 si dura menos de un minuto), Atrás sale; mantener OK o MENÚ saca el puntero. En el celular: un toque pausa, dos a un lado saltan.

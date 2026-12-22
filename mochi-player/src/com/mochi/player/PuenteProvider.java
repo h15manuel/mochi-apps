@@ -23,9 +23,14 @@ import org.json.JSONObject;
  * abrir» de Mochi TV. Entrega NOMBRES e ids opacos: nunca los enlaces de las listas (traen usuario y clave).
  *   content call --uri content://com.mochi.player.puente --method canales [--arg texto]  → b64(JSON)
  *   content call --uri content://com.mochi.player.puente --method recientes             → b64(JSON)
+ * 5.7: lo mismo que ProveedorIA hace en el celular, para la tele. Los datos van en --arg como b64 seguro para URL de un JSON:
+ *   --method buscar_anime | ver_anime | anime_nuevo | estado | control --arg <b64(JSON)>  → b64(JSON)
+ *   ver_anime no abre nada: deja preparado un id («abrir») y la Hija abre el reproductor con él.
  * Para poner algo: am start -n com.mochi.player/.PlayerActivity --es puente_id <id>  (PlayerActivity lo resuelve aquí).
  */
 public class PuenteProvider extends ContentProvider {
+    /** Lo que se comparte con el celular. Avisos y cartelera quedan solo allá. */
+    private static final Set<String> COMO_EN_EL_CELULAR = new HashSet<>(java.util.Arrays.asList("buscar_anime", "ver_anime", "anime_nuevo", "estado", "control"));
     static final String DUMP = "android.permission.DUMP";
 
     @Override public boolean onCreate() { return true; }
@@ -40,6 +45,7 @@ public class PuenteProvider extends ContentProvider {
             JSONObject r;
             if ("canales".equals(metodo)) r = new JSONObject().put("canales", canales(c, arg));
             else if ("recientes".equals(metodo)) r = new JSONObject().put("recientes", recientes(c));
+            else if (COMO_EN_EL_CELULAR.contains(metodo)) r = comoEnElCelular(c, metodo, arg);
             else throw new SecurityException("Acción no permitida");
             out.putString("b64", Base64.encodeToString(r.toString().getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP));
         } catch (Exception e) {
@@ -48,6 +54,19 @@ public class PuenteProvider extends ContentProvider {
             out.putString("b64", Base64.encodeToString(("{\"error\":" + JSONObject.quote(m) + "}").getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP));
         }
         return out;
+    }
+
+    /** Los avisos de ProveedorIA son textos de la app (nunca traen enlaces), así que estos sí se cuentan. */
+    private static JSONObject comoEnElCelular(Context c, String metodo, String arg) throws Exception {
+        try {
+            if (arg != null && arg.length() > 3000) throw new IllegalArgumentException("Pedido demasiado largo");
+            String j = arg == null || arg.isEmpty() ? "{}" : new String(Base64.decode(arg, Base64.URL_SAFE), StandardCharsets.UTF_8);
+            return ProveedorIA.hacer(c, metodo, new JSONObject(j));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return new JSONObject().put("error", e.getMessage() == null ? "No se pudo" : e.getMessage());
+        } catch (java.io.IOException e) {
+            return new JSONObject().put("error", "Sin conexión con el sitio de anime");
+        }
     }
 
     static String id(String tipo, String a) {

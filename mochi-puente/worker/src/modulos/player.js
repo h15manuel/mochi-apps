@@ -10,6 +10,64 @@ const linea = (s) => `${s.titulo} — ${s.capitulos ? `va en el capítulo ${s.ul
 const NOMBRES = { type: "array", items: { type: "string", maxLength: 80 }, minItems: 1, maxItems: 5,
   description: "Títulos REALES del anime, el japonés en letras latinas primero (así los guarda el sitio), después inglés y español. Traduce tú los apodos y personajes: «la Mao» o «la boticaria» → [\"Kusuriya no Hitorigoto\", \"The Apothecary Diaries\", \"Los diarios de la boticaria\"]." };
 
+const CONTROLES = ["pausa", "seguir", "siguiente", "anterior", "adelantar", "retroceder", "ir_a", "doblado", "subtitulado", "dormir", "dormir_al_terminar", "saltar", "velocidad"];
+// Lo mismo para el celular y para la tele (tele.js): los argumentos, revisados, y cómo se cuentan las respuestas.
+export const PROPS_ANIME = { nombres: NOMBRES,
+  serie: { type: "string", maxLength: 120, description: "Id de la serie (de player_buscar_anime), si ya lo tienes." },
+  capitulo: { type: "number", minimum: 0, description: "Número del capítulo. Sin esto: el último." },
+  audio: { type: "string", enum: ["subtitulado", "doblado"], description: "Solo si lo pide; queda recordado." } };
+export const PROPS_CONTROL = {
+  accion: { type: "string", enum: CONTROLES },
+  velocidad: { type: "number", enum: [0.5, 0.75, 1, 1.25, 1.5, 2], description: "Solo para velocidad. Se recuerda en esa serie." },
+  minutos: { type: "integer", minimum: 0, maximum: 180, description: "Solo para dormir: en cuántos minutos se pausa (0 = apagar)." },
+  segundos: { type: "integer", minimum: 0, maximum: 10800, description: "Para adelantar y retroceder (10 si no dice) o el punto exacto en ir_a." } };
+export function argsAnime(a) {
+  const args = {}, n = nombresDe(a);
+  if (a.serie) { if (!SERIE.test(String(a.serie))) throw new Error("Serie inválida: sale de player_buscar_anime."); args.serie = String(a.serie); }
+  else if (n.length) args.nombres = n;
+  else throw new Error("Dime qué anime (nombres).");
+  if (a.capitulo !== undefined && a.capitulo !== null) {
+    const c = Number(a.capitulo);
+    if (!Number.isFinite(c) || c < 0 || c > 5000) throw new Error("Capítulo inválido.");
+    args.capitulo = c;
+  }
+  if (a.audio !== undefined) { if (!["subtitulado", "doblado"].includes(a.audio)) throw new Error("audio: subtitulado o doblado."); args.audio = a.audio; }
+  return args;
+}
+export function argsControl(a) {
+  const acc = String(a.accion || "");
+  if (!CONTROLES.includes(acc)) throw new Error("Acción no permitida.");
+  const args = { accion: acc };
+  if (["adelantar", "retroceder", "ir_a"].includes(acc)) {
+    const s = Number(a.segundos);
+    if (acc === "ir_a" && (a.segundos === undefined || a.segundos === null || !Number.isFinite(s))) throw new Error("Dime a qué segundo.");
+    args.segundos = Number.isFinite(s) ? Math.max(0, Math.min(10800, Math.round(s))) : 10;
+  }
+  if (acc === "dormir") { const m = Number(a.minutos); args.minutos = Number.isFinite(m) ? Math.max(0, Math.min(180, Math.round(m))) : 30; }
+  if (acc === "velocidad") { const v = Number(a.velocidad); if (![0.5, 0.75, 1, 1.25, 1.5, 2].includes(v)) throw new Error("Velocidades: 0.5, 0.75, 1, 1.25, 1.5 o 2."); args.velocidad = v; }
+  return args;
+}
+export const listaSeries = (l) => l.map(linea).join("\n");
+export function contarAnime(r, donde) {
+  if (r.elegir) return "Hay más de una posible; no abrí nada. Si por lo que pidió es evidente cuál es (p. ej. la que está saliendo ahora), vuelve a llamar con su serie; si no, pregúntale:\n" + listaSeries(r.elegir);
+  return `Abriendo en ${donde}: ${r.titulo}.${r.sin_doblaje ? " Ojo: este capítulo no está doblado, va subtitulado." : ""}`;
+}
+export function contarEstado(r, donde) {
+  if (!r.viendo) return `No hay nada puesto en Mochi Player ${donde}.`;
+  const p = [`${r.titulo}${r.en_vivo ? " (en vivo)" : ""}`, r.pausado ? "en pausa" : r.cargando ? "cargando" : "reproduciendo"];
+  if (r.dura_seg) p.push(`${hora(r.va_seg)} de ${hora(r.dura_seg)}`);
+  if (r.audio) p.push(r.audio + (r.audio === "subtitulado" && r.tiene_doblado ? " (también está doblado)" : ""));
+  if (r.hay_siguiente) p.push("hay siguiente");
+  return p.join(" · ");
+}
+export function contarControl(args, r, donde) {
+  const acc = args.accion;
+  if (acc === "velocidad") return `Listo: ${r.titulo} a ${args.velocidad}×.`;
+  if (acc === "dormir") return args.minutos ? `Listo: se pausa en ${args.minutos} minutos.` : "Temporizador apagado.";
+  if (acc === "dormir_al_terminar") return "Listo: se pausa al terminar lo que ves.";
+  return `Listo, en ${donde}: ${r.titulo || acc}${r.pausado ? " (en pausa)" : ""}.`;
+}
+
 const plano = (s) => String(s ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 /** El que se llama igual a lo pedido; si no hay, el primero (vienen con los favoritos adelante). «EnerGeek» no es «EnerGeek FAN». */
 export const mejorCanal = (l, q) => l.find((x) => plano(x.nombre) === plano(q)) || l[0];
@@ -20,10 +78,7 @@ export const herramientas = [
     inputSchema: { type: "object", properties: {} } },
   { name: "player_ver_anime", title: "Ver anime en el celular",
     description: "Pone un capítulo de anime en Mochi Player en el CELULAR. Sin capitulo, pone el último que salió de la temporada más nueva. Si el número existe en varias temporadas, no abre nada y las lista para elegir (después pasa serie).",
-    inputSchema: { type: "object", properties: { nombres: NOMBRES,
-      serie: { type: "string", maxLength: 120, description: "Id de la serie (de player_buscar_anime), si ya lo tienes." },
-      capitulo: { type: "number", minimum: 0, description: "Número del capítulo. Sin esto: el último." },
-      audio: { type: "string", enum: ["subtitulado", "doblado"], description: "Solo si lo pide; queda recordado." } } } },
+    inputSchema: { type: "object", properties: PROPS_ANIME } },
   { name: "player_buscar_anime", title: "Buscar anime en el celular",
     description: "Busca un anime sin abrir nada: temporadas, en qué capítulo va y su fecha de estreno.",
     inputSchema: { type: "object", required: ["nombres"], properties: { nombres: NOMBRES } } },
@@ -41,11 +96,7 @@ export const herramientas = [
     inputSchema: { type: "object", properties: { buscar: { type: "string", maxLength: 60 } } } },
   { name: "player_control", title: "Controlar Mochi Player (celular)",
     description: "Maneja lo que se está viendo en Mochi Player en el CELULAR: pausa, seguir, siguiente o anterior (capítulo o canal), adelantar, retroceder, ir_a un minuto, cambiar el audio a doblado o subtitulado, o el temporizador para dormir (dormir con minutos; 0 lo apaga; dormir_al_terminar), saltar el opening o ending que está sonando, o la velocidad.",
-    inputSchema: { type: "object", required: ["accion"], properties: {
-      accion: { type: "string", enum: ["pausa", "seguir", "siguiente", "anterior", "adelantar", "retroceder", "ir_a", "doblado", "subtitulado", "dormir", "dormir_al_terminar", "saltar", "velocidad"] },
-      velocidad: { type: "number", enum: [0.5, 0.75, 1, 1.25, 1.5, 2], description: "Solo para velocidad. Se recuerda en esa serie." },
-      minutos: { type: "integer", minimum: 0, maximum: 180, description: "Solo para dormir: en cuántos minutos se pausa (0 = apagar)." },
-      segundos: { type: "integer", minimum: 0, maximum: 10800, description: "Para adelantar y retroceder (10 si no dice) o el punto exacto en ir_a." } } } },
+    inputSchema: { type: "object", required: ["accion"], properties: PROPS_CONTROL } },
   { name: "player_avisarme", title: "Avisar capítulos nuevos de un anime",
     description: "Activa (o quita, con activar=false) el aviso en el celular cuando salga un capítulo nuevo de un anime en emisión: «avísame cuando salga X».",
     inputSchema: { type: "object", properties: { nombres: NOMBRES, serie: { type: "string", maxLength: 120 }, activar: { type: "boolean" } } } },
@@ -55,41 +106,19 @@ export const herramientas = [
 ];
 
 export const instrucciones = "Mochi Player en el CELULAR: 'ponme el último capítulo de X' → player_ver_anime sin capitulo; 'el capítulo 5 de X' → con capitulo; '¿qué anime salió?' → player_anime_nuevo; 'pon el canal X en el celular' → player_ver_canal; 'sigue con lo que veía en el Player del celular' → player_seguir; pausa, siguiente, adelantar 'ponlo doblado', 'salta el opening' o 'más rápido' → player_control; 'avísame cuando salga X' → player_avisarme; '¿qué hay en cartelera?' → player_cartelera (no importa el lugar). " +
-  "Los apodos los traduces tú a títulos reales en nombres, con el japonés en letras latinas primero ('la Mao' → Kusuriya no Hitorigoto); si no estás segura de qué serie es, pregunta. Usa player_* cuando diga 'en el celular', 'en el teléfono' o 'aquí', o si pide anime sin decir dónde y no hay ninguna tele encendida.";
+  "Los apodos los traduces tú a títulos reales en nombres, con el japonés en letras latinas primero ('la Mao' → Kusuriya no Hitorigoto); si no estás segura de qué serie es, pregunta. Usa player_* cuando diga 'en el celular', 'en el teléfono' o 'aquí', o si pide anime sin decir dónde y no hay ninguna tele encendida; en la tele, player_ver_anime_tele y player_control_tele.";
 
 export async function usar(nombre, a, ctx) {
   a = a || {};
   switch (nombre) {
-    case "player_estado": {
-      const r = await pedir(ctx, "estado");
-      if (!r.viendo) return "No hay nada puesto en Mochi Player del celular.";
-      const p = [`${r.titulo}${r.en_vivo ? " (en vivo)" : ""}`, r.pausado ? "en pausa" : r.cargando ? "cargando" : "reproduciendo"];
-      if (r.dura_seg) p.push(`${hora(r.va_seg)} de ${hora(r.dura_seg)}`);
-      if (r.audio) p.push(r.audio + (r.audio === "subtitulado" && r.tiene_doblado ? " (también está doblado)" : ""));
-      if (r.hay_siguiente) p.push("hay siguiente");
-      return p.join(" · ");
-    }
+    case "player_estado": return contarEstado(await pedir(ctx, "estado"), "del celular");
     case "player_buscar_anime": {
       const n = nombresDe(a);
       if (!n.length) throw new Error("Dime el nombre del anime.");
       const l = (await pedir(ctx, "buscar_anime", { nombres: n })).series || [];
       return l.length ? l.map(linea).join("\n") : "No lo encontré. Prueba con el nombre japonés en letras latinas.";
     }
-    case "player_ver_anime": {
-      const args = {}, n = nombresDe(a);
-      if (a.serie) { if (!SERIE.test(String(a.serie))) throw new Error("Serie inválida: sale de player_buscar_anime."); args.serie = String(a.serie); }
-      else if (n.length) args.nombres = n;
-      else throw new Error("Dime qué anime (nombres).");
-      if (a.capitulo !== undefined && a.capitulo !== null) {
-        const c = Number(a.capitulo);
-        if (!Number.isFinite(c) || c < 0 || c > 5000) throw new Error("Capítulo inválido.");
-        args.capitulo = c;
-      }
-      if (a.audio !== undefined) { if (!["subtitulado", "doblado"].includes(a.audio)) throw new Error("audio: subtitulado o doblado."); args.audio = a.audio; }
-      const r = await pedir(ctx, "ver_anime", args);
-      if (r.elegir) return "Hay más de una posible; no abrí nada. Si por lo que pidió es evidente cuál es (p. ej. la que está saliendo ahora), vuelve a llamar con su serie; si no, pregúntale:\n" + r.elegir.map(linea).join("\n");
-      return `Abriendo en el celular: ${r.titulo}.${r.sin_doblaje ? " Ojo: este capítulo no está doblado, va subtitulado." : ""}`;
-    }
+    case "player_ver_anime": return contarAnime(await pedir(ctx, "ver_anime", argsAnime(a)), "el celular");
     case "player_anime_nuevo": {
       const l = (await pedir(ctx, "anime_nuevo")).capitulos || [];
       return l.length ? l.map((x) => `${x.titulo} — capítulo ${x.capitulo} · serie: ${x.serie}`).join("\n") : "No hay capítulos nuevos.";
@@ -120,21 +149,8 @@ export async function usar(nombre, a, ctx) {
       return `Siguiendo en el celular: ${x.titulo}${x.quedaste_min ? ` (iba en el minuto ${x.quedaste_min})` : ""}.`;
     }
     case "player_control": {
-      const acc = String(a.accion || "");
-      if (!herramientas.find((h) => h.name === "player_control").inputSchema.properties.accion.enum.includes(acc)) throw new Error("Acción no permitida.");
-      const args = { accion: acc };
-      if (["adelantar", "retroceder", "ir_a"].includes(acc)) {
-        const s = Number(a.segundos);
-        if (acc === "ir_a" && !Number.isFinite(s)) throw new Error("Dime a qué segundo.");
-        args.segundos = Number.isFinite(s) ? Math.max(0, Math.min(10800, Math.round(s))) : 10;
-      }
-      if (acc === "dormir") { const m = Number(a.minutos); args.minutos = Number.isFinite(m) ? Math.max(0, Math.min(180, Math.round(m))) : 30; }
-      if (acc === "velocidad") { const v = Number(a.velocidad); if (![0.5, 0.75, 1, 1.25, 1.5, 2].includes(v)) throw new Error("Velocidades: 0.5, 0.75, 1, 1.25, 1.5 o 2."); args.velocidad = v; }
-      const r = await pedir(ctx, "control", args);
-      if (acc === "velocidad") return `Listo: ${r.titulo} a ${args.velocidad}×.`;
-      if (acc === "dormir") return args.minutos ? `Listo: se pausa en ${args.minutos} minutos.` : "Temporizador apagado.";
-      if (acc === "dormir_al_terminar") return "Listo: se pausa al terminar lo que ves.";
-      return `Listo, en el celular: ${r.titulo || acc}${r.pausado ? " (en pausa)" : ""}.`;
+      const args = argsControl(a);
+      return contarControl(args, await pedir(ctx, "control", args), "el celular");
     }
     case "player_avisarme": {
       const args = { activar: a.activar !== false }, n = nombresDe(a);

@@ -63,7 +63,7 @@ public class ProveedorIA extends ContentProvider {
         return out;
     }
 
-    private static JSONObject hacer(Context c, String metodo, JSONObject a) throws Exception {
+    static JSONObject hacer(Context c, String metodo, JSONObject a) throws Exception {
         switch (metodo) {
             case "estado": return estado();
             case "canales": return new JSONObject().put("canales", PuenteProvider.canales(c, a.optString("buscar")));
@@ -265,7 +265,7 @@ public class ProveedorIA extends ContentProvider {
         final String q = a.optString("accion");
         final long seg = Math.max(1, Math.min(3 * 3600, a.optLong("segundos", 10)));
         return enPantalla(p -> {
-            if (p == null || p.player == null || p.url == null) throw new IllegalStateException("No hay nada puesto en Mochi Player del celular");
+            if (p == null || p.player == null || p.url == null) throw new IllegalStateException("No hay nada puesto en Mochi Player");
             switch (q) {
                 case "pausa": p.player.setPlayWhenReady(false); break;
                 case "seguir":

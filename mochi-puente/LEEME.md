@@ -4,7 +4,11 @@
 de Hola Soy Germán») y Claude maneje las apps del celular, sin ADB ni depuración.
 
 - Paquete `com.mochi.puente` · Celular (A55) · Android 12 o más nuevo.
-- Versión **1.11.1** (conector 1.11.1).
+- Versión **1.11.1** (conector 1.12.0).
+
+> **Conector 1.12.0 (22/12/2026): anime y controles de Mochi Player en la tele.** `player_ver_anime_tele` (nombres o serie, capítulo, audio,
+> `solo_buscar`), `player_control_tele` y `player_estado_tele`, con `tele` opcional. Mismos argumentos y revisiones que en el celular. Necesita
+> Mochi Hija 3.12 y Mochi Player 5.7 en esa tele, y Mochi Player permitida en Mochi TV.
 
 > **1.11 / conector 1.11.0 (22/12/2026): las búsquedas de YouTube y YouTube Music salen desde el celular.** YouTube empezó a
 > responder 403 a Cloudflare. Ahora el conector le pide la búsqueda al celular (op `youtube`, `BusquedaYt.java`) y, si no
