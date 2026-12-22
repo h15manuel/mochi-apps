@@ -100,7 +100,8 @@ public class PuenteProvider extends ContentProvider {
                 if (!vistos.add(id)) continue;
                 JSONObject o = new JSONObject().put("id", id).put("nombre", recortar(nombre, 60)).put("grupo", recortar(ch.group, 40))
                         .put("lista", recortar(ln, 40)).put("favorito", esFav);
-                (esFav ? primero : resto).add(o);
+                if (!q.isEmpty() && PlayerActivity.norm(nombre).equals(q)) primero.add(0, o);   // el nombre exacto, antes que los parecidos
+                else (esFav ? primero : resto).add(o);
                 if (primero.size() >= 20) break;
             }
             if (primero.size() >= 20) break;
