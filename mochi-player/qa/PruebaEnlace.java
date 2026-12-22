@@ -38,6 +38,9 @@ final class PruebaEnlace {
         for (String u : new String[] { "https://l.facebook.com/l.php?u=https%3A%2F%2Fwww.facebook.com%2Freel%2F1728925295455964", "https://lm.facebook.com/l.php?u=x", "https://www.facebook.com/l.php?u=x", "https://l.instagram.com/?u=x", "https://l.facebook.com/reel/1728925295455964" }) { no(u); es("salida " + u, true, Enlace.salida(u)); es("no se sigue", null, Enlace.seguir(F, u)); }
         es("no es salida", false, Enlace.salida("https://www.facebook.com/reel/1728925295455964"));
 
+        es("otra página", "https://www.facebook.com/watch/?v=1728925295455964", Enlace.de("https://www.facebook.com/reel/1728925295455964").otraPagina());
+        es("nombre de TikTok", "@scout2015 · TikTok", Enlace.de("https://www.tiktok.com/@scout2015/video/6718335390845095173").titulo()); es("sin nombre", "Video de TikTok", Enlace.de("https://m.tiktok.com/v/6718335390845095173.html").titulo());
+
         // sitios que se hacen pasar por otros
         no("https://evilfacebook.com/reel/1728925295455964"); no("https://facebook.com.evil.com/reel/1728925295455964"); no("https://facebook.com@evil.com/reel/1728925295455964"); no("https://evil.com/facebook.com/reel/1728925295455964");
         no("https://user:x@facebook.com/reel/1728925295455964"); no("https://facebook.com:8080/reel/1728925295455964"); no("https://evil.com\\@facebook.com/reel/1728925295455964"); no("ftp://facebook.com/reel/1728925295455964"); no("javascript:https://facebook.com/reel/1728925295455964");
@@ -55,7 +58,7 @@ final class PruebaEnlace {
         for (String u : new String[] { "https://proxy.cl/https://b.cl/a.m3u8", "https://a.cl/x?url=https://b.cl/a.m3u8", "https://a.cl/Mi video.mp4", "https://a.cl/a.m3u8|User-Agent=Uno (dos) https://x", "rtsp://a.cl/1", "udp://@239.0.0.1:1234", "www.a.cl/v.mp4", "ftp://a.cl/Mi video.mkv" }) es("no se toca", u, Enlace.limpiar(u));
         es("dos directos pegados", "https://a.cl/a.m3u8", Enlace.limpiar("https://a.cl/a.m3u8https://b.cl/b.m3u8"));
 
-        if (a.length > 0) for (String c : new String[] { "1EHo9MC5Fk", "1CeLBhASWk", "1Ebjo3c6n3", "1AvrJxqDmj" }) { Enlace e = Enlace.resolver(Enlace.de("https://www.facebook.com/share/v/" + c + "/")); System.out.println(c + " → " + (e == null ? null : e.pagina)); es(c, false, e == null || e.falta()); }
+        if (a.length > 0) for (String c : new String[] { "1EHo9MC5Fk", "1CeLBhASWk", "1Ebjo3c6n3", "1AvrJxqDmj" }) { Enlace e = Enlace.resolver(Enlace.de("https://www.facebook.com/share/v/" + c + "/")); System.out.println(c + " → " + (e == null ? null : e.pagina) + "   [" + Enlace.rastro + "]"); es(c, false, e == null || e.falta()); }
         System.out.println(van - mal + " de " + van + " bien");
         if (mal > 0) System.exit(1);
     }

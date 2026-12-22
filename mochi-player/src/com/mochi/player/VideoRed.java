@@ -57,7 +57,7 @@ public class VideoRed extends Activity {
 
     private boolean partio, pausado, termino, listaPagina, cayo;
     // Los caminos para ver el video, en orden: el reproductor para insertar y, si no deja, la página del video
-    private static final int INSERTADO = 0, MARCO = 1, PAGINA = 2;
+    private static final int INSERTADO = 0, MARCO = 1, PAGINA = 2, OTRA_PAGINA = 3;
     private int[] caminos; private int paso, saltos;
     private double pos, dur, inicio;
     private long desde, ultimoEnvio;
@@ -101,13 +101,20 @@ public class VideoRed extends Activity {
 
     private void abrir() {
         switch (enlace.red) {
-            case FACEBOOK: case INSTAGRAM: caminos = new int[] { INSERTADO, PAGINA }; break;
+            case FACEBOOK: caminos = new int[] { INSERTADO, PAGINA, OTRA_PAGINA }; break;
+            case INSTAGRAM: caminos = new int[] { INSERTADO, PAGINA }; break;
             case TIKTOK: caminos = new int[] { MARCO, PAGINA }; break;   // su reproductor solo anda dentro de otra página
             default: caminos = new int[] { INSERTADO };
         }
         if (enlace.falta()) caminos = new int[] { PAGINA };   // el enlace corto no quiso decir qué video es: que lo diga la página
         paso = 0;
         cargar();
+    }
+    private boolean enPagina() { return camino() >= PAGINA; }
+    /** Lo que se dice cuando la red manda a iniciar sesión: no es lo mismo un video privado que un enlace corto que no quiso abrir. */
+    private String pidioSesion() {
+        return enlace.falta() ? "No se pudo abrir este enlace: " + enlace.red.nombre + " pidió iniciar sesión\nantes de decir qué video es. Prueba de nuevo en un rato"
+                : enlace.red.nombre + " pide iniciar sesión para ver este video.\nPuede ser privado, o no lo muestra sin cuenta en esta red";
     }
     private int camino() { return caminos[Math.min(paso, caminos.length - 1)]; }
     /** Por este camino no se pudo: el que sigue, o contar qué pasó. */
@@ -153,8 +160,9 @@ public class VideoRed extends Activity {
                 if (!r.isForMainFrame()) return !"https".equals(x.getScheme()) && !"about".equals(x.getScheme()) && !"data".equals(x.getScheme()) && !"blob".equals(x.getScheme());
                 if (partio || !"https".equals(x.getScheme()) || !enlace.red.es(Enlace.host(x.toString())) || Enlace.salida(x.toString())) return true;
                 if (encontrado(x.toString())) return true;
-                if (pideSesion(x)) { siguiente("Este video es privado o pide iniciar sesión en " + enlace.red.nombre); return true; }
-                return camino() == PAGINA ? ++saltos > 6 : listaPagina;
+                if (pideSesion(x)) { Log.i(TAG, "manda a iniciar sesión: " + x.getHost() + x.getPath()); siguiente(pidioSesion()); return true; }
+                Log.i(TAG, "sigue a " + x.getHost() + x.getPath());
+                return enPagina() ? ++saltos > 6 : listaPagina;
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 String d = r.getUrl().getHost();
@@ -183,7 +191,7 @@ public class VideoRed extends Activity {
         raiz.addView(web, 0, new FrameLayout.LayoutParams(-1, -1));
         ponerTapa();
         if (camino() == MARCO) web.loadDataWithBaseURL("https://mochi-player.invalid/", marco(enlace.reproductor), "text/html", "utf-8", null);
-        else web.loadUrl(camino() == PAGINA ? enlace.pagina : enlace.reproductor);
+        else web.loadUrl(camino() == OTRA_PAGINA ? enlace.otraPagina() : enPagina() ? enlace.pagina : enlace.reproductor);
         h.removeCallbacks(vigilar); h.postDelayed(vigilar, 1500);
     }
 
@@ -222,18 +230,18 @@ public class VideoRed extends Activity {
         + "[].forEach.call(p.parentElement.children,function(c){if(c!==p&&!/^(SCRIPT|STYLE|LINK)$/.test(c.tagName))c.setAttribute('data-mochi-off','')})}};"
         + "M.boton=function(){var l=document.querySelectorAll('button,[role=button],[aria-label]');for(var i=0;i<l.length;i++){var e=l[i],t=(e.getAttribute('aria-label')||e.getAttribute('data-testid')||e.title||'').trim();"
         + "if(/^(play( video)?|playbutton|reproducir( v[ií]deo)?)$/i.test(t)&&!e.closest('a[href]')){e.click();return 1}}return 0};"
-        + "M.img=function(v){var u=v&&v.poster||'';if(!u){var m=9000;[].forEach.call(document.images,function(i){var a=i.naturalWidth*i.naturalHeight;if(a>m&&/^https:/.test(i.currentSrc||i.src)){m=a;u=i.currentSrc||i.src}})}return /^https:/.test(u)?u:''};"
+        + "M.img=function(v){var e=document.querySelector('.EmbeddedMediaImage'),o=document.querySelector('meta[property=\"og:image\"]'),u=v&&v.poster||e&&(e.currentSrc||e.src)||o&&o.content||'';return /^https:/.test(u)?u:''};"
         + "M.nombre=function(){var q=function(s){var e=document.querySelector(s);return e?(e.innerText||e.content||'').trim():''},h=location.hostname,n='';"
         + "if(/instagram/.test(h)&&(n=q('.UsernameText')))return n+' · Instagram';if(/platform\\.twitter/.test(h)){[].some.call(document.querySelectorAll('a'),function(a){var t=(a.innerText||'').trim();if(t&&t[0]!='@'&&t.length<60){n=t;return 1}});return n?n+' · X':''}"
         + "if(/plugins\\/video/.test(location.pathname)&&(n=q('a[href*=\"ref=embed_video\"][href*=\"v=\"]')))return n;return q('meta[property=\"og:title\"]')||document.title||''};"
         + "M.orden=function(c,x){var v=M.video();if(!v)return;if(c=='pausa'){M.quiere=0;v.pause()}else if(c=='sigue'){M.quiere=1;if(v.ended)v.currentTime=0;v.play().catch(function(){})}"
         + "else if(c=='a'){var d=isFinite(v.duration)?v.duration:1e9;v.currentTime=Math.max(0,Math.min(d-0.3,x));}};}"
         + "var v=M.video();M.n++;"
-        + "if(v){if(v.ended)M.quiere=0;M.solo(v);if(v.muted)v.muted=false;if(v.volume<0.05)v.volume=1;if(v.loop)v.loop=false;if(M.quiere&&v.paused&&!v.ended){var q=v.play();if(q)q.catch(function(){})}}"
+        + "if(v){if(v.ended)M.quiere=0;M.solo(v);if(v.muted)v.muted=false;if(v.volume<0.05)v.volume=1;if(v.loop)v.loop=false;var g=v.buffered.length?v.buffered.start(0):0;if(!v.currentTime&&v.readyState==1&&g>0&&g<2)v.currentTime=g+0.01;if(M.quiere&&v.paused&&!v.ended){var q=v.play();if(q)q.catch(function(){})}}"
         + "if(M.quiere&&!M.libre&&M.n%2==0&&M.t<5&&(!v||v.paused&&!v.ended&&v.readyState==0)&&M.boton())M.t++;"
         + "return [v?1:0,v?v.currentTime:0,v&&isFinite(v.duration)?v.duration:0,v&&v.paused?1:0,v&&v.ended?1:0,v?v.videoWidth:0,v?v.videoHeight:0,v&&v.error?v.error.code:0,"
         + "v&&v.currentTime>0?M.img(v):'',v&&v.currentTime>0?'':(document.body?document.body.innerText:'').slice(0,600),"
-        + "v&&v.currentTime>0?M.nombre():'',(document.querySelector('link[rel=canonical]')||location).href,v?v.readyState:0,v?v.networkState:0,v&&v.buffered.length?v.buffered.end(0):0]})()";
+        + "v&&v.currentTime>0?M.nombre():'',(document.querySelector('link[rel=canonical]')||location).href,v?v.readyState:0,v?v.networkState:0,v&&v.buffered.length?v.buffered.end(0):0,v&&v.buffered.length?v.buffered.start(0):0]})()";
 
     private final Runnable vigilar = new Runnable() { @Override public void run() {
         if (web == null || cayo) return;
@@ -243,11 +251,12 @@ public class VideoRed extends Activity {
             try { mirar(new JSONArray(r)); } catch (Exception ignored) { }   // la página todavía no está
             if (cayo) return;
             if (w != web) return;   // ya va por otro camino
-            if (!partio && SystemClock.uptimeMillis() - desde > (paso + 1 < caminos.length && !hayVideo ? 14000 : SIN_VIDEO_MS)) { siguiente(enlace.red.nombre + " no dejó ver este video aquí.\nPuede ser privado o pedir iniciar sesión"); return; }
+            if (!partio && SystemClock.uptimeMillis() - desde > (paso + 1 < caminos.length && !hayVideo ? 14000 : SIN_VIDEO_MS)) { Log.w(TAG, "esperé de más. " + ultimo); siguiente(enlace.falta() ? "No se pudo abrir este enlace de " + enlace.red.nombre : hayVideo ? "El video de " + enlace.red.nombre + " no terminó de cargar" : enlace.red.nombre + " no dejó ver este video aquí.\nPuede ser privado o pedir iniciar sesión"); return; }
             h.removeCallbacks(this); h.postDelayed(this, partio ? 500 : 700);
         });
     } };
 
+    private String ultimo = "";   // para el registro cuando algo falla: estado del video y lo primero que dice la página
     private int vueltas; private boolean hayVideo;
     private void mirar(JSONArray a) throws Exception {
         if (!BuildKeys.FUENTE_QA.isEmpty() && vueltas++ % 6 == 0) {
@@ -256,6 +265,8 @@ public class VideoRed extends Activity {
         }
         boolean hay = a.getInt(0) == 1;
         hayVideo = hay;
+        if (!partio) ultimo = "video=" + a.optInt(0) + " t=" + a.optDouble(1) + " pausa=" + a.optInt(3) + " error=" + a.optInt(7) + " listo=" + a.optInt(12) + " red=" + a.optInt(13) + " cargado=" + a.optDouble(15) + "-" + a.optDouble(14)
+                + " dice: " + a.optString(9).replaceAll("\\s+", " ").replaceAll("(.{160}).*", "$1");
         if (encontrado(a.optString(11))) return;
         if (!hay || a.getDouble(1) <= 0) {
             long va = SystemClock.uptimeMillis() - desde;
@@ -288,7 +299,7 @@ public class VideoRed extends Activity {
 
     /** Sin título propio: el que dice la página, si es de verdad (y no «Facebook» a secas). */
     private void ponerNombre(String n) {
-        n = n.replaceAll("\\s+", " ").replaceFirst("^\\(\\d+\\) ", "").replaceFirst("(?i)( [|·•-] (facebook|instagram|tiktok|embed))+$", "").trim();
+        n = n.replaceAll("\\s+", " ").replaceFirst("^\\(\\d+\\) ", "").replaceFirst("(?i)( [|•-] (facebook|instagram|tiktok|embed))+$", "").trim();
         if (n.length() < 3 || n.matches("(?i)(facebook|instagram|tiktok|x|twitter embed|reels?|watch|video|log ?in.*|inicia.*sesi.n.*|iniciar sesi.n.*)") || n.equals(titulo)) return;
         if (n.length() > 110) n = n.substring(0, 109).trim() + "…";
         titulo = n; tituloPropio = true; nombre.setText(n);

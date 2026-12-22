@@ -8,9 +8,9 @@ di(){ echo "[$(date +%T)] $*" | tee -a "$R"; }
 foco(){ s dumpsys window | grep -m1 mCurrentFocus | sed 's/.* //'; }
 abre(){ s "am start -a android.intent.action.VIEW -d '$1' -n $P/.PlayerActivity" >/dev/null; }
 suena(){ s dumpsys audio | grep -E "AudioPlaybackConfiguration.*state:started" | grep -oE 'type:[^ ]*|u/pid:[0-9/]+|state:[a-z]+' | tr '\n' ' '; }
-ver(){   # nombre enlace [segundos para partir]
-  s logcat -c; abre "$2"; sleep "${3:-16}"; s input keyevent 19; sleep 0.8; cap "$1-a"; di "$1 · pantalla: $(foco)"; di "$1 · suena: $(suena)"; sleep 6; s input keyevent 19; sleep 0.8; cap "$1-b"
-  s logcat -d -s VideoRed MochiPlayer AndroidRuntime chromium > "$OUT/$T-$1-logcat.txt"; di "$1 · $(grep -oE 'partió .*|fallo .*|primera imagen.*' "$OUT/$T-$1-logcat.txt" | tr '\n' ' ')"
+ver(){   # nombre enlace [segundos para partir] [segundos entre capturas]
+  s logcat -c; abre "$2"; sleep "${3:-16}"; s input keyevent 19; sleep 0.8; cap "$1-a"; di "$1 · pantalla: $(foco)"; di "$1 · suena: $(suena)"; sleep "${4:-6}"; s input keyevent 19; sleep 0.8; cap "$1-b"
+  s logcat -d -s VideoRed MochiPlayer AndroidRuntime chromium > "$OUT/$T-$1-logcat.txt"; di "$1 · $(grep -oE 'partió .*|fallo .*|primera imagen.*|enlace corto .*|manda a .*|sigue a .*' "$OUT/$T-$1-logcat.txt" | tr '\n' ' ')"
 }
 adb install -r "$APK" >/dev/null; s settings put global hide_error_dialogs 1; s settings put secure immersive_mode_confirmations confirmed
 di "WebView: $(s dumpsys webviewupdate | grep -m1 'Current WebView package')"
@@ -21,8 +21,9 @@ ver fb1 $S/1EHo9MC5Fk/ 40; ver fb2 $S/1CeLBhASWk/ 30
 # control: pausa, sigue, adelantar, atrás
 s input keyevent 23; sleep 1; cap fb2-pausa; di "en pausa, suena: $(suena)"; s input keyevent 23; sleep 2; s input keyevent 22; sleep 0.7; cap fb2-adelanta; s input keyevent 4; sleep 2; di "tras Atrás: $(foco)"; cap fb2-atras
 ver fb3 $S/1Ebjo3c6n3/ 30; ver fb4 $S/1AvrJxqDmj/ 30
-ver tiktok https://www.tiktok.com/@scout2015/video/6718335390845095173 34
-ver instagram https://www.instagram.com/reel/DhOLwWypYaq/
+ver tiktok https://www.tiktok.com/@scout2015/video/6718335390845095173 11 1
+ver fb1-reel https://www.facebook.com/reel/1728925295455964/ 30; ver fb2-reel https://www.facebook.com/reel/1012944858067092/ 30; ver fb4-reel https://www.facebook.com/reel/1744935316993579/ 30
+ver instagram https://www.instagram.com/reel/DhOLwWypYaq/; ver instagram-sin-insertar https://www.instagram.com/reel/DhOE4QNF3pU/ 34
 ver m3u8 https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8 12; ver mp4 https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8https://www.facebook.com/ 9
 ver x https://x.com/SpaceX/status/1732824684683784516; ver vimeo https://vimeo.com/76979871 24; ver fb-insertable https://www.facebook.com/facebook/videos/10153231379946729/; ver streamable https://streamable.com/moo
 ver no-existe https://www.facebook.com/reel/1000000000000001 45; s input keyevent 4; sleep 2; di "tras el aviso, Atrás: $(foco)"

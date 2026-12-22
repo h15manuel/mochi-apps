@@ -40,7 +40,14 @@ final class Enlace {
     private Enlace(Red r, String id, String pagina, String reproductor) { red = r; this.id = id; this.pagina = pagina; this.reproductor = reproductor; }
 
     boolean falta() { return reproductor == null; }
-    String titulo() { return "Video de " + red.nombre; }
+    String titulo() {
+        String quien = red == Red.TIKTOK ? grupo("^https://www\\.tiktok\\.com/(@[A-Za-z0-9._-]+)/.*", pagina) : null;   // TikTok no publica el título sin cuenta
+        return quien == null ? "Video de " + red.nombre : quien + " · TikTok";
+    }
+    /** La otra dirección pública del mismo video (Facebook tiene dos: reel y watch). */
+    String otraPagina() { return red == Red.FACEBOOK && id != null ? pagina.contains("/reel/") ? "https://www.facebook.com/watch/?v=" + id : "https://www.facebook.com/reel/" + id : pagina; }
+    /** Por dónde pasó el último resolver(), sin parámetros: para el registro. */
+    static volatile String rastro = "";
 
     // ---------------------------------------------------------------- limpiar lo pegado
 
@@ -139,7 +146,7 @@ final class Enlace {
                 return null;
             case TIKTOK:
                 if ((x = grupo("^/(?:@[^/]*/video|v|embed(?:/v\\d)?|player/v1|share/video)/(\\d{8,25})(?:\\.html)?/?$", p)) != null) {
-                    String quien = grupo("^/(@[A-Za-z0-9._-]{1,40})/", p);
+                    String quien = grupo("^/(@[A-Za-z0-9._-]{1,40})/.*", p);
                     return new Enlace(r, x, "https://www.tiktok.com/" + (quien == null ? "@" : quien) + "/video/" + x,
                             "https://www.tiktok.com/player/v1/" + x + "?autoplay=1&controls=0&progress_bar=0&play_button=0&volume_control=0&fullscreen_button=0&timestamp=0&music_info=0&description=0&rel=0");
                 }
@@ -189,6 +196,7 @@ final class Enlace {
      * y sin bajar la página (basta la dirección a la que manda). null si no lleva a un video. Usa la red: fuera del hilo principal.
      */
     static Enlace resolver(Enlace e) throws IOException {
+        rastro = "";
         long fin = System.nanoTime() + 15_000_000_000L;
         for (int i = 0; e != null && e.falta(); i++) {
             if (i >= SALTOS || System.nanoTime() > fin) return null;
@@ -219,6 +227,7 @@ final class Enlace {
             c.setConnectTimeout(6000); c.setReadTimeout(6000);
             int k = c.getResponseCode();
             String l = c.getHeaderField("Location");
+            rastro += (rastro.isEmpty() ? "" : " · ") + k + (l == null ? "" : " → " + l.replaceAll("[?#].*", ""));
             return k >= 300 && k < 400 && l != null ? new URL(new URL(u), l).toString() : null;
         } finally { c.disconnect(); }
     }

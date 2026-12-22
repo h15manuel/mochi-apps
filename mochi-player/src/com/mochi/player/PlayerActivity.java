@@ -506,6 +506,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 catch (java.io.IOException x) { red = true; Log.w(TAG, "enlace de " + e0.red.nombre + ": " + x.getClass().getSimpleName()); try { Thread.sleep(1000); } catch (InterruptedException y) { return; } }
                 if (s != session) return;
             }
+            if (e0.falta()) Log.i(TAG, "enlace corto de " + e0.red.nombre + ": " + Enlace.rastro + (e == null ? " (no dice qué video es)" : ""));
             final Enlace fe = e != null || red ? e : e0;   // si no quiso decir qué video es, que lo diga la página en el navegador
             final String[] ti = { null, null };   // título e imagen, si la red los publica
             if (fe != null && !fe.falta()) try {
