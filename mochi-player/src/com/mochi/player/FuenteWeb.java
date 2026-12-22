@@ -22,8 +22,16 @@ abstract class FuenteWeb {
         final Map<String, String> headers = new LinkedHashMap<>();
         /** Otros capítulos, si el sitio los publica: páginas, o null. */
         String anterior, siguiente;
-        String serie; double numero = -1;
+        String serie, imagen; double numero = -1;
         final List<Double> capitulos = new ArrayList<>();
+    }
+
+    /** Una serie del sitio, o un capítulo recién salido (numero >= 0). */
+    static final class Serie {
+        String id, titulo, imagen, inicio = "";
+        double numero = -1;
+        final List<Double> capitulos = new ArrayList<>();
+        double ultimo() { double u = -1; for (double d : capitulos) u = Math.max(u, d); return u; }
     }
 
     /** El sitio respondió, pero ahí no hay un video que sepamos ver: el mensaje se le muestra a la persona. */

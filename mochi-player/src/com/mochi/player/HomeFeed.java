@@ -37,6 +37,9 @@ final class HomeFeed {
     final Map<String, List<Catalog.Title>> lists = new LinkedHashMap<>();
     long tmdbTime;
     Muvix.Home muvix;
+    /** Últimos capítulos de AnimeAV1 (cada 20 min). */
+    volatile List<FuenteWeb.Serie> anime = new ArrayList<>();
+    private long animeTime;
     /** Cartelera agrupada (una película = todas sus versiones) y sus funciones ya unidas (clave: Movie.key). */
     List<MuvixParse.Movie> nowMovies = new ArrayList<>(), soonMovies = new ArrayList<>();
     final Map<String, MuvixParse.Detail> merged = new java.util.concurrent.ConcurrentHashMap<>();
@@ -93,6 +96,10 @@ final class HomeFeed {
         loading = true;
         io.execute(() -> {
             boolean changed = false;
+            if (force || anime.isEmpty() || System.currentTimeMillis() - animeTime > 20 * 60_000L) try {
+                List<FuenteWeb.Serie> a = FuenteAv1.nuevos();
+                if (!a.isEmpty()) { animeTime = System.currentTimeMillis(); anime = a; if (l != null) main.post(l::changed); }
+            } catch (Exception ignored) { }   // sin la fila, nada más
             // Muvix
             try {
                 Muvix.Home h = Muvix.home(c, force);

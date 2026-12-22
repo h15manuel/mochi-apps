@@ -8,9 +8,13 @@
     <!-- Permiso para leer las listas IPTV (ListsProvider): solo apps firmadas con la misma llave «mochi» -->
     <permission android:name="com.mochi.player.permission.LISTS" android:protectionLevel="signature"
         android:label="Leer las listas IPTV de Mochi Player"/>
+    <!-- 5.0: la IA en el celular, vía Mochi Puente: solo apps firmadas con la llave «mochi» -->
+    <permission android:name="com.mochi.player.permission.PUENTE" android:protectionLevel="signature"
+        android:label="Manejar Mochi Player con la IA"/>
     <!-- Para comprobar la firma de quien abre el reproductor (Android 11+ esconde las otras apps si no se nombran) -->
     <queries>
         <package android:name="com.mochi.home"/>
+        <package android:name="com.mochi.puente"/>
         <package android:name="com.mochi.twitch"/>
         <package android:name="com.mochi.twitch.tele"/>
         <package android:name="com.mochi.guide"/>
@@ -80,6 +84,8 @@
         <!-- 4.3: la IA vía Mochi Hija (shell): solo nombres e ids, nunca enlaces -->
         <provider android:name=".PuenteProvider" android:authorities="com.mochi.player.puente" android:exported="true"
             android:permission="android.permission.DUMP"/>
+        <provider android:name=".ProveedorIA" android:authorities="com.mochi.player.ia" android:exported="true"
+            android:permission="com.mochi.player.permission.PUENTE"/>
         <provider android:name=".ListsProvider" android:authorities="com.mochi.player.lists" android:exported="true"
             android:readPermission="com.mochi.player.permission.LISTS" android:writePermission="com.mochi.player.permission.LISTS"/>
     </application>

@@ -310,6 +310,7 @@ final class Tactil {
         if (b != null) arte.setImageBitmap(b);
         if (a.arte != null) Images.into(arte, a.arte, Images.BACKDROP);
     }
+    void imagenCarga(String u) { if (cargando) Images.into(arte, u, Images.BACKDROP); }
     void tituloCarga(String t) { cargaTitulo.setText(t); }
     private void cerrarCarga() {
         if (!cargando) return;

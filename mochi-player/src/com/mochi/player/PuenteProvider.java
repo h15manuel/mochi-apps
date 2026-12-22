@@ -134,7 +134,8 @@ public class PuenteProvider extends ContentProvider {
      * Se llama fuera del hilo de la pantalla (lee las listas).
      */
     static JSONObject resolver(Context c, String id) throws Exception {
-        if (id == null || !id.matches("[cr][0-9a-f]{16}")) return null;
+        if (id == null || !id.matches("[acr][0-9a-f]{16}")) return null;
+        if (id.charAt(0) == 'a') return ProveedorIA.preparado(id);
         if (id.charAt(0) == 'r') {
             for (String k : new String[] { "recents", "chrecents" }) {
                 JSONArray a = new JSONArray(prefs(c).getString(k, "[]"));

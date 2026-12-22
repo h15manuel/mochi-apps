@@ -116,6 +116,12 @@ final class Movil {
         a.rail.setPadding(a.dp(6), a.dp(6), a.dp(6), a.dp(6));
         for (int i = 0; i < PlayerActivity.RAIL_TAB.length; i++) a.rail.addView(destino(a, i), new LinearLayout.LayoutParams(0, -1, 1));
         a.railTip.setVisibility(View.GONE);
+        View g = Ui.icon(a, Ui.Icon.SETTINGS, Ui.ON_SURFACE, 22);
+        g.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES); g.setContentDescription("Ajustes");
+        Ui.presion(g, Ui.SECONDARY_CONTAINER, 24);
+        g.setOnClickListener(v -> a.ajustes());
+        ((FrameLayout) a.homeScroll.getParent()).addView(g, new FrameLayout.LayoutParams(a.dp(48), a.dp(48), Gravity.TOP | Gravity.END));
+        a.engranaje = g;
         a.markTabs();
         medidas(a);
     }
@@ -167,6 +173,7 @@ final class Movil {
         margen((View) a.homeScroll.getParent(), a.bL, 0, a.bR, 0);
         margen(a.homeScroll, 0, 0, 0, 0);
         margen(a.pageTitle, a.dp(20), a.bT + a.dp(14), 0, 0);
+        margen(a.engranaje, 0, a.bT + a.dp(4), a.dp(16), 0);
         a.homeScroll.inset = a.bT + a.dp(60);
         a.homeRows.setPadding(a.dp(12), a.bT + a.dp(56), 0, abajo + a.dp(96));
         FrameLayout.LayoutParams r = (FrameLayout.LayoutParams) a.rail.getLayoutParams();

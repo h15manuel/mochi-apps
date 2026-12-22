@@ -171,6 +171,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     // 5.0: el mismo APK en el celular. movil = se maneja con el dedo; en la tele nada de esto se crea
     boolean movil, visible;
+    static volatile java.lang.ref.WeakReference<PlayerActivity> viva;   // para la IA (ProveedorIA)
     Tactil tactil;
     Sesion sesion;
     String arte, arteProximo;            // imagen del video que se abre, para la pantalla de carga
@@ -192,6 +193,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         prefs = getSharedPreferences("p", 0);
         fit = prefs.getInt("fit", 0);
         movil = esMovil(this);
+        viva = new java.lang.ref.WeakReference<>(this);
         Ui.init(this);
         mono = Ui.regular; monoB = Ui.medium;
         Media.init(this);
@@ -261,7 +263,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         // 4.3: la IA (Mochi Hija por shell) pide un canal o un «seguir viendo» por id opaco: nunca manda enlaces
         final String pid = i.getStringExtra("puente_id");
         if (pid != null) {
-            if (!trustedCaller(i) || !pid.matches("[cr][0-9a-f]{16}")) { if (url == null) showHome(); return; }
+            if (!trustedCaller(i) || !pid.matches("[acr][0-9a-f]{16}")) { if (url == null) showHome(); return; }
             final int s0 = session; final long g0 = ++puenteGen;
             new Thread(() -> {
                 JSONObject r = null;
@@ -273,6 +275,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                     Intent n = new Intent().putExtra("url", fr.optString("url")).putExtra("title", fr.optString("title"));
                     if (fr.has("iptv_list")) n.putExtra("iptv_list", fr.optString("iptv_list")).putExtra("iptv_group", fr.optString("iptv_group", ""));
                     if (fr.optJSONObject("headers") != null) n.putExtra("headers", fr.optJSONObject("headers").toString());
+                    if (!fr.optString("arte").isEmpty()) arteProximo = fr.optString("arte");
                     if (fr.optLong("position_ms") > 0) n.putExtra("position_ms", fr.optLong("position_ms"));
                     puenteConfiable = true;
                     try { handleIntent(n); } finally { puenteConfiable = false; }
@@ -468,6 +471,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                     return;
                 }
                 webVideo = fv;
+                if (arte == null && fv.imagen != null) { arte = fv.imagen; if (tactil != null) tactil.imagenCarga(arte); }
                 headers.putAll(fv.headers);
                 if (sinTitulo && fv.titulo != null) { title = fv.titulo; titleView.setText(title); ponerTituloEnLista(title); if (tactil != null) tactil.tituloCarga(title); }
                 String quiero = getSharedPreferences("web", 0).getString("av1_audio", "SUB");
@@ -2432,6 +2436,21 @@ public class PlayerActivity extends Activity implements Player.Listener {
         volverACatalogo = cat;
     }
 
+    /** Celular: los ajustes de toda la app, desde el engranaje de la portada. */
+    void ajustes() {
+        List<Item> it = new ArrayList<>();
+        final boolean ia = ProveedorIA.permitida(this), mon = prefs.getBoolean("monitor", false);
+        it.add(new Item("Permitir que la IA controle esta app: " + (ia ? "sí" : "no"), ia, () -> {
+            prefs.edit().putBoolean(ProveedorIA.IA, !ia).apply();
+            toast(ia ? "La IA ya no puede manejar Mochi Player" : "Listo: tus IA pueden poner capítulos, canales y pausar");
+        }));
+        it.add(new Item("Abrir un enlace", false, this::askLink));
+        it.add(new Item("Películas y series: fuente, subtítulos y servidor", false, () -> { catalog.open(false); catalog.settings(); }));
+        it.add(new Item("Monitor de FPS y cortes: " + (mon ? "activado" : "apagado"), mon, () -> { prefs.edit().putBoolean("monitor", !mon).apply(); h.post(fpsTick); }));
+        it.add(new Item("Borrar la caché de videos (" + size(Media.used()) + ")", false, () -> { Media.clear(); toast("Caché borrada"); }));
+        sheet("Ajustes", it);
+    }
+
     /** Celular: lo que en la tele va en la fila de botones y aquí se usa menos. */
     void menuMas() {
         List<Item> it = new ArrayList<>();
@@ -2724,6 +2743,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     /** Alto de la cabecera de la portada: ahí se alinea la fila elegida al bajar o subir. */
     static final int HEAD = 76;
     LinearLayout homeRows, rail;
+    View engranaje;  // ajustes, arriba a la derecha (solo en el celular)
     View homeCard;   // la hora y la marca, arriba a la derecha (solo en la tele)
     AlignScroll homeScroll;
     TextView clockView, pageTitle;
@@ -3681,6 +3701,26 @@ public class PlayerActivity extends Activity implements Player.Listener {
         }
 
         LinearLayout row;
+
+        // 2. Seguir viendo: en el celular, lo primero que se busca (en la tele está en Videos)
+        if (movil && !vids.isEmpty()) {
+            row = section("Seguir viendo", null);
+            for (int i = 0; i < vids.size() && i < 8; i++) videoCard(row, vids.get(i));
+        }
+        // 3. Capítulos nuevos de AnimeAV1: directo al reproductor
+        if (!feed.anime.isEmpty()) {
+            row = section("Capítulos nuevos", "AnimeAV1");
+            for (final FuenteWeb.Serie x : feed.anime) {
+                final String cap = "Capítulo " + FuenteWeb.numero(x.numero);
+                View c = card(row, dp(movil ? 200 : 176), dp(movil ? 112 : 98), null, null, null, x.titulo, cap, ACCENT, 0, () -> {
+                    arteProximo = x.imagen;
+                    open(FuenteAv1.enlace(x.id, x.numero), x.titulo + " · " + FuenteWeb.numero(x.numero), new LinkedHashMap<>(), "auto", 0, null);
+                }, null, x.titulo + "\n" + cap);
+                ImageView iv = new ImageView(this); iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                Images.into(iv, x.imagen, Images.POSTER);
+                ((ViewGroup) ((ViewGroup) ((ViewGroup) c).getChildAt(0)).getChildAt(0)).addView(iv, new FrameLayout.LayoutParams(-1, -1));
+            }
+        }
 
         // 4. Cartelera de Muvix Talca
         Muvix.Home mh = feed.muvix;

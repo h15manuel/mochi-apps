@@ -45,16 +45,77 @@ final class FuenteAv1 extends FuenteWeb {
         if (t.find()) v.serie = texto(t.group(1));
         String n = num.endsWith(".0") ? num.substring(0, num.length() - 2) : num;
         v.titulo = v.serie == null ? PlayerActivity.tituloAv1(v.pagina) : v.serie + " · " + n;
-        Matcher c = Pattern.compile("episodes:\\[((?:\\{[^{}]*\\},?)*)\\]").matcher(html);
-        if (c.find()) {
-            Matcher x = Pattern.compile("number:(\\d*\\.?\\d+)").matcher(c.group(1));
-            while (x.find()) v.capitulos.add(Double.parseDouble(x.group(1)));
-        }
+        capitulos(html, v.capitulos);
+        Matcher id = Pattern.compile("media:\\{id:(\\d+),").matcher(html);
+        if (id.find()) v.imagen = CDN + "/backdrops/" + id.group(1) + ".jpg";
         double ant = -1, sig = Double.MAX_VALUE;
         for (double d : v.capitulos) { if (d < v.numero && d > ant) ant = d; if (d > v.numero && d < sig) sig = d; }
         if (ant >= 0) v.anterior = enlace(slug, ant);
         if (sig < Double.MAX_VALUE) v.siguiente = enlace(slug, sig);
         return v;
+    }
+
+    private static void capitulos(String html, java.util.List<Double> out) {
+        Matcher c = Pattern.compile("episodes:\\[((?:\\{[^{}]*\\},?)*)\\]").matcher(html);
+        if (!c.find()) return;
+        Matcher x = Pattern.compile("number:(\\d*\\.?\\d+)").matcher(c.group(1));
+        while (x.find()) out.add(Double.parseDouble(x.group(1)));
+    }
+
+    static final String CDN = "https://cdn.animeav1.com";
+    private static final String T = "((?:[^\"\\\\]|\\\\.)*)";   // texto entre comillas, con escapes
+
+    private static String bajar(String ruta) throws IOException {
+        try { return AnimeAv1.bajar(ruta); } catch (Catalog.CatalogException e) { throw new IOException(e.getMessage(), e); }
+    }
+
+    /** Los últimos capítulos subidos (portada del sitio), del más nuevo al más viejo. */
+    static java.util.List<Serie> nuevos() throws IOException { return nuevos(bajar("/")); }
+    static java.util.List<Serie> nuevos(String html) {
+        java.util.List<Serie> l = new java.util.ArrayList<>();
+        Matcher m = Pattern.compile("media:\\{id:(\\d+),slug:\"([a-z0-9-]+)\",title:\"" + T + "\"\\},number:(\\d*\\.?\\d+)").matcher(html == null ? "" : html);
+        while (m.find() && l.size() < 24) {
+            Serie s = new Serie();
+            s.id = m.group(2); s.titulo = texto(m.group(3)); s.numero = Double.parseDouble(m.group(4));
+            s.imagen = CDN + "/screenshots/" + m.group(1) + "/" + numero(s.numero) + ".jpg";
+            l.add(s);
+        }
+        return l;
+    }
+
+    /** Busca series por nombre (el sitio usa los nombres japoneses en letras latinas). */
+    static java.util.List<Serie> buscar(String q) throws IOException {
+        String e;
+        try { e = java.net.URLEncoder.encode(q, "UTF-8"); } catch (java.io.UnsupportedEncodingException x) { return new java.util.ArrayList<>(); }
+        return resultados(bajar("/catalogo?search=" + e));
+    }
+    static java.util.List<Serie> resultados(String html) {
+        java.util.List<Serie> l = new java.util.ArrayList<>();
+        int a = html == null ? -1 : html.indexOf("results:[");
+        if (a < 0) return l;
+        Matcher m = Pattern.compile("\\{id:\"(\\d+)\",title:\"" + T + "\",synopsis:(?:\"" + T + "\"|null),categoryId:\\d+,slug:\"([a-z0-9-]+)\"").matcher(html.substring(a));
+        while (m.find() && l.size() < 12) {
+            Serie s = new Serie();
+            s.id = m.group(4); s.titulo = texto(m.group(2)); s.imagen = CDN + "/covers/" + m.group(1) + ".jpg";
+            l.add(s);
+        }
+        return l;
+    }
+
+    /** Capítulos y fecha de estreno de una serie. null si no existe. */
+    static Serie serie(String slug) throws IOException {
+        if (slug == null || !slug.matches("[a-z0-9-]{1,120}")) return null;
+        String html = bajar("/media/" + slug);
+        return html == null ? null : serie(html, slug);
+    }
+    static Serie serie(String html, String slug) {
+        Serie s = new Serie(); s.id = slug; s.titulo = slug.replace('-', ' ');
+        Matcher t = Pattern.compile("media:\\{id:(\\d+),categoryId:\\d+,title:\"" + T + "\"").matcher(html);
+        if (t.find()) { s.titulo = texto(t.group(2)); s.imagen = CDN + "/covers/" + t.group(1) + ".jpg"; }
+        Matcher d = Pattern.compile("startDate:\"(\\d{4}-\\d{2}-\\d{2})\"").matcher(html);
+        if (d.find()) s.inicio = d.group(1);
+        capitulos(html, s.capitulos);
+        return s;
     }
 
     static String enlace(String slug, double n) { return AnimeAv1.WEB + "/media/" + slug + "/" + numero(n); }

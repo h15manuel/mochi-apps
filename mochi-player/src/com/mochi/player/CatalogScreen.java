@@ -888,7 +888,7 @@ final class CatalogScreen {
     private void setServer(String s) { a.prefs.edit().putString("emb_server", s).putBoolean("emb_srv_user", true).apply(); refreshOpts(); }
 
     /** Ajustes: fuente, audio, subtítulos y servidor. La clave de TMDB viene al compilar; aquí solo se borra una propia, si hay. */
-    private void settings() {
+    void settings() {
         final boolean hasKey = Secrets.has(a, Secrets.TMDB);
         List<PlayerActivity.Item> it = new ArrayList<>();
         it.add(new PlayerActivity.Item("📺  Fuente: " + srcName(), false, this::pickSource));
