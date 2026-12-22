@@ -78,19 +78,24 @@ public final class EmbedActivity extends Activity {
     /**
      * src: «binge» o «latin». id/imdb/season/episode sirven para cambiar de fuente sin salir (episode 0 = película).
      */
-    static void start(Context c, String src, String url, String title, String id, String imdb, int season, int episode) {
+    static void start(Context c, String src, String url, String title, String id, String imdb, int season, int episode, boolean subs, String server, String lang) {
         Intent i = new Intent(c, EmbedActivity.class).putExtra("url", url).putExtra("title", title).putExtra("src", src)
-                .putExtra("id", id).putExtra("imdb", imdb).putExtra("season", season).putExtra("episode", episode);
+                .putExtra("id", id).putExtra("imdb", imdb).putExtra("season", season).putExtra("episode", episode)
+                .putExtra("subs", subs).putExtra("server", server).putExtra("lang", lang);
         c.startActivity(i);
     }
 
     String src = BINGE, mediaId, imdbId;
+    boolean prefSubs = true;   // preferencias del catálogo: llegan en el Intent (este proceso no debe tocar el archivo «p»)
+    String prefServer = BingeApi.HD, prefLang = "latino";
     int season, episode;
 
     boolean latin() { return LATIN.equals(src); }
 
     /** El URL es del sitio de la fuente en uso. */
     boolean own(Uri u) { return latin() ? PlayLatin.isOwn(u) : BingeApi.isOwn(u); }
+
+    String nombre() { return latin() ? "PlayLatin" : "BingeAPI"; }
 
     String host() { return latin() ? PlayLatin.HOST : BingeApi.HOST; }
 
@@ -127,6 +132,9 @@ public final class EmbedActivity extends Activity {
         src = LATIN.equals(s0) ? LATIN : BINGE;
         mediaId = getIntent().getStringExtra("id");
         imdbId = getIntent().getStringExtra("imdb");
+        prefSubs = getIntent().getBooleanExtra("subs", true);
+        if (getIntent().hasExtra("server")) prefServer = getIntent().getStringExtra("server");
+        if (getIntent().hasExtra("lang")) prefLang = getIntent().getStringExtra("lang");
         season = getIntent().getIntExtra("season", 0);
         episode = getIntent().getIntExtra("episode", 0);
         if (url == null || !own(Uri.parse(url))) { Log.w(TAG, "URL no permitido"); finish(); return; }
@@ -231,6 +239,11 @@ public final class EmbedActivity extends Activity {
         errorBox.addView(errorText);
         LinearLayout er = new LinearLayout(this);
         er.addView(button(Ui.Icon.REFRESH, "Reintentar", () -> { errorBox.setVisibility(View.GONE); loadHost(); }, Ui.PRIMARY, Ui.ON_PRIMARY));
+        er.addView(button(null, "Otra fuente", () -> {
+            String antes = src;
+            switchTo(latin() ? BINGE : LATIN, prefLang);
+            if (!antes.equals(src)) errorBox.setVisibility(View.GONE);
+        }, Ui.SURFACE_HIGHEST, Ui.ON_SURFACE));
         TextView back = button(Ui.Icon.BACK, "Volver", this::finish, Ui.SECONDARY_CONTAINER, Ui.ON_SECONDARY_CONTAINER);
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2); bp.leftMargin = dp(12);
         er.addView(back, bp);
@@ -260,6 +273,7 @@ public final class EmbedActivity extends Activity {
 
     /** La página propia: el iframe con el embed y el puente de postMessage (solo órdenes y eventos del reproductor). */
     void loadHost() {
+        h.removeCallbacks(kick1); h.removeCallbacks(kick2);   // eran del video anterior
         pageLoaded = false; playerReady = false;
         lastAdvance = 0; stallTries = 0; userPaused = false;
         if (port != null) { try { port.close(); } catch (Exception ignored) { } port = null; }
@@ -447,7 +461,8 @@ public final class EmbedActivity extends Activity {
     // ---------------------------------------------------------------- PlayLatin: arranque, controles y trabas
 
     /** Controles propios de PlayLatin en pantalla (por defecto ocultos: la imagen queda limpia). */
-    boolean latinControls() { return getSharedPreferences("p", 0).getBoolean("latin_ctl", false); }
+    /** Archivo propio de este proceso (:web): escribir en «p» desde aquí podía pisar historial y listas de la app. */
+    boolean latinControls() { return getSharedPreferences("web", 0).getBoolean("latin_ctl", false); }
 
     /** Donde ibas al recargar (cambiar controles): se retoma al quedar listo. */
     double resumeAt;
@@ -457,16 +472,14 @@ public final class EmbedActivity extends Activity {
 
     /** Al quedar listo, si no arrancó solo, se le pide «play» (orden documentada); se reintenta una vez. */
     void kickPlay() {
-        if (!latin()) return;
         h.removeCallbacks(kick1); h.removeCallbacks(kick2);
         h.postDelayed(kick1, 700); h.postDelayed(kick2, 2800);
     }
 
     final Runnable kick1 = () -> { if (latin() && !playing && !userPaused) command("play", null); };
     final Runnable kick2 = () -> {
-        if (!latin() || playing || userPaused) return;
-        command("play", null);
-        if (resumeAt > 5) { command("seek", resumeAt); resumeAt = 0; }
+        if (resumeAt > 5 && (posSec >= resumeAt - 5 || command("seek", resumeAt))) resumeAt = 0;   // aunque ya haya partido solo
+        if (latin() && !playing && !userPaused) command("play", null);
     };
 
     /**
@@ -498,8 +511,8 @@ public final class EmbedActivity extends Activity {
             for (final String l : PlayLatin.LANGS) addOpt((l.equals(lang) ? "✓ " : "") + "Audio: " + PlayLatin.langName(l), () -> switchTo(LATIN, l));
             final boolean ctl = latinControls();
             addOpt((ctl ? "✓ " : "") + "Controles de PlayLatin: " + (ctl ? "visibles" : "ocultos"), () -> {
-                getSharedPreferences("p", 0).edit().putBoolean("latin_ctl", !ctl).apply();
-                resumeAt = posSec;
+                getSharedPreferences("web", 0).edit().putBoolean("latin_ctl", !ctl).apply();
+                if (posSec > 5) resumeAt = posSec;
                 url = PlayLatin.withControls(url, !ctl);
                 serverNow = null; playing = false; playerReady = false;
                 flash(!ctl ? "Controles del sitio visibles" : "Controles del sitio ocultos · ↑ info · ↓ opciones");
@@ -514,7 +527,7 @@ public final class EmbedActivity extends Activity {
         }
         final String cur = u.getQueryParameter("servers") == null ? "" : u.getQueryParameter("servers");
         final boolean subs = u.getQueryParameter("sub_lang") != null;
-        addOpt("Ver en PlayLatin (audio latino)", () -> switchTo(LATIN, "latino"));
+        addOpt("Ver en PlayLatin (audio latino)", () -> switchTo(LATIN, prefLang));
         addOpt((subs ? "✓ " : "") + "Subtítulos en español: " + (subs ? "activado" : "desactivado"), () -> reloadWith(cur, !subs));
         addOpt((BingeApi.HD.equals(cur) ? "✓ " : "") + "HD primero · más fluido", () -> reloadWith(BingeApi.HD, subs));
         addOpt((BingeApi.FOUR_K.equals(cur) ? "✓ " : "") + "4K primero", () -> reloadWith(BingeApi.FOUR_K, subs));
@@ -551,17 +564,20 @@ public final class EmbedActivity extends Activity {
     void switchTo(String to, String lang) {
         String nu;
         if (LATIN.equals(to)) {
-            String id = imdbId != null ? imdbId : mediaId;
+            // un número de TMDB en PlayLatin puede abrir otro título: sin el ID de IMDb no se cambia
+            String id = imdbId != null ? imdbId : mediaId != null && mediaId.startsWith("tt") ? mediaId : null;
+            if (id == null) { flash("No tengo el ID de IMDb de este título: PlayLatin podría abrir otro"); return; }
             nu = episode > 0 ? PlayLatin.episode(id, season, episode, lang) : PlayLatin.movie(id, lang);
         } else {
-            nu = episode > 0 ? BingeApi.episode(mediaId, season, episode, true, BingeApi.HD) : BingeApi.movie(mediaId, true, BingeApi.HD);
+            nu = episode > 0 ? BingeApi.episode(mediaId, season, episode, prefSubs, prefServer) : BingeApi.movie(mediaId, prefSubs, prefServer);
         }
         if (nu == null) { flash("No pude armar el enlace de esa fuente"); return; }
         if (LATIN.equals(to)) nu = PlayLatin.withControls(nu, latinControls());
+        if (posSec > 5) resumeAt = posSec;   // si aún no partía, vale la posición que ya se traía
         src = to;
         url = nu;
         serverNow = null; playing = false; posSec = 0; durSec = 0; playerReady = false;
-        flash(LATIN.equals(to) ? "PlayLatin · audio " + PlayLatin.langName(lang).toLowerCase(java.util.Locale.ROOT) : "BingeAPI · HD primero · subtítulos en español");
+        flash(LATIN.equals(to) ? "PlayLatin · audio " + PlayLatin.langName(lang).toLowerCase(java.util.Locale.ROOT) : "BingeAPI · " + BingeApi.prefName(prefServer) + (prefSubs ? " · subtítulos en español" : ""));
         loadHost();
     }
 
@@ -575,6 +591,7 @@ public final class EmbedActivity extends Activity {
         String nu = b.build().toString();
         if (!BingeApi.isOwn(Uri.parse(nu))) return;
         url = nu;
+        if (posSec > 5) resumeAt = posSec;
         serverNow = null; playing = false; posSec = 0;
         flash("Cambiando: " + (subs ? "con" : "sin") + " subtítulos · " + BingeApi.prefName(servers));
         loadHost();
@@ -608,7 +625,7 @@ public final class EmbedActivity extends Activity {
             if (own(u)) return false;
             Log.i(TAG, "Navegación bloqueada a " + u.getScheme() + "://" + u.getHost());
             if (!pageLoaded && customView == null) showError("El embed quiso llevarte a otro sitio (" + u.getHost() + ").\nNo lo abro: solo se carga " + host() + ".");
-            else flash("Bloqueé un enlace fuera de BingeAPI");
+            else flash("Bloqueé un enlace fuera de " + nombre());
             return true;
         }
 
@@ -627,7 +644,7 @@ public final class EmbedActivity extends Activity {
             if (Build.VERSION.SDK_INT >= 23 && (r.isForMainFrame() || url.equals(r.getUrl().toString()))) showError("Sin conexión o el sitio no respondió.\n(" + e.getDescription() + ")");
         }
         @Override public void onReceivedHttpError(WebView v, WebResourceRequest r, WebResourceResponse res) {
-            if (r.isForMainFrame() || url.equals(r.getUrl().toString())) showError(res.getStatusCode() == 404 ? "BingeAPI no tiene ese título o episodio." : "El sitio respondió con error " + res.getStatusCode() + ".");
+            if (r.isForMainFrame() || url.equals(r.getUrl().toString())) showError(res.getStatusCode() == 404 ? nombre() + " no tiene ese título o episodio." : "El sitio respondió con error " + res.getStatusCode() + ".");
         }
         @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
             // el motor de la página se cerró (memoria): se sale sin arrastrar al resto

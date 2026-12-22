@@ -1,5 +1,15 @@
 # Mochi Player — reproductor de streams para la tele (com.mochi.player)
 
+> **4.6 (22/12/2026) — AnimeAV1 en el catálogo, y BingeAPI/PlayLatin más seguros:**
+> - **AnimeAV1 es la tercera fuente** (Fuente → AnimeAV1): solo anime japonés, subtitulado. Ubica el capítulo por su fecha
+>   de emisión con AniList y comprueba el número de MyAnimeList que publica la página. Si no coincide o el capítulo no
+>   está, lo dice y no abre nada parecido. Funciona con temporadas partidas y con la numeración corrida de TMDB.
+> - Cambiar de BingeAPI a PlayLatin usa siempre el ID de IMDb (antes podía abrir otro título) y conserva por dónde ibas.
+> - Al cambiar de fuente se respetan tus preferencias de subtítulos, servidor y audio.
+> - Botón **«Otra fuente»** cuando un video falla.
+> - El reproductor web ya no escribe en el archivo de ajustes de la app (podía pisar historial y listas).
+> - Por IA (Mochi Puente) no hay herramientas nuevas: la fuente se elige en la tele.
+>
 > **4.5 (22/12/2026) — AnimeAV1 y enlaces HLS dentro de páginas:**
 > - Abre `animeav1.com/media/<nombre>/<número>` y `player.zilla-networks.com/m3u8/<id>`: parte solo, en pantalla completa y con
 >   el título sacado del enlace («Psyren · 9»). El `.m3u8` que pide la página se ve en una página mínima propia dentro del

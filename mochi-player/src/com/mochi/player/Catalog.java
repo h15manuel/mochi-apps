@@ -74,6 +74,7 @@ final class Catalog {
         final int season, number;
         final String name;
         final long durationMs;   // 0 = no se sabe
+        String airDate;          // «2026-12-17», si TMDB la trae
         String still, overview;  // imagen del capítulo y su resumen (TMDB), si hay
         Episode(int season, int number, String name, long durationMs) { this.season = season; this.number = number; this.name = name; this.durationMs = durationMs; }
     }
@@ -236,6 +237,9 @@ final class Catalog {
             return id.isEmpty() ? null : id;
         }
 
+        /** Ficha completa (idioma y nombre originales, fecha de estreno). */
+        JSONObject ficha(Title t) throws CatalogException { return get((t.kind == Kind.MOVIE ? "/movie/" : "/tv/") + tmdbId(t)); }
+
         /** Búsqueda de películas para emparejar la cartelera de Muvix (resultados tal cual vienen de TMDB). */
         List<JSONObject> searchMovie(String q, int year) throws CatalogException {
             JSONObject r = year > 0 ? get("/search/movie", "query", q, "include_adult", "false", "year", String.valueOf(year))
@@ -311,6 +315,7 @@ final class Catalog {
                 String st = e.optString("still_path", "");
                 ep.still = st.isEmpty() || st.equals("null") ? null : "https://image.tmdb.org/t/p/w300" + st;
                 ep.overview = e.optString("overview", "");
+                ep.airDate = e.isNull("air_date") ? null : e.optString("air_date", null);
                 out.add(ep);
             }
             return out;

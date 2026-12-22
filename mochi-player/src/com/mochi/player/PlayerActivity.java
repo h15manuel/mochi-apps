@@ -716,6 +716,11 @@ public class PlayerActivity extends Activity implements Player.Listener {
     /** Abre una página en el navegador de Mochi. sinNativo: no volver a probar el reproductor nativo (ya falló con Cloudflare). */
     void abrirPagina(String pag, String t0, boolean sinNativo) {
         stopPlayback(false); showHome();
+        verPagina(pag, t0, sinNativo);
+    }
+
+    /** Igual, pero sin tocar lo que hay debajo: al volver se sigue en la misma pantalla (el catálogo). */
+    void verPagina(String pag, String t0, boolean sinNativo) {
         startActivity(new Intent(this, WebVideoActivity.class).putExtra("url", pag).putExtra("title", t0)
                 .putExtra("pagina", true).putExtra("sin_nativo", sinNativo).putExtra("extraer", extraerOn()).putExtra("monitor", prefs.getBoolean("monitor", false)));
     }

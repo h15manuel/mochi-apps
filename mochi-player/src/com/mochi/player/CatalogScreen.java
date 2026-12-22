@@ -35,6 +35,7 @@ final class CatalogScreen {
     private final PlayerActivity a;
     private Catalog.CatalogProvider provider;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final ExecutorService ioAv1 = Executors.newSingleThreadExecutor();   // sus consultas son varias: no frenan el catálogo
 
     private FrameLayout root;
     private EditText search;
@@ -64,7 +65,7 @@ final class CatalogScreen {
     private Catalog.Title current;
     private int seasonSel = -1;
 
-    private int gen;               // descarta respuestas viejas
+    private volatile int gen;               // descarta respuestas viejas
     private Runnable lastTry;      // lo que repite «Reintentar»
     private Runnable lastDetailTry;
     private String lastQuery = "";
@@ -467,7 +468,7 @@ final class CatalogScreen {
         Catalog.CatalogProvider was = provider;
         provider = Catalog.current(a);
         if (was.getClass() != provider.getClass()) { results.clear(); lastQuery = ""; current = null; setDetail(false); lastFocus = null; }
-        sub.setText("Datos: " + provider.name() + " · se ve con BingeAPI");
+        sub.setText("Datos: " + provider.name() + " · se ve con " + srcName());
         refreshOpts();
         root.bringToFront();
         a.airi.bringToFront();
@@ -505,6 +506,7 @@ final class CatalogScreen {
     void close() {
         hideKeyboard();
         gen++;
+        detailState(null, false);
         root.setVisibility(View.GONE);
         fromHome = false;
         if (overPlayback && a.url != null && a.player != null) {
@@ -784,13 +786,18 @@ final class CatalogScreen {
 
     private void refreshOpts() {
         if (subsBtn == null) return;
-        srcBtn.setText("Fuente: " + (latinOn() ? "PlayLatin" : "BingeAPI"));
+        srcBtn.setText("Fuente: " + srcName());
         subsBtn.setText(latinOn() ? "Audio: " + PlayLatin.langName(lang()) : "Subtítulos en español: " + (subsOn() ? "activado" : "desactivado"));
         serverBtn.setText(serverText());
-        serverBtn.setVisibility(latinOn() ? View.GONE : View.VISIBLE);   // PlayLatin no tiene elección de servidor
+        serverBtn.setVisibility(bingeOn() ? View.VISIBLE : View.GONE);   // solo BingeAPI deja elegir servidor
+        subsBtn.setVisibility(av1On() ? View.GONE : View.VISIBLE);       // AnimeAV1 viene subtitulado en el video
     }
 
-    // ---------------------------------------------------------------- fuentes: BingeAPI o PlayLatin
+    // ---------------------------------------------------------------- fuentes: BingeAPI, PlayLatin o AnimeAV1
+
+    boolean av1On() { return AnimeAv1.SRC.equals(a.prefs.getString("emb_src", EmbedActivity.BINGE)); }
+    boolean bingeOn() { return !latinOn() && !av1On(); }
+    String srcName() { return av1On() ? "AnimeAV1" : latinOn() ? "PlayLatin" : "BingeAPI"; }
 
     boolean latinOn() { return EmbedActivity.LATIN.equals(a.prefs.getString("emb_src", EmbedActivity.BINGE)); }
 
@@ -798,8 +805,9 @@ final class CatalogScreen {
 
     private void pickSource() {
         List<PlayerActivity.Item> it = new ArrayList<>();
-        it.add(new PlayerActivity.Item("BingeAPI  ·  servidores HD/4K, subtítulos en español", !latinOn(), () -> setSource(EmbedActivity.BINGE)));
+        it.add(new PlayerActivity.Item("BingeAPI  ·  servidores HD/4K, subtítulos en español", bingeOn(), () -> setSource(EmbedActivity.BINGE)));
         it.add(new PlayerActivity.Item("PlayLatin  ·  audio latino, castellano o subtitulado", latinOn(), () -> setSource(EmbedActivity.LATIN)));
+        it.add(new PlayerActivity.Item("AnimeAV1  ·  solo anime, subtitulado en español", av1On(), () -> setSource(AnimeAv1.SRC)));
         a.sheet("Fuente para ver", it);
     }
 
@@ -840,7 +848,7 @@ final class CatalogScreen {
     private void settings() {
         final boolean hasKey = Secrets.has(a, Secrets.TMDB);
         List<PlayerActivity.Item> it = new ArrayList<>();
-        it.add(new PlayerActivity.Item("📺  Fuente: " + (latinOn() ? "PlayLatin" : "BingeAPI"), false, this::pickSource));
+        it.add(new PlayerActivity.Item("📺  Fuente: " + srcName(), false, this::pickSource));
         it.add(new PlayerActivity.Item("🗣  PlayLatin · audio: " + PlayLatin.langName(lang()), false, this::pickLang));
         it.add(new PlayerActivity.Item("💬  BingeAPI · subtítulos en español: " + (subsOn() ? "activado" : "desactivado"), subsOn(), this::toggleSubs));
         it.add(new PlayerActivity.Item("🖥  BingeAPI · " + serverText(), false, this::pickServer));
@@ -867,7 +875,7 @@ final class CatalogScreen {
         provider = Catalog.current(a);
         results.clear(); lastQuery = ""; current = null; lastFocus = null;
         setDetail(false);
-        sub.setText("Datos: " + provider.name() + " · se ve con BingeAPI");
+        sub.setText("Datos: " + provider.name() + " · se ve con " + srcName());
         showIdle();
         search.requestFocus();
     }
@@ -877,40 +885,88 @@ final class CatalogScreen {
         final String name = ep == null ? t.name : t.name + " · T" + ep.season + " E" + ep.number + (ep.name != null && !ep.name.isEmpty() ? " · " + ep.name : "");
         lastFocus = a.getCurrentFocus();
         hideKeyboard();
+        if (av1On()) { watchAv1(t, ep, name); return; }
         if (!latinOn()) {
             String u = ep == null ? BingeApi.movie(t.id, subsOn(), server()) : BingeApi.episode(t.id, ep.season, ep.number, subsOn(), server());
             if (u == null) { detailState("⚠  El ID «" + t.id + "» no es válido (IMDb tt… o TMDB numérico).", false); return; }
-            launch(EmbedActivity.BINGE, u, name, t, null, ep);
+            // se busca el ID de IMDb para poder pasar a PlayLatin desde el video sin abrir otro título
+            final int g = ++gen;
+            detailState("⏳  Preparando BingeAPI…", false);
+            io.execute(() -> {
+                final String im = imdb(t);
+                a.h.post(() -> abrirBinge(g, u, name, t, im, ep));
+            });
+            a.h.postDelayed(() -> abrirBinge(g, u, name, t, null, ep), 2500);   // BingeAPI no necesita ese ID: no se espera más
             return;
         }
         // PlayLatin: con el ID de IMDb (su documentación no habla de TMDB)
         detailState("⏳  Preparando PlayLatin…", false);
         final int g = ++gen;
         io.execute(() -> {
-            String imdb = null;
-            if ("imdb".equals(t.idSource)) imdb = t.id;
-            else if (provider instanceof Catalog.Tmdb) { try { imdb = ((Catalog.Tmdb) provider).imdbOf(t); } catch (Exception ignored) { } }
-            final String id = imdb != null ? imdb : t.id;
-            final String im = imdb;
+            final String im = imdb(t);
             a.h.post(() -> {
-                if (g != gen || !isOpen()) return;
-                String u = ep == null ? PlayLatin.movie(id, lang()) : PlayLatin.episode(id, ep.season, ep.number, lang());
-                if (u == null) { detailState("⚠  El ID «" + id + "» no es válido para PlayLatin.", false); return; }
-                detailState(im == null ? "Sin ID de IMDb: PlayLatin probará con el número de TMDB." : null, false);
+                if (g != gen) return;
+                if (!isOpen()) { detailState(null, false); return; }
+                if (im == null) { detailState("⚠  No encontré el ID de IMDb: PlayLatin podría abrir otro título. Prueba con BingeAPI.", false); return; }
+                String u = ep == null ? PlayLatin.movie(im, lang()) : PlayLatin.episode(im, ep.season, ep.number, lang());
+                if (u == null) { detailState("⚠  El ID «" + im + "» no es válido para PlayLatin.", false); return; }
                 launch(EmbedActivity.LATIN, u, name, t, im, ep);
             });
         });
     }
 
+    private void abrirBinge(int g, String u, String name, Catalog.Title t, String imdb, Catalog.Episode ep) {
+        if (g != gen) return;
+        gen++;   // el que llegue segundo (respuesta o espera) ya no abre nada
+        if (!isOpen()) { detailState(null, false); return; }
+        launch(EmbedActivity.BINGE, u, name, t, imdb, ep);
+    }
+
+    /** AnimeAV1: se ubica el capítulo exacto y se abre su página en el navegador de Mochi (parte solo). */
+    private void watchAv1(final Catalog.Title t, final Catalog.Episode ep, final String name) {
+        if (!(provider instanceof Catalog.Tmdb)) { detailState("⚠  AnimeAV1 necesita el catálogo de TMDB. Prueba con otra fuente.", false); return; }
+        final Catalog.Tmdb tmdb = (Catalog.Tmdb) provider;
+        detailState("⏳  Buscándolo en AnimeAV1…", false);
+        final int g = ++gen;
+        ioAv1.execute(() -> {
+            String u = null, e = null;
+            try { u = AnimeAv1.enlace(tmdb, t, ep, () -> { if (g != gen) throw new Catalog.CatalogException("Cancelado"); }); }
+            catch (Catalog.CatalogException x) { e = x.getMessage(); }
+            catch (RuntimeException x) { e = "No pude ubicarlo en AnimeAV1."; }
+            final String fu = u, fe = e;
+            a.h.post(() -> {
+                if (g != gen) return;
+                if (!isOpen()) { detailState(null, false); return; }
+                if (fu == null) { detailState("⚠  " + fe, false); return; }
+                cerrarVideo();
+                detailState(null, false);
+                a.airiSay(Airi.JUMP, "¡A ver «" + name + "»!", 2500);
+                a.verPagina(fu, name, false);
+            });
+        });
+    }
+
+    /** ID de IMDb del título, o null si no se sabe (consulta la red: fuera del hilo principal). */
+    private String imdb(Catalog.Title t) {
+        if ("imdb".equals(t.idSource)) return t.id;
+        if (provider instanceof Catalog.Tmdb) { try { return ((Catalog.Tmdb) provider).imdbOf(t); } catch (Exception ignored) { } }
+        return null;
+    }
+
+    /** El video de Mochi Player que estaba debajo se cierra (queda guardado dónde ibas). */
+    private void cerrarVideo() {
+        if (!overPlayback || a.url == null) return;
+        a.grabShot();
+        a.stopPlayback();
+        overPlayback = false; resumeOnClose = false;
+    }
+
     private void launch(String src, String u, String name, Catalog.Title t, String imdb, Catalog.Episode ep) {
-        if (overPlayback && a.url != null) {   // el video de Mochi Player se cierra (queda guardado dónde ibas)
-            a.grabShot();
-            a.stopPlayback();
-            overPlayback = false; resumeOnClose = false;
-        }
+        cerrarVideo();
         detailState(null, false);
         a.airiSay(Airi.JUMP, "¡A ver «" + name + "»!", 2500);
-        EmbedActivity.start(a, src, u, name, t.id, imdb, ep == null ? 0 : ep.season, ep == null ? 0 : ep.number);
+        EmbedActivity.start(a, src, u, name, t.id, imdb, ep == null ? 0 : ep.season, ep == null ? 0 : ep.number,
+                subsOn(), server(), lang());
     }
 
 }
