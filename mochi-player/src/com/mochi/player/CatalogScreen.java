@@ -270,7 +270,7 @@ final class CatalogScreen {
         srcBtn = a.button(Ui.Icon.LINK, "", this::pickSource);
         LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(-2, -2); fl.leftMargin = a.dp(8);
         movieActions.addView(srcBtn, fl);
-        subsBtn = a.button(Ui.Icon.SUBS, "", () -> { if (latinOn()) pickLang(); else toggleSubs(); });
+        subsBtn = a.button(Ui.Icon.SUBS, "", this::toggleSubs);
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, -2); sl.leftMargin = a.dp(8);
         movieActions.addView(subsBtn, sl);
         serverBtn = a.button(Ui.Icon.HD, "", this::pickServer);
@@ -787,37 +787,29 @@ final class CatalogScreen {
     private void refreshOpts() {
         if (subsBtn == null) return;
         srcBtn.setText("Fuente: " + srcName());
-        subsBtn.setText(latinOn() ? "Audio: " + PlayLatin.langName(lang()) : "Subtítulos en español: " + (subsOn() ? "activado" : "desactivado"));
+        subsBtn.setText("Subtítulos en español: " + (subsOn() ? "activado" : "desactivado"));
         serverBtn.setText(serverText());
         serverBtn.setVisibility(bingeOn() ? View.VISIBLE : View.GONE);   // solo BingeAPI deja elegir servidor
         subsBtn.setVisibility(av1On() ? View.GONE : View.VISIBLE);       // AnimeAV1 viene subtitulado en el video
     }
 
-    // ---------------------------------------------------------------- fuentes: BingeAPI, PlayLatin o AnimeAV1
+    // ---------------------------------------------------------------- fuentes: BingeAPI o AnimeAV1
 
-    boolean av1On() { return AnimeAv1.SRC.equals(a.prefs.getString("emb_src", EmbedActivity.BINGE)); }
-    boolean bingeOn() { return !latinOn() && !av1On(); }
-    String srcName() { return av1On() ? "AnimeAV1" : latinOn() ? "PlayLatin" : "BingeAPI"; }
+    static final String BINGE = "binge";
 
-    boolean latinOn() { return EmbedActivity.LATIN.equals(a.prefs.getString("emb_src", EmbedActivity.BINGE)); }
-
-    String lang() { return a.prefs.getString("emb_lang", "latino"); }
+    /** Lo que no sea AnimeAV1 es BingeAPI, incluido «latin» (PlayLatin, quitada en la 4.6). */
+    boolean av1On() { return AnimeAv1.SRC.equals(a.prefs.getString("emb_src", BINGE)); }
+    boolean bingeOn() { return !av1On(); }
+    String srcName() { return av1On() ? "AnimeAV1" : "BingeAPI"; }
 
     private void pickSource() {
         List<PlayerActivity.Item> it = new ArrayList<>();
-        it.add(new PlayerActivity.Item("BingeAPI  ·  servidores HD/4K, subtítulos en español", bingeOn(), () -> setSource(EmbedActivity.BINGE)));
-        it.add(new PlayerActivity.Item("PlayLatin  ·  audio latino, castellano o subtitulado", latinOn(), () -> setSource(EmbedActivity.LATIN)));
+        it.add(new PlayerActivity.Item("BingeAPI  ·  servidores HD/4K, subtítulos en español", bingeOn(), () -> setSource(BINGE)));
         it.add(new PlayerActivity.Item("AnimeAV1  ·  solo anime, subtitulado en español", av1On(), () -> setSource(AnimeAv1.SRC)));
         a.sheet("Fuente para ver", it);
     }
 
     private void setSource(String s) { a.prefs.edit().putString("emb_src", s).apply(); refreshOpts(); detailState(null, false); }
-
-    private void pickLang() {
-        List<PlayerActivity.Item> it = new ArrayList<>();
-        for (final String l : PlayLatin.LANGS) it.add(new PlayerActivity.Item(PlayLatin.langName(l), l.equals(lang()), () -> { a.prefs.edit().putString("emb_lang", l).apply(); refreshOpts(); }));
-        a.sheet("Audio en PlayLatin", it);
-    }
 
     private void toggleSubs() {
         a.prefs.edit().putBoolean("emb_subs", !subsOn()).apply();
@@ -849,7 +841,6 @@ final class CatalogScreen {
         final boolean hasKey = Secrets.has(a, Secrets.TMDB);
         List<PlayerActivity.Item> it = new ArrayList<>();
         it.add(new PlayerActivity.Item("📺  Fuente: " + srcName(), false, this::pickSource));
-        it.add(new PlayerActivity.Item("🗣  PlayLatin · audio: " + PlayLatin.langName(lang()), false, this::pickLang));
         it.add(new PlayerActivity.Item("💬  BingeAPI · subtítulos en español: " + (subsOn() ? "activado" : "desactivado"), subsOn(), this::toggleSubs));
         it.add(new PlayerActivity.Item("🖥  BingeAPI · " + serverText(), false, this::pickServer));
         final boolean mon = a.prefs.getBoolean("monitor", false);
@@ -886,40 +877,13 @@ final class CatalogScreen {
         lastFocus = a.getCurrentFocus();
         hideKeyboard();
         if (av1On()) { watchAv1(t, ep, name); return; }
-        if (!latinOn()) {
-            String u = ep == null ? BingeApi.movie(t.id, subsOn(), server()) : BingeApi.episode(t.id, ep.season, ep.number, subsOn(), server());
-            if (u == null) { detailState("⚠  El ID «" + t.id + "» no es válido (IMDb tt… o TMDB numérico).", false); return; }
-            // se busca el ID de IMDb para poder pasar a PlayLatin desde el video sin abrir otro título
-            final int g = ++gen;
-            detailState("⏳  Preparando BingeAPI…", false);
-            io.execute(() -> {
-                final String im = imdb(t);
-                a.h.post(() -> abrirBinge(g, u, name, t, im, ep));
-            });
-            a.h.postDelayed(() -> abrirBinge(g, u, name, t, null, ep), 2500);   // BingeAPI no necesita ese ID: no se espera más
-            return;
-        }
-        // PlayLatin: con el ID de IMDb (su documentación no habla de TMDB)
-        detailState("⏳  Preparando PlayLatin…", false);
-        final int g = ++gen;
-        io.execute(() -> {
-            final String im = imdb(t);
-            a.h.post(() -> {
-                if (g != gen) return;
-                if (!isOpen()) { detailState(null, false); return; }
-                if (im == null) { detailState("⚠  No encontré el ID de IMDb: PlayLatin podría abrir otro título. Prueba con BingeAPI.", false); return; }
-                String u = ep == null ? PlayLatin.movie(im, lang()) : PlayLatin.episode(im, ep.season, ep.number, lang());
-                if (u == null) { detailState("⚠  El ID «" + im + "» no es válido para PlayLatin.", false); return; }
-                launch(EmbedActivity.LATIN, u, name, t, im, ep);
-            });
-        });
-    }
-
-    private void abrirBinge(int g, String u, String name, Catalog.Title t, String imdb, Catalog.Episode ep) {
-        if (g != gen) return;
-        gen++;   // el que llegue segundo (respuesta o espera) ya no abre nada
-        if (!isOpen()) { detailState(null, false); return; }
-        launch(EmbedActivity.BINGE, u, name, t, imdb, ep);
+        gen++;   // si quedaba una búsqueda en AnimeAV1, ya no abre nada
+        String u = ep == null ? BingeApi.movie(t.id, subsOn(), server()) : BingeApi.episode(t.id, ep.season, ep.number, subsOn(), server());
+        if (u == null) { detailState("⚠  El ID «" + t.id + "» no es válido (IMDb tt… o TMDB numérico).", false); return; }
+        cerrarVideo();
+        detailState(null, false);
+        a.airiSay(Airi.JUMP, "¡A ver «" + name + "»!", 2500);
+        EmbedActivity.start(a, u, name);
     }
 
     /** AnimeAV1: se ubica el capítulo exacto y se abre su página en el navegador de Mochi (parte solo). */
@@ -946,13 +910,6 @@ final class CatalogScreen {
         });
     }
 
-    /** ID de IMDb del título, o null si no se sabe (consulta la red: fuera del hilo principal). */
-    private String imdb(Catalog.Title t) {
-        if ("imdb".equals(t.idSource)) return t.id;
-        if (provider instanceof Catalog.Tmdb) { try { return ((Catalog.Tmdb) provider).imdbOf(t); } catch (Exception ignored) { } }
-        return null;
-    }
-
     /** El video de Mochi Player que estaba debajo se cierra (queda guardado dónde ibas). */
     private void cerrarVideo() {
         if (!overPlayback || a.url == null) return;
@@ -960,13 +917,4 @@ final class CatalogScreen {
         a.stopPlayback();
         overPlayback = false; resumeOnClose = false;
     }
-
-    private void launch(String src, String u, String name, Catalog.Title t, String imdb, Catalog.Episode ep) {
-        cerrarVideo();
-        detailState(null, false);
-        a.airiSay(Airi.JUMP, "¡A ver «" + name + "»!", 2500);
-        EmbedActivity.start(a, src, u, name, t.id, imdb, ep == null ? 0 : ep.season, ep == null ? 0 : ep.number,
-                subsOn(), server(), lang());
-    }
-
 }
