@@ -10,7 +10,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * 5.6: reconoce los enlaces de video de las redes (Facebook, TikTok, Instagram, X, Vimeo, Dailymotion, Streamable) y dice cuál
+ * 5.6: reconoce los enlaces de video de las redes (Facebook, TikTok, Instagram, X, Vimeo, Streamable) y dice cuál
  * es la página del reproductor OFICIAL para insertar de cada una. Esa página se ve en {@link VideoRed}.
  * Sin nada de Android, para probarlo suelto: qa/PruebaEnlace.java.
  * El enlace viene de afuera: el sitio se compara por dominio exacto o subdominio, siempre por https, y del enlace solo se
@@ -23,7 +23,6 @@ final class Enlace {
         INSTAGRAM("Instagram", "instagram.com", "instagr.am"),
         X("X", "x.com", "twitter.com"),
         VIMEO("Vimeo", "vimeo.com"),
-        DAILYMOTION("Dailymotion", "dailymotion.com", "dai.ly"),
         STREAMABLE("Streamable", "streamable.com");
         final String nombre; final String[] sitios;
         Red(String n, String... s) { nombre = n; sitios = s; }
@@ -142,7 +141,7 @@ final class Enlace {
                 if ((x = grupo("^/(?:@[^/]*/video|v|embed(?:/v\\d)?|player/v1|share/video)/(\\d{8,25})(?:\\.html)?/?$", p)) != null) {
                     String quien = grupo("^/(@[A-Za-z0-9._-]{1,40})/", p);
                     return new Enlace(r, x, "https://www.tiktok.com/" + (quien == null ? "@" : quien) + "/video/" + x,
-                            "https://www.tiktok.com/player/v1/" + x + "?autoplay=1&controls=0&progress_bar=0&play_button=0&volume_control=0&fullscreen_button=0&music_info=0&description=0&rel=0");
+                            "https://www.tiktok.com/player/v1/" + x + "?autoplay=1&controls=0&progress_bar=0&play_button=0&volume_control=0&fullscreen_button=0&timestamp=0&music_info=0&description=0&rel=0");
                 }
                 if (enDominio(h, "vm.tiktok.com", "vt.tiktok.com")) x = grupo("^/([A-Za-z0-9]{5,20})/?$", p); else { x = grupo("^/(t/[A-Za-z0-9]{5,20})/?$", p); h = "www.tiktok.com"; }
                 return x == null ? null : new Enlace(r, null, "https://" + h + "/" + x + "/", null);
@@ -162,10 +161,6 @@ final class Enlace {
                 String clave = grupo("^/\\d+/([0-9a-f]{6,20})/?$", p); if (clave == null) { clave = dato(q, "h"); if (clave != null && !clave.matches("[0-9a-f]{6,20}")) clave = null; }   // videos «solo con el enlace»
                 return new Enlace(r, x, "https://vimeo.com/" + x + (clave == null ? "" : "/" + clave), "https://player.vimeo.com/video/" + x + "?autoplay=1&dnt=1" + (clave == null ? "" : "&h=" + clave));
             }
-            case DAILYMOTION:
-                x = h.equals("dai.ly") ? grupo("^/([a-zA-Z0-9]{5,12})/?$", p) : grupo("^/(?:embed/)?video/([a-zA-Z0-9]{5,12})(?:[_/].*)?$", p);
-                if (x == null && p.startsWith("/player")) { x = dato(q, "video"); if (x != null && !x.matches("[a-zA-Z0-9]{5,12}")) x = null; }
-                return x == null ? null : new Enlace(r, x, "https://www.dailymotion.com/video/" + x, "https://geo.dailymotion.com/player.html?video=" + x);
             default:
                 x = grupo("^/(?:[eos]/)?([a-z0-9]{3,10})/?$", p);
                 if (x != null) for (String n : NO_STREAMABLE) if (n.equals(x)) return null;
@@ -234,7 +229,6 @@ final class Enlace {
         switch (red) {
             case TIKTOK: return "https://www.tiktok.com/oembed?url=" + u;
             case VIMEO: return "https://vimeo.com/api/oembed.json?url=" + u;
-            case DAILYMOTION: return "https://www.dailymotion.com/services/oembed?format=json&url=" + u;
             case STREAMABLE: return "https://api.streamable.com/oembed.json?url=" + u;
             default: return null;
         }

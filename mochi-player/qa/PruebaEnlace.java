@@ -32,7 +32,7 @@ final class PruebaEnlace {
 
         video("https://x.com/SpaceX/status/1732824684683784516?s=20", Enlace.Red.X, "1732824684683784516"); video("https://mobile.twitter.com/i/web/status/1732824684683784516", Enlace.Red.X, "1732824684683784516");
         video("https://vimeo.com/76979871", Enlace.Red.VIMEO, "76979871"); video("https://player.vimeo.com/video/76979871?h=8272103f6e", Enlace.Red.VIMEO, "76979871"); es("vimeo oculto", true, Enlace.de("https://vimeo.com/76979871/8272103f6e").reproductor.endsWith("&h=8272103f6e"));
-        video("https://www.dailymotion.com/video/x8jnovx", Enlace.Red.DAILYMOTION, "x8jnovx"); video("https://dai.ly/x8jnovx", Enlace.Red.DAILYMOTION, "x8jnovx"); video("https://streamable.com/moo", Enlace.Red.STREAMABLE, "moo"); no("https://streamable.com/login");
+        no("https://www.dailymotion.com/video/x8jnovx"); video("https://streamable.com/moo", Enlace.Red.STREAMABLE, "moo"); no("https://streamable.com/login");
 
         // salidas de la red: ni se reconocen ni se siguen
         for (String u : new String[] { "https://l.facebook.com/l.php?u=https%3A%2F%2Fwww.facebook.com%2Freel%2F1728925295455964", "https://lm.facebook.com/l.php?u=x", "https://www.facebook.com/l.php?u=x", "https://l.instagram.com/?u=x", "https://l.facebook.com/reel/1728925295455964" }) { no(u); es("salida " + u, true, Enlace.salida(u)); es("no se sigue", null, Enlace.seguir(F, u)); }

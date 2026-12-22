@@ -13,21 +13,22 @@ ver(){   # nombre enlace [segundos para partir]
   s logcat -d -s VideoRed MochiPlayer AndroidRuntime chromium > "$OUT/$T-$1-logcat.txt"; di "$1 · $(grep -oE 'partió .*|fallo .*|primera imagen.*' "$OUT/$T-$1-logcat.txt" | tr '\n' ' ')"
 }
 adb install -r "$APK" >/dev/null; s settings put global hide_error_dialogs 1; s settings put secure immersive_mode_confirmations confirmed
-di "WebView: $(s dumpsys webviewupdate | grep -m1 'Current WebView')"
+di "WebView: $(s dumpsys webviewupdate | grep -m1 'Current WebView package')"
+di "corto desde aquí: $(curl -sm 12 -A 'Dalvik/2.1.0 (Linux; U; Android 11)' -o /dev/null -w '%{http_code} %{redirect_url}' https://www.facebook.com/share/v/1EHo9MC5Fk/)"
 s am start -n $P/.PlayerActivity >/dev/null; sleep 12
 S=https://www.facebook.com/share/v
-ver fb1 $S/1EHo9MC5Fk/ 22; ver fb2 $S/1CeLBhASWk/
+ver fb1 $S/1EHo9MC5Fk/ 40; ver fb2 $S/1CeLBhASWk/ 30
 # control: pausa, sigue, adelantar, atrás
 s input keyevent 23; sleep 1; cap fb2-pausa; di "en pausa, suena: $(suena)"; s input keyevent 23; sleep 2; s input keyevent 22; sleep 0.7; cap fb2-adelanta; s input keyevent 4; sleep 2; di "tras Atrás: $(foco)"; cap fb2-atras
-ver fb3 $S/1Ebjo3c6n3/; ver fb4 $S/1AvrJxqDmj/
-ver tiktok https://www.tiktok.com/@scout2015/video/6718335390845095173
+ver fb3 $S/1Ebjo3c6n3/ 30; ver fb4 $S/1AvrJxqDmj/ 30
+ver tiktok https://www.tiktok.com/@scout2015/video/6718335390845095173 34
 ver instagram https://www.instagram.com/reel/DhOLwWypYaq/
 ver m3u8 https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8 12; ver mp4 https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8https://www.facebook.com/ 9
-ver x https://x.com/SpaceX/status/1732824684683784516; ver vimeo https://vimeo.com/76979871; ver dailymotion https://www.dailymotion.com/video/x8jnovx; ver streamable https://streamable.com/moo
-ver no-existe https://www.facebook.com/reel/1000000000000001 14; s input keyevent 4; sleep 2; di "tras el aviso, Atrás: $(foco)"
+ver x https://x.com/SpaceX/status/1732824684683784516; ver vimeo https://vimeo.com/76979871 24; ver fb-insertable https://www.facebook.com/facebook/videos/10153231379946729/; ver streamable https://streamable.com/moo
+ver no-existe https://www.facebook.com/reel/1000000000000001 45; s input keyevent 4; sleep 2; di "tras el aviso, Atrás: $(foco)"
 ver pagina https://en.wikipedia.org/wiki/Big_Buck_Bunny 16
 # compartir desde otra app (SEND), con texto alrededor y enlaces pegados
-s logcat -c; s "am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'Mira esto: $S/1CeLBhASWk/$S/1Ebjo3c6n3/ jaja' -n $P/.PlayerActivity" >/dev/null; sleep 14; cap compartir; di "compartir: $(foco) $(s logcat -d -s VideoRed | grep -oE 'partió .*')"
+s logcat -c; s "am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'Mira esto: $S/1CeLBhASWk/$S/1Ebjo3c6n3/ jaja' -n $P/.PlayerActivity" >/dev/null; sleep 30; cap compartir; di "compartir: $(foco) $(s logcat -d -s VideoRed | grep -oE 'partió .*')"
 s input keyevent 4; sleep 1; s am force-stop $P; s am start -n $P/.PlayerActivity >/dev/null; sleep 9; cap seguir-viendo
 adb root >/dev/null 2>&1; sleep 3; adb wait-for-device; s "grep -oE 'name=.recents.>.*' /data/data/$P/shared_prefs/p.xml" | sed 's/&quot;/"/g' > "$OUT/$T-historial.txt"; di "historial: $(grep -oE '"t":"[^"]*"' "$OUT/$T-historial.txt" | tr '\n' ' ')"
 di "caídas: $(cat "$OUT/$T"-*logcat.txt | grep -c 'FATAL EXCEPTION')"

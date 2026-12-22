@@ -221,6 +221,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     @Override protected void onStart() {
         super.onStart();
         visible = true;
+        if (portadaVieja) { portadaVieja = false; if (home.getVisibility() == View.VISIBLE) fillHome(false); }
         if (redPendiente != null) { Runnable r = redPendiente; redPendiente = null; r.run(); }
         if (movil && player != null && url != null) {
             if (live) player.seekToDefaultPosition();
@@ -415,7 +416,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (u.toLowerCase().startsWith("www.")) u = "http://" + u;
         url = u; headers = hd; mode = m;
         arte = arteProximo; arteProximo = null; volverACatalogo = false; abiertoA = android.os.SystemClock.uptimeMillis(); leidoAntes = false; zoom.quitar(); saltos.reiniciar(); fuente = null; webVideo = null; webAudio = null; medio = null; audioCambiado = false;
-        title = t != null && !t.isEmpty() ? t : niceName(u);
+        title = t != null && !t.isEmpty() ? t : nombreLimpio(niceName(u));
         live = "live".equals(m);
         rtspTcp = nextTcp; nextTcp = false; privateNow = nextPrivate; nextPrivate = false;
         external = nextExternal; nextExternal = false;
@@ -487,6 +488,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         }, "detect").start();
     }
 
+    private boolean portadaVieja;   // el historial cambió con otra pantalla encima: se redibuja al volver, no cada vez
     private Runnable redPendiente;
     /** Android no deja abrir pantallas con la app atrás: si se salió mientras cargaba, se abre al volver. */
     private void cuandoSeVea(Runnable r) { if (visible) r.run(); else redPendiente = r; }
@@ -504,9 +506,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 catch (java.io.IOException x) { red = true; Log.w(TAG, "enlace de " + e0.red.nombre + ": " + x.getClass().getSimpleName()); try { Thread.sleep(1000); } catch (InterruptedException y) { return; } }
                 if (s != session) return;
             }
-            final Enlace fe = e; final boolean sinRed0 = red;
+            final Enlace fe = e != null || red ? e : e0;   // si no quiso decir qué video es, que lo diga la página en el navegador
             final String[] ti = { null, null };   // título e imagen, si la red los publica
-            if (fe != null) try {
+            if (fe != null && !fe.falta()) try {
                 JSONObject ya = recent(fe.pagina);
                 if (ya != null) { ti[0] = ya.optString("t"); ti[1] = ya.optString("im"); }
                 if ((ti[0] == null || ti[0].isEmpty() || ti[0].equals(fe.titulo())) && fe.oembed() != null) {
@@ -518,7 +520,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             } catch (Exception x) { Log.i(TAG, "sin título de " + e0.red.nombre + ": " + x.getClass().getSimpleName()); }
             h.post(() -> {
                 if (s != session) return;
-                if (fe == null) { fail(sinRed0 ? "No pude preguntarle a " + e0.red.nombre + ".\nRevisa el internet" : "Ese enlace de " + e0.red.nombre + " no lleva a un video,\no es privado"); return; }
+                if (fe == null) { fail("No pude preguntarle a " + e0.red.nombre + ".\nRevisa el internet"); return; }
                 cuandoSeVea(() -> {
                     JSONObject r = recent(fe.pagina);
                     Intent i = new Intent(this, VideoRed.class).putExtra("url", fe.pagina).putExtra("title", conTitulo ? t : ti[0]).putExtra("im", arte != null ? arte : ti[1])
@@ -783,6 +785,11 @@ public class PlayerActivity extends Activity implements Player.Listener {
     /** true = se abrió desde la ficha del catálogo: Atrás vuelve ahí y no a la portada. */
     boolean volverACatalogo;
 
+    /** «Mi.video_01.mp4» → «Mi video 01». */
+    static String nombreLimpio(String n) {
+        String s = n.replaceFirst("(?i)\\.(m3u8|mpd|mp4|mkv|webm|mov|m4v|avi|ts|m3u)$", "");
+        return s.equals(n) || s.isEmpty() ? n : s.replaceAll("[._+]+", " ").trim();
+    }
     static String niceName(String u) {
         try {
             Uri x = Uri.parse(u);
@@ -1241,7 +1248,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             FuenteWeb fw = FuenteWeb.de(webUrl);
             if (fin && fw != null) marcarVisto(FuenteWeb.serieDe(webUrl), fw.capituloDelEnlace(webUrl), true);
             if (anime.isOpen()) anime.refrescar();
-            if (home.getVisibility() == View.VISIBLE) fillHome(false);
+            if (!visible) portadaVieja = true; else if (home.getVisibility() == View.VISIBLE) fillHome(false);
         } catch (Exception e) { Log.w(TAG, "recents web", e); }
     }
 
@@ -2408,7 +2415,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         String deSitio = FuenteWeb.tituloDe(e.optString("u"));
         if (deSitio != null) return deSitio;
         String n = niceName(e.optString("u"));
-        return queue.size() > 1 || !n.contains(".") || n.matches("[a-z0-9.-]+\\.[a-z]{2,}") ? "Capítulo " + (i + 1) : n;
+        return queue.size() > 1 || !n.contains(".") || n.matches("[a-z0-9.-]+\\.[a-z]{2,}") ? "Capítulo " + (i + 1) : nombreLimpio(n);
     }
 
     File thumbFile(String u) {
