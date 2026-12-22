@@ -72,3 +72,12 @@ test("dormir: minutos con tope y 0 lo apaga", async () => {
   assert.match(await usar("player_control", { accion: "dormir", minutos: 0 }, ctx), /apagado/);
   assert.deepEqual(ctx.pedidos.map((p) => p[1].args.minutos), [180, 0]);
 });
+
+test("series de otros sitios llevan prefijo; las de AnimeAV1 siguen igual", async () => {
+  for (const serie of ["kusuriya-no-hitorigoto", "otro:psyren"]) {
+    const ctx = ctxCon({ titulo: "X · 1" });
+    await usar("player_ver_anime", { serie }, ctx);
+    assert.equal(ctx.pedidos[0][1].args.serie, serie);
+  }
+  await assert.rejects(() => usar("player_ver_anime", { serie: "a:b:c" }, ctxCon()));
+});

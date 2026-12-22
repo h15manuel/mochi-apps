@@ -679,12 +679,12 @@ final class CatalogScreen {
         new Thread(() -> {
             final List<Catalog.Title> an = new ArrayList<>();
             try {
-                for (FuenteWeb.Serie s : FuenteAv1.buscarBien(q)) {
+                for (FuenteWeb.Serie s : FuenteWeb.buscarBien(q)) {
                     if (an.size() >= 6) break;
                     Catalog.Title t = new Catalog.Title(s.id, "av1", s.titulo, 0, Catalog.Kind.SERIES, s.imagen, "", false);
                     t.av1 = s.id; an.add(t);
                 }
-            } catch (Exception e) { android.util.Log.i("Catalogo", "sin AnimeAV1 en la búsqueda"); }
+            } catch (Exception e) { android.util.Log.i("Catalogo", "sin anime en la búsqueda"); }
             a.h.post(() -> {
                 if (g != gen || !isOpen()) return;
                 animeListo.clear(); animeListo.addAll(an); animeDe = g;

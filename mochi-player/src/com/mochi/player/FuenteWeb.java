@@ -7,12 +7,24 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 5.0: una página web cuyo video se ve en nuestro reproductor. Para sumar un sitio: una clase como {@link FuenteAv1} y
- * agregarla a TODAS. Lo que se guarda en el historial es la PÁGINA (no el enlace del video, que cambia y depende del
- * audio), así «Seguir viendo», la lista y el siguiente capítulo funcionan igual para todos los sitios.
+ * Un sitio cuyo video se ve en nuestro reproductor. Para sumar otro: una clase como {@link FuenteAv1} y agregarla a TODAS;
+ * con eso entra al reproductor, el buscador, la ficha, «Capítulos nuevos», los avisos y la IA. Nada fuera de esa clase
+ * pregunta por un sitio en particular.
+ * El historial guarda la PÁGINA (no el enlace del video, que cambia y depende del audio). Cada serie tiene una CLAVE:
+ * la de AnimeAV1 es su nombre a secas (como se guardó desde la 5.1) y la de los demás, «sitio:nombre».
  */
 abstract class FuenteWeb {
-    static final FuenteWeb[] TODAS = { new FuenteAv1() };
+    static final FuenteWeb[] TODAS = todas(new FuenteAv1());
+
+    /** Las de siempre y, solo en la compilación de pruebas (build.sh con QA=1), la fuente falsa de qa/. */
+    private static FuenteWeb[] todas(FuenteWeb... f) {
+        if (BuildKeys.FUENTE_QA.isEmpty()) return f;
+        try {
+            FuenteWeb[] x = java.util.Arrays.copyOf(f, f.length + 1);
+            x[f.length] = (FuenteWeb) Class.forName(BuildKeys.FUENTE_QA).getDeclaredConstructor().newInstance();
+            return x;
+        } catch (Exception e) { return f; }
+    }
 
     /** Lo que se puede ver en una página. */
     static final class Video {
@@ -22,7 +34,8 @@ abstract class FuenteWeb {
         final Map<String, String> headers = new LinkedHashMap<>();
         /** Otros capítulos, si el sitio los publica: páginas, o null. */
         String anterior, siguiente;
-        String id, serie, imagen; double numero = -1;   // id: el de la serie en el sitio
+        String id, serie, imagen; double numero = -1;   // id: la clave de la serie
+        String mime;   // tipo del video si se sabe (null = se averigua)
         final List<Double> capitulos = new ArrayList<>();
     }
 
@@ -46,8 +59,70 @@ abstract class FuenteWeb {
         return null;
     }
 
+    // ---------------------------------------------------------------- claves
+
+    final String clave(String nombre) { return sitio().isEmpty() ? nombre : sitio() + ":" + nombre; }
+    static FuenteWeb deClave(String clave) {
+        int k = clave == null ? -1 : clave.indexOf(':');
+        String s = k < 0 ? "" : clave.substring(0, k);
+        if (clave != null) for (FuenteWeb f : TODAS) if (f.sitio().equals(s)) return f;
+        return null;
+    }
+    static String nombreDe(String clave) { return clave.substring(clave.indexOf(':') + 1); }
+    static boolean claveValida(String c) { return c != null && c.matches("(?:[a-z0-9]{2,12}:)?[a-z0-9-]{1,120}") && deClave(c) != null; }
+
     /** Clave de la serie a la que pertenece un enlace: agrupa sus capítulos en una sola tarjeta. Los demás videos, cada uno la suya. */
-    static String serieDe(String url) { return de(url) == null ? url : url.substring(0, url.lastIndexOf('/') + 1); }
+    static String serieDe(String url) {
+        FuenteWeb f = de(url);
+        String n = f == null ? null : f.serieDelEnlace(url);
+        return n == null ? url : f.clave(n);
+    }
+    /** «Psyren · 9» sacado del enlace, sin red; null si no es de un sitio conocido. */
+    static String tituloDe(String url) {
+        FuenteWeb f = de(url);
+        String n = f == null ? null : f.serieDelEnlace(url);
+        if (n == null || n.isEmpty()) return null;
+        n = n.replace('-', ' ').trim();
+        return Character.toUpperCase(n.charAt(0)) + n.substring(1) + " · " + numero(f.capituloDelEnlace(url));
+    }
+
+    // ---------------------------------------------------------------- todas las fuentes a la vez
+
+    static String enlace(String clave, double n) { FuenteWeb f = deClave(clave); return f == null ? null : f.pagina(nombreDe(clave), n); }
+    /** null si el sitio no la tiene. Usa la red. */
+    static Serie serie(String clave) throws IOException { FuenteWeb f = claveValida(clave) ? deClave(clave) : null; return f == null ? null : f.leerSerie(nombreDe(clave)); }
+    static String nombreSitio(String clave) { FuenteWeb f = deClave(clave); return f == null ? "" : f.nombre(); }
+
+    private interface Pedir { List<Serie> a(FuenteWeb f) throws IOException; }
+    /** Junta lo de cada sitio, uno y uno. Un sitio caído no tumba a los demás; si fallan todos, el error. */
+    private static List<Serie> juntar(Pedir p) throws IOException {
+        List<List<Serie>> l = new ArrayList<>(); IOException err = null;
+        for (FuenteWeb f : TODAS) try { l.add(p.a(f)); } catch (IOException e) { err = e; }
+        if (l.isEmpty() && err != null) throw err;
+        List<Serie> out = new ArrayList<>();
+        for (int i = 0, mas = 1; mas > 0; i++) { mas = 0; for (List<Serie> x : l) if (i < x.size()) { out.add(x.get(i)); mas++; } }
+        return out;
+    }
+    static List<Serie> nuevos() throws IOException { return juntar(FuenteWeb::recientes); }
+    /** Busca tal cual en cada sitio y deja solo lo que calza. */
+    static List<Serie> buscar(final String q) throws IOException {
+        return juntar(f -> { List<Serie> r = new ArrayList<>(); for (Serie s : f.buscarSeries(q)) if (ProveedorIA.calza(s.titulo, q)) r.add(s); return r; });
+    }
+    /**
+     * Como buscar(), pero entiende nombres en español: si hay poco, AniList dice cómo se llama en japonés y se busca con eso.
+     * Solo se manda el texto buscado.
+     */
+    static List<Serie> buscarBien(String q) throws IOException {
+        List<Serie> l = new ArrayList<>(buscar(q));
+        if (l.size() >= 2) return l;
+        java.util.Set<String> ya = new java.util.HashSet<>();
+        for (Serie s : l) ya.add(s.id);
+        List<String> nombres;
+        try { nombres = AnimeAv1.romaji(q); } catch (Catalog.CatalogException e) { nombres = new ArrayList<>(); }
+        for (int i = 0; i < nombres.size() && i < 2; i++) for (Serie s : buscar(ProveedorIA.base(nombres.get(i)))) if (ya.add(s.id)) l.add(s);
+        return l;
+    }
+
     /** De una lista de recientes (lo último primero) deja solo lo último de cada serie. */
     static List<org.json.JSONObject> porSerie(List<org.json.JSONObject> l) {
         List<org.json.JSONObject> out = new ArrayList<>();
@@ -56,14 +131,28 @@ abstract class FuenteWeb {
         return out;
     }
 
+    // ---------------------------------------------------------------- lo que cada sitio tiene que saber hacer
+
     abstract String nombre();
+    /** Prefijo corto de sus claves (letras minúsculas). Solo AnimeAV1 usa "" por lo que ya estaba guardado. */
+    abstract String sitio();
     abstract boolean reconoce(String url);
     /** Lee la página. Usa la red: fuera del hilo principal. */
     abstract Video leer(String url) throws IOException;
     /** Cómo se llama cada audio en el menú. */
     abstract String nombreAudio(String clave);
-    /** Página de otro capítulo de la misma serie. */
-    abstract String capitulo(Video v, double numero);
+    /** Página de un capítulo, por el nombre de la serie en el sitio. */
+    abstract String pagina(String nombre, double numero);
+    /** Nombre de la serie y número del capítulo que dice un enlace que reconoce(). */
+    abstract String serieDelEnlace(String url);
+    abstract double capituloDelEnlace(String url);
+    /** Serie con sus capítulos; null si no existe. Las Serie llevan en id su clave(). Estas tres usan la red. */
+    abstract Serie leerSerie(String nombre) throws IOException;
+    abstract List<Serie> buscarSeries(String q) throws IOException;
+    /** Los últimos capítulos que salieron, del más nuevo al más viejo; vacía si el sitio no los publica. */
+    List<Serie> recientes() throws IOException { return new ArrayList<>(); }
+    /** Imagen de un capítulo; null si el sitio no tiene. */
+    String imagenDe(Serie s, double numero) { return s.imagen; }
     static String numero(double n) { return n == Math.rint(n) ? String.valueOf((long) n) : String.valueOf(n); }
     /** Sitio que conviene tener listo en el navegador antes de partir; null si no hace falta. */
     String sitioDelVideo() { return null; }

@@ -1,12 +1,12 @@
-// Módulo Mochi Player (celular): anime de AnimeAV1, canales IPTV, seguir viendo, controles y la cartelera de Muvix Talca.
+// Módulo Mochi Player (celular): anime de las fuentes de la app, canales IPTV, seguir viendo, controles y la cartelera de Muvix Talca.
 // Todo va por la op "app" a una tabla fija del celular (App.java). Mochi Player revisa de nuevo cada pedido, nunca
 // entrega enlaces (solo nombres e ids) y se apaga en Mochi Player › Ajustes › «Permitir que la IA controle esta app».
 const pedir = (ctx, metodo, args) => ctx.pedir("app", args ? { app: "player", metodo, args } : { app: "player", metodo });
 const texto = (s, n) => String(s ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, n);
-const SERIE = /^[a-z0-9-]{1,120}$/, ID = /^[cr][0-9a-f]{16}$/;
+const SERIE = /^(?:[a-z0-9]{2,12}:)?[a-z0-9-]{1,120}$/, ID = /^[cr][0-9a-f]{16}$/;
 const hora = (s) => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, "0"); return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`; };
 const nombresDe = (a) => (Array.isArray(a.nombres) ? a.nombres : a.nombres ? [a.nombres] : []).map((x) => texto(x, 80)).filter((x) => x.length > 1).slice(0, 5);
-const linea = (s) => `${s.titulo} — ${s.capitulos ? `va en el capítulo ${s.ultimo}` : "sin capítulos todavía"}${s.estreno ? ` · estreno ${s.estreno}` : ""} · serie: ${s.serie}`;
+const linea = (s) => `${s.titulo} — ${s.capitulos ? `va en el capítulo ${s.ultimo}` : "sin capítulos todavía"}${s.estreno ? ` · estreno ${s.estreno}` : ""} ${s.sitio ? ` · ${s.sitio}` : ""} · serie: ${s.serie}`;
 const NOMBRES = { type: "array", items: { type: "string", maxLength: 80 }, minItems: 1, maxItems: 5,
   description: "Títulos REALES del anime, el japonés en letras latinas primero (así los guarda el sitio), después inglés y español. Traduce tú los apodos y personajes: «la Mao» o «la boticaria» → [\"Kusuriya no Hitorigoto\", \"The Apothecary Diaries\", \"Los diarios de la boticaria\"]." };
 
@@ -19,16 +19,16 @@ export const herramientas = [
     description: "Dice qué se está viendo en Mochi Player en el CELULAR: título, minuto, si está en pausa, el audio y si hay capítulo siguiente.",
     inputSchema: { type: "object", properties: {} } },
   { name: "player_ver_anime", title: "Ver anime en el celular",
-    description: "Pone un capítulo de anime (AnimeAV1) en Mochi Player en el CELULAR. Sin capitulo, pone el último que salió de la temporada más nueva. Si el número existe en varias temporadas, no abre nada y las lista para elegir (después pasa serie).",
+    description: "Pone un capítulo de anime en Mochi Player en el CELULAR. Sin capitulo, pone el último que salió de la temporada más nueva. Si el número existe en varias temporadas, no abre nada y las lista para elegir (después pasa serie).",
     inputSchema: { type: "object", properties: { nombres: NOMBRES,
       serie: { type: "string", maxLength: 120, description: "Id de la serie (de player_buscar_anime), si ya lo tienes." },
       capitulo: { type: "number", minimum: 0, description: "Número del capítulo. Sin esto: el último." },
       audio: { type: "string", enum: ["subtitulado", "doblado"], description: "Solo si lo pide; queda recordado." } } } },
   { name: "player_buscar_anime", title: "Buscar anime en el celular",
-    description: "Busca un anime en AnimeAV1 sin abrir nada: temporadas, en qué capítulo va y su fecha de estreno.",
+    description: "Busca un anime sin abrir nada: temporadas, en qué capítulo va y su fecha de estreno.",
     inputSchema: { type: "object", required: ["nombres"], properties: { nombres: NOMBRES } } },
   { name: "player_anime_nuevo", title: "Capítulos de anime recién salidos",
-    description: "Los últimos capítulos de anime que salieron en AnimeAV1. Sirve para «¿qué anime salió hoy?».",
+    description: "Los últimos capítulos de anime que salieron. Sirve para «¿qué anime salió hoy?».",
     inputSchema: { type: "object", properties: {} } },
   { name: "player_canales", title: "Canales IPTV del celular",
     description: "Lista los canales IPTV de Mochi Player en el CELULAR sin cambiar nada: sin buscar, los favoritos; con buscar, los que tienen ese nombre (máx. 20).",
@@ -69,7 +69,7 @@ export async function usar(nombre, a, ctx) {
       const n = nombresDe(a);
       if (!n.length) throw new Error("Dime el nombre del anime.");
       const l = (await pedir(ctx, "buscar_anime", { nombres: n })).series || [];
-      return l.length ? l.map(linea).join("\n") : "No lo encontré en AnimeAV1. Prueba con el nombre japonés en letras latinas.";
+      return l.length ? l.map(linea).join("\n") : "No lo encontré. Prueba con el nombre japonés en letras latinas.";
     }
     case "player_ver_anime": {
       const args = {}, n = nombresDe(a);
@@ -88,7 +88,7 @@ export async function usar(nombre, a, ctx) {
     }
     case "player_anime_nuevo": {
       const l = (await pedir(ctx, "anime_nuevo")).capitulos || [];
-      return l.length ? l.map((x) => `${x.titulo} — capítulo ${x.capitulo} · serie: ${x.serie}`).join("\n") : "AnimeAV1 no mostró capítulos nuevos.";
+      return l.length ? l.map((x) => `${x.titulo} — capítulo ${x.capitulo} · serie: ${x.serie}`).join("\n") : "No hay capítulos nuevos.";
     }
     case "player_canales": {
       const l = (await pedir(ctx, "canales", { buscar: texto(a.buscar, 40) })).canales || [];

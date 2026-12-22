@@ -28,6 +28,10 @@ if [ "$T" = telefono ]; then
   di "antes de apagar: $(pos)"; k KEYCODE_SLEEP; sleep 6; di "apagada: $(pos)"; k KEYCODE_WAKEUP 82; sleep 4; di "al volver: $(pos) $(foco) $(vivo)"; cap 09-al-volver
   k KEYCODE_MEDIA_PLAY; sleep 4; di "tras play: $(pos)"
   k KEYCODE_HOME; sleep 3; cap 10-flotante; di "ventana flotante: $(pos)"
+  # segundo sitio (qa/FuentePrueba): ver, siguiente, y que no se mezcle con el «psyren» de AnimeAV1
+  tit(){ s dumpsys media_session | awk '/MochiPlayer com.mochi/{f=1} f&&/description=/{print; exit}' | sed 's/.*description=//'; }
+  abre https://prueba.mochi.invalid/psyren/2; sleep 14; cap 15-otra-fuente; di "otra fuente: $(pos) $(tit)"; k KEYCODE_MEDIA_NEXT; sleep 10; di "otra fuente, siguiente: $(pos) $(tit)"
+  s am force-stop $P; s am start -n $P/.PlayerActivity >/dev/null; sleep 9; cap 16-portada-dos-fuentes
   s am force-stop $P; s am start -n $P/.PlayerActivity >/dev/null; sleep 5
   abre https://animeav1.com/media/psyren/3; sleep 0.8; s input keyevent KEYCODE_HOME; sleep 12; di "INICIO mientras carga (no debe sonar): $(pos)"
   s am start -n $P/.PlayerActivity >/dev/null; sleep 4; di "al volver parte solo: $(pos)"
@@ -57,6 +61,7 @@ else
   abre $AV1; sleep 4; cap 06-cargando; sleep 14; cap 07-video; di "AnimeAV1 en la tele: $(foco)"
   k 19; sleep 1; cap 08-controles; k 22; k 23; sleep 1; cap 09-idioma; k 20; k 23; sleep 6; cap 10-otro-audio
   k 22 22; sleep 3; cap 11-adelantado
+  abre https://prueba.mochi.invalid/psyren/2; sleep 14; cap 11b-nativo; k 19; sleep 1; cap 11c-controles; k 4; sleep 1; di "otra fuente en la tele: $(foco)"
   k 26; sleep 5; k 224; sleep 9; cap 12-tras-standby; di "tras standby: $(foco) $(vivo)"
   s svc wifi disable; s svc data disable; sleep 3; abre https://animeav1.com/media/psyren/4; sleep 9; cap 12b-sin-red; k 4; sleep 2; di "sin red, un Atrás: $(foco)"; s svc wifi enable; s svc data enable
   k 4; sleep 1; k 4; sleep 4; cap 13-atras; di "tras Atrás: $(foco) $(vivo)"

@@ -37,7 +37,7 @@ final class HomeFeed {
     final Map<String, List<Catalog.Title>> lists = new LinkedHashMap<>();
     long tmdbTime;
     Muvix.Home muvix;
-    /** Últimos capítulos de AnimeAV1 (cada 20 min). */
+    /** Últimos capítulos de las fuentes de anime (cada 20 min). */
     volatile List<FuenteWeb.Serie> anime = new ArrayList<>();
     private long animeTime;
     private boolean animeAndando;
@@ -97,7 +97,7 @@ final class HomeFeed {
             animeAndando = true;   // aparte: si el sitio no responde, no atrasa la portada
             new Thread(() -> {
                 try {
-                    final List<FuenteWeb.Serie> a = FuenteAv1.nuevos();
+                    final List<FuenteWeb.Serie> a = FuenteWeb.nuevos();
                     if (!a.isEmpty()) main.post(() -> { animeTime = System.currentTimeMillis(); anime = a; if (l != null) l.changed(); });
                 } catch (Exception ignored) { }   // sin la fila, nada más
                 main.post(() -> animeAndando = false);

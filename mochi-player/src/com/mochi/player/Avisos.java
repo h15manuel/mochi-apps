@@ -62,7 +62,7 @@ public class Avisos extends JobService {
     @Override public boolean onStartJob(final JobParameters q) {
         new Thread(() -> {
             boolean mal = false;
-            try { revisar(this, FuenteAv1.nuevos()); } catch (Exception e) { Log.w("Avisos", "no pude revisar: " + e.getClass().getSimpleName()); mal = true; }
+            try { revisar(this, FuenteWeb.nuevos()); } catch (Exception e) { Log.w("Avisos", "no pude revisar: " + e.getClass().getSimpleName()); mal = true; }
             jobFinished(q, mal);
         }, "avisos").start();
         return true;
@@ -94,7 +94,7 @@ public class Avisos extends JobService {
             b = new Notification.Builder(c, CANAL);
         } else b = new Notification.Builder(c);
         String num = FuenteWeb.numero(x.numero);
-        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(FuenteAv1.enlace(slug, x.numero))).setClass(c, PlayerActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(FuenteWeb.enlace(slug, x.numero))).setClass(c, PlayerActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         b.setSmallIcon(c.getResources().getIdentifier("play", "drawable", c.getPackageName())).setContentTitle(x.titulo).setContentText("Salió el capítulo " + num + ". Toca para verlo.")
                 .setAutoCancel(true).setContentIntent(PendingIntent.getActivity(c, slug.hashCode(), i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         m.notify(slug.hashCode(), b.build());

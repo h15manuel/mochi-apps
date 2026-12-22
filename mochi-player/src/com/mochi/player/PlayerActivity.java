@@ -492,7 +492,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 @SuppressWarnings("deprecation") String quiero = getSharedPreferences("web", MODE_MULTI_PROCESS).getString("av1_audio", "SUB");   // también la cambia el navegador (:web)
                 webAudio = fv.audios.containsKey(quiero) ? quiero : fv.audios.keySet().iterator().next();
                 medio = fv.audios.get(webAudio);
-                kind = detect(medio, MimeTypes.APPLICATION_M3U8, headers);
+                kind = detect(medio, fv.mime, headers);
                 startPlayer();
                 if ("DUB".equals(quiero) && !"DUB".equals(webAudio)) toast("Este capítulo no está doblado: va subtitulado");
             });
@@ -620,14 +620,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     /** true = se abrió desde la ficha del catálogo: Atrás vuelve ahí y no a la portada. */
     boolean volverACatalogo;
-
-    /** AnimeAV1: el enlace ya dice todo: /media/<nombre>/<número> → «Psyren · 9». null si no es de ahí. */
-    static String tituloAv1(String u) {
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("https://(?:www\\.)?animeav1\\.com/media/([a-z0-9-]+)/(\\d+(?:\\.\\d+)?)/?(?:[?#].*)?", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(u == null ? "" : u.trim());
-        if (!m.matches()) return null;
-        String n = m.group(1).replace('-', ' ').trim();
-        return n.isEmpty() ? null : Character.toUpperCase(n.charAt(0)) + n.substring(1) + " · " + m.group(2);
-    }
 
     static String niceName(String u) {
         try {
@@ -950,8 +942,10 @@ public class PlayerActivity extends Activity implements Player.Listener {
     private void fallaWeb(String why, boolean elSitioDijoNo) {
         if (!elSitioDijoNo && !hayRed()) { recover(why); attempts = 0; return; }   // sin internet, cambiar de reproductor no sirve ni cuenta como intento
         if (!elSitioDijoNo && attempts < 2) { recover(why); return; }
-        if ("DUB".equals(webAudio) && webVideo.audios.containsKey("SUB") && !audioCambiado) {
-            audioCambiado = true; toast("El doblado no abrió: va subtitulado"); cambiarAudioWeb("SUB", false); return;
+        if (webVideo.audios.size() > 1 && !audioCambiado) {
+            for (String k : webVideo.audios.keySet()) if (!k.equals(webAudio)) {
+                audioCambiado = true; toast("Ese audio no abrió: va en " + fuente.nombreAudio(k).toLowerCase(Locale.ROOT)); cambiarAudioWeb(k, false); return;
+            }
         }
         if (movil && !visible) { fail(why); return; }   // con la app atrás no se abre nada
         toast("Aquí no abrió: sigo en el navegador"); alNavegador();
@@ -1061,7 +1055,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             for (int i = 0; i < old.length() && neu.length() < 80; i++) if (!webUrl.equals(old.getJSONObject(i).optString("u"))) neu.put(old.getJSONObject(i));
             prefs.edit().putString("recents", neu.toString()).apply();
             FuenteWeb fw = FuenteWeb.de(webUrl);
-            if (fin && fw != null) { String s = FuenteWeb.serieDe(webUrl); s = s.substring(0, s.length() - 1); marcarVisto(s.substring(s.lastIndexOf('/') + 1), Double.parseDouble(webUrl.substring(webUrl.lastIndexOf('/') + 1)), true); }
+            if (fin && fw != null) marcarVisto(FuenteWeb.serieDe(webUrl), fw.capituloDelEnlace(webUrl), true);
             if (anime.isOpen()) anime.refrescar();
             if (home.getVisibility() == View.VISIBLE) fillHome(false);
         } catch (Exception e) { Log.w(TAG, "recents web", e); }
@@ -2222,8 +2216,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
         JSONObject e = queue.get(i);
         String t = e.optString("t", "");
         if (!t.isEmpty()) return t;
-        String av1 = tituloAv1(e.optString("u"));
-        if (av1 != null) return av1;
+        String deSitio = FuenteWeb.tituloDe(e.optString("u"));
+        if (deSitio != null) return deSitio;
         String n = niceName(e.optString("u"));
         return queue.size() > 1 || !n.contains(".") || n.matches("[a-z0-9.-]+\\.[a-z]{2,}") ? "Capítulo " + (i + 1) : n;
     }
@@ -2658,7 +2652,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         showPanel(webVideo.serie == null ? "Capítulos" : webVideo.serie, it);
     }
     void irACapitulo(double n) {
-        String p = webVideo == null || !webVideo.capitulos.contains(n) ? null : fuente.capitulo(webVideo, n);
+        String p = webVideo == null || !webVideo.capitulos.contains(n) ? null : FuenteWeb.enlace(webVideo.id, n);
         if (p == null) { toast("Ese capítulo no está en " + (fuente == null ? "el sitio" : fuente.nombre())); return; }
         boolean cat = volverACatalogo; arteProximo = arte;
         conservarCache = proximo != null && p.equals(proximo.pagina);
@@ -3985,11 +3979,11 @@ public class PlayerActivity extends Activity implements Player.Listener {
         }
         // 3. Capítulos nuevos de AnimeAV1: directo al reproductor
         if (!feed.anime.isEmpty()) {
-            row = section("Capítulos nuevos", "AnimeAV1");
+            row = section("Capítulos nuevos", FuenteWeb.TODAS.length == 1 ? FuenteWeb.TODAS[0].nombre() : "anime");
             java.util.Set<String> sigo = new java.util.HashSet<>();
             for (JSONObject o : vids) sigo.add(FuenteWeb.serieDe(o.optString("u")));
             List<FuenteWeb.Serie> orden = new ArrayList<>();
-            for (FuenteWeb.Serie x : feed.anime) if (sigo.contains(FuenteWeb.serieDe(FuenteAv1.enlace(x.id, x.numero)))) orden.add(x);
+            for (FuenteWeb.Serie x : feed.anime) if (sigo.contains(x.id)) orden.add(x);
             final int mias = orden.size();
             for (FuenteWeb.Serie x : feed.anime) if (!orden.contains(x)) orden.add(x);
             for (int z = 0; z < orden.size(); z++) {
@@ -3997,7 +3991,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 final String cap = (z < mias ? "★ La sigues · " : "Capítulo ") + (z < mias ? "cap. " : "") + FuenteWeb.numero(x.numero);
                 View c = card(row, dp(movil ? 200 : 176), dp(movil ? 112 : 98), null, null, null, x.titulo, cap, ACCENT, 0, () -> {
                     arteProximo = x.imagen;
-                    open(FuenteAv1.enlace(x.id, x.numero), x.titulo + " · " + FuenteWeb.numero(x.numero), new LinkedHashMap<>(), "auto", 0, null);
+                    open(FuenteWeb.enlace(x.id, x.numero), x.titulo + " · " + FuenteWeb.numero(x.numero), new LinkedHashMap<>(), "auto", 0, null);
                 }, () -> anime.open(x.id, x.titulo, null, false), x.titulo + "\n" + cap);
                 ImageView iv = new ImageView(this); iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
                 Images.into(iv, x.imagen, Images.POSTER);
@@ -4068,9 +4062,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
         TextView go = button(Ui.Icon.PLAY, p > 0 ? "Seguir" : "Ver", () -> openRecent(o), true);
         ((GradientDrawable) go.getBackground()).setColor(Ui.INVERSE_SURFACE); go.setTextColor(Ui.INVERSE_ON); Ui.lead(go, Ui.Icon.PLAY, 20);
         r.addView(go);
-        final java.util.regex.Matcher m = java.util.regex.Pattern.compile("animeav1\\.com/media/([a-z0-9-]+)/").matcher(u);
-        if (m.find()) {
-            final String slug = m.group(1); final int k = t.lastIndexOf(" · ");
+        if (FuenteWeb.de(u) != null) {
+            final String slug = FuenteWeb.serieDe(u); final int k = t.lastIndexOf(" · ");
             TextView cs = button(Ui.Icon.LIST, "Capítulos", () -> anime.open(slug, k > 0 ? t.substring(0, k) : t, null, false));
             LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-2, -2); cl.leftMargin = dp(10); r.addView(cs, cl);
         }

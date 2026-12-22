@@ -136,8 +136,8 @@ final class AnimeScreen {
         final int g = ++gen;
         io.execute(() -> {
             FuenteWeb.Serie x = null; String e = null;
-            try { x = FuenteAv1.serie(s); if (x == null) e = "AnimeAV1 ya no tiene esta serie."; }
-            catch (Exception er) { e = er.getMessage() == null ? "No pude leer AnimeAV1." : er.getMessage(); }
+            try { x = FuenteWeb.serie(s); if (x == null) e = "Esta serie ya no está en " + FuenteWeb.nombreSitio(s) + "."; }
+            catch (Exception er) { e = er.getMessage() == null ? "No pude leer la serie." : er.getMessage(); }
             final FuenteWeb.Serie fx = x; final String fe = e;
             a.h.post(() -> { if (g == gen) { if (fx == null) fallo(fe); else mostrarSerie(fx); } });
         });
@@ -182,16 +182,15 @@ final class AnimeScreen {
     }
     /** Volvió del navegador: lo visto al día. */
     void refrescar() { if (serie != null) { caps.notifyDataSetChanged(); principal(); } }
-    private JSONObject reciente(double n) { return a.recent(FuenteAv1.enlace(slug, n)); }
+    private JSONObject reciente(double n) { return a.recent(FuenteWeb.enlace(slug, n)); }
 
     /** El botón grande: seguir a medias, el que sigue a lo último visto, o empezar. */
     private void principal() {
         if (serie == null || serie.capitulos.isEmpty()) { verBtn.setVisibility(View.GONE); return; }
         List<Double> l = new ArrayList<>(serie.capitulos); Collections.sort(l);
         double cual = -1; String t = null;
-        String pre = AnimeAv1.WEB + "/media/" + slug + "/";
-        for (JSONObject o : a.recentsOf("recents")) if (o.optString("u").startsWith(pre)) {
-            for (double n : l) if (FuenteAv1.enlace(slug, n).equals(o.optString("u"))) cual = n;
+        for (JSONObject o : a.recentsOf("recents")) if (slug.equals(FuenteWeb.serieDe(o.optString("u")))) {
+            for (double n : l) if (FuenteWeb.enlace(slug, n).equals(o.optString("u"))) cual = n;
             if (cual >= 0 && o.optLong("p") > 0) t = "Seguir · cap. " + FuenteWeb.numero(cual) + " desde " + PlayerActivity.time(o.optLong("p"));
             else if (cual >= 0 && visto(cual)) cual = -1;
             break;
@@ -208,12 +207,12 @@ final class AnimeScreen {
 
     private void ver(double n) {
         if ("no".equals(a.prefs.getString("extraer", "auto"))) {   // «nunca»: el navegador, con la ficha debajo
-            a.verPagina(FuenteAv1.enlace(slug, n), (serie == null ? "" : serie.titulo) + " · " + FuenteWeb.numero(n), false); return;
+            a.verPagina(FuenteWeb.enlace(slug, n), (serie == null ? "" : serie.titulo) + " · " + FuenteWeb.numero(n), false); return;
         }
         a.arteProximo = serie == null ? null : serie.fondo;
         gen++;
         root.setVisibility(View.GONE);
-        a.open(FuenteAv1.enlace(slug, n), (serie == null ? nombre.getText().toString() : serie.titulo) + " · " + FuenteWeb.numero(n), new LinkedHashMap<>(), "auto", 0, null);
+        a.open(FuenteWeb.enlace(slug, n), (serie == null ? nombre.getText().toString() : serie.titulo) + " · " + FuenteWeb.numero(n), new LinkedHashMap<>(), "auto", 0, null);
         espera = true; a.volverACatalogo = true;
     }
 
@@ -276,7 +275,7 @@ final class AnimeScreen {
             JSONObject r = reciente(n);
             long pos = r == null ? 0 : r.optLong("p"), dur = r == null ? 0 : r.optLong("d");
             boolean medias = pos > 0 && dur > 0;
-            Images.into((ImageView) t[0], serie == null || serie.idSitio == null ? null : FuenteAv1.CDN + "/screenshots/" + serie.idSitio + "/" + FuenteWeb.numero(n) + ".jpg", Images.POSTER);
+            Images.into((ImageView) t[0], serie == null ? null : FuenteWeb.deClave(slug).imagenDe(serie, n), Images.POSTER);
             ((View) t[1]).setVisibility(visto && !medias ? View.VISIBLE : View.GONE);
             ((View) t[2]).setVisibility(medias ? View.VISIBLE : View.GONE); ((View) t[3]).setVisibility(medias ? View.VISIBLE : View.GONE);
             if (medias) ((View) t[3]).setScaleX(Math.min(1f, pos / (float) dur));

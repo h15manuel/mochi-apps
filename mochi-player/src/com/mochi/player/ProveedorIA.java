@@ -55,7 +55,7 @@ public class ProveedorIA extends ContentProvider {
         } catch (SecurityException | IllegalArgumentException | IllegalStateException e) {
             out.putString("error", e.getMessage() == null ? "No se pudo" : e.getMessage());
         } catch (java.io.IOException e) {
-            out.putString("error", "Sin conexión con AnimeAV1");
+            out.putString("error", "Sin conexión con el sitio de anime");
         } catch (Exception e) {   // mensaje fijo: el de una excepción podría traer un enlace
             android.util.Log.w("ProveedorIA", metodo, e);
             out.putString("error", "Mochi Player no pudo hacerlo");
@@ -77,7 +77,7 @@ public class ProveedorIA extends ContentProvider {
             }
             case "anime_nuevo": {
                 JSONArray l = new JSONArray();
-                for (FuenteWeb.Serie s : FuenteAv1.nuevos()) l.put(new JSONObject().put("serie", s.id).put("titulo", s.titulo).put("capitulo", s.numero));
+                for (FuenteWeb.Serie s : FuenteWeb.nuevos()) l.put(new JSONObject().put("serie", s.id).put("titulo", s.titulo).put("capitulo", s.numero));
                 return new JSONObject().put("capitulos", l);
             }
             case "buscar_anime": {
@@ -109,17 +109,17 @@ public class ProveedorIA extends ContentProvider {
     private static List<FuenteWeb.Serie> candidatas(List<String> nombres) throws java.io.IOException {
         List<FuenteWeb.Serie> out = new ArrayList<>();
         for (String n : nombres) {
-            for (FuenteWeb.Serie s : FuenteAv1.buscar(n)) {
+            for (FuenteWeb.Serie s : FuenteWeb.buscar(n)) {
                 if (out.size() >= 10) break;
                 if (!calza(s.titulo, n)) continue;
-                FuenteWeb.Serie f = FuenteAv1.serie(s.id);
+                FuenteWeb.Serie f = FuenteWeb.serie(s.id);
                 if (f != null) out.add(f);
             }
             if (!out.isEmpty()) break;
         }
-        if (out.isEmpty()) for (FuenteWeb.Serie s : FuenteAv1.buscarBien(nombres.get(0))) {   // nombre en español o apodo conocido
+        if (out.isEmpty()) for (FuenteWeb.Serie s : FuenteWeb.buscarBien(nombres.get(0))) {   // nombre en español o apodo conocido
             if (out.size() >= 10) break;
-            FuenteWeb.Serie f = FuenteAv1.serie(s.id);
+            FuenteWeb.Serie f = FuenteWeb.serie(s.id);
             if (f != null) out.add(f);
         }
         return out;
@@ -159,7 +159,7 @@ public class ProveedorIA extends ContentProvider {
     private static String plano(String s) { return java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim(); }
 
     private static JSONObject ficha(FuenteWeb.Serie s) throws Exception {
-        return new JSONObject().put("serie", s.id).put("titulo", s.titulo).put("estreno", s.inicio).put("capitulos", s.capitulos.size()).put("ultimo", s.ultimo());
+        return new JSONObject().put("serie", s.id).put("sitio", FuenteWeb.nombreSitio(s.id)).put("titulo", s.titulo).put("estreno", s.inicio).put("capitulos", s.capitulos.size()).put("ultimo", s.ultimo());
     }
 
     private static JSONObject verAnime(Context c, JSONObject a) throws Exception {
@@ -167,12 +167,12 @@ public class ProveedorIA extends ContentProvider {
         double cap = a.has("capitulo") ? a.optDouble("capitulo", -1) : -1;
         FuenteWeb.Serie s = null;
         if (!slug.isEmpty()) {
-            s = FuenteAv1.serie(slug);
-            if (s == null) throw new IllegalArgumentException("AnimeAV1 no tiene esa serie");
+            s = FuenteWeb.serie(slug);
+            if (s == null) throw new IllegalArgumentException("Esa serie no está");
         } else {
             List<String> n = nombres(a);
             List<FuenteWeb.Serie> l = candidatas(n);
-            if (l.isEmpty()) throw new IllegalArgumentException("No lo encontré en AnimeAV1. Prueba con el nombre japonés en letras latinas");
+            if (l.isEmpty()) throw new IllegalArgumentException("No lo encontré. Prueba con el nombre japonés en letras latinas");
             if (cap < 0) {   // «el último capítulo»: la temporada más nueva que ya tenga alguno
                 s = ultimaTemporada(l, n);
                 if (s == null && l.size() > 1) return elegir(l);
@@ -190,10 +190,10 @@ public class ProveedorIA extends ContentProvider {
         if (!s.capitulos.contains(cap)) throw new IllegalArgumentException("«" + s.titulo + "» no tiene el capítulo " + FuenteWeb.numero(cap) + " (va en el " + FuenteWeb.numero(s.ultimo()) + ")");
         String audio = a.optString("audio");
         boolean faltaDoblado = false;
-        if (audio.equals("doblado")) faltaDoblado = !new FuenteAv1().leer(FuenteAv1.enlace(s.id, cap)).audios.containsKey("DUB");   // se avisa antes de abrir
+        if (audio.equals("doblado")) faltaDoblado = !FuenteWeb.deClave(s.id).leer(FuenteWeb.enlace(s.id, cap)).audios.containsKey("DUB");   // se avisa antes de abrir
         if (!faltaDoblado && (audio.equals("doblado") || audio.equals("subtitulado"))) c.getSharedPreferences("web", 0).edit().putString("av1_audio", audio.equals("doblado") ? "DUB" : "SUB").apply();
-        String u = FuenteAv1.enlace(s.id, cap), t = s.titulo + " · " + FuenteWeb.numero(cap), id = PuenteProvider.id("a", u);
-        synchronized (PREPARADO) { PREPARADO.put(id, new JSONObject().put("url", u).put("title", t).put("arte", s.imagen == null ? "" : s.imagen.replace("/covers/", "/backdrops/"))); }
+        String u = FuenteWeb.enlace(s.id, cap), t = s.titulo + " · " + FuenteWeb.numero(cap), id = PuenteProvider.id("a", u);
+        synchronized (PREPARADO) { PREPARADO.put(id, new JSONObject().put("url", u).put("title", t).put("arte", s.fondo != null ? s.fondo : s.imagen == null ? "" : s.imagen)); }
         return new JSONObject().put("abrir", id).put("titulo", t).put("sin_doblaje", faltaDoblado);
     }
 
