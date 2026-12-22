@@ -95,7 +95,7 @@ export const herramientas = [
       id: { type: "string", description: "Id de un video de la lista (de solo_lista)." },
       solo_lista: { type: "boolean", description: "true = solo listar, sin poner nada." } } } },
   { name: "abrir_en_tele", title: "Abrir un enlace en la tele",
-    description: "Forma general: abre en la tele un enlace https de YouTube (SmartTube), YouTube Music (Mochy Music), Twitch, Kick, Pluto TV (con id) o un post de Telegram (TMPlayer). La tele elige la app instalada que lo acepta y, si ninguna, responde error. Acepta también canal (Twitch), kick o paquete. Mejor usa la herramienta específica de cada app.",
+    description: "Forma general: abre en la tele un enlace https de YouTube (SmartTube), YouTube Music (Mochy Music), Twitch, Kick, Pluto TV (con id), un post de Telegram (TMPlayer) o un video público de Facebook, TikTok, Instagram, X, Vimeo o Dailymotion (Mochi Player). La tele elige la app instalada que lo acepta y, si ninguna, responde error. Acepta también canal (Twitch), kick o paquete. Mejor usa la herramienta específica de cada app.",
     inputSchema: { type: "object", properties: { ...tele, enlace: { type: "string" }, canal: { type: "string" }, kick: { type: "string" }, paquete: { type: "string" } } } },
   { name: "tiempos_tele", title: "Tiempos de las órdenes a las teles",
     description: "Cuánto tardaron las últimas órdenes a las teles y en qué tramo: total, camino (directo o celular), Mamá → tele (Wi-Fi o Telegram) y la tele misma. Úsala si Nacho dice que algo se demora.",

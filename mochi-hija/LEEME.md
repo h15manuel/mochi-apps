@@ -1,5 +1,10 @@
 # Mochi Hija 2.7 — una sola app para el Chromecast y la TV-Box de la pieza
 
+> **3.11.0 (versionCode 57, proto 21), 22/12/2026: compartir videos de redes a la tele** (pedido de Nacho).
+> - `open_url`: Facebook, TikTok, Instagram, X, Vimeo, Dailymotion, `.m3u8`, videos sueltos y otras webs se abren en **Mochi Player**
+>   (antes: «Ese enlace no es de YouTube…»). YouTube, Pluto, Twitch, Kick y Telegram siguen en sus apps.
+> - La IA solo puede mandar esas redes, por https; nunca un enlace cualquiera.
+
 > **3.9.0 (versionCode 55, proto 19), 21/12/2026: órdenes más rápidas** (pedido de Nacho).
 > - **Volumen exacto en la TCL sin bajar a 0:** lee el volumen actual de Android y, si está en la misma escala 0-100,
 >   aprieta solo la diferencia en un proceso (de 15 a 4 = 11 toques) y lo comprueba; si no cuadra, usa el camino de la

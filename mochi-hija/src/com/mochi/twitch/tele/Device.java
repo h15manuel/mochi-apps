@@ -462,6 +462,46 @@ final class Device {
         return null;
     }
 
+    static final String PLAYER = "com.mochi.player";
+    /** Primera versión de Mochi Player que entiende los videos de redes (5.6). */
+    static final int PLAYER_REDES = 40;
+    /** 3.11: redes cuyos videos se ven en Mochi Player. Es también lo ÚNICO sin app propia que puede mandar la IA. */
+    static final String[] REDES = {"facebook.com", "fb.watch", "tiktok.com", "instagram.com", "instagr.am",
+            "x.com", "twitter.com", "vimeo.com", "dailymotion.com", "dai.ly", "streamable.com"};
+    static boolean red(String url) {
+        try {
+            java.net.URI u = new java.net.URI(url);
+            if (!"https".equalsIgnoreCase(u.getScheme()) || u.getHost() == null || u.getRawUserInfo() != null) return false;
+            String h = u.getHost().toLowerCase(java.util.Locale.ROOT);
+            for (String d : REDES) if (inDomain(h, d)) return true;
+        } catch (Exception ignored) { }
+        return false;
+    }
+    /** Enlace web bien formado (http o https, con sitio, sin usuario ni clave adentro). */
+    static boolean webNormal(String url) {
+        try {
+            java.net.URI u = new java.net.URI(url);
+            String s = u.getScheme() == null ? "" : u.getScheme().toLowerCase(java.util.Locale.ROOT);
+            return url.length() <= 4096 && (s.equals("https") || s.equals("http")) && u.getHost() != null && u.getRawUserInfo() == null;
+        } catch (Exception e) { return false; }
+    }
+    /** Por qué Mochi Player no puede con este enlace en esta tele, o null si puede. */
+    String playerProblem(String url) {
+        if (!webNormal(url)) return "Ese enlace no está bien escrito";
+        try {
+            long v = ctx.getPackageManager().getPackageInfo(PLAYER, 0).getLongVersionCode();
+            return red(url) && v < PLAYER_REDES ? "Actualiza Mochi Player en esta tele (5.6 o más nueva) para ver ese video" : null;
+        } catch (Exception e) { return "Para ver ese enlace falta Mochi Player en esta tele"; }
+    }
+    /** Abre el enlace en Mochi Player y espera a que quede adelante. null = bien. */
+    String openPlayer(String url) {
+        wake();
+        Shell.Result r = Shell.run("am start -n " + PLAYER + "/.PlayerActivity -a android.intent.action.VIEW -d " + Shell.q(url) + " -f 0x10000000", 15);
+        if (r.code != 0 || r.text().matches("(?s).*(^|\\n)Error.*")) return "Android no aceptó abrir Mochi Player";
+        for (int i = 0; i < 6; i++) { Core.sleep(1000); if (PLAYER.equals(foreground())) return null; }
+        return "Lo mandé a Mochi Player, pero no quedó en pantalla";
+    }
+
     /** Apps que pueden abrir cada familia, en orden de preferencia. */
     static String[] candidates(String family) {
         if (YOUTUBE.equals(family)) return new String[]{SMARTTUBE, YOUTUBE};
@@ -479,6 +519,7 @@ final class Device {
         if (PLUTO.equals(pkg)) return "Pluto TV";
         if (TWITCH.equals(pkg)) return "Twitch";
         if (TMPLAYER.equals(pkg)) return "TMPlayer";
+        if (PLAYER.equals(pkg)) return "Mochi Player";
         return pkg;
     }
 

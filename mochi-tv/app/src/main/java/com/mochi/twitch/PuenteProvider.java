@@ -64,6 +64,9 @@ public class PuenteProvider extends ContentProvider {
         if (!apps.contains(pkg)) throw new SecurityException(pkg + " no está permitida para Claude en " + tele + " (se cambia en Mochi TV)");
     }
 
+    /** Las mismas redes que Device.REDES de Mochi Hija 3.11. Un enlace de otro sitio la IA no lo puede mandar. */
+    private static final String[] REDES = {"facebook.com", "fb.watch", "tiktok.com", "instagram.com", "instagr.am",
+            "x.com", "twitter.com", "vimeo.com", "dailymotion.com", "dai.ly", "streamable.com"};
     /** Qué app de la tele abre un enlace (las que Claude usa). null = ninguna conocida: no se abre. */
     static String appDeEnlace(String h) {
         if (h.equals("twitch.tv") || h.endsWith(".twitch.tv")) return TWITCH;
@@ -72,6 +75,7 @@ public class PuenteProvider extends ContentProvider {
         if (h.equals("youtube.com") || h.endsWith(".youtube.com") || h.equals("youtu.be")) return "org.smarttube.stable";
         if (h.equals("pluto.tv") || h.endsWith(".pluto.tv")) return "tv.pluto.android";
         if (h.equals("t.me") || h.equals("telegram.me")) return "com.tmplayer";
+        for (String d : REDES) if (h.equals(d) || h.endsWith("." + d)) return "com.mochi.player";   // 5.13: videos de redes
         return null;
     }
 

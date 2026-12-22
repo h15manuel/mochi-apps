@@ -16,7 +16,7 @@ import java.util.concurrent.Executors;
 final class Core {
     static final String VERSION = "3.10.0";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
-    static final int PROTO = 20;
+    static final int PROTO = 21;
     final Store store;
     final Twitch twitch;
     final Kick kick;
@@ -1193,7 +1193,9 @@ final class Core {
             a.put("url", uri.toString());
             String url = uri.toString();
             String pkg = url.matches("(?i)^https://(www\\.)?kick\\.com/.*") ? device.kickPkg()
-                    : Device.TWITCH.equals(Device.appFor(url)) ? Device.TWITCH : device.target(url);
+                    : Device.TWITCH.equals(Device.appFor(url)) ? Device.TWITCH
+                    : Device.appFor(url) == null && Device.red(url) ? PLAYER_PKG   // 3.11: solo redes conocidas, nunca un enlace cualquiera
+                    : device.target(url);
             if (pkg == null) throw new IllegalArgumentException("Ninguna app de la tele abre ese enlace");
             if (!puente.appPermitida(pkg)) throw new SecurityException("Ese enlace se abre en " + pkg + ", que no está permitida para Claude (se cambia en Mochi TV)");
         }
@@ -1227,6 +1229,11 @@ final class Core {
             if (name.startsWith("open") || (name.equals("tmplayer") && !"lista".equals(a.optString("accion", "lista"))) || playerAbre(name, a)) {
                 String delicada = device.sensitiveScreen();
                 if (delicada != null) throw new SecurityException(delicada);
+            }
+            if (name.equals("open_url")) {   // 3.11: la IA solo manda enlaces de apps o redes conocidas
+                String u = a.optString("url").trim();
+                if (Device.appFor(u) == null && !Device.red(u) && !u.matches("(?i)^https://(www\\.)?kick\\.com/[A-Za-z0-9_-]{2,40}/?"))
+                    throw new SecurityException("Mochi Puente no puede abrir ese enlace en la tele");
             }
             if (name.equals("key")) {   // 3.9: teclas de Puente con tope por tecla, ritmo y pantalla delicada
                 String k = a.optString("key");
@@ -1477,7 +1484,18 @@ final class Core {
                 java.util.regex.Matcher km = java.util.regex.Pattern.compile("^https?://(?:www\\.)?kick\\.com/([A-Za-z0-9_-]{2,40})/?(?:[?#].*)?$").matcher(url);
                 if (km.find()) return action("open_kick", new JSONObject().put("channel", km.group(1)));
                 String app = Device.appFor(url);
-                if (app == null) throw new IllegalArgumentException("Ese enlace no es de YouTube, YouTube Music, Twitch, Pluto TV ni Telegram");
+                if (app == null) {   // 3.11: sin app propia (Facebook, TikTok, Instagram, .m3u8, otras webs) → Mochi Player
+                    String mal = device.playerProblem(url);
+                    if (mal != null) throw new IllegalArgumentException(mal);
+                    pauseForManualUse();
+                    peers.clearMine();
+                    pool.execute(() -> {
+                        String err;
+                        synchronized (device.lock) { err = device.openPlayer(url); }
+                        result(err == null ? "▶️ Enlace abierto en Mochi Player" : "⚠️ " + err);
+                    });
+                    return new JSONObject().put("message", "▶️ Abriendo en Mochi Player…").put("app", Device.PLAYER);
+                }
                 if (!app.equals(Device.TWITCH)) {
                     // 3.6: se revisa ANTES de contestar: si ninguna app de la tele recibe el enlace, es un error (no «Abriendo…»)
                     String bad = Device.linkProblem(url);
