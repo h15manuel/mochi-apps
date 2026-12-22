@@ -14,17 +14,19 @@ vivo(){ [ -n "$(s pidof $P)" ] && echo vivo || echo CAIDO; }
 if [ "$T" = telefono ] && [ -f viejo.apk ]; then
   adb root >/dev/null 2>&1; sleep 3; adb wait-for-device; adb install -r viejo.apk >/dev/null; s am start -n $P/.PlayerActivity >/dev/null; sleep 8
   abre $AV1; sleep 14; for i in 1 2 3 4 5 6; do s input keyevent KEYCODE_MEDIA_FAST_FORWARD; sleep 0.4; done; sleep 4; di "5.1.1, cap. 5 en: $(pos)"; k KEYCODE_MEDIA_PAUSE; sleep 2; k KEYCODE_HOME; sleep 2; s am force-stop $P
-  hist(){ s "grep -cE 'sousou-no-frieren.{1,2}5' /data/data/$P/shared_prefs/p.xml"; }   # ¿sigue el capítulo a medias en el historial?
+  hist(){ s "grep -oE 'name=.recents.>.{0,260}' /data/data/$P/shared_prefs/p.xml" | sed 's/&quot;//g' | cut -c1-200; }   # lo que se estaba viendo, tal cual quedó guardado
+  # toca «Seguir» donde esté en la pantalla (sin él no hay medición que valga)
+  seguir(){ s uiautomator dump /sdcard/v.xml >/dev/null 2>&1; local b=$(s cat /sdcard/v.xml | grep -oE 'text="Seguir"[^>]*bounds="[^"]*"' | grep -oE '[0-9]+' | tail -4 | tr '\n' ' '); set -- $b; [ $# = 4 ] || { di "«Seguir» NO está en la pantalla"; return 1; }; s logcat -c; s input tap $((($1+$3)/2)) $((($2+$4)/2)); }
   di "historial en la 5.1.1: $(hist)"
   D=/data/data/$P/shared_prefs; U=$(s stat -c %u /data/data/$P); X='<?xml version="1.0" encoding="utf-8" standalone="yes" ?>'
   adb shell "sed -i 's|</map>|<string name=\"vistos\">{\&quot;sousou-no-frieren\&quot;:[\&quot;1\&quot;,\&quot;2\&quot;]}</string></map>|' $D/p.xml; echo '$X<map><string name=\"av1_audio\">DUB</string></map>' > $D/web.xml; echo '$X<map><string name=\"avisos\">{&quot;psyren&quot;:{&quot;t&quot;:&quot;Psyren&quot;,&quot;n&quot;:99}}</string></map>' > $D/avisos.xml; chown $U:$U $D/*.xml; restorecon $D/*.xml"
   di "historial tras preparar: $(hist)"
   adb install -r "$APK" >/dev/null; di "actualizada a: $(s dumpsys package $P | grep -m1 versionName | tr -d ' ') historial: $(hist)"
   s am start -n $P/.PlayerActivity >/dev/null; sleep 9; cap 00-actualizada; W=$(s wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); AN=${W%x*}; AL=${W#*x}
-  s input tap $((AN/2)) $((AL*20/100)); sleep 12; s input tap $((AL/2)) $((AN/4)); sleep 1; cap 00b-sigue-doblado; di "Seguir tras actualizar: $(pos)"
+  seguir; sleep 12; s input tap $((AL/2)) $((AN/4)); sleep 1; cap 00b-sigue-doblado; di "Seguir tras actualizar: $(pos)"
   di "guardado: vistos=$(s "grep -c 'name=.vistos.' $D/p.xml") doblado=$(s grep -c DUB $D/web.xml) aviso=$(s grep -c psyren $D/avisos.xml)"
   # cuánto tarda «Seguir» hasta la primera imagen, sin y con la página leída antes
-  for m in true false true false true false true false true false; do s am force-stop $P; s am start -n $P/.PlayerActivity --ez qa_sin_antes $m >/dev/null; sleep 7; s logcat -c; s input tap $((AN/2)) $((AL*20/100)); sleep 9; di "seguir en frío (sin leer antes=$m): $(s logcat -d -s MochiPlayer | grep -o 'primera imagen.*')"; done
+  for m in true false true false true false true false true false; do s am force-stop $P; s am start -n $P/.PlayerActivity --ez qa_sin_antes $m >/dev/null; sleep 7; seguir; sleep 9; di "seguir en frío (sin leer antes=$m): $(s logcat -d -s MochiPlayer | grep -o 'primera imagen.*')"; done
   s am force-stop $P; adb uninstall $P >/dev/null
 fi
 adb install -r "$APK" >/dev/null; s settings put global hide_error_dialogs 1; s settings put secure immersive_mode_confirmations confirmed; s logcat -c
