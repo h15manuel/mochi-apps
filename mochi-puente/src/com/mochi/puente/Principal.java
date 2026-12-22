@@ -50,7 +50,8 @@ public class Principal extends Activity {
     private Button encender;
     private EditText direccion, clave;
     private LinearLayout permisos, listaModulos, listaIas;
-    private TextView resumenIas, resumenPermisos, resumenRegistro, resumenModulos;   // 1.7: lo que se ve con la tarjeta cerrada
+    private TextView resumenIas, resumenPermisos, resumenRegistro, resumenModulos, resumenMoment;
+    private LinearLayout listaMoment;   // 1.8: botón Moment del parlante   // 1.7: lo que se ve con la tarjeta cerrada
     private final java.util.Map<String, LinearLayout> cuerpos = new java.util.HashMap<>();
     private final java.util.Map<String, TextView> flechas = new java.util.HashMap<>();
     private String abierto; // id del módulo con el detalle abierto
@@ -137,6 +138,14 @@ public class Principal extends Activity {
         listaModulos.setOrientation(LinearLayout.VERTICAL);
         cuerpoMod.addView(listaModulos);
 
+        // 1.8: botón Moment (corazón) del parlante
+        LinearLayout mom = tarjeta(col);
+        resumenMoment = ayuda("");
+        LinearLayout cuerpoMom = plegable(mom, cabecera("Botón Moment del parlante", 18, resumenMoment), "moment", false);
+        listaMoment = new LinearLayout(this);
+        listaMoment.setOrientation(LinearLayout.VERTICAL);
+        cuerpoMom.addView(listaMoment);
+
         // permisos
         LinearLayout per = tarjeta(col);
         resumenPermisos = ayuda("");
@@ -196,8 +205,31 @@ public class Principal extends Activity {
         String ultimaLinea = Registro.texto().isEmpty() ? "Nada todavía." : Registro.texto().split("\n", 2)[0];
         resumenRegistro.setText(ultimaLinea);
         pintarIas();
+        pintarMoment();
         pintarModulos();
         pintarPermisos();
+    }
+
+    // ---------- 1.8: botón Moment del parlante ----------
+    private void pintarMoment() {
+        boolean on = Moment.activo(this);
+        resumenMoment.setText(on ? Moment.estadoTexto() : "Apagado");
+        if (listaMoment == null) return;
+        listaMoment.removeAllViews();
+        listaMoment.addView(ayuda("Aprieta el corazón del JBL y suena una mezcla con tus gustos de Mochy (la cola queda en el parlante). "
+            + "En la app JBL One deja el Moment con una radio que nunca escuches: Mochi Puente la reconoce y la cambia por tu música."));
+        View f = filaInterruptor("Usar el botón Moment", on ? Moment.estadoTexto() : "Apagado: el corazón hace lo de siempre", on, nuevo -> { Moment.activar(this, nuevo); pintar(); return true; });
+        f.setPadding(0, dp(10), 0, 0);
+        listaMoment.addView(f);
+        if (!on) return;
+        String firma = Moment.firmaTexto(this);
+        listaMoment.addView(ayuda(Moment.aprendido(this) ? "Botón aprendido: " + firma : "Falta enseñarle el botón: toca «Aprender» y aprieta el corazón."));
+        Button aprender = boton(Moment.aprendido(this) ? "Aprender de nuevo" : "Aprender botón Moment", !Moment.aprendido(this));
+        aprender.setOnClickListener(v -> { Moment.aprender(this); pintar(); });
+        listaMoment.addView(aprender, margen(10));
+        Button probar = boton("Probar (sin apretar el botón)", false);
+        probar.setOnClickListener(v -> { Moment.probar(this); Toast.makeText(this, "Poniendo tu mezcla en el parlante…", Toast.LENGTH_SHORT).show(); });
+        listaMoment.addView(probar, margen(8));
     }
 
     // ---------- 1.7: tarjetas plegables ----------

@@ -51,6 +51,7 @@ public class Servicio extends Service {
         if (!encendido) {
             encendido = true;
             Mochy.iniciarSaludo(this);
+            Moment.iniciar(this);   // 1.8: botón Moment del parlante (si está activado)
             hilo = new Thread(this::bucle, "puente");
             hilo.start();
         }
@@ -64,6 +65,7 @@ public class Servicio extends Service {
         if (s != null) s.close();
         if (hilo != null) hilo.interrupt();
         trabajo.shutdownNow();
+        if (Moment.activo(this)) Moment.detener(this);
         actual = null;
         Ias.desconectado();
         Registro.estado("Apagado", null);

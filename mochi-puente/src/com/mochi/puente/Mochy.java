@@ -215,12 +215,16 @@ final class Mochy {
 
     // ---------- la biblioteca: una copia de solo lectura ----------
     /** Corre una consulta de solo lectura en la copia de la biblioteca (se renueva cada 3 minutos). */
-    static synchronized JSONObject sql(Context c, String consulta, JSONArray args) throws Exception {
+    static synchronized JSONObject sql(Context c, String consulta, JSONArray args) throws Exception { return sql(c, consulta, args, false); }
+
+    /** 1.8: con sinAbrir, si la copia está vieja y Mochy no contesta, usa la última copia guardada (no abre Mochy en
+     *  pantalla: el botón Moment no puede abrir apps sobre lo que estés haciendo). */
+    static synchronized JSONObject sql(Context c, String consulta, JSONArray args, boolean sinAbrir) throws Exception {
         String q = consulta.trim();
         String inicio = q.length() >= 6 ? q.substring(0, 6).toUpperCase() : q.toUpperCase();
         if (!(inicio.startsWith("SELECT") || inicio.startsWith("WITH")) || q.replaceAll(";\\s*$", "").contains(";"))
             throw new IOException("Solo se permiten consultas de lectura.");
-        SQLiteDatabase db = copia(c);
+        SQLiteDatabase db = sinAbrir ? copiaSinAbrir(c) : copia(c);
         String[] a = new String[args == null ? 0 : args.length()];
         for (int i = 0; i < a.length; i++) a[i] = args.isNull(i) ? "" : args.getString(i);
         JSONArray filas = new JSONArray(), columnas = new JSONArray();
@@ -278,6 +282,20 @@ final class Mochy {
             }
         }
         throw new IOException("Mochy Music no respondió.");
+    }
+
+    private static SQLiteDatabase copiaSinAbrir(Context c) throws Exception {
+        if (copia != null && copia.isOpen() && System.currentTimeMillis() - copiaHora < COPIA_VALE_MS) return copia;
+        boolean mochyCorre;
+        try (java.net.Socket s = new java.net.Socket()) { s.connect(new java.net.InetSocketAddress("127.0.0.1", puerto(c)), 800); mochyCorre = true; }
+        catch (Exception e) { mochyCorre = false; }
+        if (mochyCorre) { try { return copia(c); } catch (Exception ignorada) { } }
+        if (copia != null && copia.isOpen()) return copia;
+        File lista = new File(c.getCacheDir(), "biblioteca.db");
+        if (!lista.exists()) throw new IOException("Todavía no hay copia de la biblioteca de Mochy");
+        copia = SQLiteDatabase.openDatabase(lista.getPath(), null, SQLiteDatabase.OPEN_READONLY);
+        copiaHora = 0;   // vieja: la próxima consulta normal la renueva
+        return copia;
     }
 
     private static void cerrarCopia() {

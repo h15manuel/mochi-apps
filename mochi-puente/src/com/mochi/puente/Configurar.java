@@ -33,6 +33,18 @@ public class Configurar extends BroadcastReceiver {
                 Registro.anotar("Abre Mochi Puente y toca Encender");
             }
         }
+        // 1.8: botón Moment por ADB (solo el shell): activar | apagar | aprender | probar | estado
+        String moment = i.getStringExtra("moment");
+        if (moment != null) {
+            switch (moment) {
+                case "activar": Moment.activar(c, true); break;
+                case "apagar": Moment.activar(c, false); break;
+                case "aprender": Moment.aprender(c); break;
+                case "probar": Moment.probar(c); break;
+                default: break;
+            }
+            cambios.append(" moment=").append(moment).append(" [").append(Moment.estadoTexto()).append("]");
+        }
         if (cambios.length() > 0) Registro.anotar("Configurado por ADB:" + cambios);
         setResultCode(cambios.length() > 0 ? 1 : 0);
         setResultData(cambios.length() > 0 ? "ok:" + cambios : "nada cambió");

@@ -32,6 +32,9 @@ final class Parlante {
 
     private Parlante() {}
 
+    /** 1.8: el último parlante encontrado (lo usa el botón Moment para no volver a buscarlo). */
+    static Descubre.Equipo ultimoEquipo() { return ultimo; }
+
     static JSONObject pedir(Context c, JSONObject a) throws Exception {
         String accion = a.optString("accion");
         String nombre = a.optString("nombre", NOMBRE).trim();
@@ -128,6 +131,9 @@ final class Parlante {
         synchronized (COLA) {
             int gen = ++generacion;
             try (Cast k = abrir(c, nombre)) {
+                // 1.8 (botón Moment): el parlante cambió a su radio; se cierra el reproductor viejo y se abre de nuevo,
+                // para que el parlante vuelva de verdad a Cast
+                if (a.optBoolean("relanzar") && k.conectarReproductor() != null) { k.cerrarApp(); Thread.sleep(800); }
                 k.asegurarApp(Cast.APP_MEDIA);
                 int primera = -1; JSONObject it = null; String motivo = null;
                 for (int i = 0; i < primeras.size() && it == null; i++) {

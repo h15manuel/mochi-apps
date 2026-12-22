@@ -104,6 +104,13 @@ Contexto para Claude Code: `claude-code/CLAUDE.md` (cópialo a `~/CLAUDE.md` en 
   arregla `worker/src/modulos/ytmusic.js`.
 
 ## Cambios
+- **1.8** (22/12/2026): **botón Moment (corazón) del JBL como atajo.** En JBL One se deja el Moment con una radio que nunca
+  escuches; en Mochi Puente › «Botón Moment del parlante» se activa y se toca «Aprender» (y se aprieta el corazón). Desde
+  ahí, cada vez que lo aprietas, Mochi Puente corta esa radio y carga en el parlante una mezcla de 80 canciones con tus
+  gustos de Mochy (favoritas + más escuchadas), armada en el celular, sin internet ni conector y sin abrir Mochy.
+  Bajo consumo: el parlante avisa por UPnP (GENA) cuando cambia lo que suena; receptor solo en el Wi-Fi, solo del
+  parlante, con ruta secreta; suscripción renovada con alarma no exacta cada 25 min. Diseño de un agente ECC (architect).
+  Por ADB: `am broadcast -n com.mochi.puente/.Configurar --es moment activar|aprender|probar|apagar`.
 - **1.7.4 + conector 1.8.2** (22/12/2026, revisión de seguridad con agentes ECC):
   - **Crítico arreglado:** una IA solo se presenta como Claude/ChatGPT/Gemini si TODAS sus direcciones de vuelta son de
     ese proveedor (hosts exactos). Antes, mezclar una dirección de Claude con otra ajena mostraba «Claude quiere conectarse».
