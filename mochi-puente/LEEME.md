@@ -4,7 +4,12 @@
 de Hola Soy Germán») y Claude maneje las apps del celular, sin ADB ni depuración.
 
 - Paquete `com.mochi.puente` · Celular (A55) · Android 12 o más nuevo.
-- Versión **1.10.2** (conector 1.10.4).
+- Versión **1.11** (conector 1.11.0).
+
+> **1.11 / conector 1.11.0 (22/12/2026): las búsquedas de YouTube y YouTube Music salen desde el celular.** YouTube empezó a
+> responder 403 a Cloudflare. Ahora el conector le pide la búsqueda al celular (op `youtube`, `BusquedaYt.java`) y, si no
+> puede, intenta directo. Las herramientas MCP son las mismas. Puerta cerrada: solo youtube.com y music.youtube.com, solo
+> buscar, página de artista y radio, sin cuenta; cada dato se revisa en el celular. Sin celular conectado no hay búsquedas.
 
 > **1.10 / conector 1.10.1 (22/12/2026): módulo Mochi Player en el celular** (anime, canales IPTV, seguir viendo, controles y
 > cartelera). Va por la op genérica `app` (tabla fija en `App.java`). Cuando hay algo que abrir, Mochi Player devuelve un id
@@ -107,7 +112,7 @@ Contexto para Claude Code: `claude-code/CLAUDE.md` (cópialo a `~/CLAUDE.md` en 
 - Mochy tiene que poder abrirse: si está cerrada del todo, Mochi Puente la abre (por eso pide «mostrar
   sobre otras apps»).
 - Las búsquedas de YouTube Music/YouTube usan la API interna de Google sin cuenta: si Google la cambia, se
-  arregla `worker/src/modulos/ytmusic.js`.
+  arregla `worker/src/modulos/ytmusic.js` (la versión del cliente se manda desde ahí; las rutas permitidas, en `BusquedaYt.java`).
 
 ## Cambios
 - **1.8** (22/12/2026): **botón Moment (corazón) del JBL como atajo.** En JBL One se deja el Moment con una radio que nunca

@@ -215,6 +215,8 @@ public class Servicio extends Service {
                 return Parlante.pedir(this, a);
             case "app":   // 1.9: Mochi Apps con su propio proveedor de IA (tabla fija en App.java)
                 return App.pedir(this, a);
+            case "youtube":   // 1.11: buscar en YouTube / YouTube Music desde aquí (a Cloudflare le responde 403)
+                return BusquedaYt.pedir(a);
         }
         throw new IllegalArgumentException("Orden desconocida: " + op + " (actualiza Mochi Puente)");
     }

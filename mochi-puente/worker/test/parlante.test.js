@@ -66,3 +66,12 @@ test("todas las herramientas tienen nombre, descripción y esquema", () => {
     assert.ok(h.name && h.description && h.inputSchema && h.inputSchema.type === "object", h.name);
   }
 });
+
+test("1.11: la radio que completa la cola se pide por el celular", async () => {
+  const { ctx, pedidos } = falso();
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => new Response("", { status: 403 });
+  try { await parlante.usar("musica_parlante", { canciones: ["gh87sZtbYTA"] }, ctx); } finally { globalThis.fetch = real; }
+  assert.deepEqual(pedidos.map((p) => p.op), ["youtube", "parlante"]);
+  assert.equal(pedidos[0].args.videoId, "gh87sZtbYTA");
+});

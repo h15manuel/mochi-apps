@@ -11,7 +11,26 @@ const FILTRO_ARTISTAS = "EgWKAQIgAWoMEA4QChADEAQQCRAF";
 const FILTRO_VIDEOS = "EgIQAQ%3D%3D";
 const NAVEGADOR = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 
-async function pedir(base, cliente, ruta, cuerpo) {
+// 1.11: YouTube responde 403 a Cloudflare, así que la búsqueda la hace el celular (op «youtube», BusquedaYt.java: solo
+// estas rutas, con cada dato revisado). Si el celular no puede, se intenta directo desde aquí.
+async function pedir(ctx, base, cliente, ruta, datos) {
+  let falla;
+  try {
+    const r = await ctx.pedir("youtube", { sitio: base === MUSICA ? "musica" : "youtube", ruta, version: cliente.clientVersion, ...datos });
+    if (r && r.gz) return await descomprimir(r.gz);
+    falla = new Error("El celular no devolvió la búsqueda");
+  } catch (e) { falla = e; }
+  try { return await directo(base, cliente, ruta, datos); }
+  catch { throw falla; }   // el motivo del celular es el que sirve
+}
+
+async function descomprimir(b64) {
+  const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
+}
+
+async function directo(base, cliente, ruta, datos) {
+  const cuerpo = ruta === "next" ? { ...datos, playlistId: "RDAMVM" + datos.videoId, isAudioOnly: true } : datos;
   const origen = base === MUSICA ? "https://music.youtube.com" : "https://www.youtube.com";
   const r = await fetch(base + ruta + "?prettyPrint=false", {
     method: "POST",
@@ -72,12 +91,12 @@ function canciones(respuesta, limite) {
   return out;
 }
 
-export async function buscarCanciones(texto, limite = 8) {
-  return canciones(await pedir(MUSICA, CLIENTE_MUSICA, "search", { query: String(texto), params: FILTRO_CANCIONES }), limite);
+export async function buscarCanciones(ctx, texto, limite = 8) {
+  return canciones(await pedir(ctx, MUSICA, CLIENTE_MUSICA, "search", { query: String(texto).slice(0, 200), params: FILTRO_CANCIONES }), limite);
 }
 
-export async function buscarArtista(nombre) {
-  const r = await pedir(MUSICA, CLIENTE_MUSICA, "search", { query: String(nombre), params: FILTRO_ARTISTAS });
+export async function buscarArtista(ctx, nombre) {
+  const r = await pedir(ctx, MUSICA, CLIENTE_MUSICA, "search", { query: String(nombre).slice(0, 200), params: FILTRO_ARTISTAS });
   for (const fila of recorrer(r, "musicResponsiveListItemRenderer")) {
     const b = fila.navigationEndpoint && fila.navigationEndpoint.browseEndpoint;
     if (b && b.browseId && b.browseId.startsWith("UC")) {
@@ -88,15 +107,15 @@ export async function buscarArtista(nombre) {
   return null;
 }
 
-export async function topDeArtista(idArtista, limite = 10) {
-  const pagina = await pedir(MUSICA, CLIENTE_MUSICA, "browse", { browseId: idArtista });
+export async function topDeArtista(ctx, idArtista, limite = 10) {
+  const pagina = await pedir(ctx, MUSICA, CLIENTE_MUSICA, "browse", { browseId: idArtista });
   // la primera repisa de canciones de la página del artista son sus más populares
   const repisa = primero(pagina, "musicShelfRenderer");
   let lista = repisa ? canciones(repisa, limite) : canciones(pagina, limite);
   const mas = repisa && primero(repisa.bottomEndpoint || repisa.title, "browseId");
   if (lista.length < limite && mas) {
     try {
-      const completa = canciones(await pedir(MUSICA, CLIENTE_MUSICA, "browse", { browseId: mas }), limite);
+      const completa = canciones(await pedir(ctx, MUSICA, CLIENTE_MUSICA, "browse", { browseId: mas }), limite);
       if (completa.length > lista.length) lista = completa;
     } catch { /* se queda con las de la página */ }
   }
@@ -104,8 +123,8 @@ export async function topDeArtista(idArtista, limite = 10) {
 }
 
 // 1.7: la «radio» de YouTube Music a partir de una canción (canciones parecidas, ~50), sin cuenta. Para el parlante.
-export async function radio(idCancion, limite = 50) {
-  const r = await pedir(MUSICA, CLIENTE_MUSICA, "next", { videoId: String(idCancion), playlistId: "RDAMVM" + idCancion, isAudioOnly: true });
+export async function radio(ctx, idCancion, limite = 50) {
+  const r = await pedir(ctx, MUSICA, CLIENTE_MUSICA, "next", { videoId: String(idCancion) });
   const vistos = new Set(), out = [];
   for (const v of recorrer(r, "playlistPanelVideoRenderer")) {
     if (!v.videoId || vistos.has(v.videoId)) continue;
@@ -124,8 +143,8 @@ export async function radio(idCancion, limite = 50) {
 }
 
 // videos de YouTube (para Mochi Tube)
-export async function buscarVideos(texto, limite = 6) {
-  const r = await pedir(YT, CLIENTE_YT, "search", { query: String(texto), params: decodeURIComponent(FILTRO_VIDEOS) });
+export async function buscarVideos(ctx, texto, limite = 6) {
+  const r = await pedir(ctx, YT, CLIENTE_YT, "search", { query: String(texto).slice(0, 200), params: decodeURIComponent(FILTRO_VIDEOS) });
   const out = [], vistos = new Set();
   for (const v of recorrer(r, "videoRenderer")) {
     if (!v.videoId || vistos.has(v.videoId)) continue;

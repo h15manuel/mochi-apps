@@ -313,7 +313,7 @@ export async function usar(nombre, a, ctx) {
       if (!id) {
         const q = String(a.buscar || "").trim();
         if (!q) throw new Error("Dime la canción (id) o qué buscar");
-        const r = await buscarCanciones(q.slice(0, 150), 1);
+        const r = await buscarCanciones(ctx, q.slice(0, 150), 1);
         if (!r.length) return "No encontré esa canción.";
         id = r[0].id;
         titulo = (r[0].title || "") + (r[0].artists && r[0].artists.length ? " — " + r[0].artists.map((x) => x.name).join(", ") : "");

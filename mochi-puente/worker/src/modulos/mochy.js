@@ -181,14 +181,14 @@ export async function usar(nombre, a, ctx) {
       return "Listo: " + acc + (v != null ? " (" + v + ")" : "") + ".";
     }
     case "buscar_canciones": {
-      const r = await buscarCanciones(a.texto, lim(a.limite, 8));
+      const r = await buscarCanciones(ctx, a.texto, lim(a.limite, 8));
       await ctx.recordar(r);
       return r.length ? listado(r) : "No encontré canciones para «" + a.texto + "».";
     }
     case "canciones_top_artista": {
-      const art = await buscarArtista(a.artista);
+      const art = await buscarArtista(ctx, a.artista);
       if (!art) return "No encontré al artista «" + a.artista + "» en YouTube Music.";
-      const r = await topDeArtista(art.id, lim(a.limite, 10));
+      const r = await topDeArtista(ctx, art.id, lim(a.limite, 10));
       await ctx.recordar(r);
       return `Más populares de ${art.name}:\n` + listado(r);
     }

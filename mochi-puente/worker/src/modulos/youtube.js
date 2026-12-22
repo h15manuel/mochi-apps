@@ -18,7 +18,7 @@ export const instrucciones = "Mochi Tube (celular): para videos de YouTube (no m
 export async function usar(nombre, a, ctx) {
   switch (nombre) {
     case "buscar_videos": {
-      const r = await buscarVideos(a.texto, lim(a.limite, 6));
+      const r = await buscarVideos(ctx, a.texto, lim(a.limite, 6));
       return r.length ? r.map((v, i) => `${i + 1}. ${v.title} — ${v.canal}${v.duracion ? " · " + v.duracion : ""}${v.vistas ? " · " + v.vistas : ""}${v.publicado ? " · " + v.publicado : ""} · id: ${v.id}`).join("\n") : "No encontré videos.";
     }
     case "abrir_video": {

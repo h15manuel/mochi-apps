@@ -61,11 +61,11 @@ async function cargar(ctx, a, songs, empezar = 0) {
     `Cola de ${r.en_cola} canciones en el parlante (se termina de cargar en ~30 s): sigue sola y sus botones funcionan.` + bajo;
 }
 
-async function conRadio(songs, max = 60) {
+async function conRadio(ctx, songs, max = 60) {
   if (!songs.length) return songs;
   const vistos = new Set(songs.map((c) => c.id));
   let extra = [];
-  try { extra = await radio(songs[songs.length > 1 ? Math.floor(Math.random() * songs.length) : 0].id, 50); } catch { /* sin radio igual suena */ }
+  try { extra = await radio(ctx, songs[songs.length > 1 ? Math.floor(Math.random() * songs.length) : 0].id, 50); } catch { /* sin radio igual suena */ }
   return songs.concat(extra.filter((c) => !vistos.has(c.id))).slice(0, max);
 }
 
@@ -74,10 +74,10 @@ export async function usar(nombre, a, ctx) {
     case "musica_parlante": {
       let songs = [];
       if (a.canciones && a.canciones.length) songs = await ctx.resolver(a.canciones);
-      else if (a.buscar) songs = await buscarCanciones(a.buscar, 1);
+      else if (a.buscar) songs = await buscarCanciones(ctx, a.buscar, 1);
       else throw new Error("Dime qué canciones (ids) o qué buscar.");
       if (!songs.length) throw new Error("No encontré esa canción.");
-      if (a.radio !== false && songs.length < 30) songs = await conRadio(songs);
+      if (a.radio !== false && songs.length < 30) songs = await conRadio(ctx, songs);
       await ctx.recordar(songs);
       return cargar(ctx, a, songs, Math.max(0, (parseInt(a.empezar_en, 10) || 1) - 1));
     }
@@ -86,20 +86,20 @@ export async function usar(nombre, a, ctx) {
       let songs = await gustos(ctx, { artista: a.artista || null, limite: n });
       if (a.artista && songs.length < n) {   // completa con las populares del artista
         try {
-          const art = await buscarArtista(a.artista);
-          if (art) { const vistos = new Set(songs.map((c) => c.id)); songs = songs.concat((await topDeArtista(art.id, 20)).filter((c) => !vistos.has(c.id))); }
+          const art = await buscarArtista(ctx, a.artista);
+          if (art) { const vistos = new Set(songs.map((c) => c.id)); songs = songs.concat((await topDeArtista(ctx, art.id, 20)).filter((c) => !vistos.has(c.id))); }
         } catch { /* con lo que haya */ }
       }
       if (!songs.length) throw new Error(a.artista ? `No tienes canciones de «${a.artista}» en Mochy.` : "Mochy todavía no tiene favoritas ni historial.");
-      songs = await conRadio(songs.slice(0, n), Math.min(80, n + 30));
+      songs = await conRadio(ctx, songs.slice(0, n), Math.min(80, n + 30));
       await ctx.recordar(songs);
       return cargar(ctx, a, songs);
     }
     case "radio_parlante": {
       let semilla = a.cancion;
-      if (!semilla && a.buscar) semilla = ((await buscarCanciones(a.buscar, 1))[0] || {}).id;
+      if (!semilla && a.buscar) semilla = ((await buscarCanciones(ctx, a.buscar, 1))[0] || {}).id;
       if (!semilla) throw new Error("Dime de qué canción (id) o qué buscar.");
-      const songs = await radio(semilla, 50);
+      const songs = await radio(ctx, semilla, 50);
       if (!songs.length) throw new Error("YouTube Music no dio radio para esa canción.");
       await ctx.recordar(songs);
       return cargar(ctx, a, songs);
