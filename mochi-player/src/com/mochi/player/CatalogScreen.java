@@ -479,13 +479,16 @@ final class CatalogScreen {
             TextView o = (TextView) ((ViewGroup) toolsRow).getChildAt(2);
             o.setText(""); o.setCompoundDrawablePadding(0); o.setPadding(a.dp(14), a.dp(12), a.dp(14), a.dp(12)); o.setContentDescription("Ajustes de Películas y series");
             ((LinearLayout) headBox).setGravity(Gravity.START);
-            grid.setColumnWidth(a.dp(104));
+            grid.setColumnWidth(a.dp(98));
+            TextView v = (TextView) back;
+            v.setText(""); v.setCompoundDrawablePadding(0); v.setPadding(a.dp(14), a.dp(12), a.dp(14), a.dp(12)); v.setContentDescription("Volver al reproductor");
             episodes.setNumColumns(2);
             dBackdrop.getLayoutParams().height = a.dp(330);
             dScrims.getLayoutParams().height = a.dp(331);
             ((ViewGroup) dScrims).getChildAt(0).setVisibility(View.GONE);
             ((ViewGroup) dScrims).getChildAt(1).setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[] { Ui.BG, Ui.alpha(Ui.BG, 0x99), Ui.alpha(Ui.BG, 0x33) }));
         }
+        back.setVisibility(overPlayback ? View.VISIBLE : View.GONE);   // solo si hay un video esperando
         FrameLayout.LayoutParams h = (FrameLayout.LayoutParams) headBox.getLayoutParams();
         h.gravity = Gravity.TOP | Gravity.START; h.setMargins(a.bL + a.dp(20), a.bT + a.dp(12), a.dp(20), 0); headBox.setLayoutParams(h);
         bodyBox.setPadding(a.bL + a.dp(16), a.bT + a.dp(ficha ? 140 : 74), a.bR + a.dp(16), Math.max(0, a.teclado));
@@ -509,8 +512,9 @@ final class CatalogScreen {
         Catalog.CatalogProvider was = provider;
         provider = Catalog.current(a);
         if (was.getClass() != provider.getClass()) { results.clear(); lastQuery = ""; current = null; setDetail(false); lastFocus = null; }
-        sub.setText("Datos: " + provider.name() + " · se ve con " + srcName());
+        sub.setText("Datos: " + provider.name() + " · fuente " + srcName());
         refreshOpts();
+        if (a.movil) medidasMovil();
         root.bringToFront();
         a.airi.bringToFront();
         if (root.getVisibility() != View.VISIBLE) Ui.pageIn(root);
@@ -840,7 +844,7 @@ final class CatalogScreen {
         srcBtn.setText("Fuente: " + srcName());
         subsBtn.setText("Subtítulos en español: " + (subsOn() ? "activado" : "desactivado"));
         serverBtn.setText(serverText());
-        serverBtn.setVisibility(bingeOn() ? View.VISIBLE : View.GONE);   // solo BingeAPI deja elegir servidor
+        serverBtn.setVisibility(!av1On() ? View.VISIBLE : View.GONE);   // solo BingeAPI deja elegir servidor
         subsBtn.setVisibility(av1On() ? View.GONE : View.VISIBLE);       // AnimeAV1 viene subtitulado en el video
     }
 
@@ -849,12 +853,17 @@ final class CatalogScreen {
     static final String BINGE = "binge";
 
     /** Lo que no sea AnimeAV1 es BingeAPI, incluido «latin» (PlayLatin, quitada en la 4.6). */
-    boolean av1On() { return AnimeAv1.SRC.equals(a.prefs.getString("emb_src", BINGE)); }
-    boolean bingeOn() { return !av1On(); }
-    String srcName() { return av1On() ? "AnimeAV1" : "BingeAPI"; }
+    /** 5.0: «auto» (lo normal): el anime japonés en AnimeAV1, que se ve en nuestro reproductor; lo demás, o lo que ahí no esté, en BingeAPI. */
+    static final String AUTO = "auto";
+    String src() { return a.prefs.getString("emb_src", AUTO); }
+    boolean av1On() { return AnimeAv1.SRC.equals(src()); }
+    boolean bingeOn() { return BINGE.equals(src()); }
+    boolean autoOn() { return !av1On() && !bingeOn(); }
+    String srcName() { return av1On() ? "AnimeAV1" : bingeOn() ? "BingeAPI" : "automática"; }
 
     private void pickSource() {
         List<PlayerActivity.Item> it = new ArrayList<>();
+        it.add(new PlayerActivity.Item("Automática  ·  anime en AnimeAV1, lo demás en BingeAPI", autoOn(), () -> setSource(AUTO)));
         it.add(new PlayerActivity.Item("BingeAPI  ·  servidores HD/4K, subtítulos en español", bingeOn(), () -> setSource(BINGE)));
         it.add(new PlayerActivity.Item("AnimeAV1  ·  solo anime, subtitulado en español", av1On(), () -> setSource(AnimeAv1.SRC)));
         a.sheet("Fuente para ver", it);
@@ -917,7 +926,7 @@ final class CatalogScreen {
         provider = Catalog.current(a);
         results.clear(); lastQuery = ""; current = null; lastFocus = null;
         setDetail(false);
-        sub.setText("Datos: " + provider.name() + " · se ve con " + srcName());
+        sub.setText("Datos: " + provider.name() + " · fuente " + srcName());
         showIdle();
         search.requestFocus();
     }
@@ -927,7 +936,11 @@ final class CatalogScreen {
         final String name = ep == null ? t.name : t.name + " · T" + ep.season + " E" + ep.number + (ep.name != null && !ep.name.isEmpty() ? " · " + ep.name : "");
         lastFocus = a.getCurrentFocus();
         hideKeyboard();
-        if (av1On()) { watchAv1(t, ep, name); return; }
+        if (av1On() || (autoOn() && provider instanceof Catalog.Tmdb)) { watchAv1(t, ep, name); return; }
+        watchBinge(t, ep, name);
+    }
+
+    private void watchBinge(final Catalog.Title t, final Catalog.Episode ep, final String name) {
         gen++;   // si quedaba una búsqueda en AnimeAV1, ya no abre nada
         String u = ep == null ? BingeApi.movie(t.id, subsOn(), server()) : BingeApi.episode(t.id, ep.season, ep.number, subsOn(), server());
         if (u == null) { detailState("⚠  El ID «" + t.id + "» no es válido (IMDb tt… o TMDB numérico).", false); return; }
@@ -941,7 +954,8 @@ final class CatalogScreen {
     private void watchAv1(final Catalog.Title t, final Catalog.Episode ep, final String name) {
         if (!(provider instanceof Catalog.Tmdb)) { detailState("⚠  AnimeAV1 necesita el catálogo de TMDB. Prueba con otra fuente.", false); return; }
         final Catalog.Tmdb tmdb = (Catalog.Tmdb) provider;
-        detailState("⏳  Buscándolo en AnimeAV1…", false);
+        final boolean auto = autoOn();
+        detailState(auto ? "⏳  Abriendo…" : "⏳  Buscándolo en AnimeAV1…", false);
         final int g = ++gen;
         ioAv1.execute(() -> {
             String u = null, e = null;
@@ -952,6 +966,7 @@ final class CatalogScreen {
             a.h.post(() -> {
                 if (g != gen) return;
                 if (!isOpen()) { detailState(null, false); return; }
+                if (fu == null && auto) { watchBinge(t, ep, name); return; }
                 if (fu == null) { detailState("⚠  " + fe, false); return; }
                 cerrarVideo();
                 detailState(null, false);
