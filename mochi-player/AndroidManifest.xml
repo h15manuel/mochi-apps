@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.mochi.player" android:versionCode="27" android:versionName="4.2">
+    package="com.mochi.player" android:versionCode="28" android:versionName="4.3">
     <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="34"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -73,6 +73,9 @@
         <!-- Clave de TMDB por ADB: solo el shell (permiso DUMP) puede mandarla -->
         <receiver android:name=".SetupReceiver" android:exported="true" android:permission="android.permission.DUMP"/>
         <!-- Listas IPTV para Mochi Home: solo apps con la llave «mochi» (permiso de firma) -->
+        <!-- 4.3: la IA vía Mochi Hija (shell): solo nombres e ids, nunca enlaces -->
+        <provider android:name=".PuenteProvider" android:authorities="com.mochi.player.puente" android:exported="true"
+            android:permission="android.permission.DUMP"/>
         <provider android:name=".ListsProvider" android:authorities="com.mochi.player.lists" android:exported="true"
             android:readPermission="com.mochi.player.permission.LISTS" android:writePermission="com.mochi.player.permission.LISTS"/>
     </application>

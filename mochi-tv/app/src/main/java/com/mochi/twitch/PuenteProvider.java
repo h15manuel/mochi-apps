@@ -30,7 +30,7 @@ public class PuenteProvider extends ContentProvider {
     static final String ENABLED = "enabled";
     static final Set<String> OK = new HashSet<>(Arrays.asList(
             "state", "open", "open_kick", "open_url", "open_app", "apps", "search", "pluto_find", "key", "tv_on", "tv_off", "tv_volume",
-            "media_volume", "brightness", "toggle", "resume_auto", "shot", "tmplayer", "vol_pasos"));
+            "media_volume", "brightness", "toggle", "resume_auto", "shot", "tmplayer", "vol_pasos", "player"));
 
     static boolean enabled(Context ctx) { return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(ENABLED, true); }
     static void setEnabled(Context ctx, boolean on) { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(ENABLED, on).apply(); }
@@ -107,6 +107,9 @@ public class PuenteProvider extends ContentProvider {
             // 5.7: TMPlayer solo si está en «Apps que Claude puede abrir» de esa tele (igual que el camino directo)
             if (cmd.equals("tmplayer") && !PuenteMama.apps(ctx, slot).contains("com.tmplayer"))
                 throw new SecurityException("TMPlayer no está permitida para Claude en " + t.deviceName(slot) + " (se cambia en Mochi TV)");
+            // 5.12: Mochi Player (por la Hija 3.10) igual: solo si está permitida en esa tele
+            if (cmd.equals("player") && !PuenteMama.apps(ctx, slot).contains("com.mochi.player"))
+                throw new SecurityException("Mochi Player no está permitida para Claude en " + t.deviceName(slot) + " (se cambia en Mochi TV)");
             String raw = extras.getString("args", "{}");
             if (raw.length() > 4000) throw new IllegalArgumentException("pedido demasiado largo");
             JSONObject args = new JSONObject(raw);

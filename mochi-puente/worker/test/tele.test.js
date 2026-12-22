@@ -94,3 +94,20 @@ test("tiempos_tele: muestra cada tramo", async () => {
   const r = await tele.usar("tiempos_tele", {}, ctx);
   assert.match(r, /volumen_tele: 1\.5 s — tv_volume por celular \(wifi\) 1\.4 s, Mamá↔tele 0\.9 s, en la tele 0\.3 s/);
 });
+
+test("Mochi Player: solo si está permitida, ids opacos y búsqueda limpia", async () => {
+  const llamadas = [];
+  const ctx = (apps) => ({
+    telesDirecto: async () => [{ id: "t1", nombre: "Pieza", defecto: true, apps_ok: apps }],
+    pedirTele: async (id, cmd, args) => {
+      llamadas.push({ cmd, args });
+      if (args.accion === "canales") return { canales: [{ id: "c0123456789abcdef", nombre: "TVN", favorito: true }] };
+      return { message: "ok" };
+    },
+    pedir: async () => { throw new Error("sin celular"); },
+  });
+  await assert.rejects(() => tele.usar("player_tele", { buscar: "TVN" }, ctx([])), /no está permitida/);
+  await tele.usar("player_tele", { buscar: "TVN'; rm -rf /" }, ctx(["com.mochi.player"]));
+  assert.deepEqual(llamadas.map((l) => l.args), [{ accion: "canales", buscar: "TVN rm -rf" }, { accion: "poner", id: "c0123456789abcdef" }]);
+  await assert.rejects(() => tele.usar("player_tele", { id: "http://x" }, ctx(["com.mochi.player"])), /Id inválido/);
+});

@@ -124,6 +124,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
     CineScreen cine;
     HomeFeed feed;
     long resumePos;
+    boolean puenteConfiable; long puenteGen;
+    Iptv.Ch playingCh;      // 4.3: el canal que suena (para guardarlo bien aunque ya se haya elegido otro)
+    JSONObject retomar;     // 4.3: lo que sonaba al salir con Inicio/standby, para seguir al volver
     int session;
 
     ExoPlayer player;
@@ -176,13 +179,34 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
+        retomar = null;   // lo nuevo que llega manda
         setIntent(i);
         handleIntent(i);
     }
 
     @Override protected void onStop() {
         super.onStop();
-        if (url != null) { stopPlayback(); showHome(); }
+        if (url != null) {
+            if (!privateNow && !live && playingCh == null && queue.isEmpty()) try {   // 4.3: al volver sigue el video donde estaba
+                retomar = new JSONObject().put("u", url).put("t", title == null ? "" : title)
+                        .put("p", !live && player != null ? Math.max(0, player.getCurrentPosition()) : 0);
+                if (!headers.isEmpty()) retomar.put("h", new JSONObject(headers));
+            } catch (Exception e) { retomar = null; }
+            stopPlayback(false); showHome();
+        }
+    }
+
+    @Override protected void onRestart() {
+        super.onRestart();
+        final JSONObject r = retomar; retomar = null;
+        if (r == null || url != null) return;
+        h.post(() -> {
+            if (url != null) return;
+            Map<String, String> hd = new LinkedHashMap<>();
+            JSONObject hj = r.optJSONObject("h");
+            if (hj != null) for (Iterator<String> it = hj.keys(); it.hasNext();) { String k = it.next(); hd.put(k, hj.optString(k)); }
+            open(r.optString("u"), r.optString("t", null), hd, "auto", r.optLong("p"), null);
+        });
     }
 
     @Override protected void onDestroy() {
@@ -193,6 +217,28 @@ public class PlayerActivity extends Activity implements Player.Listener {
     }
 
     void handleIntent(Intent i) {
+        // 4.3: la IA (Mochi Hija por shell) pide un canal o un «seguir viendo» por id opaco: nunca manda enlaces
+        final String pid = i.getStringExtra("puente_id");
+        if (pid != null) {
+            if (!trustedCaller(i) || !pid.matches("[cr][0-9a-f]{16}")) { if (url == null) showHome(); return; }
+            final int s0 = session; final long g0 = ++puenteGen;
+            new Thread(() -> {
+                JSONObject r = null;
+                try { r = PuenteProvider.resolver(this, pid); } catch (Exception e) { Log.w(TAG, "puente_id", e); }
+                final JSONObject fr = r;
+                h.post(() -> {
+                    if (g0 != puenteGen || s0 != session) return;   // llegó otra cosa mientras buscaba
+                    if (fr == null) { toast("Ya no encuentro ese canal o video"); if (url == null) showHome(); return; }
+                    Intent n = new Intent().putExtra("url", fr.optString("url")).putExtra("title", fr.optString("title"));
+                    if (fr.has("iptv_list")) n.putExtra("iptv_list", fr.optString("iptv_list")).putExtra("iptv_group", fr.optString("iptv_group", ""));
+                    if (fr.optJSONObject("headers") != null) n.putExtra("headers", fr.optJSONObject("headers").toString());
+                    if (fr.optLong("position_ms") > 0) n.putExtra("position_ms", fr.optLong("position_ms"));
+                    puenteConfiable = true;
+                    try { handleIntent(n); } finally { puenteConfiable = false; }
+                });
+            }, "puente").start();
+            return;
+        }
         String u = null;
         if (Intent.ACTION_SEND.equals(i.getAction())) u = firstUrl(i.getStringExtra(Intent.EXTRA_TEXT));
         else if (i.getData() != null) u = i.getDataString();
@@ -264,6 +310,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     /** ¿Lo abrió el propio reproductor, adb (shell) o una app com.mochi.* firmada con nuestra misma llave? */
     boolean trustedCaller(Intent i) {
+        if (puenteConfiable) return true;   // 4.3: el pedido de la IA ya se revisó al llegar (puente_id)
         try {
             // getReferrer() devuelve primero estos extras, que cualquier app puede inventar: si vienen, no se confía
             if (i.hasExtra(Intent.EXTRA_REFERRER) || i.hasExtra(Intent.EXTRA_REFERRER_NAME)) return false;
@@ -298,6 +345,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             }
             u = u.substring(0, bar);
         }
+        { final String fu = u.trim(); playingCh = chPlaying != null && chIdx >= 0 && chIdx < chPlaying.size() && fu.equals(chPlaying.get(chIdx).url) ? chPlaying.get(chIdx) : null; }
         if (u.toLowerCase().startsWith("www.")) u = "http://" + u;
         url = u; headers = hd; mode = m;
         title = t != null && !t.isEmpty() ? t : niceName(u);
@@ -479,13 +527,19 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (pos < 30000 || pos > dur - 30000 || player.getPlaybackState() == Player.STATE_ENDED) pos = 0;
         }
         try {
-            Iptv.Ch ch = chPlaying != null && chIdx >= 0 && chIdx < chPlaying.size() && url.equals(chPlaying.get(chIdx).url) ? chPlaying.get(chIdx) : null;
+            Iptv.Ch ch = playingCh != null && url.equals(playingCh.url) ? playingCh : null;
             boolean channel = ch != null || live;
             String key = channel ? "chrecents" : "recents";
             JSONObject me = new JSONObject().put("u", url).put("t", title);
             if (!headers.isEmpty()) me.put("h", new JSONObject(headers));
             if (channel) { me.put("lv", true); if (ch != null) { me.put("ch", ch.logo); if (ch.list != null) me.put("l", ch.list); } }
-            else { me.put("p", pos); if (dur != C.TIME_UNSET && dur > 0) me.put("d", dur); me.put("w", System.currentTimeMillis()); }
+            else {
+                JSONObject old0 = recent(url);
+                boolean sinDato = dur == C.TIME_UNSET || resumePos > 0;   // falló o salió antes de llegar a donde quedó
+                if (sinDato && old0 != null && old0.optLong("p") > 0) { me.put("p", old0.optLong("p")); if (old0.optLong("d") > 0) me.put("d", old0.optLong("d")); }
+                else { me.put("p", pos); if (dur != C.TIME_UNSET && dur > 0) me.put("d", dur); }
+                me.put("w", System.currentTimeMillis());
+            }
             JSONArray old = new JSONArray(prefs.getString(key, "[]")), neu = new JSONArray();
             neu.put(me);
             for (int i = 0; i < old.length() && neu.length() < 30; i++)
@@ -578,8 +632,14 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     static String describe(PlaybackException e) {
         Throwable t = e.getCause();
-        if (t instanceof HttpDataSource.InvalidResponseCodeException)
-            return "El servidor respondió " + ((HttpDataSource.InvalidResponseCodeException) t).responseCode;
+        if (t instanceof HttpDataSource.InvalidResponseCodeException) {
+            HttpDataSource.InvalidResponseCodeException x = (HttpDataSource.InvalidResponseCodeException) t;
+            java.util.List<String> sv = x.headerFields == null ? null : x.headerFields.get("server");
+            if (sv == null && x.headerFields != null) sv = x.headerFields.get("Server");
+            if (x.responseCode == 403 && sv != null && sv.toString().toLowerCase(Locale.ROOT).contains("cloudflare"))
+                return "El sitio protege el video con Cloudflare: solo se ve en su página, en un navegador";
+            return "El servidor respondió " + x.responseCode;
+        }
         switch (e.errorCode) {
             case PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW: return "Se quedó atrás del directo";
             case PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED: return "Sin conexión";
@@ -996,9 +1056,12 @@ public class PlayerActivity extends Activity implements Player.Listener {
         final String ferr = err; final int n = count;
         h.post(() -> {
             if (s != session) return;
+            if (ferr != null) {   // 4.3: no era una lista: era el video con un tropiezo. Reintentar sin borrar la cola
+                if (player != null) { recover("El video no respondió bien"); return; }
+                stopPlayback(false); showHome(); toast(ferr); return;
+            }
             stopPlayback(false);
             queue.clear(); saveQueue();
-            if (ferr != null) { showHome(); toast(ferr); return; }
             listUrl = null; loadedUrl = null;
             showBrowser(u);
             toast("Lista guardada: " + n + " canales");

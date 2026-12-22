@@ -14,9 +14,9 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "3.9.0";
+    static final String VERSION = "3.10.0";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
-    static final int PROTO = 19;
+    static final int PROTO = 20;
     final Store store;
     final Twitch twitch;
     final Kick kick;
@@ -1140,7 +1140,7 @@ final class Core {
      */
     static final java.util.Set<String> PUENTE_OK = new java.util.HashSet<>(java.util.Arrays.asList(
             "state", "open", "open_kick", "open_url", "open_app", "apps", "search", "pluto_find", "key", "tv_on", "tv_off", "tv_volume",
-            "media_volume", "brightness", "toggle", "resume_auto", "shot", "tmplayer", "vol_pasos"));
+            "media_volume", "brightness", "toggle", "resume_auto", "shot", "tmplayer", "vol_pasos", "player"));
 
     /**
      * 3.5: lo único que entra por el Puente directo (docs/PUENTE-DIRECTO.md): solo comandos, sin teclas ni capturas.
@@ -1148,7 +1148,22 @@ final class Core {
      */
     static final java.util.Set<String> PUENTE_DIRECTO_OK = new java.util.HashSet<>(java.util.Arrays.asList(
             "state", "open", "open_kick", "open_url", "open_app", "apps", "search", "pluto_find", "tv_on", "tv_off", "tv_volume",
-            "media_volume", "brightness", "toggle", "resume_auto", "tmplayer", "vol_pasos"));
+            "media_volume", "brightness", "toggle", "resume_auto", "tmplayer", "vol_pasos", "player"));
+    static final String PLAYER_PKG = "com.mochi.player";
+    static boolean playerAbre(String name, JSONObject a) {
+        return name.equals("player") && ("poner".equals(a.optString("accion")) || "seguir".equals(a.optString("accion")));
+    }
+    /** Pregunta a Mochi Player 4.3+ por su puerta de IA (permiso DUMP: solo el shell). q ya viene validado. */
+    static JSONObject playerPedir(String metodo, String q) throws Exception {
+        Shell.Result r = Shell.run("content call --uri content://com.mochi.player.puente --method " + metodo
+                + (q.isEmpty() ? "" : " --arg '" + q + "'"), 20);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("b64=([A-Za-z0-9+/=]+)").matcher(r.text());
+        if (!m.find()) throw new IllegalStateException("Falta Mochi Player 4.3 o más nueva en esta tele");
+        JSONObject j = new JSONObject(new String(android.util.Base64.decode(m.group(1), 0), "UTF-8"));
+        if (j.has("error")) throw new IllegalStateException(j.optString("error"));
+        return j;
+    }
+
     JSONObject actionDirecto(String name, JSONObject a) throws Exception {
         if (!store.cfg.optBoolean("claude", true)) throw new SecurityException("Mochi TV no deja que Claude maneje esta tele");
         if (!puente.permitido()) throw new SecurityException("Sin permiso vigente de Mochi TV");
@@ -1165,6 +1180,8 @@ final class Core {
             throw new SecurityException("Twitch no está permitida para Claude (se cambia en Mochi TV)");
         if (name.equals("tmplayer") && !puente.appPermitida(TMPlayerHome.PKG))
             throw new SecurityException("TMPlayer no está permitida para Claude (se cambia en Mochi TV)");
+        if (name.equals("player") && !puente.appPermitida(PLAYER_PKG))
+            throw new SecurityException("Mochi Player no está permitida para Claude (se cambia en Mochi TV)");
         if (name.equals("open_kick") && !puente.appPermitida(device.kickPkg()))
             throw new SecurityException("Kick no está permitida para Claude (se cambia en Mochi TV)");
         if (name.equals("open_url")) {
@@ -1180,7 +1197,7 @@ final class Core {
             if (pkg == null) throw new IllegalArgumentException("Ninguna app de la tele abre ese enlace");
             if (!puente.appPermitida(pkg)) throw new SecurityException("Ese enlace se abre en " + pkg + ", que no está permitida para Claude (se cambia en Mochi TV)");
         }
-        if (name.startsWith("open") || (name.equals("tmplayer") && !"lista".equals(a.optString("accion")))) {   // 3.6.1: Device.sensitiveScreen revisa el foco, lo reanudado y los avisos abiertos
+        if (name.startsWith("open") || (name.equals("tmplayer") && !"lista".equals(a.optString("accion"))) || playerAbre(name, a)) {   // 3.6.1: Device.sensitiveScreen revisa el foco, lo reanudado y los avisos abiertos
             String delicada = device.sensitiveScreen();
             if (delicada != null) throw new SecurityException(delicada);
         }
@@ -1207,7 +1224,7 @@ final class Core {
                     throw new SecurityException("Mochi Puente no puede abrir esa app");
             }
             // 3.7: por el camino del celular también se respeta la pantalla delicada
-            if (name.startsWith("open") || (name.equals("tmplayer") && !"lista".equals(a.optString("accion", "lista")))) {
+            if (name.startsWith("open") || (name.equals("tmplayer") && !"lista".equals(a.optString("accion", "lista"))) || playerAbre(name, a)) {
                 String delicada = device.sensitiveScreen();
                 if (delicada != null) throw new SecurityException(delicada);
             }
@@ -1337,6 +1354,32 @@ final class Core {
                 }
                 Shell.run(teclasVolumen(n > 0 ? 24 : 25, Math.abs(n)), 30);
                 return new JSONObject().put("message", (n > 0 ? "🔊 Subí " : "🔉 Bajé ") + Math.abs(n) + " puntos el volumen");
+            }
+            case "player": {   // 3.10: Mochi Player por comandos (canales y «seguir viendo» por id opaco; nunca enlaces)
+                if (!device.installed(PLAYER_PKG)) throw new IllegalStateException("Mochi Player no está instalada en esta tele");
+                String acc = a.optString("accion", "canales");
+                if (acc.equals("canales")) {
+                    String q = a.optString("buscar", "").trim();
+                    if (q.length() > 40 || !q.matches("[\\p{L}\\p{N} .&+-]*")) throw new IllegalArgumentException("buscar: hasta 40 letras o números");
+                    return playerPedir("canales", q);
+                }
+                if (acc.equals("recientes")) return playerPedir("recientes", "");
+                String id;
+                if (acc.equals("poner")) {
+                    id = a.optString("id");
+                    if (!id.matches("[cr][0-9a-f]{16}")) throw new IllegalArgumentException("Id inválido (sale de canales o recientes)");
+                } else if (acc.equals("seguir")) {
+                    org.json.JSONArray r = playerPedir("recientes", "").optJSONArray("recientes");
+                    if (r == null || r.length() == 0) throw new IllegalStateException("Mochi Player no tiene nada en «Seguir viendo»");
+                    id = r.getJSONObject(0).optString("id");
+                    if (!id.matches("[cr][0-9a-f]{16}")) throw new IllegalStateException("Respuesta rara de Mochi Player");
+                } else throw new IllegalArgumentException("accion: canales, recientes, poner o seguir");
+                pauseForManualUse();
+                peers.clearMine();
+                synchronized (device.lock) { device.wake(); }
+                Shell.Result r = Shell.run("am start -n " + PLAYER_PKG + "/.PlayerActivity --es puente_id " + id, 15);
+                if (!r.ok() || r.text().matches("(?s).*(^|\\n)Error.*")) throw new IllegalStateException("Android no aceptó abrir Mochi Player");
+                return new JSONObject().put("message", "▶️ Poniendo en Mochi Player");
             }
             case "tmplayer": {   // 3.7: TMPlayer por comandos (tarjetas de la pantalla de inicio)
                 if (!device.installed(TMPlayerHome.PKG)) throw new IllegalStateException("TMPlayer no está instalada en esta tele");
