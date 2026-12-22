@@ -3173,25 +3173,24 @@ public class PlayerActivity extends Activity implements Player.Listener {
         backdrop = new Backdrop(this);
         hr.addView(backdrop, new FrameLayout.LayoutParams(-1, -1));
 
-        // contenido (a la derecha de la barra)
+        // contenido: a todo el ancho (lo que corre hacia la izquierda sale por el borde de la pantalla, detrás de la barra).
+        // OJO: tiene que recortar a sus hijos. Con setClipChildren(false) las filas se dibujaban también por encima del
+        // borde de homeScroll, enteras, y el difuminado empezaba recién en ese borde: esa era la franja oscura de la tele.
         FrameLayout content = new FrameLayout(this);
-        content.setClipChildren(false);
         homeScroll = new AlignScroll(this);
         homeScroll.setFillViewport(true);
         homeScroll.setVerticalScrollBarEnabled(false);
-        // recorta lo que sube: nada de las filas se dibuja sobre la cabecera (título, hora)
-        homeScroll.setClipChildren(true);
         homeScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        // las filas se desvanecen al pasar bajo la cabecera (borde transparente: el fondo sigue viéndose)
+        // las filas se desvanecen al pasar bajo la cabecera (borde transparente: el fondo sigue viéndose) y ahí terminan
         homeScroll.setVerticalFadingEdgeEnabled(true);
-        homeScroll.setFadingEdgeLength(dp(28));
+        homeScroll.setFadingEdgeLength(dp(Ui.FADE_EDGE));
         homeScroll.setOnScrollChangeListener((v, x, y, ox, oy) -> {
             backdrop.setScrolled(y);
             if (movil) { float al = Math.max(0f, 1f - y / (float) dp(44)); pageTitle.setAlpha(al); pageTitle.setTranslationY(-y * 0.5f); if (engranaje != null) { engranaje.setAlpha(al); engranaje.setVisibility(al < 0.05f ? View.INVISIBLE : View.VISIBLE); } }
         });
         homeRows = new LinearLayout(this);
         homeRows.setOrientation(LinearLayout.VERTICAL);
-        homeRows.setPadding(dp(Ui.XL), dp(TOP_PAD), dp(Ui.SAFE_H), dp(Ui.SAFE_V + 40));
+        homeRows.setPadding(dp(Ui.RAIL + Ui.XL), dp(TOP_PAD), dp(Ui.SAFE_H), dp(Ui.SAFE_V + 40));
         homeRows.setClipChildren(false); homeRows.setClipToPadding(false);
         homeScroll.addView(homeRows);
         homeScroll.inset = dp(TOP_PAD);
@@ -3203,7 +3202,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         pageTitle = label("Inicio", movil ? 30 : Ui.HEADLINE, TEXT);
         pageTitle.setTypeface(monoB); pageTitle.setIncludeFontPadding(false); pageTitle.setLetterSpacing(-0.04f);
         FrameLayout.LayoutParams pt = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
-        pt.setMargins(dp(Ui.XL + 4), dp(Ui.SAFE_V), 0, 0);
+        pt.setMargins(dp(Ui.RAIL + Ui.XL + 4), dp(Ui.SAFE_V), 0, 0);
         content.addView(pageTitle, pt);
         // sin título de sección: la barra lateral ya marca dónde estás
         pageTitle.setVisibility(View.GONE);
@@ -3221,9 +3220,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         hp.setMargins(0, dp(Ui.SAFE_V - 2), dp(Ui.SAFE_H), 0);
         homeCard = head;
         content.addView(head, hp);
-        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(-1, -1);
-        clp.leftMargin = dp(Ui.RAIL);
-        hr.addView(content, clp);
+        hr.addView(content, new FrameLayout.LayoutParams(-1, -1));
 
         // barra lateral: una píldora de vidrio flotante, centrada, solo con íconos
         rail = new LinearLayout(this);

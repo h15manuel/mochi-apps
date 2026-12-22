@@ -67,6 +67,8 @@ final class Ui {
     static final int R_S = 8, R_M = 12, R_L = 16, R_XL = 28, R_FULL = 100;
     /** Espacio que deja a la izquierda la barra lateral (píldora flotante de 54 dp + márgenes). */
     static final int RAIL = 84;
+    /** Alto del borde donde se desvanece lo que se desplaza (nunca un corte a plomo). */
+    static final int FADE_EDGE = 28;
 
     // ---------------------------------------------------------------- movimiento
 
