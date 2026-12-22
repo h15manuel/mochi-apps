@@ -244,6 +244,8 @@ public final class EmbedActivity extends Activity {
 
     /** La página propia: el iframe con el embed y el puente de postMessage (solo órdenes y eventos del reproductor). */
     void loadHost() {
+        if (posSec > 5 && !termino) resumeAt = posSec;   // si aún no partía, vale la posición que ya se traía
+        posSec = 0; termino = false;
         cortes.reiniciar();
         partioCarga = false; avisoNoParte = false; desdeError = false;
         if (errorBox.getVisibility() == View.VISIBLE) { errorBox.setVisibility(View.GONE); web.requestFocus(); }
@@ -307,8 +309,8 @@ public final class EmbedActivity extends Activity {
                 h.removeCallbacks(hideInfo); h.postDelayed(hideInfo, 3000);
                 break;
             case "pause": playing = false; showInfo(0); break;
-            case "ended": playing = false; break;
-            case "time": double nt = num(info, posSec); if (nt > posSec + 0.05) avanza(); posSec = nt; break;
+            case "ended": playing = false; termino = true; resumeAt = 0; break;
+            case "time": double nt = num(info, posSec); if (nt > posSec + 0.05) avanza(); posSec = nt; retomar(); break;
             case "duration": durSec = num(info, durSec); break;
             case "seek": posSec = num(info, posSec); cortes.salto(); break;
             case "volume": vol = num(info, vol); break;
@@ -395,6 +397,17 @@ public final class EmbedActivity extends Activity {
 
     final Cortes cortes = new Cortes();
     boolean monitor, partioCarga, avisoNoParte;
+
+    /** Dónde ibas antes de recargar (otro servidor, subtítulos, reintentar): el sitio no siempre lo retoma solo. */
+    double resumeAt;
+    boolean termino;   // pudo pasar solo al capítulo siguiente: esa posición ya no sirve
+
+    void retomar() {
+        if (resumeAt <= 5 || posSec <= 0) return;
+        double r = resumeAt;
+        resumeAt = 0;
+        if (Math.abs(posSec - r) > 5 && command("seek", r)) { cortes.salto(); posSec = r; }
+    }
 
     /** El video avanza: si estaba el aviso de «no partió», sobra. */
     void avanza() {
@@ -491,7 +504,7 @@ public final class EmbedActivity extends Activity {
         String nu = b.build().toString();
         if (!BingeApi.isOwn(Uri.parse(nu))) return;
         url = nu;
-        serverNow = null; playing = false; posSec = 0;
+        serverNow = null; playing = false;
         flash("Cambiando: " + (subs ? "con" : "sin") + " subtítulos · " + BingeApi.prefName(servers));
         loadHost();
     }
