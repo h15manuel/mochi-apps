@@ -76,7 +76,7 @@ final class CineScreen {
         top.setPadding(0, a.dp(14), 0, 0);
         poster = new ImageView(a);
         poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        poster.setBackground(a.box(PlayerActivity.SURFACE, 22));
+        poster.setBackground(a.box(PlayerActivity.SURFACE, Ui.R_CARD));
         poster.setClipToOutline(true);
         poster.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(a.dp(170), a.dp(255));

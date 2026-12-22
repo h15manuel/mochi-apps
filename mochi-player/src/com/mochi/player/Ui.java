@@ -65,6 +65,8 @@ final class Ui {
     /** Área segura de la tele: 5 % del ancho (≈48 dp) y del alto (≈27 dp) en 16:9. */
     static final int SAFE_H = 48, SAFE_V = 27;
     static final int R_S = 8, R_M = 12, R_L = 16, R_XL = 28, R_FULL = 100;
+    /** Carátulas, miniaturas y tarjetas: el mismo radio en todas las pantallas. */
+    static final int R_CARD = 16;
     /** Espacio que deja a la izquierda la barra lateral (píldora flotante de 54 dp + márgenes). */
     static final int RAIL = 84;
     /** Alto del borde donde se desvanece lo que se desplaza (nunca un corte a plomo). */
@@ -161,6 +163,40 @@ final class Ui {
             });
             an[0].start();
         });
+    }
+
+    // ---------------------------------------------------------------- listas y grillas que se desplazan
+
+    /**
+     * Grilla que se desplaza bajo una cabecera: lo que sube se desvanece en su borde y no se dibuja más arriba, aunque
+     * sus contenedores no recorten (los botones de al lado crecen con el foco). A los costados deja aire para el anillo.
+     * negro: el fondo es negro parejo (se pinta un degradado, sin capas); si detrás hay una imagen, borde transparente.
+     */
+    static void grilla(final android.widget.AbsListView g, boolean negro) {
+        g.setVerticalFadingEdgeEnabled(true); g.setFadingEdgeLength(dp(FADE_EDGE));
+        g.setCacheColorHint(negro ? BG : 0);   // con color, Android pinta el borde de ese color; con 0, lo hace transparente
+        g.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (v.getClipBounds() == null || r - l != or - ol || b - t != ob - ot) v.setClipBounds(new Rect(-dp(XL), 0, r - l + dp(XL), b - t));
+        });
+    }
+
+    /** Aro de lo elegido en una grilla. radio: el de la forma que rodea (carátula sin caja: R_CARD + el relleno). */
+    static GradientDrawable aro(float radio) {
+        GradientDrawable g = box(0, radio);
+        g.setStroke(dp(2.5f), INVERSE_SURFACE);
+        return g;
+    }
+
+    /**
+     * Lista de opciones dentro de una ventana o panel: se desvanece en los bordes, no pasa sobre el título, y la fila
+     * elegida puede crecer sin que se le corten los costados. El padre de sv tiene que recortar (lo normal).
+     */
+    static void opciones(android.widget.ScrollView sv, android.widget.LinearLayout lista) {
+        sv.setVerticalScrollBarEnabled(false); sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        sv.setVerticalFadingEdgeEnabled(true); sv.setFadingEdgeLength(dp(XL));
+        lista.setOrientation(android.widget.LinearLayout.VERTICAL);
+        lista.setPadding(dp(XS + 1), dp(2), dp(XS + 1), dp(2));
+        lista.setClipChildren(false); lista.setClipToPadding(false);
     }
 
     /** Ícono a la izquierda de un texto (botones con ícono + etiqueta). */

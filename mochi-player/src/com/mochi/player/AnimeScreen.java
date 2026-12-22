@@ -79,7 +79,8 @@ final class AnimeScreen {
         grilla.setNumColumns(a.movil ? 2 : 5); grilla.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
         grilla.setHorizontalSpacing(a.dp(a.movil ? 12 : 14)); grilla.setVerticalSpacing(a.dp(14));
         grilla.setVerticalScrollBarEnabled(false); grilla.setClipToPadding(false);
-        GradientDrawable aro = new GradientDrawable(); aro.setColor(0); aro.setCornerRadius(a.dp(14)); aro.setStroke(a.dp(2.5f), PlayerActivity.FOCUS);
+        Ui.grilla(grilla, false);
+        GradientDrawable aro = Ui.aro(Ui.R_CARD + 6);
         if (a.movil) grilla.setSelector(new android.graphics.drawable.ColorDrawable(0)); else grilla.setSelector(aro);
         grilla.setDrawSelectorOnTop(true);
         if (!a.movil) { aro.setAlpha(0); grilla.setOnFocusChangeListener((v, f) -> { aro.setAlpha(f ? 255 : 0); grilla.invalidate(); }); }   // el aro solo con el foco adentro
@@ -259,16 +260,16 @@ final class AnimeScreen {
             Object[] t;
             if (v == null) {
                 LinearLayout c = new LinearLayout(a); c.setOrientation(LinearLayout.VERTICAL);
-                if (!a.movil) c.setPadding(a.dp(5), a.dp(5), a.dp(5), a.dp(7));
-                FrameLayout pic = new FrameLayout(a); pic.setBackground(a.box(PlayerActivity.SURFACE, 12)); pic.setClipToOutline(true);
+                if (!a.movil) c.setPadding(a.dp(6), a.dp(6), a.dp(6), a.dp(8));
+                FrameLayout pic = new FrameLayout(a); pic.setBackground(a.box(PlayerActivity.SURFACE, Ui.R_CARD)); pic.setClipToOutline(true);
                 ImageView iv = new ImageView(a); iv.setScaleType(ImageView.ScaleType.CENTER_CROP); iv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 pic.addView(iv, new FrameLayout.LayoutParams(-1, -1));
                 View sombra = new View(a); sombra.setBackgroundColor(0x99000000); pic.addView(sombra, new FrameLayout.LayoutParams(-1, -1));
                 View riel = new View(a); riel.setBackgroundColor(0x66FFFFFF); pic.addView(riel, new FrameLayout.LayoutParams(-1, a.dp(4), Gravity.BOTTOM));
                 View av = new View(a); av.setBackgroundColor(PlayerActivity.ACCENT); av.setPivotX(0); pic.addView(av, new FrameLayout.LayoutParams(-1, a.dp(4), Gravity.BOTTOM));
                 c.addView(pic, new LinearLayout.LayoutParams(-1, a.dp(a.movil ? 94 : 92)));
-                TextView n = a.label("", 14, PlayerActivity.TEXT); n.setTypeface(a.monoB); n.setSingleLine(true); n.setPadding(a.dp(2), a.dp(6), 0, 0); c.addView(n);
-                TextView s = a.label("", 12, PlayerActivity.SUB); s.setSingleLine(true); s.setPadding(a.dp(2), a.dp(1), 0, 0); c.addView(s);
+                TextView n = a.label("", Ui.LABEL, PlayerActivity.TEXT); n.setTypeface(a.monoB); n.setSingleLine(true); n.setPadding(a.dp(2), a.dp(6), 0, 0); c.addView(n);
+                TextView s = a.label("", Ui.CAPTION, PlayerActivity.SUB); s.setSingleLine(true); s.setPadding(a.dp(2), a.dp(1), 0, 0); c.addView(s);
                 c.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1, -2));
                 t = new Object[] { iv, sombra, riel, av, n, s }; c.setTag(t); v = c;
             } else t = (Object[]) v.getTag();

@@ -192,9 +192,8 @@ final class CatalogScreen {
         grid.setVerticalScrollBarEnabled(false);
         grid.setClipToPadding(false);
         grid.setPadding(a.dp(4), a.dp(6), a.dp(4), a.dp(40));
-        GradientDrawable ring = new GradientDrawable();
-        ring.setColor(0); ring.setCornerRadius(a.dp(16)); ring.setStroke(a.dp(2.5f), PlayerActivity.FOCUS);
-        grid.setSelector(ring);
+        Ui.grilla(grid, true);
+        grid.setSelector(Ui.aro(Ui.R_CARD + 6));
         grid.setDrawSelectorOnTop(true);
         adapter = new TitleAdapter();
         grid.setAdapter(adapter);
@@ -238,7 +237,7 @@ final class CatalogScreen {
         head.setClipChildren(false);
         dPoster = new ImageView(a);
         dPoster.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        dPoster.setBackground(a.box(PlayerActivity.SURFACE, 16));
+        dPoster.setBackground(a.box(PlayerActivity.SURFACE, Ui.R_CARD));
         dPoster.setClipToOutline(true);
         dPoster.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         dPoster.setVisibility(View.GONE);   // la imagen de fondo ya muestra la película; la carátula queda de respaldo
@@ -351,9 +350,8 @@ final class CatalogScreen {
         episodes.setVerticalScrollBarEnabled(false);
         episodes.setClipToPadding(false);
         episodes.setPadding(a.dp(4), a.dp(4), a.dp(4), a.dp(30));
-        GradientDrawable ring = new GradientDrawable();
-        ring.setColor(0); ring.setCornerRadius(a.dp(16)); ring.setStroke(a.dp(2.5f), PlayerActivity.FOCUS);
-        episodes.setSelector(ring);
+        Ui.grilla(episodes, false);
+        episodes.setSelector(Ui.aro(Ui.R_CARD + 6));
         episodes.setDrawSelectorOnTop(true);
         epAdapter = new EpAdapter();
         episodes.setAdapter(epAdapter);
@@ -394,7 +392,7 @@ final class CatalogScreen {
                 c.setOrientation(LinearLayout.VERTICAL);
                 c.setPadding(a.dp(6), a.dp(6), a.dp(6), a.dp(8));
                 FrameLayout pic = new FrameLayout(a);
-                pic.setBackground(a.box(PlayerActivity.SURFACE, 12));
+                pic.setBackground(a.box(PlayerActivity.SURFACE, Ui.R_CARD));
                 pic.setClipToOutline(true);
                 ImageView iv = new ImageView(a);
                 iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -442,11 +440,10 @@ final class CatalogScreen {
                 LinearLayout c = new LinearLayout(a);
                 c.setOrientation(LinearLayout.VERTICAL);
                 c.setPadding(a.dp(6), a.dp(6), a.dp(6), a.dp(8));
-                c.setBackground(a.box(PlayerActivity.CARD, 16));
                 t = new PlayerActivity.Tile();
                 t.iv = new ImageView(a);
                 t.iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                t.iv.setBackground(a.box(PlayerActivity.SURFACE, 12));
+                t.iv.setBackground(a.box(PlayerActivity.SURFACE, Ui.R_CARD));   // sin caja, como las del Inicio
                 t.iv.setClipToOutline(true);
                 t.iv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 c.addView(t.iv, new LinearLayout.LayoutParams(-1, a.dp(a.movil ? 156 : 190)));
