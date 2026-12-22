@@ -443,7 +443,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (t == null || t.isEmpty()) title = videoName(u, title);
         }
         titleView.setText(title);
-        if (movil) Movil.modoVideo(this, true);
+        if (movil) { Movil.modoVideo(this, true); tactil.taparse(false); }
         // 5.0: páginas que sabemos leer: el video se ve aquí, no en el navegador
         final FuenteWeb fw = "no".equals(prefs.getString("extraer", "auto")) ? null : FuenteWeb.de(u);
         if (fw != null) { abrirFuente(fw, u, t == null || t.isEmpty(), s, leido); return; }
@@ -717,6 +717,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 boolean sinDato = dur == C.TIME_UNSET || resumePos > 0;   // falló o salió antes de llegar a donde quedó
                 if (sinDato && old0 != null && old0.optLong("p") > 0) { me.put("p", old0.optLong("p")); if (old0.optLong("d") > 0) me.put("d", old0.optLong("d")); }
                 else { me.put("p", pos); if (dur != C.TIME_UNSET && dur > 0) me.put("d", dur); }
+                if (pos == 0 && dur != C.TIME_UNSET && dur > 0) me.put("fin", player.getPlaybackState() == Player.STATE_ENDED || player.getCurrentPosition() > dur - 30000);
                 me.put("w", System.currentTimeMillis());
             }
             String serie = null;   // 5.0: de una serie del sitio queda una sola tarjeta; al terminar un capítulo, la del siguiente
@@ -726,7 +727,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 if (fin && webVideo.siguiente != null) {
                     double sig = -1;
                     for (double d : webVideo.capitulos) if (d > webVideo.numero && (sig < 0 || d < sig)) sig = d;
-                    me = new JSONObject().put("u", webVideo.siguiente).put("t", (webVideo.serie == null ? "" : webVideo.serie + " · ") + FuenteWeb.numero(sig)).put("p", 0).put("w", System.currentTimeMillis());
+                    me = new JSONObject().put("u", webVideo.siguiente).put("t", (webVideo.serie == null ? "" : webVideo.serie + " · ") + FuenteWeb.numero(sig)).put("p", 0).put("sig", true).put("w", System.currentTimeMillis());
                 }
             }
             JSONArray old = new JSONArray(prefs.getString(key, "[]")), neu = new JSONArray();
@@ -1624,7 +1625,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 t.sub = label("", movil ? 11 : 10, SUB);
                 t.sub.setSingleLine(true); t.sub.setEllipsize(TextUtils.TruncateAt.END); t.sub.setGravity(Gravity.CENTER);
                 c.addView(t.sub, new LinearLayout.LayoutParams(-1, -2));
-                c.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1, dp(88)));
+                c.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1, dp(movil ? 98 : 88)));
                 c.setTag(t);
                 v = c;
             } else t = (Tile) v.getTag();
@@ -1755,9 +1756,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
     /** Celular: los grupos no caben al costado, van en un botón que abre la lista. */
     void canalesMovil() {
         if (grupoBtn == null) {
-            grupoBtn = button(Ui.Icon.FOLDER, "Todos", () -> {
+            grupoBtn = button(null, "Todos", () -> {
                 List<Item> it = new ArrayList<>();
-                for (int i = 0; i < groupNames.size(); i++) { final int ix = i; it.add(new Item(groupNames.get(i), i == groupSel, () -> pickGroup(ix))); }
+                for (int i = 0; i < groupRows.items.size(); i++) { final int ix = i; it.add(new Item(groupRows.items.get(i), i == groupSel, () -> pickGroup(ix))); }
                 sheet("Grupos", it);
             });
             browserTools.removeView(deadBtn);
@@ -1815,7 +1816,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         String checking = Checker.running != null ? " · revisando señal…" : unchecked ? " · señal sin revisar" : "";
         browserSub.setText((q.isEmpty() ? "" : out.size() + " encontrados · ") + (total - deadAll) + " de " + total + " canales con señal" + checking);
         deadBtn.setText(showDead ? "Esconder sin señal" : "Ver sin señal (" + deadAll + ")");
-        if (grupoBtn != null && groupSel < groupNames.size()) grupoBtn.setText(groupNames.get(groupSel));
+        if (grupoBtn != null && groupSel < groupNames.size()) grupoBtn.setText(groupSel < groupRows.items.size() ? groupRows.items.get(groupSel) : "Todos");
         deadBtn.setVisibility(deadAll > 0 ? View.VISIBLE : View.GONE);
     }
 
@@ -1844,6 +1845,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         browserTitle.setText(bCol != null ? (FAV.equals(bCol) ? "★ Favoritos" : "📁 " + bCol) : listName(bList));
         browserSub.setText("Cargando canales…");
         browser.setVisibility(View.VISIBLE);
+        if (movil) { Movil.modoVideo(this, false); if (tactil != null) tactil.taparse(true); }
         airiBusy = false; airiHold = Long.MAX_VALUE / 2; updateAiri();
         final String wantL = bList, wantC = bCol;
         ensureLists(() -> {
@@ -1893,7 +1895,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     void closeBrowser() {
         ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(searchBox.getWindowToken(), 0);
         browser.setVisibility(View.GONE);
-        if (url == null) showHome(); else updateAiri();
+        if (url == null) showHome(); else { if (movil) { Movil.modoVideo(this, true); tactil.taparse(false); } updateAiri(); }
     }
 
     void playChannel(int i) {
@@ -3537,7 +3539,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
         final String u = o.optString("u");
         long p = o.optLong("p", 0), d = o.optLong("d", 0);
         final String name = videoName(u, o.optString("t", ""));
-        String sub = p > 0 ? "Seguir desde " + time(p) + (d > 0 ? " de " + time(d) : "") : d > 0 ? "Completo · " + time(d) : "Ver otra vez";
+        String sub = p > 0 ? "Seguir desde " + time(p) + (d > 0 ? " de " + time(d) : "") : o.optBoolean("sig") ? "Siguiente capítulo"
+                : d > 0 ? (o.optBoolean("fin", true) ? "Completo · " : "Desde el comienzo · ") + time(d) : "Ver otra vez";
         return card(row, dp(176), dp(98), shot(u), null, "▶", name, sub, p > 0 ? ACCENT : SUB, d > 0 && p > 0 ? p / (float) d : 0,
                 () -> openRecent(o), () -> videoSheet(o),
                 name + (p > 0 ? "\nTe quedaste en " + time(p) + ". OK para seguir." : "\nMantén OK para más opciones"));

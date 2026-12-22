@@ -234,6 +234,9 @@ final class Tactil {
         return t;
     }
 
+    /** Con la lista de canales encima, los avisos y la carga no se dibujan sobre ella. */
+    void taparse(boolean si) { avisos.setVisibility(si ? View.GONE : View.VISIBLE); if (si) carga.setVisibility(View.GONE); else if (cargando) carga.setVisibility(View.VISIBLE); }
+
     /** Lo que tapan la cámara y las barras del sistema, para que nada quede debajo. */
     void bordes(int l, int t, int r, int b) {
         mL = l; mT = t; mR = r; mB = b;

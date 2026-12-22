@@ -1,4 +1,38 @@
-# Mochi Player — reproductor de streams para la tele (com.mochi.player)
+# Mochi Player — reproductor de streams para la tele y el celular (com.mochi.player)
+
+> **5.0 (22/12/2026) — anime en nuestro reproductor, y también en el celular (mismo APK):**
+> - **AnimeAV1 ya no se ve en el navegador**: lo decodifica ExoPlayer, con reanudar, historial, descarga completa, reconexión y
+>   monitor. El sitio entrega los trozos solo a un navegador, así que `PuenteWeb` los baja con un WebView sin ventana (una página
+>   propia y vacía en ese sitio, sin navegar, sin copiar cookies ni fingir ser otro) y se los pasa al reproductor. Si algo falla:
+>   dos reintentos → el otro audio → el navegador de Mochi en el mismo punto. Nunca en círculos.
+> - El video viene en **AV1**: la TCL lo trae por hardware y el A55 por software. Un equipo sin AV1 pasa solo al navegador.
+> - **Doblado / subtitulado** en Idioma, en el mismo punto y recordado. **Capítulos** del sitio (Lista), anterior y siguiente,
+>   **Saltar opening** (+85 s), el siguiente parte solo y ya viene preparado; tras 3 sin tocar nada pregunta «¿Sigues ahí?».
+> - «Seguir viendo» guarda una tarjeta por serie; al terminar un capítulo queda la del siguiente.
+> - **Capítulos nuevos** de AnimeAV1 en Inicio. **Fuente automática** (lo normal): anime japonés en AnimeAV1, lo demás en BingeAPI.
+> - **En el celular** (`Movil`, `Tactil`, `Sesion`): portada de pie con barra abajo, ajustes en el engranaje, ventana flotante,
+>   botones de los audífonos y pausa si llaman. Gestos: un toque, controles · dos toques a un lado, ±10 s (y suma) · al centro,
+>   pausa · mantener, 2× · a lo ancho, buscar · a lo alto, brillo (izquierda) o volumen (derecha) · pellizcar, llenar.
+>   Los gestos siguen a TMPlayer (GPL-3.0; solo la idea, el código es propio). En la tele nada de esto existe.
+> - Arreglos: volver del standby retoma el video (antes nunca lo hacía) y se guarda por dónde vas cada 20 s.
+>
+> **Sumar otro sitio:** una clase que extienda `FuenteWeb` (reconocer el enlace, leer la página, nombres de audio, otros capítulos)
+> y agregarla a `FuenteWeb.TODAS`. El reproductor no cambia.
+>
+> **IA en el celular (MCP, vía Mochi Puente 1.10):** `ProveedorIA` (`content://com.mochi.player.ia`, permiso de firma + paquete),
+> apagado hasta activar Ajustes › «Permitir que la IA controle esta app». Nunca entrega enlaces: solo nombres e ids.
+>
+> | Herramienta | Qué hace |
+> |---|---|
+> | `player_estado` | qué se ve, minuto, audio |
+> | `player_ver_anime` | último capítulo o uno exacto; si hay duda de temporada, no abre y lista |
+> | `player_buscar_anime`, `player_anime_nuevo` | buscar sin abrir; lo recién salido |
+> | `player_canales`, `player_ver_canal` | canales IPTV por nombre |
+> | `player_seguir` | lo último que veías, o algo del historial |
+> | `player_control` | pausa, seguir, siguiente, anterior, adelantar, retroceder, ir_a, doblado, subtitulado |
+> | `player_cartelera` | Muvix Talca |
+>
+> **Pruebas:** cambiar algo en `qa/` en una rama corre `mochi-player-emulador.yml` (teléfono y Android TV 11) y deja capturas.
 
 > **4.6 (22/12/2026) — AnimeAV1 en el catálogo, y sin PlayLatin:**
 > - **AnimeAV1 es fuente del catálogo** junto a BingeAPI (Fuente → AnimeAV1): solo anime japonés, subtitulado. Ubica el capítulo por su fecha
