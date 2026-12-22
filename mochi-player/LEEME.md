@@ -342,6 +342,21 @@ Rediseño integral para Google TV con Material 3 Expressive (tema oscuro), sin q
 - **Celular:** no flota. Va dentro del contenido, chica: en la pantalla de carga, en una línea del Inicio y en los vacíos.
 - **MCP:** Airi no tiene herramientas propias para la IA; su modo y su look se eligen en la app.
 
+## Diseño
+La norma es `Ui.java`: colores, letras, espacios, radios, foco y movimiento salen de ahí. Reglas:
+1. **Nada se corta a plomo.** Lo que se desplaza se desvanece en 28 dp (`Ui.FADE_EDGE`) y termina bajo la cabecera; de lado, sale por
+   el borde de la pantalla. El padre de algo que se desplaza tiene que recortar; si no puede, `Ui.grilla`. Ventanas: `Ui.opciones`.
+2. **Letra por función:** `Ui.pagina` (título de pantalla), `Ui.ficha` (nombre en una ficha), `Ui.fila` (título de fila o bloque);
+   tarjetas: nombre `LABEL` y dato `CAPTION`; lo demás `BODY`.
+3. **Radios:** carátulas, miniaturas y tarjetas `R_CARD`; ventanas y paneles `R_XL`; botones, campos y chips sobre el video, píldora.
+4. **Un solo foco:** anillo blanco en imágenes (`Ring`, `Ui.aro`), relleno blanco con letra negra en botones y filas, borde en campos.
+5. **Botones** 44 dp en la tele y 48 en el celular, separados por 8; la acción principal va primera y más clara. Campos: `Ui.campo`.
+6. **Celeste** solo para lo actual (progreso, elegido) y los íconos; texto secundario gris, y `ON_IMAGE` si va sobre una imagen.
+7. **Resultados y capítulos** sin caja: la imagen y su nombre debajo. Caja solo en los canales, que son logotipos sueltos.
+8. **Vacíos y errores:** ícono dibujado de `Ui.Icon`, texto `BODY` y, si sirve, «Reintentar».
+9. **Celular:** el contenido pasa por detrás de las barras del sistema, con sombra bajo la hora; las cabeceras se miden (letra grande).
+10. **Airi** nunca tapa lo elegido, y su globo busca el lugar que no tape letras.
+
 ## Compilar y firmar
 Se compila sola con GitHub Actions (`.github/workflows/mochi-player.yml`) en cada cambio dentro de `mochi-player/`
 y queda en Releases como `mochi-player-<versión>-b<n>`. Si falla, el registro queda en la release `fallo-mochi-player`.
