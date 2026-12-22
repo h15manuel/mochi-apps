@@ -132,6 +132,38 @@ abstract class FuenteWeb {
         return out;
     }
 
+    // ---------------------------------------------------------------- leer antes de que la persona toque
+
+    private static final long VALE_MS = 10 * 60_000L;
+    private static final Map<String, Object[]> ANTES = new LinkedHashMap<>();   // página → { Video, hora } ({ null, hora } = leyéndose)
+    static volatile boolean sinAntes;   // solo para medir en las pruebas
+    /** Lee ahora la página del capítulo que se está ofreciendo («Seguir»), para que al tocarlo parta al tiro. Solo la página, no el video. */
+    static void leerAntes(final String url) {
+        final FuenteWeb f = de(url);
+        if (f == null || sinAntes) return;
+        final long t = android.os.SystemClock.elapsedRealtime();
+        synchronized (ANTES) {
+            Object[] x = ANTES.get(url);
+            if (x != null && t - (Long) x[1] < VALE_MS) return;
+            if (ANTES.size() > 4) ANTES.clear();
+            ANTES.put(url, new Object[] { null, t });
+        }
+        new Thread(() -> {
+            Video v = null;
+            try { v = f.leer(url); } catch (Exception ignored) { }   // al tocar se lee como siempre
+            synchronized (ANTES) { if (v == null) ANTES.remove(url); else ANTES.put(url, new Object[] { v, t }); }
+        }, "leer-antes").start();
+    }
+    /** Lo leído antes, una sola vez: si después falla, reintentar lee la página de nuevo. */
+    static Video tomar(String url) {
+        synchronized (ANTES) {
+            Object[] x = ANTES.get(url);
+            if (x == null || x[0] == null) return null;
+            ANTES.remove(url);
+            return android.os.SystemClock.elapsedRealtime() - (Long) x[1] < VALE_MS ? (Video) x[0] : null;
+        }
+    }
+
     // ---------------------------------------------------------------- lo que cada sitio tiene que saber hacer
 
     abstract String nombre();

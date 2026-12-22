@@ -38,6 +38,10 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;36.0.0" > /dev/null
           keytool -genkeypair -keystore "$RUNNER_TEMP/p.keystore" -alias p -keyalg RSA -keysize 2048 -validity 30 -storepass android -keypass android -dname "CN=Prueba" >/dev/null 2>&1
           SDK=$ANDROID_HOME/platforms/android-34/android.jar BT=$ANDROID_HOME/build-tools/36.0.0 KS=$RUNNER_TEMP/p.keystore KS_PASS=android KEY_ALIAS=p KEY_PASS=android QA=1 sh mochi-player/build.sh
+          # la versión anterior, con la misma llave: para probar que actualizar no pierde nada
+          git fetch -q --depth=1 origin 6c8ec806c3cf9904d6ce7f2f195d004711f3cca7 && git worktree add -q ../viejo FETCH_HEAD
+          SDK=$ANDROID_HOME/platforms/android-34/android.jar BT=$ANDROID_HOME/build-tools/36.0.0 KS=$RUNNER_TEMP/p.keystore KS_PASS=android KEY_ALIAS=p KEY_PASS=android sh ../viejo/mochi-player/build.sh
+          cp ../viejo/mochi-player/out/Player.apk viejo.apk
       - name: Habilitar KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

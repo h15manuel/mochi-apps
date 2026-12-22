@@ -203,6 +203,7 @@ final class AnimeScreen {
         verBtn.setText(t != null ? t : "Ver capítulo " + FuenteWeb.numero(cual));
         verBtn.setVisibility(View.VISIBLE);
         final double c = cual; alVer = () -> ver(c);
+        FuenteWeb.leerAntes(FuenteWeb.enlace(slug, c));
     }
 
     private void ver(double n) {

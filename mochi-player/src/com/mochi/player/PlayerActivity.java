@@ -293,6 +293,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             }, "puente").start();
             return;
         }
+        if (!BuildKeys.FUENTE_QA.isEmpty()) FuenteWeb.sinAntes = i.getBooleanExtra("qa_sin_antes", false);
         String u = null;
         if (Intent.ACTION_SEND.equals(i.getAction())) u = firstUrl(i.getStringExtra(Intent.EXTRA_TEXT));
         else if (i.getData() != null) u = i.getDataString();
@@ -404,7 +405,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         { final String fu = u.trim(); playingCh = chPlaying != null && chIdx >= 0 && chIdx < chPlaying.size() && fu.equals(chPlaying.get(chIdx).url) ? chPlaying.get(chIdx) : null; }
         if (u.toLowerCase().startsWith("www.")) u = "http://" + u;
         url = u; headers = hd; mode = m;
-        arte = arteProximo; arteProximo = null; volverACatalogo = false; zoom.quitar(); saltos.reiniciar(); fuente = null; webVideo = null; webAudio = null; medio = null; audioCambiado = false;
+        arte = arteProximo; arteProximo = null; volverACatalogo = false; abiertoA = android.os.SystemClock.uptimeMillis(); leidoAntes = false; zoom.quitar(); saltos.reiniciar(); fuente = null; webVideo = null; webAudio = null; medio = null; audioCambiado = false;
         title = t != null && !t.isEmpty() ? t : niceName(u);
         live = "live".equals(m);
         rtspTcp = nextTcp; nextTcp = false; privateNow = nextPrivate; nextPrivate = false;
@@ -450,7 +451,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (movil) { Movil.modoVideo(this, true); tactil.taparse(false); }
         // 5.0: páginas que sabemos leer: el video se ve aquí, no en el navegador
         final FuenteWeb fw = "no".equals(prefs.getString("extraer", "auto")) ? null : FuenteWeb.de(u);
-        if (fw != null) { abrirFuente(fw, u, t == null || t.isEmpty(), s, leido); return; }
+        if (fw != null) { abrirFuente(fw, u, t == null || t.isEmpty(), s, leido != null ? leido : FuenteWeb.tomar(u)); return; }
         // 4.5: sitios que solo abren en un navegador: directo ahí, sin el intento que siempre falla
         if (u.startsWith("https://") && WebVideoActivity.soloNavegador(Uri.parse(u).getHost())) { abrirEnNavegador(!WebVideoActivity.esStream(Uri.parse(u))); return; }
         status("Abriendo…", true);
@@ -470,6 +471,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (fw.sitioDelVideo() != null) PuenteWeb.calentar(fw.sitioDelVideo());
         new Thread(() -> {
             FuenteWeb.Video v = leido; Exception err = null;
+            leidoAntes = leido != null;
             for (int i = 0; i < 2 && v == null; i++) {
                 try { v = fw.leer(u); }
                 catch (FuenteWeb.SinVideo e) { err = e; break; }
@@ -500,6 +502,12 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 if ("DUB".equals(quiero) && !"DUB".equals(webAudio)) toast("Este capítulo no está doblado: va subtitulado");
             });
         }, "fuente").start();
+    }
+
+    private long abiertoA; private volatile boolean leidoAntes;
+    @Override public void onRenderedFirstFrame() {
+        if (abiertoA > 0) Log.i(TAG, "primera imagen en " + (android.os.SystemClock.uptimeMillis() - abiertoA) + " ms" + (leidoAntes ? " (página leída antes)" : ""));
+        abiertoA = 0;
     }
 
     private void ponerTituloEnLista(String t) {
@@ -4144,6 +4152,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     private void seguirGrande(final JSONObject o) {
         final String u = o.optString("u"), t = videoName(u, o.optString("t", ""));
         long p = o.optLong("p"), d = o.optLong("d");
+        FuenteWeb.leerAntes(u);
         FrameLayout f = new FrameLayout(this);
         f.setBackground(box(SURFACE, 24)); f.setClipToOutline(true);
         ImageView iv = new ImageView(this); iv.setScaleType(ImageView.ScaleType.CENTER_CROP);

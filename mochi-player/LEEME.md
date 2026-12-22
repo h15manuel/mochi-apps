@@ -5,6 +5,7 @@
 > - **Tele:** los botones del video son Capítulos, Idioma, Velocidad, Opening y Más; lo demás (imagen, calidad, dormir, caché, enlaces,
 >   buscar, información) está en Más. El buffer y la descarga se ven en Información.
 > - **IA:** `player_control` suma `saltar` y `velocidad`; `player_avisarme` activa el aviso de capítulos nuevos («avísame cuando salga X»).
+> - **5.3.1:** la página del capítulo que ofrece «Seguir» se lee antes de tocarlo, para que parta más rápido.
 > - «Seguir viendo» usa la imagen del sitio mientras no hay foto propia.
 >
 > **5.2 (22/12/2026) — saltos exactos, zoom y otras páginas de verdad:**

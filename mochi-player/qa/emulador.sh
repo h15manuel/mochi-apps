@@ -10,6 +10,20 @@ abre(){ s am start -a android.intent.action.VIEW -d "$1" -n $P/.PlayerActivity >
 k(){ for x in "$@"; do s input keyevent "$x"; sleep 0.6; done; }
 pos(){ s dumpsys media_session | awk '/MochiPlayer com.mochi/{f=1} f&&/state=PlaybackState/{print; exit}' | sed -E 's/.*state=([A-Z_0-9()]+), position=([0-9]+).*/\1 \2/'; }
 vivo(){ [ -n "$(s pidof $P)" ] && echo vivo || echo CAIDO; }
+# Actualizar desde la 5.1.1 (misma llave): a medias, visto, aviso y doblado tienen que seguir ahí
+if [ "$T" = telefono ] && [ -f viejo.apk ]; then
+  adb root >/dev/null 2>&1; sleep 3; adb wait-for-device; adb install -r viejo.apk >/dev/null; s am start -n $P/.PlayerActivity >/dev/null; sleep 8
+  abre $AV1; sleep 14; for i in 1 2 3 4 5 6; do s input keyevent KEYCODE_MEDIA_FAST_FORWARD; sleep 0.4; done; sleep 4; di "5.1.1, cap. 5 en: $(pos)"; k KEYCODE_HOME; sleep 2; s am force-stop $P
+  D=/data/data/$P/shared_prefs; U=$(s stat -c %u /data/data/$P); X='<?xml version="1.0" encoding="utf-8" standalone="yes" ?>'
+  adb shell "sed -i 's|</map>|<string name=\"vistos\">{\&quot;sousou-no-frieren\&quot;:[\&quot;1\&quot;,\&quot;2\&quot;]}</string></map>|' $D/p.xml; echo '$X<map><string name=\"av1_audio\">DUB</string></map>' > $D/web.xml; echo '$X<map><string name=\"avisos\">{&quot;psyren&quot;:{&quot;t&quot;:&quot;Psyren&quot;,&quot;n&quot;:99}}</string></map>' > $D/avisos.xml; chown $U:$U $D/*.xml; restorecon $D/*.xml"
+  adb install -r "$APK" >/dev/null; di "actualizada a: $(s dumpsys package $P | grep -m1 versionName | tr -d ' ')"
+  s am start -n $P/.PlayerActivity >/dev/null; sleep 9; cap 00-actualizada; W=$(s wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); AN=${W%x*}; AL=${W#*x}
+  s input tap $((AN/2)) $((AL*20/100)); sleep 12; s input tap $((AL/2)) $((AN/4)); sleep 1; cap 00b-sigue-doblado; di "Seguir tras actualizar: $(pos)"
+  di "guardado: vistos=$(s grep -c 'sousou-no-frieren&quot;:\[' $D/p.xml) doblado=$(s grep -c DUB $D/web.xml) aviso=$(s grep -c psyren $D/avisos.xml)"
+  # cuánto tarda «Seguir» hasta la primera imagen, sin y con la página leída antes
+  for m in true false true false true false true false true false; do s am force-stop $P; s am start -n $P/.PlayerActivity --ez qa_sin_antes $m >/dev/null; sleep 7; s logcat -c; s input tap $((AN/2)) $((AL*20/100)); sleep 9; di "seguir en frío (sin leer antes=$m): $(s logcat -d -s MochiPlayer | grep -o 'primera imagen.*')"; done
+  s am force-stop $P; adb uninstall $P >/dev/null
+fi
 adb install -r "$APK" >/dev/null; s settings put global hide_error_dialogs 1; s settings put secure immersive_mode_confirmations confirmed; s logcat -c
 s am start -n $P/.PlayerActivity >/dev/null; sleep 14; cap 01-inicio; di "inicio: $(vivo) $(foco)"
 if [ "$T" = telefono ]; then
