@@ -54,7 +54,7 @@ import org.json.JSONObject
 import java.text.Normalizer
 
 @Composable
-fun SheetContent(app: AppState, s: Sheet, actions: Actions) {
+fun ColumnScope.SheetContent(app: AppState, s: Sheet, actions: Actions) {
     when (s) {
         is Sheet.Apps -> AppsSheet(app, s, actions)
         is Sheet.AppInfo -> AppInfoSheet(app, s)
