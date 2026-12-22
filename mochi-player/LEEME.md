@@ -1,5 +1,16 @@
 # Mochi Player — reproductor de streams para la tele y el celular (com.mochi.player)
 
+> **5.2 (22/12/2026) — saltos exactos, zoom y otras páginas de verdad:**
+> - **Saltar opening, resumen y ending** con los tiempos de AniSkip (gente que los anota por capítulo). Botón, automático o nada: celular,
+>   Más › Opening y ending; tele, botón «Opening». Sin tiempos anotados queda el salto fijo de 85 s. A `api.aniskip.com` solo va el número
+>   de MyAnimeList, el capítulo y su duración; con «No ofrecer» no se le pregunta nada.
+> - **Siguiente capítulo** con cuenta regresiva; ocultarlo (✕, o Atrás en la tele) hace que no pase solo.
+> - **Volver de un salto** de 30 s o más: 7 s para arrepentirse (en la tele, ↑).
+> - **Velocidad** recordada por serie. **Zoom** con dos dedos hasta 4× en el celular (un dedo mueve, dos toques al centro lo quitan).
+> - **Sumar otro sitio** ahora sí es una clase que extienda `FuenteWeb` y agregarla a `TODAS`: entra al reproductor, buscador, ficha,
+>   «Capítulos nuevos», avisos e IA. Cada serie tiene una clave: AnimeAV1 usa el nombre a secas (lo ya guardado sirve igual) y los demás
+>   `sitio:nombre`. Ejemplo y prueba: `qa/FuentePrueba.java` (solo entra con `QA=1`; la publicación falla si aparece).
+>
 > **5.1 (22/12/2026) — buscar anime, avisos y dormir:**
 > - **Buscar** muestra primero el anime de AnimeAV1 y entiende nombres en español, inglés o japonés («boticaria»; el nombre japonés lo
 >   da AniList). **Ficha de anime**: seguir donde ibas, todos los capítulos con lo visto marcado (mantener apretado lo cambia), otras

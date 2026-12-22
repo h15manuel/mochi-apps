@@ -72,6 +72,10 @@ jobs:
           set -o pipefail
           sh mochi-player/build.sh 2>&1 | tee "$RUNNER_TEMP/build.log"
 
+      - name: Nada de pruebas en lo que se publica
+        run: |
+          unzip -p mochi-player/out/Player.apk classes.dex | grep -q FuentePrueba && { echo "::error::el APK trae la fuente falsa de QA"; exit 1; } || true
+
       - name: Publicar APK
         if: github.event_name != 'pull_request'
         env:

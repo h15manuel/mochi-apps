@@ -476,10 +476,14 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 catch (Exception e) { err = e; try { Thread.sleep(1200); } catch (InterruptedException x) { return; } }
                 if (s != session) return;
             }
+            // el audio que prefieres en este sitio, y qué tipo de video es (puede preguntar a la red: aquí, no en la pantalla)
+            @SuppressWarnings("deprecation") final String quiero = getSharedPreferences("web", MODE_MULTI_PROCESS).getString(fw.prefAudio(), "");   // también la cambia el navegador (:web)
+            final String fAudio = v == null || v.audios.isEmpty() ? null : v.audios.containsKey(quiero) ? quiero : v.audios.keySet().iterator().next();
+            final int fKind = fAudio == null ? HLS : detect(v.audios.get(fAudio), v.mime, v.headers);
             final FuenteWeb.Video fv = v; final Exception fe = err;
             h.post(() -> {
                 if (s != session) return;
-                if (fv == null) {
+                if (fv == null || fAudio == null) {
                     Log.w(TAG, "fuente " + fw.nombre() + ": " + fe);
                     if (fe instanceof FuenteWeb.SinVideo && (!movil || visible)) { toast(fe.getMessage() + ": lo abro en el navegador"); alNavegador(); }
                     else fail(fe == null || fe.getMessage() == null ? "No pude leer la página" : fe.getMessage());
@@ -489,10 +493,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 if (arte == null && fv.imagen != null) { arte = fv.imagen; if (tactil != null) tactil.imagenCarga(arte); }
                 headers.putAll(fv.headers);
                 if (sinTitulo && fv.titulo != null) { title = fv.titulo; titleView.setText(title); ponerTituloEnLista(title); if (tactil != null) tactil.tituloCarga(title); }
-                @SuppressWarnings("deprecation") String quiero = getSharedPreferences("web", MODE_MULTI_PROCESS).getString("av1_audio", "SUB");   // también la cambia el navegador (:web)
-                webAudio = fv.audios.containsKey(quiero) ? quiero : fv.audios.keySet().iterator().next();
+                webAudio = fAudio;
                 medio = fv.audios.get(webAudio);
-                kind = detect(medio, fv.mime, headers);
+                kind = fKind;
                 startPlayer();
                 if ("DUB".equals(quiero) && !"DUB".equals(webAudio)) toast("Este capítulo no está doblado: va subtitulado");
             });
@@ -507,7 +510,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     void cambiarAudioWeb(String k, boolean recordar) {
         if (webVideo == null || player == null || !webVideo.audios.containsKey(k) || k.equals(webAudio)) return;
         long pos = resumePos > 0 ? resumePos : player.getCurrentPosition();   // aún cargando: vale el punto de antes
-        if (recordar) getSharedPreferences("web", 0).edit().putString("av1_audio", k).apply();
+        if (recordar) getSharedPreferences("web", 0).edit().putString(fuente.prefAudio(), k).apply();
         webAudio = k; medio = webVideo.audios.get(k);
         if (pf != null) { pf.shutdown(); pf = null; }
         h.removeCallbacks(recoverRun); recovering = false; failed = false; attempts = 0; bufSecs = 0; stuckSecs = 0; stableSecs = 0;
@@ -540,7 +543,11 @@ public class PlayerActivity extends Activity implements Player.Listener {
     String modoSaltar() { return prefs.getString("saltar", "boton"); }
     Saltos.Oferta oferta(boolean conControles) {
         if (player == null || live || url == null) return null;
-        return saltos.ahora(player.getCurrentPosition(), Math.max(0, player.getDuration()), hayEnLista(1), conControles && webVideo != null && !"no".equals(modoSaltar()));
+        boolean no = "no".equals(modoSaltar());
+        if (no && !saltos.tramos.isEmpty()) saltos.tramos = new ArrayList<>();
+        Saltos.Oferta o = saltos.ahora(player.getCurrentPosition(), Math.max(0, player.getDuration()), hayEnLista(1), conControles && webVideo != null && !no);
+        if (o != null && o.que == Saltos.SIGUIENTE && dormirAlFinal) return new Saltos.Oferta(o.que, o.clave, "Se pausa al terminar · pasar ya", 0);   // no hay cuenta: no va a pasar solo
+        return o;
     }
     /** Va a un punto elegido por la persona; si fue lejos, por unos segundos se puede volver. */
     void irA(long p) {
@@ -599,8 +606,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
     private void ofrecerEnTele() {
         Saltos.Oferta o = null;
         if (player != null && !live && overlay.getVisibility() != View.VISIBLE && player.getPlayWhenReady()) {
-            o = saltos.deshacer(android.os.SystemClock.uptimeMillis());
-            if (o == null && webVideo != null) o = oferta(false);
+            if (webVideo != null) o = oferta(false);
+            if (o == null) o = saltos.deshacer(android.os.SystemClock.uptimeMillis());   // se usa con ↑: OK siempre pausa
         }
         if (o != null && proximoTele == null) {
             proximoTele = label("", 16, Ui.INVERSE_ON); proximoTele.setTypeface(monoB); proximoTele.setIncludeFontPadding(false);
@@ -610,7 +617,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         }
         ofertaTele = o;
         if (proximoTele == null) return;
-        if (o != null) proximoTele.setText("OK   " + o.texto + "      Atrás: ocultar");
+        if (o != null) proximoTele.setText((o.que == Saltos.DESHACER ? "↑   " : "OK   ") + o.texto + (o.que == Saltos.DESHACER ? "" : "      Atrás: ocultar"));
         proximoTele.setVisibility(o != null ? View.VISIBLE : View.GONE);
     }
 
@@ -1008,10 +1015,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
     private void fallaWeb(String why, boolean elSitioDijoNo) {
         if (!elSitioDijoNo && !hayRed()) { recover(why); attempts = 0; return; }   // sin internet, cambiar de reproductor no sirve ni cuenta como intento
         if (!elSitioDijoNo && attempts < 2) { recover(why); return; }
-        if (webVideo.audios.size() > 1 && !audioCambiado) {
-            for (String k : webVideo.audios.keySet()) if (!k.equals(webAudio)) {
-                audioCambiado = true; toast("Ese audio no abrió: va en " + fuente.nombreAudio(k).toLowerCase(Locale.ROOT)); cambiarAudioWeb(k, false); return;
-            }
+        String otro = fuente.audioDeRespaldo(webAudio);
+        if (otro != null && webVideo.audios.containsKey(otro) && !audioCambiado) {
+            audioCambiado = true; toast("Ese audio no abrió: va en " + fuente.nombreAudio(otro).toLowerCase(Locale.ROOT)); cambiarAudioWeb(otro, false); return;
         }
         if (movil && !visible) { fail(why); return; }   // con la app atrás no se abre nada
         toast("Aquí no abrió: sigo en el navegador"); alNavegador();
@@ -2618,7 +2624,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             return super.dispatchKeyEvent(e);
         }
         if (overlay.getVisibility() != View.VISIBLE) {
-            if (k == KeyEvent.KEYCODE_BACK && proximoTele != null && proximoTele.getVisibility() == View.VISIBLE && ofertaTele != null) { if (!down) ocultarOferta(ofertaTele); return true; }
+            if (k == KeyEvent.KEYCODE_BACK && proximoTele != null && proximoTele.getVisibility() == View.VISIBLE && ofertaTele != null && ofertaTele.que != Saltos.DESHACER) { if (!down) ocultarOferta(ofertaTele); return true; }
             if (k == KeyEvent.KEYCODE_BACK) {
                 if (!down) {
                     atrasVideo();
@@ -2626,7 +2632,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 return true;
             }
             if (failed && ok) { if (down) retryNow(); return true; }
-            if (ok && proximoTele != null && proximoTele.getVisibility() == View.VISIBLE) { if (down && e.getRepeatCount() == 0) { proximoTele.setVisibility(View.GONE); if (ofertaTele != null) usarOferta(ofertaTele); } return true; }
+            boolean ofrece = proximoTele != null && proximoTele.getVisibility() == View.VISIBLE && ofertaTele != null, vuelve = ofrece && ofertaTele.que == Saltos.DESHACER;
+            if (vuelve && k == KeyEvent.KEYCODE_DPAD_UP) { if (down && e.getRepeatCount() == 0) { proximoTele.setVisibility(View.GONE); usarOferta(ofertaTele); } return true; }
+            if (ok && ofrece && !vuelve) { if (down && e.getRepeatCount() == 0) { proximoTele.setVisibility(View.GONE); if (ofertaTele != null) usarOferta(ofertaTele); } return true; }
             if (ok) { if (down && e.getRepeatCount() == 0) { togglePlay(); showOverlay(false); bar.requestFocus(); } return true; }
             if (k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_MENU) {
                 if (down && e.getRepeatCount() == 0) showOverlay(true);
@@ -2683,6 +2691,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     }
     @Override public void onPictureInPictureModeChanged(boolean en, android.content.res.Configuration c) {
         super.onPictureInPictureModeChanged(en, c);
+        applyFit();   // la ampliación no vale en la ventana flotante
         if (en) { hideOverlay(); infoView.setVisibility(View.GONE); infoOn = false; }
     }
     @Override protected void onUserLeaveHint() {

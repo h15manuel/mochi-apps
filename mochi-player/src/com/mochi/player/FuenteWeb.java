@@ -142,6 +142,10 @@ abstract class FuenteWeb {
     abstract Video leer(String url) throws IOException;
     /** Cómo se llama cada audio en el menú. */
     abstract String nombreAudio(String clave);
+    /** Si ese audio no abre, con cuál seguir; null = ninguno (se pasa al navegador). */
+    String audioDeRespaldo(String clave) { return null; }
+    /** Dónde se recuerda el audio elegido: cada sitio el suyo. */
+    final String prefAudio() { return sitio().isEmpty() ? "av1_audio" : "audio_" + sitio(); }
     /** Página de un capítulo, por el nombre de la serie en el sitio. */
     abstract String pagina(String nombre, double numero);
     /** Nombre de la serie y número del capítulo que dice un enlace que reconoce(). */

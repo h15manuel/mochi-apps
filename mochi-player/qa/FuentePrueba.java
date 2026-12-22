@@ -31,6 +31,8 @@ final class FuentePrueba extends FuenteWeb {
         double c = capituloDelEnlace(u);
         if (c < 1 || c > 3) throw new SinVideo("No existe");
         Video v = new Video(); v.pagina = u; v.id = clave("psyren"); v.serie = "Psyren de prueba"; v.numero = c; v.titulo = v.serie + " · " + numero(c);
+        // capítulo 3: lista HLS sin extensión y sin decir qué es, para que el reproductor lo averigüe
+        if (c == 3) { v.audios.put("ORI", "https://player.zilla-networks.com/m3u8/e1997029822b09d918c9633d8a1f8416"); v.anterior = pagina("psyren", 2); for (int i = 1; i <= 3; i++) v.capitulos.add((double) i); return v; }
         v.audios.put("ORI", VIDEO); v.audios.put("LAT", VIDEO);
         for (int i = 1; i <= 3; i++) v.capitulos.add((double) i);
         if (c > 1) v.anterior = pagina("psyren", c - 1);

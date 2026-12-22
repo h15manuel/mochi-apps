@@ -4,7 +4,7 @@
 de Hola Soy Germán») y Claude maneje las apps del celular, sin ADB ni depuración.
 
 - Paquete `com.mochi.puente` · Celular (A55) · Android 12 o más nuevo.
-- Versión **1.10.1** (conector 1.10.2).
+- Versión **1.10.1** (conector 1.10.3).
 
 > **1.10 / conector 1.10.1 (22/12/2026): módulo Mochi Player en el celular** (anime, canales IPTV, seguir viendo, controles y
 > cartelera). Va por la op genérica `app` (tabla fija en `App.java`). Cuando hay algo que abrir, Mochi Player devuelve un id

@@ -24,9 +24,9 @@ rm -rf build/classes build/dex build/gen && mkdir -p build/classes build/dex bui
 # La clave del aparato (Ajustes/ADB) siempre manda sobre esta. Vacía si no hay secreto: la app la pide como antes.
 mkdir -p build/gen/com/mochi/player
 TMDB_SAN=$(printf '%s' "${TMDB_API_KEY:-}" | tr -cd 'A-Za-z0-9._-')
-printf 'package com.mochi.player;\nfinal class BuildKeys {\n    private BuildKeys() { }\n    static final String TMDB = "%s";\n    static final String FUENTE_QA = "%s";\n}\n' "$TMDB_SAN" "${QA:+com.mochi.player.FuentePrueba}" > build/gen/com/mochi/player/BuildKeys.java
+printf 'package com.mochi.player;\nfinal class BuildKeys {\n    private BuildKeys() { }\n    static final String TMDB = "%s";\n    static final String FUENTE_QA = "%s";\n}\n' "$TMDB_SAN" "$([ "${QA:-}" = 1 ] && echo com.mochi.player.FuentePrueba)" > build/gen/com/mochi/player/BuildKeys.java
 # QA=1: suma la fuente falsa de qa/ (nunca en lo que se publica)
-[ -z "${QA:-}" ] || cp qa/FuentePrueba.java build/gen/com/mochi/player/
+[ "${QA:-}" != 1 ] || cp qa/FuentePrueba.java build/gen/com/mochi/player/
 javac -nowarn --release 11 -cp "$SDK:$CP" -d build/classes $(find src build/gen -name '*.java') > build/javac.log 2>&1 || { cat build/javac.log; echo "Java no compiló: no se arma el APK"; exit 1; }
 [ -f build/classes/com/mochi/player/PlayerActivity.class ] || { echo "ERROR de compilación"; exit 1; }
 "$BT/d8" --release --min-api 23 --lib "$SDK" $(for j in libs/*.jar; do printf -- "--classpath %s " $j; done) --output build/dex $(find build/classes -name '*.class')

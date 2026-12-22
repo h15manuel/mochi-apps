@@ -17,6 +17,7 @@ final class FuenteAv1 extends FuenteWeb {
     @Override String imagenDe(Serie s, double n) { return s.idSitio == null ? s.imagen : CDN + "/screenshots/" + s.idSitio + "/" + numero(n) + ".jpg"; }
     @Override boolean reconoce(String url) { return PAGINA.matcher(url.trim()).matches(); }
     @Override String nombreAudio(String k) { return WebVideoActivity.nombreAudio(k); }
+    @Override String audioDeRespaldo(String k) { return "DUB".equals(k) ? "SUB" : null; }
     @Override String sitioDelVideo() { return SITIO; }
 
     @Override Video leer(String url) throws IOException {

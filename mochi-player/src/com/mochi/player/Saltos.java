@@ -28,7 +28,10 @@ final class Saltos {
     static final class Tramo {
         final String tipo; final long ini, fin;
         Tramo(String tipo, long ini, long fin) { this.tipo = tipo; this.ini = ini; this.fin = fin; }
-        String nombre() { return tipo.contains("op") ? "opening" : tipo.contains("ed") ? "ending" : "resumen"; }
+        // «mixed-op» contiene «ed»: se mira cómo termina
+        boolean op() { return tipo.endsWith("op"); }
+        boolean ed() { return tipo.endsWith("-ed") || tipo.equals("ed"); }
+        String nombre() { return op() ? "opening" : ed() ? "ending" : "resumen"; }
     }
     static final class Oferta {
         final int que; final String clave, texto; final long a;   // a: a qué punto lleva
@@ -56,9 +59,9 @@ final class Saltos {
         if (dur <= 0) return null;
         boolean ed = false;
         for (Tramo t : tramos) {
-            ed |= t.tipo.contains("ed");
+            ed |= t.ed();
             if (pos < t.ini || pos > t.fin - 3000 || ocultas.contains(t.tipo)) continue;
-            if (t.tipo.contains("ed") && haySiguiente && dur - t.fin < 20000) return siguiente(pos, dur);   // después del ending no viene nada
+            if (t.ed() && haySiguiente && dur - t.fin < 20000) return siguiente(pos, dur);   // después del ending no viene nada
             if (pos - t.ini > 10000 && !conControles) continue;   // a los 10 s se quita; vuelve con los controles
             return new Oferta(SALTAR, t.tipo, "Saltar " + t.nombre(), t.fin);
         }

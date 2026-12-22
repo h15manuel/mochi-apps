@@ -201,6 +201,7 @@ final class Tactil {
                 mostrarAviso(llena ? "Llena la pantalla" : a.zoom.activo() ? Math.round(a.zoom.z * 100) + " %  ·  dos toques al centro para volver" : "Tamaño normal", null);
             }
         });
+        pellizco.setQuickScaleEnabled(false);   // si no, dos toques y arrastrar ampliaría sin querer
     }
 
     void poner(FrameLayout root) {
