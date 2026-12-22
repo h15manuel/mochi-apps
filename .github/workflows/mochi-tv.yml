@@ -72,7 +72,7 @@ jobs:
       - name: Compilar
         run: |
           set -o pipefail
-          gradle --no-daemon assembleRelease 2>&1 | tee "$RUNNER_TEMP/build.log"
+          gradle --no-daemon testDebugUnitTest assembleRelease 2>&1 | tee "$RUNNER_TEMP/build.log"
 
       - name: Publicar APK
         if: github.event_name != 'pull_request'
