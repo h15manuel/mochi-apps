@@ -3599,7 +3599,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         Ui.fila(t, movil);
         tl.addView(t);
         tl.addView(Ui.icon(this, Ui.Icon.CHEVRON, SUB, 14), new LinearLayout.LayoutParams(dp(18), dp(18)));
-        if (hint != null && !(movil && hint.length() > 22)) { TextView hv = label(hint, Ui.CAPTION + 1, Ui.OUTLINE); hv.setPadding(dp(Ui.S), 0, 0, 0); hv.setSingleLine(true); hv.setEllipsize(TextUtils.TruncateAt.END); tl.addView(hv); }
+        if (hint != null && !(movil && hint.length() > 22)) { TextView hv = label(hint, Ui.CAPTION + 1, Ui.ON_IMAGE); hv.setPadding(dp(Ui.S), 0, 0, 0); hv.setSingleLine(true); hv.setEllipsize(TextUtils.TruncateAt.END); tl.addView(hv); }
         homeRows.addView(tl);
         HorizontalScrollView hs = new HorizontalScrollView(this);
         hs.setHorizontalScrollBarEnabled(false);
