@@ -4325,7 +4325,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         play.setOnLongClickListener(v -> { Catalog.Title t = heroNow(); if (t != null) catalog.openTitleFromHome(t); return true; });
         btns.addView(play);
         heroPlay = play;
-        TextView hint = label(movil ? "" : "← →  otra  ·  mantén OK: ficha", Ui.CAPTION + 1, SUB);
+        TextView hint = label(movil ? "" : "← →  otra  ·  mantén OK: ficha", Ui.CAPTION + 1, Ui.ON_IMAGE);
         hint.setPadding(dp(Ui.L), 0, dp(Ui.L), 0);
         btns.addView(hint);
         heroDots = new Ui.Dots(this);
