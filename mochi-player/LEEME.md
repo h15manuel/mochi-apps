@@ -8,7 +8,9 @@
 > - El video viene en **AV1**: la TCL lo trae por hardware y el A55 por software. Un equipo sin AV1 pasa solo al navegador.
 > - **Doblado / subtitulado** en Idioma, en el mismo punto y recordado. **Capítulos** del sitio (Lista), anterior y siguiente,
 >   **Saltar opening** (+85 s), el siguiente parte solo y ya viene preparado; tras 3 sin tocar nada pregunta «¿Sigues ahí?».
-> - «Seguir viendo» guarda una tarjeta por serie; al terminar un capítulo queda la del siguiente.
+> - «Seguir viendo» muestra una tarjeta por serie (cada capítulo guarda su minuto); al terminar uno queda la del siguiente. Lo visto
+>   en el navegador de Mochi también se guarda.
+> - Tele: en los créditos, OK pasa al siguiente capítulo (▶❚❚ sigue pausando).
 > - **Capítulos nuevos** de AnimeAV1 en Inicio. **Fuente automática** (lo normal): anime japonés en AnimeAV1, lo demás en BingeAPI.
 > - **En el celular** (`Movil`, `Tactil`, `Sesion`): portada de pie con barra abajo, ajustes en el engranaje, ventana flotante,
 >   botones de los audífonos y pausa si llaman. Gestos: un toque, controles · dos toques a un lado, ±10 s (y suma) · al centro,

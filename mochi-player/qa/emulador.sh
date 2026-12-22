@@ -25,6 +25,12 @@ if [ "$T" = telefono ]; then
   s am force-stop $P; s am start -n $P/.PlayerActivity >/dev/null; sleep 5
   abre https://animeav1.com/media/psyren/3; sleep 0.8; s input keyevent KEYCODE_HOME; sleep 12; di "INICIO mientras carga (no debe sonar): $(pos)"
   s am start -n $P/.PlayerActivity >/dev/null; sleep 4; di "al volver parte solo: $(pos)"
+  # 5 → 6 → 5 conserva el minuto del 5
+  abre $AV1; sleep 12; for i in 1 2 3 4 5 6; do s input keyevent KEYCODE_MEDIA_FAST_FORWARD; sleep 0.4; done; sleep 4; di "cap. 5 en: $(pos)"
+  k KEYCODE_MEDIA_NEXT; sleep 9; di "siguiente (6): $(pos)"; k KEYCODE_MEDIA_PREVIOUS; sleep 9; di "de vuelta al 5: $(pos)"
+  # internet cortado 40 s a mitad de capítulo: tiene que seguir en nuestro reproductor
+  s svc wifi disable; s svc data disable; for i in 1 2 3 4 5 6 7 8; do s input keyevent KEYCODE_MEDIA_FAST_FORWARD; sleep 0.3; done; sleep 40; di "40 s sin red: $(pos) $(foco)"
+  s svc wifi enable; s svc data enable; sleep 22; di "con red de nuevo: $(pos) $(foco)"
   s svc wifi disable; s svc data disable; sleep 3; abre https://animeav1.com/media/psyren/4; sleep 8; cap 12-sin-red; di "sin red: $(pos) $(foco)"
   s svc wifi enable; s svc data enable; sleep 9; s input tap $((AL/2)) $((AN/3)); sleep 12; di "reintentar con red: $(pos)"; cap 13-reintentado
   s am start -n $P/.PlayerActivity >/dev/null; sleep 2; k KEYCODE_BACK; sleep 1; k KEYCODE_BACK; sleep 3; cap 11-portada-despues; di "después de salir: $(foco) $(vivo)"
