@@ -10,6 +10,9 @@ import android.view.WindowManager;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.os.SystemClock;
+import android.view.MotionEvent;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -53,14 +56,26 @@ public class WebVideoActivity extends Activity {
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setSupportMultipleWindows(false);
         s.setJavaScriptCanOpenWindowsAutomatically(false);
+        s.setSupportZoom(false);
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                if (!r.isForMainFrame()) return false;   // los iframes del reproductor cargan normal
                 Uri x = r.getUrl();   // la página completa solo se queda en el sitio del video
+                if (!"https".equals(x.getScheme())) return true;
                 String h = x.getHost() == null ? "" : x.getHost().toLowerCase(java.util.Locale.ROOT);
-                return !("https".equals(x.getScheme()) && (h.equals(host) || h.endsWith("." + host)));
+                return !(h.equals(host) || h.endsWith("." + host));
+            }
+            // 4.4: publicidad y rastreadores fuera (lo que traba la tele); el video y la página cargan normal
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                String h = r.getUrl().getHost();
+                if (h != null && esPublicidad(h.toLowerCase(java.util.Locale.ROOT)))
+                    return new WebResourceResponse("text/plain", "utf-8", new java.io.ByteArrayInputStream(new byte[0]));
+                return null;
             }
             @Override public void onPageFinished(WebView v, String url) {
-                if (enVideo || pagina) return;
+                if (pagina) { agrandarReproductor(); return; }
+                if (enVideo) return;
                 String t = v.getTitle() == null ? "" : v.getTitle().toLowerCase(java.util.Locale.ROOT);
                 // mientras Cloudflare revisa ("Just a moment…", "Attention Required") se espera; si pide casilla, se marca con el control
                 if (t.contains("just a moment") || t.contains("un momento") || t.contains("attention") || t.contains("checking")) return;
@@ -81,10 +96,12 @@ public class WebVideoActivity extends Activity {
                 if (pantallaCompleta != null) { cb.onCustomViewHidden(); return; }
                 pantallaCompleta = view; salirCompleta = cb;
                 setContentView(view);
+                view.setFocusableInTouchMode(true); view.requestFocus();
             }
             @Override public void onHideCustomView() { salirDeCompleta(); }
         });
         setContentView(web);
+        web.requestFocus(View.FOCUS_DOWN);
         aviso(pagina ? "Abriendo la página en el navegador de Mochi (Atrás para salir)…" : "Abriendo en el navegador de Mochi…");
         if (pagina) web.loadUrl(video);   // la página tal cual, como en Chrome
         else web.loadUrl("https://" + host + "/");   // primero el sitio: Cloudflare revisa al navegador
@@ -102,11 +119,77 @@ public class WebVideoActivity extends Activity {
         web.requestFocus(View.FOCUS_DOWN);
     }
 
+    /** Dominios de publicidad, ventanas emergentes y rastreo comunes (o un subdominio de ellos). */
+    static final String[] PUBLICIDAD = {
+        "doubleclick.net", "googlesyndication.com", "googleadservices.com", "google-analytics.com", "googletagmanager.com",
+        "googletagservices.com", "adservice.google.com", "amazon-adsystem.com", "adnxs.com", "criteo.com", "criteo.net",
+        "taboola.com", "outbrain.com", "popads.net", "popcash.net", "propellerads.com", "adsterra.com", "exoclick.com",
+        "juicyads.com", "hilltopads.net", "onclickads.net", "adcash.com", "mgid.com", "revcontent.com", "zedo.com",
+        "yandex.ru", "mc.yandex.ru", "hotjar.com", "clarity.ms", "scorecardresearch.com", "quantserve.com",
+        "facebook.net", "disqus.com", "disquscdn.com", "histats.com", "statcounter.com", "a-ads.com", "coinzilla.com",
+        "bidvertiser.com", "trafficstars.com", "tsyndicate.com", "clickadu.com", "adskeeper.com", "realsrv.com",
+        "pemsrv.com", "dtscout.com", "dtscdn.com", "cloudfront-ads.com", "adform.net", "rubiconproject.com", "pubmatic.com",
+        "openx.net", "smartadserver.com", "moatads.com", "2mdn.net", "ad.plus", "aclib.net", "acscdn.com"
+    };
+    static boolean esPublicidad(String h) {
+        for (String d : PUBLICIDAD) if (h.equals(d) || h.endsWith("." + d)) return true;
+        return false;
+    }
+
+    /**
+     * Pantalla completa sin pedir permiso al sitio: el reproductor más grande de la página (iframe o video) se estira a
+     * toda la pantalla y lo demás se esconde. Un vigilante (setInterval) lo vuelve a aplicar si la página se rearma
+     * (muchos sitios cambian de capítulo sin recargar). Solo cambia estilos de la página de afuera; no lee ni toca el video.
+     */
+    private void agrandarReproductor() {
+        if (web == null) return;
+        String js = "(function(){if(window.__mochiFull)return;window.__mochiFull=1;"
+            + "function f(){var b=null,m=40000;"
+            + "document.querySelectorAll('iframe,video').forEach(function(e){var r=e.getBoundingClientRect();var a=r.width*r.height;if(a>m){m=a;b=e;}});"
+            + "var o=document.querySelector('[data-mochi]');if(o){if(o===b||!b)return;o.removeAttribute('data-mochi');}"
+            + "if(!b)return;b.setAttribute('data-mochi','1');b.setAttribute('allowfullscreen','');"
+            // los ancestros con transform/filter/contain atrapan el position:fixed: se neutralizan
+            + "for(var p=b.parentElement;p&&p.tagName!=='BODY';p=p.parentElement){p.style.setProperty('transform','none','important');p.style.setProperty('filter','none','important');p.style.setProperty('contain','none','important');}"
+            + "var st=document.getElementById('mochi-full');if(!st){st=document.createElement('style');st.id='mochi-full';document.head.appendChild(st);}"
+            + "st.textContent='html,body{overflow:hidden!important;background:#000!important}"
+            + "[data-mochi]{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;"
+            + "max-width:none!important;max-height:none!important;margin:0!important;border:0!important;z-index:2147483647!important;background:#000!important}';}"
+            + "f();setInterval(f,1500);})()";
+        web.evaluateJavascript(js, null);
+    }
+
+    /** Un toque en la página a una fracción del ancho (0.5 = centro: play; 0.15/0.85: zonas de retroceso/avance de muchos reproductores). */
+    private void tocar(float fx) {
+        if (web == null) return;
+        long t = SystemClock.uptimeMillis();
+        float x = web.getWidth() * fx, y = web.getHeight() / 2f;
+        MotionEvent down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0);
+        MotionEvent up = MotionEvent.obtain(t, t + 60, MotionEvent.ACTION_UP, x, y, 0);
+        web.dispatchTouchEvent(down); web.dispatchTouchEvent(up);
+        down.recycle(); up.recycle();
+    }
+    private void tocarDoble(float fx) { tocar(fx); if (web != null) web.postDelayed(() -> tocar(fx), 130); }
+
     private static String esc(String s) { return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"); }
 
     private void js(String code) { if (web != null && enVideo) web.evaluateJavascript("(function(){var v=document.getElementById('v');if(v){" + code + "}})()", null); }
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        if (pagina && e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+            switch (e.getKeyCode()) {   // en modo página los toques caen en el reproductor del sitio (no se puede tocar su <video> de otro origen)
+                case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+                case KeyEvent.KEYCODE_MEDIA_PLAY: case KeyEvent.KEYCODE_MEDIA_PAUSE: tocar(0.5f); return true;
+                case KeyEvent.KEYCODE_DPAD_RIGHT: case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD: tocarDoble(0.85f); return true;
+                case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_MEDIA_REWIND: tocarDoble(0.15f); return true;
+            }
+        }
+        if (pagina && e.getAction() == KeyEvent.ACTION_UP && e.getRepeatCount() == 0) {
+            int k = e.getKeyCode();
+            if (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+                || k == KeyEvent.KEYCODE_MEDIA_PLAY || k == KeyEvent.KEYCODE_MEDIA_PAUSE
+                || k == KeyEvent.KEYCODE_DPAD_RIGHT || k == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD
+                || k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_MEDIA_REWIND) return true;
+        }
         if (enVideo && e.getAction() == KeyEvent.ACTION_DOWN) {
             switch (e.getKeyCode()) {
                 case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
@@ -128,7 +211,11 @@ public class WebVideoActivity extends Activity {
         if (salirCompleta != null) salirCompleta.onCustomViewHidden();
         salirCompleta = null;
         setContentView(web);
+        web.requestFocus(View.FOCUS_DOWN);
     }
+
+    @Override protected void onPause() { super.onPause(); if (web != null) web.onPause(); }
+    @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); }
 
     @Override public void onBackPressed() {
         if (pantallaCompleta != null) { salirDeCompleta(); return; }
@@ -139,7 +226,11 @@ public class WebVideoActivity extends Activity {
     private void aviso(String t) { Toast.makeText(this, t, Toast.LENGTH_SHORT).show(); }
 
     @Override protected void onDestroy() {
-        if (web != null) { web.stopLoading(); web.destroy(); web = null; }
+        if (web != null) {
+            web.stopLoading();
+            if (web.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) web.getParent()).removeView(web);
+            web.destroy(); web = null;
+        }
         super.onDestroy();
     }
 }
