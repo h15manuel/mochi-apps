@@ -94,7 +94,7 @@ final class Tactil {
         prev = redondo(Ui.Icon.PREV, "Capítulo anterior", 52, 24, 0x33000000, () -> a.saltoLista(-1));
         next = redondo(Ui.Icon.NEXT, "Capítulo siguiente", 52, 24, 0x33000000, () -> a.saltoLista(1));
         play = redondo(Ui.Icon.PAUSE, "Pausar", 76, 34, 0x40FFFFFF, a::togglePlay);
-        centro.addView(prev, sep(0)); centro.addView(diez(-1), sep(14)); centro.addView(play, sep(22)); centro.addView(diez(1), sep(22)); centro.addView(next, sep(14));
+        centro.addView(prev, sep(52, 0)); centro.addView(diez(-1), sep(56, 14)); centro.addView(play, sep(76, 22)); centro.addView(diez(1), sep(56, 22)); centro.addView(next, sep(52, 14));
         controles.addView(centro, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
 
         abajo = new LinearLayout(a); abajo.setOrientation(LinearLayout.VERTICAL);
@@ -184,7 +184,7 @@ final class Tactil {
     // ---------------------------------------------------------------- piezas
 
     private LinearLayout fila() { LinearLayout l = new LinearLayout(a); l.setGravity(Gravity.CENTER_VERTICAL); return l; }
-    private LinearLayout.LayoutParams sep(int dp) { LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2); l.leftMargin = a.dp(dp); return l; }
+    private LinearLayout.LayoutParams sep(int lado, int izq) { LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(a.dp(lado), a.dp(lado)); l.leftMargin = a.dp(izq); return l; }
     private TextView tiempo() {
         TextView t = Ui.label(a, "0:00", 13, Ui.ON_SURFACE); t.setTypeface(Ui.medium); t.setMinWidth(a.dp(46));
         t.setFontFeatureSettings("tnum"); return t;
@@ -258,7 +258,7 @@ final class Tactil {
         else if (a.live) d = "En vivo" + (a.playingCh != null && a.playingCh.group != null ? "  ·  " + a.playingCh.group : "");
         detalle.setText(d); detalle.setVisibility(d.isEmpty() ? View.GONE : View.VISIBLE);
         boolean ant = a.hayEnLista(-1), sig = a.hayEnLista(1);
-        prev.setVisibility(ant || sig ? View.VISIBLE : View.GONE); next.setVisibility(ant || sig ? View.VISIBLE : View.GONE);
+        prev.setVisibility(ant || sig ? View.VISIBLE : View.INVISIBLE); next.setVisibility(prev.getVisibility());
         prev.setAlpha(ant ? 1f : 0.35f); prev.setEnabled(ant); next.setAlpha(sig ? 1f : 0.35f); next.setEnabled(sig);
         directo.setVisibility(a.live ? View.VISIBLE : View.GONE);
         canales.setVisibility(a.chPlaying != null ? View.VISIBLE : View.GONE);

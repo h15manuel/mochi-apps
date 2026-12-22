@@ -2812,7 +2812,10 @@ public class PlayerActivity extends Activity implements Player.Listener {
         // las filas se desvanecen al pasar bajo la cabecera (borde transparente: el fondo sigue viéndose)
         homeScroll.setVerticalFadingEdgeEnabled(true);
         homeScroll.setFadingEdgeLength(dp(28));
-        homeScroll.setOnScrollChangeListener((v, x, y, ox, oy) -> backdrop.setScrolled(y));
+        homeScroll.setOnScrollChangeListener((v, x, y, ox, oy) -> {
+            backdrop.setScrolled(y);
+            if (movil) { float al = Math.max(0f, 1f - y / (float) dp(44)); pageTitle.setAlpha(al); pageTitle.setTranslationY(-y * 0.5f); if (engranaje != null) { engranaje.setAlpha(al); engranaje.setVisibility(al < 0.05f ? View.INVISIBLE : View.VISIBLE); } }
+        });
         homeRows = new LinearLayout(this);
         homeRows.setOrientation(LinearLayout.VERTICAL);
         homeRows.setPadding(dp(Ui.XL), dp(TOP_PAD), dp(Ui.SAFE_H), dp(Ui.SAFE_V + 40));
