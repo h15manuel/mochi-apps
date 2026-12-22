@@ -109,13 +109,21 @@ final class Enlace {
     }
     static Red red(String host) { for (Red r : Red.values()) if (r.es(host)) return r; return null; }
 
+    /** Las salidas de Facebook e Instagram (l.facebook.com, lm., /l.php) llevan a cualquier parte: no son un video y no se siguen. */
+    static boolean salida(String u) {
+        String h = host(u);
+        if (!enDominio(h, "facebook.com", "instagram.com", "fb.com")) return false;
+        Matcher m = PARTES.matcher(u); m.matches();
+        return h.matches("lm?\\..*") || m.group(2).toLowerCase(Locale.ROOT).matches("/l\\.php/?");
+    }
+
     private static final String[] NO_STREAMABLE = { "login", "signup", "pricing", "about", "terms", "privacy", "upload", "support" };
 
     /** null si no es un video de una red conocida (una portada, un perfil…): eso se abre como cualquier página. */
     static Enlace de(String u) {
         String h = host(u);
         Red r = red(h);
-        if (r == null) return null;
+        if (r == null || salida(u)) return null;
         Matcher m = PARTES.matcher(u); m.matches();
         String p = m.group(2), q = m.group(3) == null ? "" : m.group(3), x;
         switch (r) {

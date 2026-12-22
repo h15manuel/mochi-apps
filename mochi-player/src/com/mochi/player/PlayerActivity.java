@@ -466,6 +466,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         // 5.6: videos de redes sociales: en su reproductor oficial, a toda la pantalla
         final Enlace en = Enlace.de(u);
         if (en != null) { abrirRed(en, t, s); return; }
+        if (Enlace.salida(u)) { fail("Ese enlace es una salida a otra página, no un video"); return; }
         status("Abriendo…", true);
         final String u0 = u, hint = mimeHint;
         final Map<String, String> h0 = new HashMap<>(hd);
@@ -478,7 +479,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 h.post(() -> {
                     if (s != session) return;
                     Enlace e2 = Enlace.de(web[0]);   // un acortador que llevaba a una red
-                    if (e2 != null) abrirRed(e2, t, s); else cuandoSeVea(() -> { String t0 = t == null || t.isEmpty() ? null : t; webPrivado = privateNow; abrirPagina(web[0], t0, false); });
+                    if (e2 != null) abrirRed(e2, t, s); else if (Enlace.salida(web[0])) fail("Ese enlace no lleva a un video"); else cuandoSeVea(() -> { String t0 = t == null || t.isEmpty() ? null : t; webPrivado = privateNow; abrirPagina(web[0], t0, false); });
                 });
                 return;
             }

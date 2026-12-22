@@ -34,6 +34,10 @@ final class PruebaEnlace {
         video("https://vimeo.com/76979871", Enlace.Red.VIMEO, "76979871"); video("https://player.vimeo.com/video/76979871?h=8272103f6e", Enlace.Red.VIMEO, "76979871"); es("vimeo oculto", true, Enlace.de("https://vimeo.com/76979871/8272103f6e").reproductor.endsWith("&h=8272103f6e"));
         video("https://www.dailymotion.com/video/x8jnovx", Enlace.Red.DAILYMOTION, "x8jnovx"); video("https://dai.ly/x8jnovx", Enlace.Red.DAILYMOTION, "x8jnovx"); video("https://streamable.com/moo", Enlace.Red.STREAMABLE, "moo"); no("https://streamable.com/login");
 
+        // salidas de la red: ni se reconocen ni se siguen
+        for (String u : new String[] { "https://l.facebook.com/l.php?u=https%3A%2F%2Fwww.facebook.com%2Freel%2F1728925295455964", "https://lm.facebook.com/l.php?u=x", "https://www.facebook.com/l.php?u=x", "https://l.instagram.com/?u=x", "https://l.facebook.com/reel/1728925295455964" }) { no(u); es("salida " + u, true, Enlace.salida(u)); es("no se sigue", null, Enlace.seguir(F, u)); }
+        es("no es salida", false, Enlace.salida("https://www.facebook.com/reel/1728925295455964"));
+
         // sitios que se hacen pasar por otros
         no("https://evilfacebook.com/reel/1728925295455964"); no("https://facebook.com.evil.com/reel/1728925295455964"); no("https://facebook.com@evil.com/reel/1728925295455964"); no("https://evil.com/facebook.com/reel/1728925295455964");
         no("https://user:x@facebook.com/reel/1728925295455964"); no("https://facebook.com:8080/reel/1728925295455964"); no("https://evil.com\\@facebook.com/reel/1728925295455964"); no("ftp://facebook.com/reel/1728925295455964"); no("javascript:https://facebook.com/reel/1728925295455964");
