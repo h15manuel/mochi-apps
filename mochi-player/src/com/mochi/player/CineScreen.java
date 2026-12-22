@@ -293,8 +293,8 @@ final class CineScreen {
         trailerBtn.setVisibility(d.trailer != null ? View.VISIBLE : View.GONE);
         dayRow.removeAllViews(); timeRow.removeAllViews();
         if (days.isEmpty()) {
-            String why = d.diag == null ? "" : "\n(muvix.cl: " + d.diag + ")";
-            state.setText((d.days.isEmpty() ? "Muvix todavía no publica funciones en Talca para esta película." : "Ya pasaron todas las funciones publicadas en Talca.") + why);
+            if (d.diag != null) android.util.Log.i("MochiPlayer", "muvix.cl: " + d.diag);   // para arreglarlo, no para la pantalla
+            state.setText((d.days.isEmpty() ? "Muvix todavía no publica funciones en Talca para esta película." : "Ya pasaron todas las funciones publicadas en Talca."));
             (trailerBtn.getVisibility() == View.VISIBLE ? trailerBtn : actions.getChildAt(1)).requestFocus();
             return;
         }
