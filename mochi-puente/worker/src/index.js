@@ -19,7 +19,7 @@ import * as acceso from "./acceso.js";
 import { metadatosRecurso, metadatosServidor, paginaAutorizar, paginaError, CORS } from "./paginas.js";
 
 const MODULOS = [puente, mochy, youtube, tele, tmplayer, parlante];
-const VERSION = "1.8.1";
+const VERSION = "1.8.2";
 const PROTOCOLOS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const ESPERA_MS = 25_000;
 const MAX_MSG = 2 * 1024 * 1024;   // tope por mensaje de una tele o del celular
@@ -421,7 +421,7 @@ export class Telefono extends DurableObject {
     if (largo > MAX_MSG) { try { ws.close(1009, "muy grande"); } catch {} return; }
     let m;
     try { m = JSON.parse(typeof data === "string" ? data : new TextDecoder().decode(data)); } catch { return; }
-    if (m && (m.t === "ia" || m.t === "aprobar" || m.t === "ias?")) {
+    if (m && (m.t === "ia" || m.t === "aprobar" || m.t === "ias?" || m.t === "ventana")) {
       // solo el celular (entró con PHONE_KEY) maneja los interruptores y aprueba IA; una tele no puede
       if (this.quienEs(ws) === "telefono") await this.mensajeCelular(m);
       return;
@@ -474,6 +474,7 @@ export class Telefono extends DurableObject {
   async mensajeCelular(m) {
     if (m.t === "aprobar") await acceso.decidir(this.ctx.storage, m.id, m.ok === true);
     else if (m.t === "ia") await acceso.accionIa(this.ctx.storage, m.accion, m.id);
+    else if (m.t === "ventana") await acceso.abrirVentana(this.ctx.storage, m.minutos);
     await this.avisarIas();
   }
 

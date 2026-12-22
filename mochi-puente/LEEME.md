@@ -104,6 +104,17 @@ Contexto para Claude Code: `claude-code/CLAUDE.md` (cópialo a `~/CLAUDE.md` en 
   arregla `worker/src/modulos/ytmusic.js`.
 
 ## Cambios
+- **1.7.4 + conector 1.8.2** (22/12/2026, revisión de seguridad con agentes ECC):
+  - **Crítico arreglado:** una IA solo se presenta como Claude/ChatGPT/Gemini si TODAS sus direcciones de vuelta son de
+    ese proveedor (hosts exactos). Antes, mezclar una dirección de Claude con otra ajena mostraba «Claude quiere conectarse».
+  - **Ventana para conectar IA:** el conector solo acepta registrar o conectar IA nuevas durante 10 min después de tocar
+    «Conectar una IA» en la app (se cierra sola al aprobar). Fuera de ella, nadie puede mandarte solicitudes.
+  - La notificación muestra el sitio al que vuelve la IA, y aprobar desde ella exige el celular desbloqueado. Los botones
+    Aprobar no aceptan toques a través de ventanas superpuestas.
+  - **CI:** NewPipe se compila antes de preparar la firma (código de terceros nunca ve la llave) y desde un commit fijo;
+    el conector se publica solo desde main.
+  - Parlante: solo equipos sin salida de video (una tele Chromecast no se puede manejar por aquí: tiene su propio permiso).
+  - `tecla_tele`: «select» una sola vez por orden. La conexión con el conector siempre va cifrada (wss).
 - **1.7.3** (22/12/2026): el parlante usa **AAC 140 (~130 kbps)** primero: probado el 22/12, el JBL no reproduce ~3 de cada
   10 canciones en Opus 251 (las salta sin aviso; mismo bitrate, frecuencia y canales que las que sí, no se puede predecir).
   Si la primera canción falla igual, se reintenta sola en el otro formato. Opus queda de respaldo.

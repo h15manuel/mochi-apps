@@ -8,7 +8,7 @@ name: Mochi Puente (conector en Cloudflare)
 #   MOCHI_PUENTE_PHONE_KEY clave larga y al azar que se escribe en la app Mochi Puente
 on:
   push:
-    branches: [main, "claude/mochi-puente", "claude/puente-directo"]
+    branches: [main]   # 1.7.4: el conector se publica solo desde main (antes también desde ramas claude/*)
     paths:
       - "mochi-puente/worker/**"
       - ".github/workflows/mochi-puente-worker.yml"

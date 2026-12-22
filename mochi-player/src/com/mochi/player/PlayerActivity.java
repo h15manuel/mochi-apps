@@ -981,6 +981,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
         int count = 0;
         try {
             String text = Iptv.download(u, hd);
+            // 4.2: si no es una lista de canales (por ejemplo, un HLS que falló o una página web), no se guarda como lista
+            if (!text.contains("#EXTINF") || text.contains("#EXT-X-TARGETDURATION") || text.contains("#EXT-X-STREAM-INF"))
+                throw new Exception("el enlace no es un video que se pueda reproducir ni una lista de canales");
             List<Iptv.Ch> chs = Iptv.parse(text);
             count = chs.size();
             if (count == 0) err = "Ese enlace no trae canales ni video";

@@ -283,6 +283,14 @@ public class Principal extends Activity {
             JSONObject p = provs.optJSONObject(i);
             if (p != null) listaIas.addView(proveedor(p), margen(12));
         }
+        // 1.7.4: ventana para conectar IA nuevas (fuera de ella el conector las rechaza)
+        long ventana = e.optLong("ventana", 0), quedaMs = ventana - e.optLong("ahora", 0);
+        Button conectar = boton(quedaMs > 0 ? "Cerrar la ventana (" + Math.max(1, quedaMs / 60_000) + " min)" : "Conectar una IA", quedaMs <= 0);
+        conectar.setOnClickListener(v -> { if (!Ias.ventana(quedaMs > 0 ? 0 : 10)) sinConexion(); });
+        listaIas.addView(conectar, margen(12));
+        listaIas.addView(ayuda(quedaMs > 0
+            ? "Abierta: ahora agrega el conector en la IA y aprueba aquí la solicitud. Se cierra sola al aprobar o en 10 minutos."
+            : "Por seguridad, solo se aceptan IA nuevas durante 10 minutos después de tocar «Conectar una IA»."));
         if (!base.isEmpty()) {
             listaIas.addView(ayuda("Para conectar una IA: en sus ajustes agrega un conector MCP personalizado con esta dirección (sin claves) y apruébalo aquí:"), margen(10));
             TextView dir = texto(base + "/mcp", 13.5f, SAKURA, false);
@@ -318,6 +326,8 @@ public class Principal extends Activity {
             + " Vence en " + Math.max(1, Ias.restanteMs(p) / 60_000) + " min."));
         LinearLayout botones = new LinearLayout(this);
         Button no = boton("Rechazar", false), si = boton("Aprobar", true);
+        no.setFilterTouchesWhenObscured(true);   // 1.7.4: no se aprueba a través de una ventana encima
+        si.setFilterTouchesWhenObscured(true);
         no.setOnClickListener(v -> { if (!Ias.aprobar(p.optString("id"), false)) sinConexion(); });
         si.setOnClickListener(v -> { if (!Ias.aprobar(p.optString("id"), true)) sinConexion(); });
         LinearLayout.LayoutParams mitad = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);

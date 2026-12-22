@@ -1,5 +1,16 @@
 # Cambios de Mochi TV
 
+## 5.11 (revisión de seguridad, 22/12/2026)
+
+- La puerta de Mochi Puente (`PuenteProvider.call`) exige el permiso de firma mochi (Android no lo aplicaba a `call()`).
+- «Apps que Claude puede abrir» vale también por el camino del celular, con las reglas del directo: `open_app` solo apps
+  de la lista, Twitch/Kick solo si están permitidas, enlaces solo https y solo si la app que los abre está permitida
+  (YouTube→SmartTube, YouTube Music→Mochy, Pluto, Telegram→TMPlayer), `toggle` solo el automático.
+- Al quitar una tele se borran sus permisos de Claude (una tele nueva no los hereda).
+- Si una tele vetada dice en su pulso que sigue con permiso (el aviso no le llegó), se le repite el veto.
+- Instalar APK en la tele: la ficha solo vale si viene de Mochi TV (código secreto por proceso) y antes de instalar se
+  verifica la huella SHA-256 del archivo contra la de la ficha.
+
 ## 5.10
 
 - **Permiso de la IA por tele, arreglado:** «Claude puede manejar esta tele» apagado ahora bloquea por los dos caminos

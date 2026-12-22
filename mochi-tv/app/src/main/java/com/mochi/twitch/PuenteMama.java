@@ -195,8 +195,24 @@ final class PuenteMama {
         Bitacora.i("PUENTE", "Boleto nuevo para " + t.deviceName(slot) + " (48 h)");
     }
 
-    /** Con cada pulso de la tele: si el permiso sigue dado y al boleto le queda poco, uno nuevo. */
+    /** 5.11: borra todo lo de Claude de una tele quitada (permiso, apps, id, boleto y si era la por defecto). */
+    static void olvidar(Context c, String slot) {
+        SharedPreferences.Editor e = p(c).edit();
+        for (String k : new String[] {"claude@", "apps@", "id@", "hasta@"}) e.remove(k + slot);
+        if (slot.equals(p(c).getString("defecto", ""))) e.remove("defecto");
+        e.apply();
+    }
+
+    /** Con cada pulso de la tele: si el permiso sigue dado y al boleto le queda poco, uno nuevo.
+     *  5.11: si aquí está vetada pero la tele dice que sigue con permiso (el aviso no le llegó), se le repite. */
     static void alPulso(Context c, String slot, JSONObject puente) {
+        if (puente != null && vetada(c, slot) && (puente.optBoolean("on") || puente.optBoolean("conectada"))) {
+            new Thread(() -> {
+                try { Transport t = Transport.get(c); t.callOn(slot, "set", new JSONObject().put("claude", false)); t.callOn(slot, "puente_off", new JSONObject()); Bitacora.i("PUENTE", "Repetí el veto a " + t.deviceName(slot)); }
+                catch (Exception e) { Bitacora.w("PUENTE", "No pude repetir el veto: " + e.getMessage()); }
+            }, "puente-veto").start();
+            return;
+        }
         if (puente == null || !claude(c, slot) || conector(c).isEmpty()) return;
         long ahora = System.currentTimeMillis() / 1000;
         long hasta = puente.optLong("hasta");

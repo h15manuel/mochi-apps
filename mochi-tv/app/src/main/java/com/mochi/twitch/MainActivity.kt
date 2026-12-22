@@ -71,7 +71,9 @@ class MainActivity : ComponentActivity() {
 
     private fun handleApk(i: Intent?) {
         val info = i?.getStringExtra("apk_info") ?: return
-        i.removeExtra("apk_info")
+        val token = i.getStringExtra("apk_token")
+        i.removeExtra("apk_info"); i.removeExtra("apk_token")
+        if (token != ApkTools.TOKEN) return   // 5.11: la ficha solo vale si viene de nuestra InstallActivity
         app.showApk(info)
     }
 

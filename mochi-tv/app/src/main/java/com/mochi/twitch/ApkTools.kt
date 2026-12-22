@@ -16,6 +16,17 @@ import java.util.Locale
 object ApkTools {
     fun file(c: Context) = File(c.cacheDir, "para-tele.apk")
 
+    /** 5.11: código secreto de este proceso. MainActivity solo acepta la ficha de una APK si trae este código (o sea,
+     *  si viene de nuestra InstallActivity): otra app no puede mostrar una ficha falsa de «Mochi Hija». */
+    val TOKEN: String = java.util.UUID.randomUUID().toString()
+
+    /** 5.11: huella SHA-256 del archivo: se guarda en la ficha y se vuelve a revisar justo antes de instalar. */
+    fun sha256(f: File): String {
+        val d = java.security.MessageDigest.getInstance("SHA-256")
+        f.inputStream().use { i -> val b = ByteArray(65536); while (true) { val n = i.read(b); if (n <= 0) break; d.update(b, 0, n) } }
+        return d.digest().joinToString("") { "%02x".format(it) }
+    }
+
     fun receive(c: Context, uri: Uri): JSONObject {
         val o = JSONObject()
         val f = file(c)
@@ -27,7 +38,7 @@ object ApkTools {
                 }
             } catch (e: Exception) { }
             c.contentResolver.openInputStream(uri)!!.use { input -> FileOutputStream(f).use { input.copyTo(it, 65536) } }
-            return inspect(c, f, shown)
+            return inspect(c, f, shown).put("sha256", sha256(f))
         } catch (e: Exception) {
             f.delete()
             o.put("error", "No pude leer el archivo: " + e.message)

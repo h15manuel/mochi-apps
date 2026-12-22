@@ -268,6 +268,7 @@ public final class Transport {
         if (slot.equals(prefs.getString("active_dev", MAIN))) e.putString("active_dev", MAIN);
         e.apply();
         synchronized (plain) { for (String k : SCOPED) plain.remove(k + "@" + slot); }
+        PuenteMama.olvidar(ctx, slot);   // 5.11: sus permisos de Claude no los hereda la próxima tele que use este número
     }
 
     /** Clave del buzón de cada tele: para saber de cuál viene un aviso. */

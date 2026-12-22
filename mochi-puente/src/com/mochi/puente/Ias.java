@@ -56,6 +56,12 @@ final class Ias {
         catch (Exception e) { return false; }
     }
 
+    /** 1.7.4: abre (minutos > 0) o cierra la ventana en que el conector acepta IA nuevas. */
+    static boolean ventana(int minutos) {
+        try { return enviar(new JSONObject().put("t", "ventana").put("minutos", minutos)); }
+        catch (Exception e) { return false; }
+    }
+
     static boolean aprobar(String id, boolean ok) {
         try {
             boolean r = enviar(new JSONObject().put("t", "aprobar").put("id", id).put("ok", ok));
@@ -82,7 +88,9 @@ final class Ias {
     private static Notification.Action accion(Context c, String id, boolean ok, String titulo, int codigo) {
         Intent i = new Intent(c, Aprobar.class).putExtra(Aprobar.ID, id).putExtra(Aprobar.OK, ok);
         PendingIntent p = PendingIntent.getBroadcast(c, codigo, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        return new Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(c, R.drawable.ic_puente), titulo, p).build();
+        return new Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(c, R.drawable.ic_puente), titulo, p)
+            .setAuthenticationRequired(ok)   // 1.7.4: aprobar desde la notificación exige el celular desbloqueado
+            .build();
     }
 
     private static void notificar(Context c, JSONArray pendientes) {
@@ -104,7 +112,10 @@ final class Ias {
         Notification n = new Notification.Builder(c, CANAL)
             .setSmallIcon(R.drawable.ic_puente)
             .setContentTitle(nueva.optString("ia") + " quiere conectarse a Mochi Puente")
-            .setContentText("Código " + cod + " · toca para aprobar o rechazar")
+            // 1.7.4: el sitio al que vuelve (para no aprobar a un impostor) y el código, que tiene que ser el de la página
+            .setContentText("Código " + cod + " · vuelve a " + nueva.optString("host"))
+            .setStyle(new Notification.BigTextStyle().bigText("Código " + cod + " — tiene que ser el mismo de la página.\nVuelve a: "
+                + nueva.optString("host") + (nueva.optBoolean("local") ? " (un computador)" : "") + "\nApruébala solo si tú la estás conectando ahora."))
             .setContentIntent(abrir).setAutoCancel(true).setCategory(Notification.CATEGORY_MESSAGE)
             // 1.6.2: aprobar desde la notificación, sin salir del navegador (la ventana de inicio de sesión se cierra si cambias de app)
             .addAction(accion(c, nueva.optString("id"), false, "Rechazar", 2))

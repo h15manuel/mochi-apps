@@ -1041,6 +1041,9 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     fun installApk() {
         val f = ApkTools.file(act)
         if (!f.exists()) { snack("Vuelve a elegir la APK"); return }
+        // 5.11: el archivo tiene que ser exactamente el de la ficha que se ve (nadie lo cambió entremedio)
+        val ficha = (sheet as? Sheet.Apk)?.info?.optString("sha256").orEmpty()
+        if (ficha.isEmpty() || runCatching { ApkTools.sha256(f) }.getOrNull() != ficha) { snack("La APK cambió desde que la elegiste: vuelve a elegirla"); return }
         if (apkProgress >= 0) return
         val apkPkg = runCatching { act.packageManager.getPackageArchiveInfo(f.path, 0)?.packageName }.getOrNull()
         if (apkPkg == Updater.HIJA_VIEJA) { snack("Esa es la Mochi Hija vieja (com.casita.hija): usa la 3.0 o más nueva"); return }

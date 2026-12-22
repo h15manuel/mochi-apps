@@ -27,7 +27,7 @@ class InstallActivity : Activity() {
         Thread {
             val info = ApkTools.receive(this, uri).toString()
             runOnUiThread {
-                startActivity(Intent(this, MainActivity::class.java).putExtra("apk_info", info)
+                startActivity(Intent(this, MainActivity::class.java).putExtra("apk_info", info).putExtra("apk_token", ApkTools.TOKEN)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
                 finish()
             }

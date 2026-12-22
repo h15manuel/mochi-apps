@@ -35,6 +35,46 @@ public class PuenteProvider extends ContentProvider {
     static boolean enabled(Context ctx) { return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(ENABLED, true); }
     static void setEnabled(Context ctx, boolean on) { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(ENABLED, on).apply(); }
 
+    // 5.11 (revisión de seguridad): «Apps que Claude puede abrir» vale también por el camino del celular, con las mismas
+    // reglas que la Hija aplica al camino directo (Core.actionDirecto). Antes solo se revisaba TMPlayer.
+    static final String TWITCH = "tv.twitch.android.app", KICK = "com.kick.mobile";
+    static void permitir(Context ctx, String slot, String cmd, JSONObject a, String tele) throws Exception {
+        java.util.List<String> apps = PuenteMama.apps(ctx, slot);
+        String pkg = null;
+        switch (cmd) {
+            case "toggle":
+                if (!"auto".equals(a.optString("what"))) throw new SecurityException("Claude solo puede cambiar el automático");
+                return;
+            case "open_app": pkg = a.optString("package"); break;
+            case "open": case "resume_auto": pkg = TWITCH; break;
+            case "open_kick": pkg = KICK; break;
+            case "open_url": {
+                String u = a.optString("url").trim();
+                java.net.URI uri;
+                try { uri = new java.net.URI(u).normalize(); } catch (Exception e) { throw new IllegalArgumentException("Enlace inválido"); }
+                if (u.length() > 2048 || !"https".equals(uri.getScheme()) || uri.getRawUserInfo() != null || uri.getHost() == null)
+                    throw new IllegalArgumentException("Solo enlaces https normales");
+                pkg = appDeEnlace(uri.getHost().toLowerCase(java.util.Locale.ROOT));
+                if (pkg == null) throw new SecurityException("Claude no puede abrir enlaces de " + uri.getHost() + " en la tele");
+                if (pkg.equals("*mochy")) pkg = apps.contains("com.mochy.mochymusic") ? "com.mochy.mochymusic" : "org.smarttube.stable";
+                break;
+            }
+            default: return;
+        }
+        if (!apps.contains(pkg)) throw new SecurityException(pkg + " no está permitida para Claude en " + tele + " (se cambia en Mochi TV)");
+    }
+
+    /** Qué app de la tele abre un enlace (las que Claude usa). null = ninguna conocida: no se abre. */
+    static String appDeEnlace(String h) {
+        if (h.equals("twitch.tv") || h.endsWith(".twitch.tv")) return TWITCH;
+        if (h.equals("kick.com") || h.endsWith(".kick.com")) return KICK;
+        if (h.equals("music.youtube.com")) return "*mochy";
+        if (h.equals("youtube.com") || h.endsWith(".youtube.com") || h.equals("youtu.be")) return "org.smarttube.stable";
+        if (h.equals("pluto.tv") || h.endsWith(".pluto.tv")) return "tv.pluto.android";
+        if (h.equals("t.me") || h.equals("telegram.me")) return "com.tmplayer";
+        return null;
+    }
+
     @Override
     public Bundle call(String method, String arg, Bundle extras) {
         Bundle out = new Bundle();
@@ -42,6 +82,8 @@ public class PuenteProvider extends ContentProvider {
             Context ctx = getContext();
             // La permission de firma deja pasar a cualquier app con la llave mochi: aquí solo Mochi Puente.
             if (!"com.mochi.puente".equals(getCallingPackage())) throw new SecurityException("Solo Mochi Puente");
+            // 5.11 (revisión de seguridad): Android no aplica android:permission a call(); se exige aquí el permiso de firma
+            ctx.enforceCallingPermission("com.mochi.twitch.permission.PUENTE", "Solo apps con la llave mochi");
             if (!enabled(ctx)) throw new SecurityException("Claude está desactivado en Mochi TV (Ajustes › Claude)");
             Transport t = Transport.get(ctx);
             if ("teles".equals(method)) {
@@ -68,6 +110,7 @@ public class PuenteProvider extends ContentProvider {
             String raw = extras.getString("args", "{}");
             if (raw.length() > 4000) throw new IllegalArgumentException("pedido demasiado largo");
             JSONObject args = new JSONObject(raw);
+            permitir(ctx, slot, cmd, args, t.deviceName(slot));
             args.remove("_via");
             args.put("_via", "puente");
             if (!cmd.equals("state")) Bitacora.i("PUENTE", "Claude pidió " + cmd + " en " + t.deviceName(slot));

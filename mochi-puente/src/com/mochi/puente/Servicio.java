@@ -130,9 +130,11 @@ public class Servicio extends Service {
     /** https://x.workers.dev → wss://x.workers.dev/telefono */
     static String direccionSocket(String base) {
         String b = base.trim().replaceAll("/+$", "");
+        // 1.7.4: siempre cifrado (la clave del celular va en el saludo): http:// y ws:// pasan a wss://
         if (b.startsWith("https://")) b = "wss://" + b.substring(8);
-        else if (b.startsWith("http://")) b = "ws://" + b.substring(7);
-        else if (!b.startsWith("ws")) b = "wss://" + b;
+        else if (b.startsWith("http://")) b = "wss://" + b.substring(7);
+        else if (b.startsWith("ws://")) b = "wss://" + b.substring(5);
+        else if (!b.startsWith("wss://")) b = "wss://" + b;
         return b + "/telefono";
     }
 

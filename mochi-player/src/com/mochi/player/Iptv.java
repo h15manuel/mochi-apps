@@ -67,6 +67,8 @@ final class Iptv {
                 else if (k.equals("http-referrer") || k.equals("http-referer")) cur.headers.put("Referer", v);
                 else if (k.equals("http-origin")) cur.headers.put("Origin", v);
             } else if (!l.startsWith("#")) {
+                // 4.2 (revisión de seguridad): solo direcciones de red; nada de file://, content:// ni rutas locales
+                if (!l.matches("(?i)^(https?|rtsp|rtmps?|ftp|udp|rtp)://.+")) { cur = null; continue; }
                 if (cur == null) cur = new Ch();
                 cur.url = l;
                 if (cur.name.isEmpty()) cur.name = "Canal " + (out.size() + 1);

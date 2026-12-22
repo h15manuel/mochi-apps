@@ -9,7 +9,12 @@ DEST="$(cd "$(dirname "$0")" && pwd)/jar"
 if [ -f "$DEST/.listo-$V" ]; then echo "NewPipe $V ya está en libs/jar"; exit 0; fi
 rm -rf "$DEST" && mkdir -p "$DEST"
 TMP=$(mktemp -d)
-git clone -q --depth 1 -b "$V" https://github.com/TeamNewPipe/NewPipeExtractor.git "$TMP/npe"
+# 1.7.4: se baja el commit EXACTO de esa versión (una etiqueta se puede mover); si no calza, no se compila
+SHA="${NEWPIPE_SHA:-e76654f392ba369199e9bbbed4fcd846cfc3b10d}"
+git init -q "$TMP/npe"
+git -C "$TMP/npe" fetch -q --depth 1 https://github.com/TeamNewPipe/NewPipeExtractor.git "$SHA"
+git -C "$TMP/npe" checkout -q FETCH_HEAD
+[ "$(git -C "$TMP/npe" rev-parse HEAD)" = "$SHA" ] || { echo "ERROR: NewPipe no calza con el commit esperado"; exit 1; }
 # tarea extra (sin tocar su código): copia el .jar del extractor y todo su runtimeClasspath
 cat > "$TMP/copiar.gradle" <<'EOF'
 allprojects {

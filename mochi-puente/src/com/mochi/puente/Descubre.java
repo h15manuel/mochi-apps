@@ -22,7 +22,8 @@ final class Descubre {
     static final class Equipo {
         final String nombre, modelo, ip;
         final int puerto;
-        Equipo(String nombre, String modelo, String ip, int puerto) { this.nombre = nombre; this.modelo = modelo; this.ip = ip; this.puerto = puerto; }
+        final boolean video;   // 1.7.4: tiene salida de video (una tele): el módulo Parlante no la toca
+        Equipo(String nombre, String modelo, String ip, int puerto, boolean video) { this.nombre = nombre; this.modelo = modelo; this.ip = ip; this.puerto = puerto; this.video = video; }
     }
 
     private Descubre() {}
@@ -33,7 +34,7 @@ final class Descubre {
         WifiManager.MulticastLock lock = wm.createMulticastLock("mochi-puente-parlante");
         lock.setReferenceCounted(false);
         lock.acquire();
-        Map<String, String[]> instancias = new HashMap<>();   // instancia → {fn, md, objetivo, puerto}
+        Map<String, String[]> instancias = new HashMap<>();   // instancia → {fn, md, objetivo, puerto, ca}
         Map<String, String> ips = new HashMap<>();            // host.local → ip
         Map<String, String> origen = new HashMap<>();         // instancia → ip de quien respondió (respaldo)
         try (MulticastSocket s = new MulticastSocket()) {
@@ -65,7 +66,10 @@ final class Descubre {
             if (solo != null && !v[0].equalsIgnoreCase(solo.trim())) continue;
             int puerto = v[3] == null ? 8009 : Integer.parseInt(v[3]);
             // solo equipos de la casa (una respuesta falsa no puede mandarnos a una IP de internet)
-            if (ip != null && casa(ip)) out.add(new Equipo(v[0], v[1] == null ? "" : v[1], ip, puerto));
+            // «ca» es la máscara de capacidades de Cast: el bit 1 es salida de video (teles, Chromecast con pantalla)
+            boolean video = true;
+            try { video = v[4] == null || (Long.parseLong(v[4]) & 1) != 0; } catch (Exception ignorada) { }
+            if (ip != null && casa(ip)) out.add(new Equipo(v[0], v[1] == null ? "" : v[1], ip, puerto, video));
         }
         return out;
     }
@@ -106,9 +110,9 @@ final class Descubre {
             if (tipo == 12) {   // PTR → la instancia
                 int[] p = {datos};
                 String in = nombre(m, n, p);
-                if (in.toLowerCase(java.util.Locale.ROOT).endsWith("_googlecast._tcp.local")) { inst.putIfAbsent(in.toLowerCase(java.util.Locale.ROOT), new String[4]); origen.put(in.toLowerCase(java.util.Locale.ROOT), desde); }
+                if (in.toLowerCase(java.util.Locale.ROOT).endsWith("_googlecast._tcp.local")) { inst.putIfAbsent(in.toLowerCase(java.util.Locale.ROOT), new String[5]); origen.put(in.toLowerCase(java.util.Locale.ROOT), desde); }
             } else if (tipo == 16 && clave.endsWith("_googlecast._tcp.local")) {   // TXT
-                String[] v = inst.computeIfAbsent(clave, k -> new String[4]);
+                String[] v = inst.computeIfAbsent(clave, k -> new String[5]);
                 origen.putIfAbsent(clave, desde);
                 int i2 = datos;
                 while (i2 < datos + largo) {
@@ -117,10 +121,11 @@ final class Descubre {
                     String t = new String(m, i2 + 1, l, StandardCharsets.UTF_8);
                     if (t.startsWith("fn=")) v[0] = t.substring(3);
                     else if (t.startsWith("md=")) v[1] = t.substring(3);
+                    else if (t.startsWith("ca=")) v[4] = t.substring(3);
                     i2 += 1 + l;
                 }
             } else if (tipo == 33 && clave.endsWith("_googlecast._tcp.local")) {   // SRV → puerto y host
-                String[] v = inst.computeIfAbsent(clave, k -> new String[4]);
+                String[] v = inst.computeIfAbsent(clave, k -> new String[5]);
                 v[3] = String.valueOf(u16(m, datos + 4));
                 int[] p = {datos + 6};
                 v[2] = nombre(m, n, p);

@@ -62,13 +62,17 @@ final class Parlante {
         }
         Descubre.Equipo e = Descubre.porNombre(c, nombre);
         if (e == null) throw new IllegalStateException("No encontré «" + nombre + "» en el Wi-Fi. Revisa que esté prendido y que el celular esté en la casa.");
+        // 1.7.4 (revisión de seguridad): solo parlantes. Una tele es Chromecast también, pero se maneja con su propio
+        // permiso (interruptor de Teles de cada IA); por aquí no se puede tocar.
+        if (e.video) throw new IllegalStateException("«" + e.nombre + "» es una tele, no un parlante: las teles se manejan con las herramientas de teles.");
         ultimo = e;
         return Cast.abrir(e.ip, e.puerto);
     }
 
     private static JSONObject buscar(Context c) throws Exception {
         JSONArray l = new JSONArray();
-        for (Descubre.Equipo e : Descubre.buscar(c, 3000, null)) l.put(new JSONObject().put("nombre", e.nombre).put("modelo", e.modelo).put("ip", e.ip));
+        for (Descubre.Equipo e : Descubre.buscar(c, 3000, null))
+            if (!e.video) l.put(new JSONObject().put("nombre", e.nombre).put("modelo", e.modelo).put("ip", e.ip));   // solo parlantes
         return new JSONObject().put("equipos", l);
     }
 

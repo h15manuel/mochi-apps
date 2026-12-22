@@ -64,15 +64,23 @@ export function mismoRedirect(registrado, pedido) {
   return a.hostname === b.hostname && a.pathname === b.pathname && a.search === b.search;
 }
 /** Qué IA es, por la dirección a la que vuelve (no por el nombre que dice ser, que cualquiera puede inventar). */
+// 1.8.2 (revisión de seguridad): hosts EXACTOS y TODAS las direcciones del mismo proveedor. Antes bastaba que una calzara:
+// un extraño registraba [claude.ai…, atacante…] y el celular mostraba «Claude quiere conectarse».
+const HOSTS = {
+  claude: ["claude.ai", "claude.com"],
+  chatgpt: ["chatgpt.com", "chat.openai.com"],
+  gemini: ["oauth-redirect.googleusercontent.com", "oauth-redirect-sandbox.googleusercontent.com", "oauth-redirect-test.googleusercontent.com", "gemini.google.com"],
+};
+function provDeUri(u) {
+  let h;
+  try { h = new URL(u).hostname.toLowerCase(); } catch { return null; }
+  for (const [p, l] of Object.entries(HOSTS)) if (l.includes(h)) return p;
+  return null;
+}
 export function proveedorDe(uris, nombre) {
-  for (const u of uris) {
-    let h;
-    try { h = new URL(u).hostname.toLowerCase(); } catch { continue; }
-    const es = (d) => h === d || h.endsWith("." + d);
-    if (es("claude.ai") || es("claude.com") || es("anthropic.com")) return "claude";
-    if (es("chatgpt.com") || es("openai.com")) return "chatgpt";
-    if (es("gemini.google.com") || es("google.com") || es("googleusercontent.com")) return "gemini";
-  }
+  const provs = new Set(uris.map(provDeUri));
+  if (provs.size === 1 && !provs.has(null)) return [...provs][0];
+  if (uris.some((u) => provDeUri(u))) return "otro";   // mezcla de un proveedor con otra cosa: nunca se presenta como ese proveedor
   // apps de computador (vuelven a localhost): solo queda el nombre; igual hay que aprobarlas en el celular
   if (uris.length && uris.every(esLocal)) {
     const n = String(nombre || "").toLowerCase();
@@ -89,8 +97,22 @@ function permisos(prov, v) {
 }
 export async function permisosDe(store, prov) { return permisos(prov, await store.get("prov:" + prov)); }
 
+// ---------- 1.8.2: ventana para conectar IA ----------
+// Solo se registran o conectan IA nuevas durante 10 min después de tocar «Conectar una IA» en Mochi Puente (el celular la
+// abre por su WebSocket autenticado). Fuera de la ventana el conector rechaza /register y /authorize: así nadie que solo
+// conozca la dirección puede mandarte solicitudes falsas ni llenar la cola de solicitudes.
+export const VENTANA_MS = 10 * MIN;
+export async function ventanaAbierta(store, ahora = Date.now()) { return ((await store.get("ventana")) || 0) > ahora; }
+export async function abrirVentana(store, minutos = 10, ahora = Date.now()) {
+  const m = Math.max(0, Math.min(30, Number(minutos) || 0));
+  await store.put("ventana", m > 0 ? ahora + m * MIN : 0);
+  return m > 0;
+}
+const CERRADA = "Para conectar una IA nueva, abre Mochi Puente en tu celular y toca «Conectar una IA»; después vuelve a intentarlo aquí.";
+
 // ---------- registro dinámico (RFC 7591) ----------
 export async function registrar(store, body, ahora = Date.now()) {
+  if (!(await ventanaAbierta(store, ahora))) throw new ErrorOAuth("access_denied", CERRADA, { status: 403 });
   const uris = body && body.redirect_uris;
   if (!Array.isArray(uris) || !uris.length || uris.length > 10 || !uris.every(redirectValido))
     throw new ErrorOAuth("invalid_redirect_uri", "Las direcciones de vuelta tienen que ser https (o http://localhost).");
@@ -110,6 +132,7 @@ export async function registrar(store, body, ahora = Date.now()) {
 
 // ---------- autorización: la página espera a que Nacho apruebe en el celular ----------
 export async function nuevaSolicitud(store, p, ahora = Date.now()) {
+  if (!(await ventanaAbierta(store, ahora))) throw new ErrorOAuth("access_denied", CERRADA, { status: 403 });
   const cli = typeof p.client_id === "string" && p.client_id.length < 100 && await store.get("cli:" + p.client_id);
   if (!cli) throw new ErrorOAuth("invalid_client", "Esta IA no está registrada. Borra el conector en la IA y agrégalo de nuevo.");
   if (!cli.uris.some((u) => mismoRedirect(u, p.redirect_uri)))
@@ -157,6 +180,7 @@ export async function decidir(store, id, ok, ahora = Date.now()) {
       ["cod:" + await hash(code)]: { cid: sol.cid, redirect_uri: sol.redirect_uri, challenge: sol.challenge, vence: ahora + VIDA.cod },
       ["cli:" + cli.id]: { ...cli, aprobado: true },
       ["prov:" + cli.prov]: { ...permisos(cli.prov, prev), activo: true },
+      ventana: 0,   // 1.8.2: aprobada una, la ventana se cierra (no queda abierta de más)
     });
     u.searchParams.set("code", code);
   } else {
@@ -231,7 +255,8 @@ export async function estadoIas(store, ahora = Date.now()) {
   }));
   const pendientes = [...(await store.list({ prefix: "sol:" })).values()].filter((s) => s.estado === "esperando" && s.vence >= ahora)
     .map((s) => ({ id: s.id, codigo: s.codigo, prov: s.prov, ia: NOMBRES[s.prov], cliente: s.cliente, host: s.host, local: s.local, vence: s.vence }));
-  return { t: "ias", ahora, proveedores, pendientes };
+  const ventana = (await store.get("ventana")) || 0;
+  return { t: "ias", ahora, proveedores, pendientes, ventana: ventana > ahora ? ventana : 0 };
 }
 
 /** accion: activar | apagar | teles_si | teles_no | quitar (borra sus conexiones: tendrá que conectarse y aprobarse de nuevo). */

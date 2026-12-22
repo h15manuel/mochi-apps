@@ -30,6 +30,7 @@ async function conectar(store, { uri = "https://chatgpt.com/connector_platform_o
 
 test("flujo completo: registrar, aprobar en el celular, canjear con PKCE y usar el token", async () => {
   const store = almacen();
+  await a.abrirVentana(store);
   const { cli, est, ir } = await conectar(store);
   assert.equal(est.estado, "aprobada");
   assert.equal(ir.searchParams.get("state"), "xyz");
@@ -53,6 +54,7 @@ test("flujo completo: registrar, aprobar en el celular, canjear con PKCE y usar 
 
 test("sin aprobar en el celular no hay token; rechazar devuelve access_denied", async () => {
   const store = almacen();
+  await a.abrirVentana(store);
   const { cli, est, ir } = await conectar(store, { aprobar: false });
   assert.equal(est.estado, "rechazada");
   assert.equal(ir.searchParams.get("error"), "access_denied");
@@ -62,6 +64,7 @@ test("sin aprobar en el celular no hay token; rechazar devuelve access_denied", 
 
 test("PKCE equivocado, otro navegador o redirect ajeno no sirven", async () => {
   const store = almacen();
+  await a.abrirVentana(store);
   const cli = await a.registrar(store, { client_name: "Claude", redirect_uris: ["https://claude.ai/api/mcp/auth_callback"] });
   await assert.rejects(a.nuevaSolicitud(store, { client_id: cli.client_id, redirect_uri: "https://malo.example/cb", response_type: "code",
     code_challenge: await a.s256(VERIF), code_challenge_method: "S256" }), /no corresponde/);
@@ -80,6 +83,10 @@ test("el proveedor sale de la dirección de vuelta, no del nombre", () => {
   assert.equal(a.proveedorDe(["https://chatgpt.com/connector_platform_oauth_redirect"], "x"), "chatgpt");
   assert.equal(a.proveedorDe(["https://gemini.google.com/cb"], "x"), "gemini");
   assert.equal(a.proveedorDe(["https://malo.example/cb"], "Claude"), "otro");
+  // 1.8.2: mezclar una dirección de Claude con otra ajena ya no se presenta como Claude
+  assert.equal(a.proveedorDe(["https://claude.ai/api/mcp/auth_callback", "https://atacante.example/cb"], "Claude"), "otro");
+  assert.equal(a.proveedorDe(["https://evil.claude.ai.atacante.example/cb"], "x"), "otro");
+  assert.equal(a.proveedorDe(["https://sites.google.com/x"], "Gemini"), "otro");
   assert.equal(a.proveedorDe(["http://localhost:33418/callback"], "Claude Code"), "claude");
   assert.ok(a.mismoRedirect("http://localhost:1/cb", "http://localhost:5555/cb"));
   assert.ok(!a.mismoRedirect("https://claude.ai/a", "https://claude.ai/b"));
@@ -94,6 +101,7 @@ test("el proveedor sale de la dirección de vuelta, no del nombre", () => {
 
 test("interruptores: apagar la IA o sus teles se refleja al tiro, aunque el token siga vigente", async () => {
   const store = almacen();
+  await a.abrirVentana(store);
   const { cli, ir } = await conectar(store);
   const t = await a.token(store, { grant_type: "authorization_code", client_id: cli.client_id, code: ir.searchParams.get("code"), code_verifier: VERIF });
   await a.accionIa(store, "teles_no", "chatgpt");
@@ -112,7 +120,9 @@ test("interruptores: apagar la IA o sus teles se refleja al tiro, aunque el toke
 
 test("estadoIas: lo que ve el celular", async () => {
   const store = almacen();
+  await a.abrirVentana(store);
   await conectar(store);
+  await a.abrirVentana(store);   // aprobar cerró la ventana: para una segunda IA se vuelve a abrir
   const cli = await a.registrar(store, { client_name: "Claude", redirect_uris: ["https://claude.ai/api/mcp/auth_callback"] });
   await a.nuevaSolicitud(store, { client_id: cli.client_id, redirect_uri: cli.redirect_uris[0], response_type: "code",
     code_challenge: await a.s256(VERIF), code_challenge_method: "S256", navegador: "n" });
@@ -122,4 +132,25 @@ test("estadoIas: lo que ve el celular", async () => {
   assert.equal(e.pendientes.length, 1);
   assert.equal(e.pendientes[0].ia, "Claude");
   assert.match(e.pendientes[0].codigo, /^\d{6}$/);
+});
+
+test("1.8.2: sin la ventana abierta desde el celular no se registra ni se conecta ninguna IA", async () => {
+  const store = almacen();
+  await assert.rejects(a.registrar(store, { client_name: "Claude", redirect_uris: ["https://claude.ai/api/mcp/auth_callback"] }), /Conectar una IA/);
+  await a.abrirVentana(store);
+  const cli = await a.registrar(store, { client_name: "Claude", redirect_uris: ["https://claude.ai/api/mcp/auth_callback"] });
+  await a.abrirVentana(store, 0);   // se cerró
+  await assert.rejects(a.nuevaSolicitud(store, { client_id: cli.client_id, redirect_uri: cli.redirect_uris[0], response_type: "code",
+    code_challenge: await a.s256(VERIF), code_challenge_method: "S256" }), /Conectar una IA/);
+  // la ventana vence sola a los 10 min
+  await a.abrirVentana(store);
+  assert.equal(await a.ventanaAbierta(store, Date.now() + 11 * 60_000), false);
+});
+
+test("1.8.2: aprobar una IA cierra la ventana", async () => {
+  const store = almacen();
+  await a.abrirVentana(store);
+  await conectar(store);
+  assert.equal(await a.ventanaAbierta(store), false);
+  assert.equal((await a.estadoIas(store)).ventana, 0);
 });

@@ -1,5 +1,10 @@
 # Mochi Player — reproductor de streams para la tele (com.mochi.player)
 
+> **4.2 (22/12/2026, revisión de seguridad):** se ofrece para enlaces HLS sin extensión (`…/m3u8/<código>`, `…/hls/…`);
+> un enlace que falla ya no se guarda como «lista de canales» basura; dentro de las listas solo se aceptan direcciones de red
+> (nada de `file://` ni `content://`). Ojo: algunos sitios (p. ej. player.zilla-networks.com) protegen los segmentos con un
+> desafío de Cloudflare: la lista entra pero el video no, y eso no lo puede resolver ningún reproductor.
+
 ## Versión actual: 4.1 (versionCode 26) — 17/12/2026
 Arreglos de seguridad, sin cambios de funciones a la vista:
 - **Listas IPTV protegidas:** `ListsProvider` ahora pide el permiso `com.mochi.player.permission.LISTS` (de firma):
