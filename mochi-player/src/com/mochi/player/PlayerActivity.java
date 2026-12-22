@@ -226,6 +226,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         visible = false;
         if (movil) {   // en el celular queda en pausa donde iba: al volver está ahí mismo
             h.removeCallbacks(recoverRun);
+            if (player != null && player.getPlayWhenReady() && !greeted) seguirAlVolver = true;   // salió antes de la primera imagen: parte al volver
             if (player != null) { savePosition(); player.setPlayWhenReady(false); if (live || recovering) player.stop(); }
             recovering = false;
             if (pf != null) { pf.shutdown(); pf = null; }
