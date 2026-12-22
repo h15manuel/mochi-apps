@@ -1787,6 +1787,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     android.widget.ListView listView() {
         android.widget.ListView lv = new android.widget.ListView(this);
         lv.setDivider(null); lv.setVerticalScrollBarEnabled(false);
+        lv.setVerticalFadingEdgeEnabled(true); lv.setFadingEdgeLength(dp(Ui.XL)); lv.setCacheColorHint(0);   // grupos y temporadas: sin corte a plomo
         lv.setSelector(box(Ui.alpha(Ui.PRIMARY, 0x30), 14));
         lv.setItemsCanFocus(false);
         return lv;
