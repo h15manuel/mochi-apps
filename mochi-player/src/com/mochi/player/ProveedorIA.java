@@ -151,7 +151,7 @@ public class ProveedorIA extends ContentProvider {
         return new JSONObject().put("elegir", o);
     }
 
-    private static String plano(String s) { return PlayerActivity.norm(s).replaceAll("[^a-z0-9]+", " ").trim(); }
+    private static String plano(String s) { return java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim(); }
 
     private static JSONObject ficha(FuenteWeb.Serie s) throws Exception {
         return new JSONObject().put("serie", s.id).put("titulo", s.titulo).put("estreno", s.inicio).put("capitulos", s.capitulos.size()).put("ultimo", s.ultimo());

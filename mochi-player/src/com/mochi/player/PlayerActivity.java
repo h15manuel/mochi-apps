@@ -798,6 +798,18 @@ public class PlayerActivity extends Activity implements Player.Listener {
         refreshButtons();
     }
 
+    /** El video de la página viene en un formato que este equipo no sabe mostrar (se oiría sin imagen): al navegador, que trae el suyo. */
+    @Override public void onTracksChanged(Tracks t) {
+        if (webVideo == null || player == null || t.isEmpty() || !t.containsType(C.TRACK_TYPE_VIDEO) || t.isTypeSupported(C.TRACK_TYPE_VIDEO, true)) return;
+        Log.w(TAG, "sin decodificador para el video de " + fuente.nombre());
+        final int s = session;
+        h.post(() -> {
+            if (s != session || webVideo == null) return;
+            if (movil && !visible) { fail("Este equipo no puede mostrar este video"); return; }
+            toast("Este equipo no trae el decodificador de este video: sigo en el navegador"); alNavegador();
+        });
+    }
+
     @Override public void onVideoSizeChanged(VideoSize v) {
         if (v.width == 0 || v.height == 0) return;
         vw = v.width; vh = v.height; par = v.pixelWidthHeightRatio <= 0 ? 1f : v.pixelWidthHeightRatio;

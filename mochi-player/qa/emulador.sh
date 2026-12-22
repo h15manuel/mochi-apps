@@ -9,7 +9,7 @@ abre(){ s am start -a android.intent.action.VIEW -d "$1" -n $P/.PlayerActivity >
 k(){ for x in "$@"; do s input keyevent "$x"; sleep 0.6; done; }
 pos(){ s dumpsys media_session | awk '/MochiPlayer com.mochi/{f=1} f&&/state=PlaybackState/{print; exit}' | sed -E 's/.*state=([A-Z_0-9()]+), position=([0-9]+).*/\1 \2/'; }
 vivo(){ [ -n "$(s pidof $P)" ] && echo vivo || echo CAIDO; }
-adb install -r "$APK" >/dev/null; s logcat -c
+adb install -r "$APK" >/dev/null; s settings put global hide_error_dialogs 1; s settings put secure immersive_mode_confirmations confirmed; s logcat -c
 s am start -n $P/.PlayerActivity >/dev/null; sleep 14; cap 01-inicio; di "inicio: $(vivo) $(foco)"
 if [ "$T" = telefono ]; then
   W=$(s wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); AN=${W%x*}; AL=${W#*x}
@@ -22,6 +22,11 @@ if [ "$T" = telefono ]; then
   di "antes de apagar: $(pos)"; k KEYCODE_SLEEP; sleep 6; di "apagada: $(pos)"; k KEYCODE_WAKEUP 82; sleep 4; di "al volver: $(pos) $(foco) $(vivo)"; cap 09-al-volver
   k KEYCODE_MEDIA_PLAY; sleep 4; di "tras play: $(pos)"
   k KEYCODE_HOME; sleep 3; cap 10-flotante; di "ventana flotante: $(pos)"
+  s am force-stop $P; s am start -n $P/.PlayerActivity >/dev/null; sleep 5
+  abre https://animeav1.com/media/psyren/3; sleep 0.8; s input keyevent KEYCODE_HOME; sleep 12; di "INICIO mientras carga (no debe sonar): $(pos)"
+  s am start -n $P/.PlayerActivity >/dev/null; sleep 4; di "al volver parte solo: $(pos)"
+  s svc wifi disable; s svc data disable; sleep 3; abre https://animeav1.com/media/psyren/4; sleep 8; cap 12-sin-red; di "sin red: $(pos) $(foco)"
+  s svc wifi enable; s svc data enable; sleep 9; s input tap $((AL/2)) $((AN/3)); sleep 12; di "reintentar con red: $(pos)"; cap 13-reintentado
   s am start -n $P/.PlayerActivity >/dev/null; sleep 2; k KEYCODE_BACK; sleep 1; k KEYCODE_BACK; sleep 3; cap 11-portada-despues; di "después de salir: $(foco) $(vivo)"
 else
   k 20 20 22 22; sleep 1; cap 02-filas; k 20 20; sleep 1; cap 03-mas-filas
@@ -30,6 +35,7 @@ else
   k 19; sleep 1; cap 08-controles; k 22; k 23; sleep 1; cap 09-idioma; k 20; k 23; sleep 6; cap 10-otro-audio
   k 22 22; sleep 3; cap 11-adelantado
   k 26; sleep 5; k 224; sleep 9; cap 12-tras-standby; di "tras standby: $(foco) $(vivo)"
+  s svc wifi disable; s svc data disable; sleep 3; abre https://animeav1.com/media/psyren/4; sleep 9; cap 12b-sin-red; k 4; sleep 2; di "sin red, un Atrás: $(foco)"; s svc wifi enable; s svc data enable
   k 4; sleep 1; k 4; sleep 4; cap 13-atras; di "tras Atrás: $(foco) $(vivo)"
 fi
 s dumpsys meminfo $P | grep -E 'TOTAL PSS' | tee -a "$R"
