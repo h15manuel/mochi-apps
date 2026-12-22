@@ -9,6 +9,7 @@ import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.DataSpec;
 import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.datasource.HttpDataSource;
 import androidx.media3.datasource.TransferListener;
 import androidx.media3.datasource.cache.Cache;
 import androidx.media3.datasource.cache.CacheDataSource;
@@ -37,6 +38,7 @@ final class Media {
     static volatile boolean noCache;
 
     static synchronized void init(Context c) {
+        PuenteWeb.app = c.getApplicationContext();
         if (cache != null) return;
         dir = new File(c.getCacheDir(), "media");
         evictor = new Evictor(c.getSharedPreferences("p", 0).getLong("cap", 1024 * MB));
@@ -75,11 +77,23 @@ final class Media {
         final List<TransferListener> listeners = new ArrayList<>();
         DataSource cur;
         Dispatch(DataSource def) { this.def = def; }
+        private long abrir(DataSource d, DataSpec s) throws IOException {
+            if (d != def) for (TransferListener t : listeners) d.addTransferListener(t);
+            cur = d;
+            return d.open(s);
+        }
         @Override public long open(DataSpec s) throws IOException {
             String sc = s.uri.getScheme() == null ? "" : s.uri.getScheme().toLowerCase();
-            if (sc.equals("ftp")) { cur = new FtpDataSource(); for (TransferListener t : listeners) cur.addTransferListener(t); }
-            else cur = def;
-            return cur.open(s);
+            if (sc.equals("ftp")) return abrir(new FtpDataSource(), s);
+            if (PuenteWeb.usa(s.uri)) return abrir(new PuenteWeb.Fuente(), s);
+            try { return abrir(def, s); }
+            catch (HttpDataSource.InvalidResponseCodeException e) {
+                // 5.0: el sitio solo atiende a navegadores: estos datos los baja el del sistema
+                if (!PlayerActivity.esCloudflare(e) || !PuenteWeb.probar(s.uri)) throw e;
+                try { def.close(); } catch (IOException ignored) { }
+                try { long n = abrir(new PuenteWeb.Fuente(), s); PuenteWeb.sirvio(s.uri); return n; }
+                catch (HttpDataSource.InvalidResponseCodeException x) { PuenteWeb.noSirvio(s.uri); throw e; }
+            }
         }
         @Override public int read(byte[] b, int o, int l) throws IOException { return cur.read(b, o, l); }
         @Override public Uri getUri() { return cur == null ? null : cur.getUri(); }
@@ -104,7 +118,7 @@ final class Media {
 
     static boolean isPlaylist(Uri u) {
         String p = u.getPath() == null ? "" : u.getPath().toLowerCase();
-        return p.endsWith(".m3u8") || p.endsWith(".m3u") || p.endsWith(".mpd");
+        return p.endsWith(".m3u8") || p.endsWith(".m3u") || p.endsWith(".mpd") || p.startsWith("/m3u8/");
     }
 
     static final class Routing implements DataSource {

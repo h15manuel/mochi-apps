@@ -64,15 +64,20 @@ final class MuvixRender {
         return out[0];
     }
 
+    /** Antes del primer WebView de este proceso (también lo usa PuenteWeb). En el hilo principal. */
+    static void carpetaPropia() {
+        if (Build.VERSION.SDK_INT >= 28 && !suffixDone) {
+            try { WebView.setDataDirectorySuffix("cine"); } catch (Exception ignored) { }
+            suffixDone = true;
+        }
+    }
+
     interface Cb { void done(String html, String err); }
 
     @SuppressLint("SetJavaScriptEnabled")
     private static void render(Context c, final String url, final String countJs, final long budget, final Cb cb) {
         // El reproductor de BingeAPI usa WebView en otro proceso (:web); este proceso usa su propia carpeta de datos.
-        if (Build.VERSION.SDK_INT >= 28 && !suffixDone) {
-            try { WebView.setDataDirectorySuffix("cine"); } catch (Exception ignored) { }
-            suffixDone = true;
-        }
+        carpetaPropia();
         final WebView w;
         try { w = new WebView(c); } catch (Throwable e) { cb.done(null, "No hay WebView en este equipo"); return; }
         final Handler h = new Handler(Looper.getMainLooper());

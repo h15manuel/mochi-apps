@@ -129,6 +129,12 @@ public class PlayerActivity extends Activity implements Player.Listener {
     Iptv.Ch playingCh;      // 4.3: el canal que suena (para guardarlo bien aunque ya se haya elegido otro)
     JSONObject retomar;     // 4.3: lo que sonaba al salir con Inicio/standby, para seguir al volver
     int session;
+    /** 5.0: si «url» es la página de un capítulo, aquí va lo que se leyó de ella; null en los demás videos. */
+    FuenteWeb fuente; FuenteWeb.Video webVideo;
+    String webAudio, medio;   // audio elegido y enlace real del video (null = es la misma «url»)
+    boolean audioCambiado;    // ya se pasó solo del doblado al subtitulado
+    /** Lo que baja el reproductor: el video de la página, o el enlace mismo. */
+    String enlaceVideo() { return medio != null ? medio : url; }
 
     ExoPlayer player;
     Prefetcher pf, nextPf;
@@ -351,6 +357,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         { final String fu = u.trim(); playingCh = chPlaying != null && chIdx >= 0 && chIdx < chPlaying.size() && fu.equals(chPlaying.get(chIdx).url) ? chPlaying.get(chIdx) : null; }
         if (u.toLowerCase().startsWith("www.")) u = "http://" + u;
         url = u; headers = hd; mode = m;
+        volverACatalogo = false; fuente = null; webVideo = null; webAudio = null; medio = null; audioCambiado = false;
         title = t != null && !t.isEmpty() ? t : niceName(u);
         live = "live".equals(m);
         rtspTcp = nextTcp; nextTcp = false; privateNow = nextPrivate; nextPrivate = false;
@@ -388,6 +395,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (t == null || t.isEmpty()) title = videoName(u, title);
         }
         titleView.setText(title);
+        // 5.0: páginas que sabemos leer: el video se ve aquí, no en el navegador
+        final FuenteWeb fw = "no".equals(prefs.getString("extraer", "auto")) ? null : FuenteWeb.de(u);
+        if (fw != null) { abrirFuente(fw, u, t == null || t.isEmpty(), s); return; }
         // 4.5: sitios que solo abren en un navegador: directo ahí, sin el intento que siempre falla
         if (u.startsWith("https://") && WebVideoActivity.soloNavegador(Uri.parse(u).getHost())) { abrirEnNavegador(!WebVideoActivity.esStream(Uri.parse(u))); return; }
         status("Abriendo…", true);
@@ -399,6 +409,87 @@ public class PlayerActivity extends Activity implements Player.Listener {
             h.post(() -> { if (s == session) { kind = k; startPlayer(); } });
         }, "detect").start();
     }
+
+    /** Lee la página del capítulo y parte el video en este reproductor. Si no se puede, queda el navegador de Mochi. */
+    private void abrirFuente(final FuenteWeb fw, final String u, final boolean sinTitulo, final int s) {
+        fuente = fw;
+        status("Abriendo en " + fw.nombre() + "…", true);
+        if (fw.sitioDelVideo() != null) PuenteWeb.calentar(fw.sitioDelVideo());
+        new Thread(() -> {
+            FuenteWeb.Video v = null; Exception err = null;
+            for (int i = 0; i < 2 && v == null; i++) {
+                try { v = fw.leer(u); }
+                catch (FuenteWeb.SinVideo e) { err = e; break; }
+                catch (Exception e) { err = e; try { Thread.sleep(1200); } catch (InterruptedException x) { return; } }
+                if (s != session) return;
+            }
+            final FuenteWeb.Video fv = v; final Exception fe = err;
+            h.post(() -> {
+                if (s != session) return;
+                if (fv == null) {
+                    Log.w(TAG, "fuente " + fw.nombre() + ": " + fe);
+                    if (fe instanceof FuenteWeb.SinVideo) { toast(fe.getMessage() + ": lo abro en el navegador"); alNavegador(); }
+                    else fail(fe == null || fe.getMessage() == null ? "No pude leer la página" : fe.getMessage());
+                    return;
+                }
+                webVideo = fv;
+                headers.putAll(fv.headers);
+                if (sinTitulo && fv.titulo != null) { title = fv.titulo; titleView.setText(title); ponerTituloEnLista(title); }
+                String quiero = getSharedPreferences("web", 0).getString("av1_audio", "SUB");
+                webAudio = fv.audios.containsKey(quiero) ? quiero : fv.audios.keySet().iterator().next();
+                medio = fv.audios.get(webAudio);
+                kind = detect(medio, MimeTypes.APPLICATION_M3U8, headers);
+                startPlayer();
+                if ("DUB".equals(quiero) && !"DUB".equals(webAudio)) toast("Este capítulo no está doblado: va subtitulado");
+            });
+        }, "fuente").start();
+    }
+
+    private void ponerTituloEnLista(String t) {
+        try { if (qi >= 0 && qi < queue.size() && url.equals(queue.get(qi).optString("u"))) { queue.get(qi).put("t", t); saveQueue(); } } catch (Exception ignored) { }
+    }
+
+    /** Cambia de audio cuando cada uno es un video distinto: sigue en el mismo punto y se recuerda. */
+    void cambiarAudioWeb(String k, boolean recordar) {
+        if (webVideo == null || player == null || !webVideo.audios.containsKey(k) || k.equals(webAudio)) return;
+        long pos = resumePos > 0 ? resumePos : player.getCurrentPosition();   // aún cargando: vale el punto de antes
+        if (recordar) getSharedPreferences("web", 0).edit().putString("av1_audio", k).apply();
+        webAudio = k; medio = webVideo.audios.get(k);
+        if (pf != null) { pf.shutdown(); pf = null; }
+        h.removeCallbacks(recoverRun); recovering = false; failed = false; attempts = 0; bufSecs = 0; stuckSecs = 0; stableSecs = 0;
+        qualityLocked = false; userQuality = false; resumePos = 0;
+        boolean sigue = player.getPlayWhenReady();
+        cortes.salto();
+        player.stop();
+        setSource();
+        player.seekTo(Math.max(0, pos));
+        player.setPlayWhenReady(sigue);
+        player.prepare();
+        status(fuente.nombreAudio(k) + "…", true);
+    }
+
+    /** El reproductor no pudo con el video de la página: se ve en el navegador de Mochi, en el mismo punto. */
+    private void alNavegador() {
+        String p = url, t0 = title;
+        long pos = resumePos > 0 ? resumePos : player == null ? 0 : player.getCurrentPosition();
+        boolean cat = volverACatalogo;
+        stopPlayback(false);
+        if (cat) { volverACatalogo = false; catalog.volver(); } else showHome();
+        startActivity(new Intent(this, WebVideoActivity.class).putExtra("url", p).putExtra("title", t0).putExtra("pagina", true)
+                .putExtra("sin_nativo", true).putExtra("pos", pos).putExtra("extraer", extraerOn()).putExtra("monitor", prefs.getBoolean("monitor", false)));
+    }
+
+    /** Abre otro capítulo del mismo sitio (los que publica la página). */
+    void otroCapitulo(int d) {
+        String p = webVideo == null ? null : d > 0 ? webVideo.siguiente : webVideo.anterior;
+        if (p == null) { toast(d > 0 ? "No hay un capítulo después de este" : "Este es el primero"); return; }
+        boolean cat = volverACatalogo;
+        open(p, null, new LinkedHashMap<>(), "auto", 0, null);
+        volverACatalogo = cat;
+    }
+
+    /** true = se abrió desde la ficha del catálogo: Atrás vuelve ahí y no a la portada. */
+    boolean volverACatalogo;
 
     /** AnimeAV1: el enlace ya dice todo: /media/<nombre>/<número> → «Psyren · 9». null si no es de ahí. */
     static String tituloAv1(String u) {
@@ -482,7 +573,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     }
 
     void setSource() {
-        MediaItem.Builder mb = new MediaItem.Builder().setUri(url);
+        MediaItem.Builder mb = new MediaItem.Builder().setUri(enlaceVideo());
         if (kind == HLS) mb.setMimeType(MimeTypes.APPLICATION_M3U8);
         else if (kind == DASH) mb.setMimeType(MimeTypes.APPLICATION_MPD);
         // En vivo: un poco más atrás del borde para absorber cortes.
@@ -595,7 +686,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
             status(null, false);
             if (live || kind == RTSP) recover("terminó el directo");
             else if (qi + 1 < queue.size()) { toast("Siguiente: " + entryTitle(qi + 1)); playIndex(qi + 1); }
-            else { toast("Fin del video"); h.postDelayed(() -> { if (player != null && player.getPlaybackState() == Player.STATE_ENDED) { stopPlayback(); showHome(); } }, 2500); }
+            else if (webVideo != null && webVideo.siguiente != null) { toast("Siguiente capítulo"); otroCapitulo(1); }
+            else { toast("Fin del video"); h.postDelayed(() -> { if (player != null && player.getPlaybackState() == Player.STATE_ENDED) { boolean cat = volverACatalogo; stopPlayback(); if (cat) { volverACatalogo = false; catalog.volver(); } else showHome(); } }, 2500); }
         }
         refreshButtons();
     }
@@ -632,6 +724,15 @@ public class PlayerActivity extends Activity implements Player.Listener {
     @Override public void onPlayerError(PlaybackException e) {
         Log.w(TAG, "error " + e.getErrorCodeName(), e);
         int c = e.errorCode;
+        if (webVideo != null) {
+            boolean http = e.getCause() instanceof HttpDataSource.InvalidResponseCodeException;
+            // sin red no sirve cambiar de reproductor: se reintenta. Con el sitio en contra, sí
+            if (!http && hayRed() && attempts < 3 || !hayRed()) { recover(describe(e)); return; }
+            if ("DUB".equals(webAudio) && webVideo.audios.containsKey("SUB") && !audioCambiado) {
+                audioCambiado = true; toast("El doblado no abrió: va subtitulado"); cambiarAudioWeb("SUB", false); return;
+            }
+            toast("Aquí no abrió: sigo en el navegador"); alNavegador(); return;
+        }
         // Un .m3u8 que no era un video sino una lista de canales
         if (kind == HLS && !triedList && c >= 3000 && c < 4000) {
             triedList = true;
@@ -664,6 +765,13 @@ public class PlayerActivity extends Activity implements Player.Listener {
         int limit = http4 ? 3 : (net ? 40 : 2);
         if (attempts >= limit) { fail(describe(e)); return; }
         recover(describe(e));
+    }
+
+    boolean redMedida() {
+        try { return ((android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).isActiveNetworkMetered(); } catch (Exception e) { return false; }
+    }
+    boolean hayRed() {
+        try { return ((android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).getActiveNetworkInfo() != null; } catch (Exception e) { return true; }
     }
 
     /** 4.5: ¿sacar el video de las páginas para verlo en este reproductor? «auto»: sí, salvo en una red de uso medido. */
@@ -737,8 +845,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     static boolean esCloudflare(PlaybackException e) {
         Throwable t = e.getCause();
-        if (!(t instanceof HttpDataSource.InvalidResponseCodeException)) return false;
-        HttpDataSource.InvalidResponseCodeException x = (HttpDataSource.InvalidResponseCodeException) t;
+        return t instanceof HttpDataSource.InvalidResponseCodeException && esCloudflare((HttpDataSource.InvalidResponseCodeException) t);
+    }
+    static boolean esCloudflare(HttpDataSource.InvalidResponseCodeException x) {
         if (x.responseCode != 403 || x.headerFields == null) return false;
         java.util.List<String> sv = x.headerFields.get("server");
         if (sv == null) sv = x.headerFields.get("Server");
@@ -846,8 +955,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (!vod) { if (pf != null) { pf.shutdown(); pf = null; } return; }
         if (pf == null) {
             if (stableSecs < 6) return;
-            pf = new Prefetcher(Media.cache, Media.cached(this, headers), Media.direct(this, headers), Uri.parse(url), kind == HLS);
-            pf.wantFull = prefs.getBoolean("full", true);
+            pf = new Prefetcher(Media.cache, Media.cached(this, headers), Media.direct(this, headers), Uri.parse(enlaceVideo()), kind == HLS);
+            pf.wantFull = prefs.getBoolean("full", true) && !redMedida();
             pf.start();
         }
         pf.posMs = pos; pf.durMs = player.getDuration();
@@ -996,12 +1105,14 @@ public class PlayerActivity extends Activity implements Player.Listener {
         List<Item> it = new ArrayList<>();
         it.add(new Item("AUDIO", false, null));
         int n0 = it.size();
-        addTracks(it, C.TRACK_TYPE_AUDIO);
+        if (webVideo != null) for (final String k : webVideo.audios.keySet())
+            it.add(new Item(fuente.nombreAudio(k), k.equals(webAudio), () -> { closePanel(); cambiarAudioWeb(k, true); }));
+        if (webVideo == null || webVideo.audios.size() < 2) addTracks(it, C.TRACK_TYPE_AUDIO);
         if (it.size() == n0) it.add(new Item("  una sola pista", false, null));
         it.add(new Item("SUBTÍTULOS", false, null));
         int n1 = it.size();
         addTracks(it, C.TRACK_TYPE_TEXT);
-        if (it.size() == n1 + 1) { it.remove(n1); it.add(new Item("  este video no trae", false, null)); }
+        if (it.size() == n1 + 1) { it.remove(n1); it.add(new Item(webVideo != null && "SUB".equals(webAudio) ? "  vienen dentro de la imagen" : "  este video no trae", false, null)); }
         showPanel("Idioma", it);
     }
 
@@ -1979,7 +2090,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     void nextThumb() {
         if (thumbPlayer != null) return;
         JSONObject pick = null;
-        for (JSONObject e : queue) if (e.optInt("th", 0) == 0 && !thumbFile(e.optString("u")).exists()) { pick = e; break; }
+        for (JSONObject e : queue) if (e.optInt("th", 0) == 0 && FuenteWeb.de(e.optString("u")) == null && !thumbFile(e.optString("u")).exists()) { pick = e; break; }
         if (pick == null) return;
         final JSONObject e = pick;
         final String u = e.optString("u");
@@ -2121,8 +2232,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
             case KeyEvent.KEYCODE_MEDIA_STOP: if (down) { stopPlayback(); finish(); } return true;
             case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD: if (down) { seekBy(30000); peek(); } return true;
             case KeyEvent.KEYCODE_MEDIA_REWIND: if (down) { seekBy(-30000); peek(); } return true;
-            case KeyEvent.KEYCODE_MEDIA_NEXT: if (down) { if (chPlaying != null) zap(1); else if (qi + 1 < queue.size()) playIndex(qi + 1); else if (live) goLive(); else seekBy(60000); peek(); } return true;
-            case KeyEvent.KEYCODE_MEDIA_PREVIOUS: if (down) { if (chPlaying != null) zap(-1); else if (qi > 0 && player.getCurrentPosition() < 5000) playIndex(qi - 1); else seekBy(-60000); peek(); } return true;
+            case KeyEvent.KEYCODE_MEDIA_NEXT: if (down) { if (chPlaying != null) zap(1); else if (qi + 1 < queue.size()) playIndex(qi + 1); else if (webVideo != null && webVideo.siguiente != null) otroCapitulo(1); else if (live) goLive(); else seekBy(60000); peek(); } return true;
+            case KeyEvent.KEYCODE_MEDIA_PREVIOUS: if (down) { if (chPlaying != null) zap(-1); else if (qi > 0 && player.getCurrentPosition() < 5000) playIndex(qi - 1); else if (webVideo != null && webVideo.anterior != null && player.getCurrentPosition() < 5000) otroCapitulo(-1); else seekBy(-60000); peek(); } return true;
             case KeyEvent.KEYCODE_INFO: if (down) toggleInfo(); return true;
             case KeyEvent.KEYCODE_CHANNEL_UP: case KeyEvent.KEYCODE_PAGE_UP: if (chPlaying != null) { if (down) zap(1); return true; } break;
             case KeyEvent.KEYCODE_CHANNEL_DOWN: case KeyEvent.KEYCODE_PAGE_DOWN: if (chPlaying != null) { if (down) zap(-1); return true; } break;
@@ -2142,7 +2253,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                     String lu = listUrl;
                     grabShot();
                     stopPlayback();
-                    if (external) finish(); else if (ch && fromBrowser) reopenBrowser(); else showHome();
+                    if (volverACatalogo) { volverACatalogo = false; catalog.volver(); } else if (external) finish(); else if (ch && fromBrowser) reopenBrowser(); else showHome();
                 }
                 return true;
             }

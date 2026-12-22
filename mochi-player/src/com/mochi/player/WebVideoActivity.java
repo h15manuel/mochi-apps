@@ -63,6 +63,7 @@ public class WebVideoActivity extends Activity {
         video = getIntent().getStringExtra("url");
         titulo = getIntent().getStringExtra("title");
         pagina = getIntent().getBooleanExtra("pagina", false);   // la página del capítulo, con su propio reproductor
+        desde = getIntent().getLongExtra("pos", 0) / 1000.0;
         sinNativo = getIntent().getBooleanExtra("sin_nativo", false);   // ya se probó el reproductor nativo y falló con Cloudflare: quedarse en el navegador
         extraer = getIntent().getBooleanExtra("extraer", true);   // 4.5: el interruptor de «extraer el video de la página» (lo decide el reproductor)
         Uri u = video == null ? null : Uri.parse(video);
@@ -178,7 +179,7 @@ public class WebVideoActivity extends Activity {
         salirDeCompleta();
         video = x.toString();
         host = x.getHost().toLowerCase(java.util.Locale.ROOT);
-        audios.clear(); audio = null; inicio = 0; ultima = 0;
+        audios.clear(); audio = null; inicio = desde; ultima = desde; desde = 0;
         if (!esReproductorConTeclado(host)) { mostrarVideo(); return; }
         // AnimeAV1 publica en la misma página el capítulo subtitulado (SUB) y, si existe, doblado (DUB)
         buscando = true;
@@ -213,7 +214,8 @@ public class WebVideoActivity extends Activity {
     private String audio;          // SUB o DUB: lo que se está viendo
     private boolean buscando;      // leyendo los audios de la página, antes de abrir el video
     private double ultima;         // último punto visto
-    private double inicio;         // al cambiar de audio, se sigue en el mismo punto
+    private double inicio, desde;  // desde: segundos donde iba el reproductor nativo al rendirse.
+    // al cambiar de audio, se sigue en el mismo punto
     private android.widget.LinearLayout opciones;
 
     static String nombreAudio(String a) { return "DUB".equals(a) ? "Doblado al español" : "Japonés con subtítulos"; }

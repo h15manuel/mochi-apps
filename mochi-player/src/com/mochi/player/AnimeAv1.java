@@ -234,7 +234,7 @@ final class AnimeAv1 {
     }
 
     /** null si la página no existe (404). */
-    private static String bajar(String ruta) throws Catalog.CatalogException {
+    static String bajar(String ruta) throws Catalog.CatalogException {
         return http(WEB + ruta, null, "AnimeAV1");
     }
 

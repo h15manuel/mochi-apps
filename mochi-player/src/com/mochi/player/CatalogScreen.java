@@ -526,6 +526,15 @@ final class CatalogScreen {
         overPlayback = false; resumeOnClose = false;
     }
 
+    /** Vuelve a mostrarse tal como estaba (al terminar o salir de un video abierto desde la ficha). */
+    void volver() {
+        a.home.setVisibility(View.GONE);
+        root.setVisibility(View.VISIBLE);
+        detailState(null, false);
+        if (lastFocus != null && lastFocus.isShown()) lastFocus.requestFocus(); else root.requestFocus();
+        a.updateAiri();
+    }
+
     /** Atrás: de la ficha a los resultados, de los resultados al buscador, y del buscador se vuelve. */
     void back() {
         if (detail.getVisibility() == View.VISIBLE && fromHome) { close(); return; }
@@ -905,7 +914,8 @@ final class CatalogScreen {
                 cerrarVideo();
                 detailState(null, false);
                 a.airiSay(Airi.JUMP, "¡A ver «" + name + "»!", 2500);
-                a.verPagina(fu, name, false);
+                a.open(fu, name, new java.util.LinkedHashMap<>(), "auto", 0, null);
+                a.volverACatalogo = true;
             });
         });
     }
