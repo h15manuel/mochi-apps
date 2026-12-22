@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.mochi.player" android:versionCode="28" android:versionName="4.3">
+    package="com.mochi.player" android:versionCode="29" android:versionName="4.4">
     <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="34"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -66,6 +66,9 @@
             </intent-filter>
         </activity>
         <!-- Embed de BingeAPI en un WebView, en su propio proceso para no quitarle memoria al reproductor -->
+        <!-- 4.4: videos protegidos por Cloudflare y páginas de capítulos, en el navegador del sistema (solo lo abre el reproductor) -->
+        <activity android:name=".WebVideoActivity" android:exported="false" android:process=":web" android:hardwareAccelerated="true"
+            android:configChanges="orientation|screenSize|keyboardHidden" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"/>
         <activity android:name=".EmbedActivity" android:exported="false" android:process=":web"
             android:screenOrientation="sensorLandscape" android:supportsPictureInPicture="true" android:resizeableActivity="true"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|uiMode"

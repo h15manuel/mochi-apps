@@ -622,12 +622,39 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 || c == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED)) {
             triedHls = true; kind = HLS; setSource(); player.prepare(); return;
         }
+        // 4.4: el sitio protege el video con Cloudflare → abrirlo en el navegador de Mochi (pasa la revisión como Chrome)
+        if (esCloudflare(e) && url != null && url.startsWith("https://")) {
+            abrirEnNavegador(false);
+            return;
+        }
+        // 4.4: no era un video sino una página web (p. ej. la página del capítulo): se muestra en el navegador de Mochi
+        if ((triedHls || triedList) && url != null && url.startsWith("https://") && (c == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
+                || c == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED || c == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED)) {
+            abrirEnNavegador(true);
+            return;
+        }
         boolean net = c == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW || (c >= 2000 && c < 3000) || c == PlaybackException.ERROR_CODE_TIMEOUT
                 || kind == RTSP || live;
         boolean http4 = c == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS || c == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND;
         int limit = http4 ? 3 : (net ? 40 : 2);
         if (attempts >= limit) { fail(describe(e)); return; }
         recover(describe(e));
+    }
+
+    void abrirEnNavegador(boolean pagina) {
+        final String u0 = url, t0 = title;
+        stopPlayback(false); showHome();
+        startActivity(new Intent(this, WebVideoActivity.class).putExtra("url", u0).putExtra("title", t0).putExtra("pagina", pagina));
+    }
+
+    static boolean esCloudflare(PlaybackException e) {
+        Throwable t = e.getCause();
+        if (!(t instanceof HttpDataSource.InvalidResponseCodeException)) return false;
+        HttpDataSource.InvalidResponseCodeException x = (HttpDataSource.InvalidResponseCodeException) t;
+        if (x.responseCode != 403 || x.headerFields == null) return false;
+        java.util.List<String> sv = x.headerFields.get("server");
+        if (sv == null) sv = x.headerFields.get("Server");
+        return sv != null && sv.toString().toLowerCase(Locale.ROOT).contains("cloudflare");
     }
 
     static String describe(PlaybackException e) {
