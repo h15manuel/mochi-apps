@@ -44,7 +44,7 @@ final class Sesion extends MediaSession.Callback {
     @Override public void onSkipToPrevious() { if (a.player != null && a.visible && a.hayEnLista(-1)) a.saltoLista(-1); }
     @Override public void onFastForward() { a.seekBy(10000); }
     @Override public void onRewind() { a.seekBy(-10000); }
-    @Override public void onSeekTo(long p) { if (a.player != null) a.player.seekTo(p); }
+    @Override public void onSeekTo(long p) { if (a.player != null) a.irA(p); }
 
     void cerrar() { s.setActive(false); s.release(); }
 }

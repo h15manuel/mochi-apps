@@ -50,6 +50,8 @@ final class FuenteAv1 extends FuenteWeb {
         if (t.find()) v.serie = texto(t.group(1));
         String n = num.endsWith(".0") ? num.substring(0, num.length() - 2) : num;
         v.titulo = v.serie == null ? tituloDe(v.pagina) : v.serie + " · " + n;
+        Matcher ml = Pattern.compile("slug:\"" + Pattern.quote(slug) + "\",malId:(\\d+)").matcher(html);
+        if (ml.find()) v.mal = Long.parseLong(ml.group(1));
         capitulos(html, v.capitulos);
         Matcher id = Pattern.compile("media:\\{id:(\\d+),").matcher(html);
         if (id.find()) v.imagen = CDN + "/backdrops/" + id.group(1) + ".jpg";

@@ -32,12 +32,12 @@ import androidx.media3.common.Player;
  * 5.0: el reproductor en el celular. En la tele no existe (se usa el control remoto).
  * Un toque muestra u oculta los controles; dos toques a un lado saltan 10 s (cada toque más, suma otros 10) y al
  * centro pausan; mantener apretado ve a 2×; deslizar a lo ancho busca, y a lo alto sube o baja el brillo (izquierda) o
- * el volumen (derecha); pellizcar cambia entre ajustar y llenar. Lo que empieza en el borde de la pantalla es del
+ * el volumen (derecha); pellizcar amplía hasta 4× (después un dedo mueve la imagen y dos toques al centro la devuelven). Lo que empieza en el borde de la pantalla es del
  * sistema (Atrás, Inicio, notificaciones) y aquí no hace nada.
  * El comportamiento sigue al de TMPlayer (github.com/dracu-lah/TMPlayer, GPL-3.0); el código es propio.
  */
 final class Tactil {
-    private static final int NADA = 0, BUSCAR = 1, BRILLO = 2, VOLUMEN = 3, AJENO = 4;
+    private static final int NADA = 0, BUSCAR = 1, BRILLO = 2, VOLUMEN = 3, AJENO = 4, MOVER = 5;
     private static final long SUMA_MS = 700, MANTENER_MS = 420;
 
     final PlayerActivity a;
@@ -51,7 +51,8 @@ final class Tactil {
     private final View play, prev, next, candado, pip, girar;
     private final TextView idioma, capitulos, velocidad, canales, directo;
     private final Barra barra;
-    private final TextView proximo;   // «Siguiente capítulo», en el último minuto y medio
+    private final TextView proximo, deshacer;   // saltar o pasar al siguiente (con su ✕ para ocultarlo), y volver de un salto
+    private final LinearLayout cajaOferta;
     private final GestureDetector gestos;
     private final ScaleGestureDetector pellizco;
     private final AudioManager audio;
@@ -138,9 +139,18 @@ final class Tactil {
         proximo = Ui.label(a, "Siguiente capítulo", 15, Ui.INVERSE_ON); proximo.setTypeface(Ui.medium); proximo.setIncludeFontPadding(false);
         proximo.setGravity(Gravity.CENTER_VERTICAL); proximo.setPadding(a.dp(16), 0, a.dp(20), 0);
         Ui.lead(proximo, Ui.Icon.NEXT, 18); Ui.presion(proximo, Ui.INVERSE_SURFACE, 24);
-        proximo.setOnClickListener(v -> { proximo.setVisibility(View.GONE); if (esOpening) { openingUsado = a.url; a.seekBy(85000); } else a.saltoLista(1); });
-        proximo.setVisibility(View.GONE);
-        avisos.addView(proximo, new FrameLayout.LayoutParams(-2, a.dp(48), Gravity.BOTTOM | Gravity.END));
+        proximo.setOnClickListener(v -> { if (oferta != null) a.usarOferta(oferta); });
+        cajaOferta = fila();
+        cajaOferta.addView(proximo, new LinearLayout.LayoutParams(-2, a.dp(48)));
+        cajaOferta.addView(redondo(Ui.Icon.CLOSE, "Ocultar", 48, 18, 0x99151515, () -> { if (oferta != null) a.ocultarOferta(oferta); }), sep(48, 8));
+        cajaOferta.setVisibility(View.GONE);
+        avisos.addView(cajaOferta, new FrameLayout.LayoutParams(-2, a.dp(48), Gravity.BOTTOM | Gravity.END));
+        deshacer = Ui.label(a, "", 15, Ui.ON_SURFACE); deshacer.setTypeface(Ui.medium); deshacer.setIncludeFontPadding(false);
+        deshacer.setGravity(Gravity.CENTER_VERTICAL); deshacer.setPadding(a.dp(16), 0, a.dp(20), 0);
+        Ui.lead(deshacer, Ui.Icon.BACK, 18); Ui.presion(deshacer, 0xCC262626, 24);
+        deshacer.setOnClickListener(v -> { Saltos.Oferta d = a.saltos.deshacer(SystemClock.uptimeMillis()); if (d != null) a.usarOferta(d); });
+        deshacer.setVisibility(View.GONE);
+        avisos.addView(deshacer, new FrameLayout.LayoutParams(-2, a.dp(48), Gravity.BOTTOM | Gravity.START));
         candado = redondo(Ui.Icon.LOCK, "Desbloquear los toques", 56, 24, 0x99151515, () -> bloquear(false)); candado.setVisibility(View.GONE);
         FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(a.dp(56), a.dp(56), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL); cl.bottomMargin = a.dp(36);
         avisos.addView(candado, cl);
@@ -169,13 +179,26 @@ final class Tactil {
         gestos = new GestureDetector(a, new Dedos());
         gestos.setIsLongpressEnabled(false);   // lo lleva «mantener»: antes que el del sistema
         pellizco = new ScaleGestureDetector(a, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
-            float total;
-            @Override public boolean onScaleBegin(ScaleGestureDetector d) { total = 1f; pellizcado = true; a.h.removeCallbacks(mantener); return arrastre == NADA; }
-            @Override public boolean onScale(ScaleGestureDetector d) { total *= d.getScaleFactor(); return true; }
+            float fx, fy;
+            private void foco(ScaleGestureDetector d) { View r = controles.getRootView(); fx = d.getFocusX() - r.getWidth() / 2f; fy = d.getFocusY() - r.getHeight() / 2f; }
+            @Override public boolean onScaleBegin(ScaleGestureDetector d) {
+                pellizcado = true; a.h.removeCallbacks(mantener);
+                if (arrastre != NADA || a.fit == 2) return false;   // «Estirar» ya deforma la imagen: no se amplía
+                foco(d); a.hideOverlay(); return true;
+            }
+            @Override public boolean onScale(ScaleGestureDetector d) {
+                float ax = fx, ay = fy; foco(d);
+                a.zoom.pellizcar(d.getScaleFactor(), fx, fy); a.zoom.mover(fx - ax, fy - ay);
+                a.applyFit();
+                aviso.setText(Math.round(a.zoom.z * 100) + " %"); Ui.lead(aviso, Ui.Icon.FIT, 20); aviso.setVisibility(View.VISIBLE); a.h.removeCallbacks(sinAviso);
+                return true;
+            }
             @Override public void onScaleEnd(ScaleGestureDetector d) {
-                if (Math.abs(total - 1f) < 0.08f) return;
-                a.fijarImagen(total > 1 ? 1 : 0);
-                mostrarAviso(total > 1 ? "Llenar la pantalla" : "Imagen completa", null);
+                View r = controles.getRootView();
+                float llenar = a.baseW <= 0 || a.baseH <= 0 ? 1f : Math.max(r.getWidth() / (float) a.baseW, r.getHeight() / (float) a.baseH);
+                boolean llena = a.zoom.asentar(llenar);
+                a.applyFit();
+                mostrarAviso(llena ? "Llena la pantalla" : a.zoom.activo() ? Math.round(a.zoom.z * 100) + " %  ·  dos toques al centro para volver" : "Tamaño normal", null);
             }
         });
     }
@@ -244,8 +267,10 @@ final class Tactil {
         ((FrameLayout.LayoutParams) aviso.getLayoutParams()).topMargin = t + a.dp(ancho ? 20 : 90); aviso.requestLayout();
         FrameLayout.LayoutParams k = (FrameLayout.LayoutParams) carga.getChildAt(carga.getChildCount() - 1).getLayoutParams();
         k.leftMargin = l + a.dp(ancho ? 12 : 8); k.topMargin = t + a.dp(8); carga.requestLayout();
-        FrameLayout.LayoutParams pr = (FrameLayout.LayoutParams) proximo.getLayoutParams();
-        pr.setMargins(0, 0, r + a.dp(ancho ? 28 : 16), b + a.dp(ancho ? 28 : 40)); proximo.setLayoutParams(pr);
+        FrameLayout.LayoutParams pr = (FrameLayout.LayoutParams) cajaOferta.getLayoutParams();
+        pr.setMargins(0, 0, r + a.dp(ancho ? 28 : 16), b + a.dp(ancho ? 28 : 40)); cajaOferta.setLayoutParams(pr);
+        FrameLayout.LayoutParams ds = (FrameLayout.LayoutParams) deshacer.getLayoutParams();
+        ds.setMargins(l + a.dp(ancho ? 28 : 16), 0, 0, b + a.dp(ancho ? 28 : 40) + (ancho ? 0 : a.dp(56))); deshacer.setLayoutParams(ds);
         carga.getChildAt(2).setPadding(l + a.dp(24), 0, r + a.dp(24), b + a.dp(30));
     }
 
@@ -284,20 +309,20 @@ final class Tactil {
     }
 
     /** En el último minuto y medio (los créditos), un botón para pasar al siguiente. Con los controles a la vista se corre arriba. */
-    private boolean esOpening; private String openingUsado;
+    private Saltos.Oferta oferta;
     void ofrecerSiguiente() {
-        boolean on = false, op = false;
-        if (a.player != null && !a.live && !cargando && !bloqueado && a.hayEnLista(1) && a.chPlaying == null && !Movil.enVentana(a)) {
-            long d = a.player.getDuration(), q = d - a.player.getCurrentPosition();
-            on = d > 300000 && q > 0 && q < 90000;
-        }
-        // los primeros 6 minutos, con los controles a la vista: saltar el opening (una vez por capítulo)
-        if (!on && a.webVideo != null && a.player != null && !cargando && visibles() && a.panel.getVisibility() != View.VISIBLE && a.player.getCurrentPosition() < 360000 && !String.valueOf(a.url).equals(openingUsado)) on = op = true;
-        if (on && (op != esOpening || proximo.getVisibility() != View.VISIBLE)) { esOpening = op; proximo.setText(op ? "Saltar opening" : "Siguiente capítulo"); }
-        if (on) proximo.setTranslationY(visibles() ? -a.dp(120) : 0);
-        if (on == (proximo.getVisibility() == View.VISIBLE)) return;
-        if (on) { proximo.setAlpha(0f); proximo.setVisibility(View.VISIBLE); proximo.animate().alpha(1f).setDuration(Ui.MEDIUM).start(); }
-        else proximo.setVisibility(View.GONE);
+        Saltos.Oferta o = null, d = null;
+        boolean puede = a.player != null && !a.live && !cargando && !bloqueado && a.chPlaying == null && !Movil.enVentana(a) && a.panel.getVisibility() != View.VISIBLE;
+        if (puede) { o = a.oferta(visibles()); d = a.saltos.deshacer(SystemClock.uptimeMillis()); }
+        poner(cajaOferta, o != null); poner(deshacer, d != null);
+        if (d != null) deshacer.setText(d.texto);
+        oferta = o;
+        if (o != null && !o.texto.contentEquals(proximo.getText())) proximo.setText(o.texto);
+    }
+    private void poner(View v, boolean on) {
+        if (on) v.setTranslationY(visibles() ? -a.dp(120) : 0);
+        if (on == (v.getVisibility() == View.VISIBLE)) return;
+        if (on) { v.setAlpha(0f); v.setVisibility(View.VISIBLE); v.animate().alpha(1f).setDuration(Ui.MEDIUM).start(); } else v.setVisibility(View.GONE);
     }
 
     void avance() {
@@ -346,7 +371,7 @@ final class Tactil {
     }
     void fin() {
         a.h.removeCallbacks(tarda); a.h.removeCallbacks(ruedaTarde); a.h.removeCallbacks(mantener);
-        cargando = false; carga.setVisibility(View.GONE); rueda.setVisibility(View.GONE); proximo.setVisibility(View.GONE); aviso.setVisibility(View.GONE); salto.setVisibility(View.GONE); burbuja.setVisibility(View.GONE);
+        cargando = false; carga.setVisibility(View.GONE); rueda.setVisibility(View.GONE); cajaOferta.setVisibility(View.GONE); deshacer.setVisibility(View.GONE); aviso.setVisibility(View.GONE); salto.setVisibility(View.GONE); burbuja.setVisibility(View.GONE);
         rapido = false; if (bloqueado) bloquear(false);
         controles.setVisibility(View.GONE);
         WindowManager.LayoutParams w = a.getWindow().getAttributes();
@@ -390,7 +415,7 @@ final class Tactil {
             a.h.removeCallbacks(mantener);
             arrastre = NADA; pellizcado = false; destino = -1;
             x0 = e.getX(); y0 = e.getY();
-            enProximo = dentro(proximo, e);
+            enProximo = dentro(cajaOferta, e) || dentro(deshacer, e);
             ajeno = visibles() && enBoton(e) || enBorde(e);
             if (!ajeno && a.player != null && !a.live) a.h.postDelayed(mantener, MANTENER_MS);
         }
@@ -440,8 +465,8 @@ final class Tactil {
             rapido = false; quitarAviso();
             if (a.player != null) a.player.setPlaybackParameters(new PlaybackParameters(velAntes));
         }
-        if (arrastre == BUSCAR && destino >= 0 && !cancelado && a.player != null) { a.player.seekTo(destino); a.bump(); }
-        if (arrastre != NADA) { a.h.removeCallbacks(sinAviso); a.h.postDelayed(sinAviso, 500); }
+        if (arrastre == BUSCAR && destino >= 0 && !cancelado && a.player != null) { a.irA(destino); a.bump(); }
+        if (arrastre != NADA && arrastre != MOVER) { a.h.removeCallbacks(sinAviso); a.h.postDelayed(sinAviso, 500); }
         arrastre = NADA; destino = -1;
     }
 
@@ -477,7 +502,8 @@ final class Tactil {
         @Override public boolean onDoubleTap(MotionEvent e) {
             a.h.removeCallbacks(mantener);
             int l = lado(e);
-            if (l == 0) a.togglePlay(); else sumar(l);
+            if (l == 0 && a.zoom.activo()) { a.zoom.quitar(); a.applyFit(); mostrarAviso("Tamaño normal", null); }
+            else if (l == 0) a.togglePlay(); else sumar(l);
             return true;
         }
         @Override public boolean onScroll(MotionEvent s, MotionEvent e, float dx, float dy) {
@@ -486,6 +512,9 @@ final class Tactil {
             int W = controles.getRootView().getWidth(), H = controles.getRootView().getHeight();
             if (arrastre == NADA) {
                 if (Math.hypot(mx, my) < a.dp(18)) return true;   // todavía no se sabe qué quiere
+                // ampliada: un dedo mueve la imagen; brillo y volumen siguen en las orillas
+                if (a.zoom.activo() && !(Math.abs(my) > Math.abs(mx) * 1.4f && (s.getX() < W * 0.15f || s.getX() > W * 0.85f))) { arrastre = MOVER; a.hideOverlay(); }
+                else
                 if (Math.abs(mx) > Math.abs(my) * 1.4f) {
                     if (a.live || !a.player.isCurrentMediaItemSeekable() || a.player.getDuration() <= 0) { arrastre = AJENO; return true; }
                     arrastre = BUSCAR; desde = a.player.getCurrentPosition();
@@ -496,6 +525,7 @@ final class Tactil {
                 } else return true;
                 if (arrastre != AJENO) a.hideOverlay();
             }
+            if (arrastre == MOVER) { a.zoom.mover(-dx, -dy); a.applyFit(); return true; }
             if (arrastre == BUSCAR) {
                 long dur = a.player.getDuration();
                 float fino = Math.abs(my) > H * 0.3f ? 0.25f : 1f;   // con el dedo lejos, avanza más fino
@@ -554,7 +584,7 @@ final class Tactil {
                 case MotionEvent.ACTION_MOVE:
                     pos = f; grosor = 8; a.bump(); mostrar(f); invalidate(); return true;
                 case MotionEvent.ACTION_UP:
-                    a.player.seekTo((long) (f * dur)); // sigue
+                    a.irA((long) (f * dur)); // sigue
                 default:
                     tocando = false; grosor = 4; burbuja.setVisibility(GONE); a.bump(); invalidate(); return true;
             }

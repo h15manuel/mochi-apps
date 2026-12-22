@@ -28,6 +28,10 @@ if [ "$T" = telefono ]; then
   di "antes de apagar: $(pos)"; k KEYCODE_SLEEP; sleep 6; di "apagada: $(pos)"; k KEYCODE_WAKEUP 82; sleep 4; di "al volver: $(pos) $(foco) $(vivo)"; cap 09-al-volver
   k KEYCODE_MEDIA_PLAY; sleep 4; di "tras play: $(pos)"
   k KEYCODE_HOME; sleep 3; cap 10-flotante; di "ventana flotante: $(pos)"
+  # saltar opening con los tiempos de AniSkip (Frieren 5: 2:33 a 4:03), volver, y siguiente con cuenta
+  en(){ s am start -a android.intent.action.VIEW -d "$1" --el position_ms $2 -n $P/.PlayerActivity >/dev/null; }
+  en $AV1 154500; sleep 11; cap 17-saltar-opening; di "en el opening: $(pos)"; s input tap $((AL-430)) $((AN-136)); sleep 2; cap 18-saltado; di "tras saltar (debe pasar de 243 s): $(pos)"
+  en $AV1 1456000; sleep 9; cap 19-siguiente; di "cerca del final: $(pos)"
   # segundo sitio (qa/FuentePrueba): ver, siguiente, y que no se mezcle con el «psyren» de AnimeAV1
   tit(){ s dumpsys media_session | awk '/MochiPlayer com.mochi/{f=1} f&&/description=/{print; exit}' | sed 's/.*description=//'; }
   abre https://prueba.mochi.invalid/psyren/2; sleep 14; cap 15-otra-fuente; di "otra fuente: $(pos) $(tit)"; k KEYCODE_MEDIA_NEXT; sleep 10; di "otra fuente, siguiente: $(pos) $(tit)"
@@ -43,6 +47,10 @@ if [ "$T" = telefono ]; then
   s svc wifi enable; s svc data enable; sleep 22; di "con red de nuevo: $(pos) $(foco)"
   s svc wifi disable; s svc data disable; sleep 3; abre https://animeav1.com/media/psyren/4; sleep 8; cap 12-sin-red; di "sin red: $(pos) $(foco)"
   s svc wifi enable; s svc data enable; sleep 9; s input tap $((AL/2)) $((AN/3)); sleep 12; di "reintentar con red: $(pos)"; cap 13-reintentado
+  # letra del sistema al 130 %: nada cortado ni encimado
+  s am force-stop $P; s settings put system font_scale 1.3; s am start -n $P/.PlayerActivity >/dev/null; sleep 9; cap 20-letra-grande-inicio
+  s input tap $((AN*38/100)) $((AL*925/1000)); sleep 2; s input text psyren; s input keyevent 66; sleep 9; cap 21-letra-grande-buscar; s input tap $((AN*20/100)) $((AL*32/100)); sleep 6; cap 22-letra-grande-ficha
+  en $AV1 600000; sleep 10; s input tap $((AL/2)) $((AN/4)); sleep 1; cap 23-letra-grande-video; s settings put system font_scale 1.0
   # aviso de capítulo nuevo: se finge que lo último avisado de Psyren fue el 1 y se fuerza la revisión dos veces
   adb root >/dev/null 2>&1; sleep 3; adb wait-for-device; s am force-stop $P; s pm grant $P android.permission.POST_NOTIFICATIONS
   U=$(s stat -c %u /data/data/$P); N=$(curl -s https://animeav1.com/ | grep -oE 'slug:"[a-z0-9-]+",title:"[^"]*"\},number:[0-9]+' | head -1 | sed -E 's/slug:"([^"]+)".*/\1/')

@@ -404,7 +404,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         { final String fu = u.trim(); playingCh = chPlaying != null && chIdx >= 0 && chIdx < chPlaying.size() && fu.equals(chPlaying.get(chIdx).url) ? chPlaying.get(chIdx) : null; }
         if (u.toLowerCase().startsWith("www.")) u = "http://" + u;
         url = u; headers = hd; mode = m;
-        arte = arteProximo; arteProximo = null; volverACatalogo = false; fuente = null; webVideo = null; webAudio = null; medio = null; audioCambiado = false;
+        arte = arteProximo; arteProximo = null; volverACatalogo = false; zoom.quitar(); saltos.reiniciar(); fuente = null; webVideo = null; webAudio = null; medio = null; audioCambiado = false;
         title = t != null && !t.isEmpty() ? t : niceName(u);
         live = "live".equals(m);
         rtspTcp = nextTcp; nextTcp = false; privateNow = nextPrivate; nextPrivate = false;
@@ -534,18 +534,84 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 .putExtra("sin_nativo", true).putExtra("pos", pos).putExtra("extraer", extraerOn()).putExtra("monitor", prefs.getBoolean("monitor", false)));
     }
 
-    TextView proximoTele;
-    /** Tele: en el último minuto y medio, OK pasa al siguiente capítulo (▶❚❚ sigue pausando y ↑ abre el menú). */
+    // ---- 5.2: saltar opening y ending, siguiente con cuenta, deshacer un salto, velocidad por serie
+    final Saltos saltos = new Saltos();
+    /** «boton» (lo normal), «auto» (salta solo) o «no» (tampoco pregunta los tiempos). */
+    String modoSaltar() { return prefs.getString("saltar", "boton"); }
+    Saltos.Oferta oferta(boolean conControles) {
+        if (player == null || live || url == null) return null;
+        return saltos.ahora(player.getCurrentPosition(), Math.max(0, player.getDuration()), hayEnLista(1), conControles && webVideo != null && !"no".equals(modoSaltar()));
+    }
+    /** Va a un punto elegido por la persona; si fue lejos, por unos segundos se puede volver. */
+    void irA(long p) {
+        if (player == null) return;
+        saltos.saltoDesde(player.getCurrentPosition(), p, android.os.SystemClock.uptimeMillis());
+        player.seekTo(Math.max(0, p));
+    }
+    void usarOferta(Saltos.Oferta o) {
+        if (player == null) return;
+        if (o.que == Saltos.SIGUIENTE) { saltoLista(1); return; }
+        if (o.que == Saltos.DESHACER) { saltos.volverA = -1; player.seekTo(o.a); return; }
+        saltos.ocultas.add(o.clave);
+        irA(o.a);
+    }
+    void ocultarOferta(Saltos.Oferta o) {
+        if (o.que == Saltos.DESHACER) saltos.volverA = -1; else saltos.ocultas.add(o.clave);
+        if (o.que == Saltos.SIGUIENTE) toast("Al terminar no paso al siguiente");
+        if (tactil != null) tactil.ofrecerSiguiente(); else ofrecerEnTele();
+    }
+    /** Una vez por capítulo, cuando se sabe cuánto dura. */
+    private void pedirTiempos() {
+        if (saltos.pedido || webVideo == null || webVideo.mal <= 0 || live || player == null || player.getDuration() <= 0 || "no".equals(modoSaltar())) return;
+        saltos.pedido = true;
+        final int s = session; final long mal = webVideo.mal, d = player.getDuration(); final double n = webVideo.numero;
+        new Thread(() -> {
+            try { final List<Saltos.Tramo> t = Saltos.pedir(mal, n, d); h.post(() -> { if (s == session) saltos.tramos = t; }); }
+            catch (Exception e) { Log.i(TAG, "sin tiempos de AniSkip: " + e.getClass().getSimpleName()); }
+        }, "aniskip").start();
+    }
+    /** Cada segundo: en «auto» salta solo el opening y el ending que no es el final. */
+    private void saltarSolo() {
+        if (!"auto".equals(modoSaltar()) || player == null || !player.isPlaying()) return;
+        Saltos.Oferta o = oferta(false);
+        if (o == null || o.que != Saltos.SALTAR || o.clave.equals("recap")) return;
+        toast(o.clave.contains("op") ? "Opening saltado" : "Ending saltado");
+        usarOferta(o);
+    }
+    void menuSaltar() {
+        List<Item> it = new ArrayList<>();
+        String[][] m = { { "boton", "Mostrar el botón" }, { "auto", "Saltar solo" }, { "no", "No ofrecer" } };
+        for (final String[] x : m) it.add(new Item(x[1], x[0].equals(modoSaltar()), () -> { prefs.edit().putString("saltar", x[0]).apply(); saltos.pedido = false; closePanel(); }));
+        showPanel("Opening y ending", it);
+    }
+    private JSONObject velocidades() { try { return new JSONObject(prefs.getString("veloc", "{}")); } catch (Exception e) { return new JSONObject(); } }
+    /** La velocidad que elegiste para esta serie; los demás videos parten normal. */
+    private float velocidadGuardada() { return webVideo == null || webVideo.id == null ? 1f : (float) velocidades().optDouble(webVideo.id, 1); }
+    private void recordarVelocidad(float v) {
+        if (webVideo == null || webVideo.id == null) return;
+        JSONObject o = velocidades();
+        try { if (Math.abs(v - 1f) < 0.01f) o.remove(webVideo.id); else o.put(webVideo.id, v); } catch (Exception ignored) { }
+        prefs.edit().putString("veloc", o.toString()).apply();
+    }
+
+    TextView proximoTele; Saltos.Oferta ofertaTele;
+    /** Tele: OK usa lo que se ofrece y Atrás lo oculta (▶❚❚ sigue pausando y ↑ abre el menú). */
     private void ofrecerEnTele() {
-        long d = player.getDuration(), q = d - player.getCurrentPosition();
-        boolean on = !live && webVideo != null && webVideo.siguiente != null && d > 300000 && q > 0 && q < 90000 && overlay.getVisibility() != View.VISIBLE && player.getPlayWhenReady();
-        if (on && proximoTele == null) {
-            proximoTele = label("OK   Siguiente capítulo", 16, Ui.INVERSE_ON); proximoTele.setTypeface(monoB); proximoTele.setIncludeFontPadding(false);
+        Saltos.Oferta o = null;
+        if (player != null && !live && overlay.getVisibility() != View.VISIBLE && player.getPlayWhenReady()) {
+            o = saltos.deshacer(android.os.SystemClock.uptimeMillis());
+            if (o == null && webVideo != null) o = oferta(false);
+        }
+        if (o != null && proximoTele == null) {
+            proximoTele = label("", 16, Ui.INVERSE_ON); proximoTele.setTypeface(monoB); proximoTele.setIncludeFontPadding(false);
             proximoTele.setPadding(dp(22), dp(14), dp(22), dp(14)); proximoTele.setBackground(box(Ui.INVERSE_SURFACE, 24));
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END); lp.setMargins(0, 0, dp(Ui.SAFE_H), dp(Ui.SAFE_V + 12));
             root.addView(proximoTele, lp);
         }
-        if (proximoTele != null) proximoTele.setVisibility(on ? View.VISIBLE : View.GONE);
+        ofertaTele = o;
+        if (proximoTele == null) return;
+        if (o != null) proximoTele.setText("OK   " + o.texto + "      Atrás: ocultar");
+        proximoTele.setVisibility(o != null ? View.VISIBLE : View.GONE);
     }
 
     private int seguidos;   // capítulos que pasaron solos, sin que nadie toque nada
@@ -690,7 +756,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             }
         }
         Media.noCache = live || kind == RTSP;
-        player.setPlaybackParameters(PlaybackParameters.DEFAULT);
+        player.setPlaybackParameters(new PlaybackParameters(velocidadGuardada()));
         player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
                 .clearOverrides().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build());
         setSource();
@@ -839,8 +905,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
         } else if (st == Player.STATE_ENDED) {
             status(null, false);
             if (live || kind == RTSP) recover("terminó el directo");
-            else if (qi + 1 < queue.size()) { toast("Siguiente: " + entryTitle(qi + 1)); playIndex(qi + 1); }
-            else if (webVideo != null && webVideo.siguiente != null) sigueSolo();
+            else if (qi + 1 < queue.size() && !saltos.ocultas.contains("sig")) { toast("Siguiente: " + entryTitle(qi + 1)); playIndex(qi + 1); }
+            else if (webVideo != null && webVideo.siguiente != null && !saltos.ocultas.contains("sig")) sigueSolo();
             else { toast("Fin del video"); h.postDelayed(() -> { if (player != null && player.getPlaybackState() == Player.STATE_ENDED) { boolean cat = volverACatalogo; stopPlayback(); if (cat) { volverACatalogo = false; if (movil) Movil.modoVideo(this, false); volverAFicha(); } else showHome(); } }, 2500); }
         }
         pantalla();
@@ -1166,6 +1232,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 }
             } else { stableSecs = 0; stuckSecs = 0; }
             lastPos = pos;
+            pedirTiempos(); saltarSolo();
             if (tactil != null) tactil.ofrecerSiguiente(); else ofrecerEnTele();
             if (visible) { feedPrefetch(st, pos); feedNext(); }
             if (want && st == Player.STATE_READY && stableSecs > 0 && stableSecs % 20 == 0) savePosition();   // si la app se cae, no se pierde dónde ibas
@@ -1263,7 +1330,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         long dur = player.getDuration();
         long p = Math.max(0, player.getCurrentPosition() + ms);
         if (dur != C.TIME_UNSET) p = Math.min(p, Math.max(0, dur - 1000));
-        player.seekTo(p);
+        irA(p);
         refreshProgress();
     }
 
@@ -1280,6 +1347,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
         am.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, AudioManager.FLAG_SHOW_UI);
     }
 
+    /** Celular: ampliación con dos dedos (no se guarda: cada video parte normal). */
+    final Zoom zoom = new Zoom();
+    int baseW, baseH;   // tamaño del video en pantalla, sin ampliar
     void applyFit() {
         int W = root.getWidth(), H = root.getHeight();
         if (W == 0 || H == 0) return;
@@ -1289,6 +1359,12 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (fit == 0) { if (va > sa) hh = Math.round(W / va); else w = Math.round(H * va); }
             else { if (va > sa) w = Math.round(H * va); else hh = Math.round(W / va); }
         }
+        baseW = w; baseH = hh;
+        if (movil && !Movil.enVentana(this) && zoom.activo()) {
+            zoom.limitar(w, hh, W, H);
+            w = Math.round(w * zoom.z); hh = Math.round(hh * zoom.z);
+            surface.setTranslationX(zoom.x); surface.setTranslationY(zoom.y);
+        } else { surface.setTranslationX(0); surface.setTranslationY(0); }
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) surface.getLayoutParams();
         if (lp.width != w || lp.height != hh) { lp.width = w; lp.height = hh; lp.gravity = Gravity.CENTER; surface.setLayoutParams(lp); }
     }
@@ -1388,7 +1464,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         float cur = player.getPlaybackParameters().speed;
         for (final float s : new float[] { 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f })
             it.add(new Item(s == 1f ? "Normal" : (s + "x").replace(".0x", "x"), Math.abs(cur - s) < 0.01f, () -> {
-                player.setPlaybackParameters(new PlaybackParameters(s)); refreshButtons(); closePanel();
+                player.setPlaybackParameters(new PlaybackParameters(s)); recordarVelocidad(s); refreshButtons(); closePanel();
             }));
         showPanel("Velocidad", it);
     }
@@ -1397,7 +1473,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         List<Item> it = new ArrayList<>();
         for (int i = 0; i < 3; i++) {
             final int m = i;
-            it.add(new Item(FIT_NAMES[i], fit == i, () -> { fit = m; prefs.edit().putInt("fit", m).apply(); applyFit(); closePanel(); }));
+            it.add(new Item(FIT_NAMES[i], fit == i, () -> { fijarImagen(m); closePanel(); }));
         }
         showPanel("Imagen", it);
     }
@@ -1485,11 +1561,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         return (b / Media.MB) + " MB";
     }
 
-    static String time(long ms) {
-        if (ms < 0) ms = 0;
-        long s = ms / 1000;
-        return s >= 3600 ? String.format(Locale.US, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String.format(Locale.US, "%d:%02d", s / 60, s % 60);
-    }
+    static String time(long ms) { return Saltos.reloj(ms); }
 
     // ---------------------------------------------------------------- listas IPTV
 
@@ -2546,6 +2618,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             return super.dispatchKeyEvent(e);
         }
         if (overlay.getVisibility() != View.VISIBLE) {
+            if (k == KeyEvent.KEYCODE_BACK && proximoTele != null && proximoTele.getVisibility() == View.VISIBLE && ofertaTele != null) { if (!down) ocultarOferta(ofertaTele); return true; }
             if (k == KeyEvent.KEYCODE_BACK) {
                 if (!down) {
                     atrasVideo();
@@ -2553,7 +2626,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 return true;
             }
             if (failed && ok) { if (down) retryNow(); return true; }
-            if (ok && proximoTele != null && proximoTele.getVisibility() == View.VISIBLE) { if (down && e.getRepeatCount() == 0) { proximoTele.setVisibility(View.GONE); saltoLista(1); } return true; }
+            if (ok && proximoTele != null && proximoTele.getVisibility() == View.VISIBLE) { if (down && e.getRepeatCount() == 0) { proximoTele.setVisibility(View.GONE); if (ofertaTele != null) usarOferta(ofertaTele); } return true; }
             if (ok) { if (down && e.getRepeatCount() == 0) { togglePlay(); showOverlay(false); bar.requestFocus(); } return true; }
             if (k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_MENU) {
                 if (down && e.getRepeatCount() == 0) showOverlay(true);
@@ -2621,7 +2694,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     void girar() { parado = !parado; Movil.orientar(this, parado); }
     boolean acostado() { return parado; }
 
-    void fijarImagen(int m) { fit = m; prefs.edit().putInt("fit", m).apply(); applyFit(); }
+    void fijarImagen(int m) { zoom.quitar(); fit = m; prefs.edit().putInt("fit", m).apply(); applyFit(); }
 
     /** ¿Hay algo antes (−1) o después (+1)? Canales, la lista de capítulos o los del sitio. */
     boolean hayEnLista(int d) {
@@ -2709,6 +2782,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     void menuMas() {
         List<Item> it = new ArrayList<>();
         it.add(new Item("Temporizador para dormir: " + textoDormir(), dormirAlFinal || dormirA > 0, this::menuDormir));
+        if (webVideo != null) it.add(new Item("Opening y ending: " + ("auto".equals(modoSaltar()) ? "saltar solo" : "no".equals(modoSaltar()) ? "no ofrecer" : "mostrar botón"), false, this::menuSaltar));
         it.add(new Item("Imagen: " + FIT_NAMES[fit], false, this::menuFit));
         it.add(new Item("Calidad", false, this::menuQuality));
         it.add(new Item("Caché y descarga", false, this::menuCache));
@@ -2859,7 +2933,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         bFirst = button(Ui.Icon.HD, "Calidad", this::menuQuality); addBtn(bFirst);
         addBtn(button(Ui.Icon.SUBS, "Idioma", this::menuLang));
         bSpeed = button(Ui.Icon.SPEED, "Velocidad", this::menuSpeed); addBtn(bSpeed);
-        bOpening = button(Ui.Icon.NEXT, "Saltar opening", () -> seekBy(85000)); addBtn(bOpening);
+        bOpening = button(Ui.Icon.NEXT, "Opening", this::menuSaltar); addBtn(bOpening);
         addBtn(button(Ui.Icon.FIT, "Imagen", this::menuFit));
         addBtn(button(Ui.Icon.LIVE, "Dormir", this::menuDormir));
         bCache = button(Ui.Icon.STORAGE, "Caché", this::menuCache); addBtn(bCache);

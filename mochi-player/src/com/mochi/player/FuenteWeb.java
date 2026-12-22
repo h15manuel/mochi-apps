@@ -35,6 +35,7 @@ abstract class FuenteWeb {
         /** Otros capítulos, si el sitio los publica: páginas, o null. */
         String anterior, siguiente;
         String id, serie, imagen; double numero = -1;   // id: la clave de la serie
+        long mal;      // número de MyAnimeList (para los tiempos del opening); 0 = no se sabe
         String mime;   // tipo del video si se sabe (null = se averigua)
         final List<Double> capitulos = new ArrayList<>();
     }
