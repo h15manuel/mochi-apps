@@ -3711,12 +3711,13 @@ public class PlayerActivity extends Activity implements Player.Listener {
     }
 
     Bitmap shot(String u) {
-        File f = shotFile(u);
-        if (!f.exists()) f = thumbFile(u);
-        if (!f.exists()) return null;
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inPreferredConfig = Bitmap.Config.RGB_565;
-        return BitmapFactory.decodeFile(f.getPath(), o);
+        for (File f : new File[] { shotFile(u), thumbFile(u) }) {
+            Bitmap b = f.exists() ? BitmapFactory.decodeFile(f.getPath(), o) : null;
+            if (b != null && !Images.oscura(b)) return b;
+        }
+        return null;
     }
 
     JSONObject metaAll() { try { return new JSONObject(prefs.getString("meta", "{}")); } catch (Exception e) { return new JSONObject(); } }
@@ -3751,6 +3752,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 new Thread(() -> {
                     File f = shotFile(u);
                     if (Images.ruido(b)) { f.delete(); return; }   // la TCL entrega revueltos los cuadros AV1: queda la imagen del sitio
+                    if (Images.oscura(b)) return;   // un fundido a negro: se queda la foto anterior
                     try (FileOutputStream o = new FileOutputStream(f)) { b.compress(Bitmap.CompressFormat.JPEG, 82, o); } catch (Exception e) { return; }
                     identify(u, f, false);
                 }, "shot").start();

@@ -86,6 +86,12 @@ final class Images {
         }
         return n > 0 && s > 20 * n;
     }
+    /** Foto casi negra (un fundido, los créditos): no muestra nada, mejor el afiche. Brillo promedio menor a 12 de 255, mirando 1 de cada 25 puntos. */
+    static boolean oscura(Bitmap b) {
+        long s = 0, n = 0;
+        for (int y = 0; y < b.getHeight(); y += 5) for (int x = 0; x < b.getWidth(); x += 5) { s += luz(b.getPixel(x, y)); n++; }
+        return n > 0 && s < 12 * n;
+    }
     private static int luz(int c) { return ((c >> 16 & 255) * 77 + (c >> 8 & 255) * 150 + (c & 255) * 29) >> 8; }
 
     private static boolean fetch(String u, int max, File f) {
