@@ -324,7 +324,9 @@ final class Tactil {
         if (o != null && !o.texto.contentEquals(proximo.getText())) proximo.setText(o.texto);
     }
     private void poner(View v, boolean on) {
-        if (on) v.setTranslationY(visibles() ? -a.dp(120) : 0);
+        // acostado hay poco alto: entre los botones del medio (radio 28) y la barra de tiempo; de pie sobra espacio
+        boolean ancho = a.getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        if (on) v.setTranslationY(visibles() ? -a.dp(ancho ? 78 : 120) : 0);
         if (on == (v.getVisibility() == View.VISIBLE)) return;
         if (on) { v.setAlpha(0f); v.setVisibility(View.VISIBLE); v.animate().alpha(1f).setDuration(Ui.MEDIUM).start(); } else v.setVisibility(View.GONE);
     }
