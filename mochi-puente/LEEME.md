@@ -4,9 +4,9 @@
 de Hola Soy Germán») y Claude maneje las apps del celular, sin ADB ni depuración.
 
 - Paquete `com.mochi.puente` · Celular (A55) · Android 12 o más nuevo.
-- Versión **1.10** (conector 1.10.0).
+- Versión **1.10** (conector 1.10.1).
 
-> **1.10 / conector 1.10.0 (22/12/2026): módulo Mochi Player en el celular** (anime, canales IPTV, seguir viendo, controles y
+> **1.10 / conector 1.10.1 (22/12/2026): módulo Mochi Player en el celular** (anime, canales IPTV, seguir viendo, controles y
 > cartelera). Va por la op genérica `app` (tabla fija en `App.java`). Cuando hay algo que abrir, Mochi Player devuelve un id
 > suyo (`abrir`) y Mochi Puente abre siempre la misma pantalla con ese id: nunca viaja un enlace. Herramientas en
 > `mochi-player/LEEME.md`. Se apaga en Mochi Player › Ajustes.

@@ -6,6 +6,7 @@ import { buscarCanciones } from "./ytmusic.js";
 import { lim } from "../texto.js";
 import { videosCanalVarios, cuando, dato, AVISO_DATOS, terminos, calza } from "./tgcanal.js";
 // Lista cerrada de uso diario: Mochi TV y la Hija la vuelven a revisar. Nunca claves, vincular, instalar ni ajustes.
+import { mejorCanal } from "./player.js";
 const TECLAS = ["home", "back", "up", "down", "left", "right", "select", "volume_up", "volume_down", "mute", "play_pause", "media_next", "media_previous"];
 const tele = { tele: { type: "string", description: "Nombre de la tele (de la herramienta teles). Si no se da, se usa la tele por defecto." } };
 // lo que se puede pedir por el camino directo (la Hija lo vuelve a filtrar con PUENTE_DIRECTO_OK)
@@ -370,7 +371,8 @@ export async function usar(nombre, a, ctx) {
         if (!a.buscar) throw new Error("Dime qué canal (buscar) o pasa un id de canales_player_tele.");
         const l = (await orden(ctx, a, "player", { accion: "canales", buscar: buscarPlayer(a.buscar) })).canales || [];
         if (!l.length) return `No encontré «${dato(a.buscar, 40)}» en las listas de Mochi Player.`;
-        id = l[0].id; nombre = dato(l[0].nombre, 60);
+        const c = mejorCanal(l, a.buscar);
+        id = c.id; nombre = dato(c.nombre, 60);
         if (!ID_PLAYER.test(id)) throw new Error("Respuesta rara de Mochi Player");
       }
       return msg(await orden(ctx, a, "player", { accion: "poner", id }), "Poniendo en Mochi Player") + (nombre ? ` (${nombre})` : "");

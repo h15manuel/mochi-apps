@@ -58,3 +58,10 @@ test("control: solo acciones de la lista y segundos con tope", async () => {
   await usar("player_control", { accion: "pausa", segundos: 5 }, ctx);
   assert.deepEqual(ctx.pedidos.map((p) => p[1].args), [{ accion: "adelantar", segundos: 10800 }, { accion: "pausa" }]);
 });
+
+test("el canal con el nombre exacto gana al parecido", async () => {
+  const l = { canales: [{ id: "c0000000000000001", nombre: "EnerGeek FAN" }, { id: "c0000000000000002", nombre: "EnerGeek" }] };
+  const ctx = ctxCon(l, { titulo: "EnerGeek" });
+  await usar("player_ver_canal", { buscar: "energeek" }, ctx);
+  assert.equal(ctx.pedidos[1][1].args.id, "c0000000000000002");
+});

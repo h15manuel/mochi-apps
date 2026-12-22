@@ -10,6 +10,10 @@ const linea = (s) => `${s.titulo} — ${s.capitulos ? `va en el capítulo ${s.ul
 const NOMBRES = { type: "array", items: { type: "string", maxLength: 80 }, minItems: 1, maxItems: 5,
   description: "Títulos REALES del anime, el japonés en letras latinas primero (así los guarda el sitio), después inglés y español. Traduce tú los apodos y personajes: «la Mao» o «la boticaria» → [\"Kusuriya no Hitorigoto\", \"The Apothecary Diaries\", \"Los diarios de la boticaria\"]." };
 
+const plano = (s) => String(s ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+/** El que se llama igual a lo pedido; si no hay, el primero (vienen con los favoritos adelante). «EnerGeek» no es «EnerGeek FAN». */
+export const mejorCanal = (l, q) => l.find((x) => plano(x.nombre) === plano(q)) || l[0];
+
 export const herramientas = [
   { name: "player_estado", title: "Qué se ve en Mochi Player (celular)",
     description: "Dice qué se está viendo en Mochi Player en el CELULAR: título, minuto, si está en pausa, el audio y si hay capítulo siguiente.",
@@ -98,13 +102,12 @@ export async function usar(nombre, a, ctx) {
         if (!q) throw new Error("Dime qué canal (buscar) o pasa un id de player_canales.");
         const l = (await pedir(ctx, "canales", { buscar: q })).canales || [];
         if (!l.length) throw new Error("No hay un canal con ese nombre en las listas del celular.");
-        id = l[0].id;
+        id = mejorCanal(l, q).id;
       }
       return `Abriendo en el celular: ${(await pedir(ctx, "ver", { id })).titulo}.`;
     }
     case "player_seguir": {
       const l = ((await pedir(ctx, "recientes")).recientes || []).filter((x) => ID.test(x.id));
-      const plano = (s) => String(s).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
       const q = plano(texto(a.buscar, 60));
       const x = q ? l.find((y) => plano(y.titulo).includes(q)) : l.find((y) => y.tipo === "video") || l[0];
       if (!x) throw new Error(q ? "Eso no está en el historial de Mochi Player del celular." : "Todavía no hay nada en el historial del celular.");
