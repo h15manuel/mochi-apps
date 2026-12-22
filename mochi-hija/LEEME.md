@@ -3,6 +3,8 @@
 > **3.12.0 (versionCode 59, proto 22), 22/12/2026: anime de Mochi Player por IA en la tele** (pedido de Nacho: «Pon Serial Experiments Lain»).
 > - La orden `player` ahora también busca y pone anime, dice qué se ve y lo controla (pausa, siguiente, saltar opening, audio, velocidad,
 >   dormir…). Necesita Mochi Player 5.7 en la tele y que esté en «Apps que Claude puede abrir» de Mochi TV.
+> - **Con Mochi Player cerrada también responde:** la TCL prohíbe despertar una app por su puerta de datos («forbid start Provider»), así que la
+>   Hija la despierta con un aviso interno, sin mostrar nada. Esto también arregla los canales y «seguir viendo» por IA con la app cerrada.
 >
 > **3.11.1 (versionCode 58), 22/12/2026:** los clips y videos guardados de Twitch ya no abren un canal equivocado: avisa que solo abre canales.
 >

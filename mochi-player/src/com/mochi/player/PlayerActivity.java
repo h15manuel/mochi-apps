@@ -1107,7 +1107,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         // 4.4: el sitio protege el video con Cloudflare → abrirlo en el navegador de Mochi (pasa la revisión como Chrome)
         if (esCloudflare(e) && url != null && url.startsWith("https://")) {
             // si el stream lo había detectado el navegador en una página, vuelvo a esa página y me quedo ahí (sin reintentar el nativo)
-            if (paginaOrigen != null) { String p0 = paginaOrigen; paginaOrigen = null; abrirPagina(p0, title, true); return; }
+            if (paginaOrigen != null) { String p0 = paginaOrigen; paginaOrigen = null; webPrivado = privateNow; abrirPagina(p0, title, true); return; }
             abrirEnNavegador(false);
             return;
         }

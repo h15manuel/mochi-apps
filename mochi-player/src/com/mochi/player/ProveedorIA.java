@@ -277,7 +277,7 @@ public class ProveedorIA extends ContentProvider {
                     if (!p.visible) throw new IllegalStateException("Mochi Player está atrás: pídeme «sigue viendo» para abrirlo");
                     if (!p.hayEnLista(d)) throw new IllegalStateException(d > 0 ? "No hay otro después de este" : "No hay otro antes de este");
                     p.saltoLista(d);
-                    return new JSONObject().put("ok", true).put("titulo", PuenteProvider.tituloSeguro(p.title == null ? "" : p.title));
+                    return new JSONObject().put("ok", true).put("titulo", p.privateNow ? "" : PuenteProvider.tituloSeguro(p.title == null ? "" : p.title));
                 }
                 case "adelantar": case "retroceder": case "ir_a": {
                     if (p.live || !p.player.isCurrentMediaItemSeekable()) throw new IllegalStateException("Esto no se puede adelantar ni retroceder");

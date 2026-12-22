@@ -14,6 +14,8 @@ import android.util.Log;
  */
 public final class SetupReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context c, Intent i) {
+        // 5.7: Mochi Hija la despierta así, sin mostrar nada, para poder preguntarle (la TCL no la deja partir por su puerta)
+        if ("com.mochi.player.DESPIERTA".equals(i.getAction())) { setResultData("Despierta"); return; }
         if (!i.hasExtra("tmdb_key")) { setResultData("Falta --es tmdb_key"); return; }
         String v = i.getStringExtra("tmdb_key");
         boolean ok = Secrets.put(c, Secrets.TMDB, v);

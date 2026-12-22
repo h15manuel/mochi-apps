@@ -1209,8 +1209,15 @@ final class Core {
     }
     /** Pregunta a Mochi Player 4.3+ por su puerta de IA (permiso DUMP: solo el shell). q ya viene validado. */
     static JSONObject playerPedir(String metodo, String q) throws Exception {
-        Shell.Result r = Shell.run("content call --uri content://com.mochi.player.puente --method " + metodo
-                + (q.isEmpty() ? "" : " --arg '" + q + "'"), 17);   // Mamá y el conector esperan 20-25 s
+        String orden = "content call --uri content://com.mochi.player.puente --method " + metodo + (q.isEmpty() ? "" : " --arg '" + q + "'");
+        // Mamá espera 20 s y el conector 25: con todo, aquí se contesta antes
+        Shell.Result r = Shell.run(orden, 11);
+        if (r.text().contains("Could not find provider")) {
+            // 3.12: la TCL no deja que una puerta despierte a una app cerrada («forbid start Provider»); un aviso sí, y no se ve nada en pantalla
+            Shell.run("am broadcast -f 0x20 -a com.mochi.player.DESPIERTA -n com.mochi.player/.SetupReceiver", 5);
+            sleep(700);
+            r = Shell.run(orden, 9);
+        }
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("b64=([A-Za-z0-9+/=]+)").matcher(r.text());
         if (!m.find()) throw new IllegalStateException(PLAYER_IA.contains(metodo) ? "Mochi Player no contestó a tiempo en la tele. Prueba de nuevo" : "Falta Mochi Player 4.3 o más nueva en esta tele");
         JSONObject j = new JSONObject(new String(android.util.Base64.decode(m.group(1), 0), "UTF-8"));
@@ -1427,11 +1434,14 @@ final class Core {
                 if (acc.equals("recientes")) return playerPedir("recientes", "");
                 if (PLAYER_IA.contains(acc)) {
                     if (device.playerVersion() < Device.PLAYER_IA) throw new IllegalStateException("Actualiza Mochi Player en esta tele (5.7 o más nueva)");
+                    long t0 = android.os.SystemClock.elapsedRealtime();
                     JSONObject res = playerIA(acc, playerArgs(acc, a));
                     String abre = res.optString("abrir");
                     res.remove("abrir");
                     if (!acc.equals("ver_anime") || abre.isEmpty()) return res;   // con «elegir» no se abre nada
                     if (!abre.matches("a[0-9a-f]{16}")) throw new IllegalStateException("Respuesta rara de Mochi Player");
+                    // si quien preguntó ya no está esperando, abrirlo ahora sería una sorpresa (y por Telegram podría llegar dos veces)
+                    if (android.os.SystemClock.elapsedRealtime() - t0 > 13_000) throw new IllegalStateException("El sitio de anime está lento: no abrí nada. Prueba de nuevo");
                     playerAbrir(abre);
                     return res.put("message", "▶️ Abriendo en Mochi Player: " + res.optString("titulo"));
                 }

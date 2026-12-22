@@ -387,7 +387,11 @@ public class VideoRed extends Activity {
                 @Override public boolean onSingleTapConfirmed(MotionEvent e) { alternar(); return true; }
                 @Override public boolean onDoubleTap(MotionEvent e) { saltar(e.getX() < raiz.getWidth() / 2f ? -10 : 10); return true; }
             });
-            toques.setOnTouchListener((v, e) -> modoPuntero || !partio && web != null && !cayo ? tocarWeb(e) : g.onTouchEvent(e));
+            final boolean[] aLaPagina = { false };   // se decide al apoyar el dedo y vale hasta soltarlo
+            toques.setOnTouchListener((v, e) -> {
+                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) aLaPagina[0] = modoPuntero || !partio && web != null && !cayo;
+                return aLaPagina[0] ? tocarWeb(e) : g.onTouchEvent(e);
+            });
         }
         raiz.addView(toques, new FrameLayout.LayoutParams(-1, -1));
         pausa = Ui.icon(this, Ui.Icon.PLAY, Color.WHITE, 34); pausa.setBackground(Ui.box(0x99000000, Ui.R_FULL)); pausa.setVisibility(View.GONE);
