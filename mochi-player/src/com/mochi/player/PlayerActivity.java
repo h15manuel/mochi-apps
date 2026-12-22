@@ -3171,7 +3171,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         content.addView(homeScroll, slp);
 
         // cabecera: nombre de la sección a la izquierda; hora y marca a la derecha
-        pageTitle = label("Inicio", Ui.HEADLINE, TEXT);
+        pageTitle = label("Inicio", movil ? 30 : Ui.HEADLINE, TEXT);
         pageTitle.setTypeface(monoB); pageTitle.setIncludeFontPadding(false); pageTitle.setLetterSpacing(-0.04f);
         FrameLayout.LayoutParams pt = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
         pt.setMargins(dp(Ui.XL + 4), dp(Ui.SAFE_V), 0, 0);
@@ -3572,13 +3572,14 @@ public class PlayerActivity extends Activity implements Player.Listener {
         LinearLayout tl = new LinearLayout(this);
         tl.setGravity(Gravity.BOTTOM);
         tl.setGravity(Gravity.CENTER_VERTICAL);
-        tl.setPadding(dp(movil ? 10 : Ui.XS), dp(Ui.L), 0, dp(2));
+        tl.setPadding(dp(movil ? 10 : Ui.XS), dp(movil ? 26 : Ui.L), 0, dp(movil ? 6 : 2));   // celular: aire y tamaño como en Mochy Music
         // título chico, gris claro y con su flechita, como las filas de la tele de Mochy
-        TextView t = label(title, Ui.TITLE, 0xFFD6D6D6);
+        TextView t = label(title, movil ? 21 : Ui.TITLE, movil ? TEXT : 0xFFD6D6D6);
+        if (movil) { t.setSingleLine(true); t.setEllipsize(TextUtils.TruncateAt.END); }
         t.setTypeface(monoB); t.setIncludeFontPadding(false); t.setLetterSpacing(-0.02f);
         tl.addView(t);
         tl.addView(Ui.icon(this, Ui.Icon.CHEVRON, 0xFF9E9E9E, 14), new LinearLayout.LayoutParams(dp(18), dp(18)));
-        if (hint != null) { TextView hv = label(hint, Ui.CAPTION + 1, Ui.OUTLINE); hv.setPadding(dp(Ui.S), 0, 0, 0); hv.setSingleLine(true); hv.setEllipsize(TextUtils.TruncateAt.END); tl.addView(hv); }
+        if (hint != null && !(movil && hint.length() > 22)) { TextView hv = label(hint, Ui.CAPTION + 1, Ui.OUTLINE); hv.setPadding(dp(Ui.S), 0, 0, 0); hv.setSingleLine(true); hv.setEllipsize(TextUtils.TruncateAt.END); tl.addView(hv); }
         homeRows.addView(tl);
         HorizontalScrollView hs = new HorizontalScrollView(this);
         hs.setHorizontalScrollBarEnabled(false);
