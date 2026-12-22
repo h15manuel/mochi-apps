@@ -108,6 +108,7 @@ public class WebVideoActivity extends Activity {
                 // 4.5: en modo página, si veo el stream real que carga el reproductor del sitio, lo mando a NUESTRO reproductor.
                 // Pero NO en sitios que protegen los segmentos con Cloudflare (p. ej. AnimeAV1): ahí el nativo da 403 y solo
                 // provoca rebotes; mejor quedarse en el navegador. Se puede apagar del todo con el interruptor «extraer».
+                if (sinOlfato(h)) return null;
                 if (pagina && !yaDirecto && esStream(x) && (!extraer || sinNativo || soloNavegador(host) || soloNavegador(h))) {
                     yaDirecto = true;
                     runOnUiThread(() -> directo(x));
@@ -120,7 +121,9 @@ public class WebVideoActivity extends Activity {
                 if (pagina) {
                     String tp = v.getTitle() == null ? "" : v.getTitle().toLowerCase(java.util.Locale.ROOT);
                     if (tp.contains("just a moment") || tp.contains("un momento") || tp.contains("attention")) { quitarTapa(); return; }   // la casilla la marca la persona, con el puntero
-                    agrandarReproductor(); return;
+                    agrandarReproductor();
+                    if (!soloNavegador(host)) h.postDelayed(WebVideoActivity.this::quitarTapa, 3000);   // una página cualquiera: que se vea (y que el puntero sirva) aunque el video no parta
+                    return;
                 }
                 if (enVideo || buscando) return;
                 String t = v.getTitle() == null ? "" : v.getTitle().toLowerCase(java.util.Locale.ROOT);
@@ -276,6 +279,25 @@ public class WebVideoActivity extends Activity {
         return true;
     }
 
+    /** El título que venía, o el de la página. */
+    private String nombre() {
+        if (titulo != null && !titulo.isEmpty()) return titulo;
+        String t = web == null || web.getTitle() == null ? "" : web.getTitle().trim();
+        return t.isEmpty() || t.contains("://") ? titulo : t.length() > 110 ? t.substring(0, 109).trim() + "…" : t;
+    }
+    /** 5.6: viendo en la página del sitio: por dónde va, para «Seguir viendo» (si el video se alcanza a leer). */
+    private final Runnable anotar = new Runnable() { @Override public void run() {
+        if (web == null || !pagina) return;
+        web.evaluateJavascript("(function(){var v=window.__mochiFind&&window.__mochiFind();if(v&&v.paused&&!window.__mochiPartio){window.__mochiPartio=1;v.play().catch(function(){})}return v?[v.currentTime,isFinite(v.duration)?v.duration:0]:null})()", r -> {
+            if (web == null || !pagina) return;
+            try {
+                org.json.JSONArray a = new org.json.JSONArray(r);
+                if (a.getDouble(0) > 1) { quitarTapa(); setResult(RESULT_OK, new Intent().putExtra("titulo", nombre()).putExtra("pos", (long) (a.getDouble(0) * 1000)).putExtra("dur", (long) (a.getDouble(1) * 1000))); }
+            } catch (Exception ignored) { }
+            h.removeCallbacks(this); h.postDelayed(this, 3000);
+        });
+    } };
+
     /** El video directo no anduvo: si venía de una página, se vuelve a ella (con su propio reproductor). */
     private void fallo() {
         h.removeCallbacks(vigilar);
@@ -306,7 +328,7 @@ public class WebVideoActivity extends Activity {
                 org.json.JSONArray a = new org.json.JSONArray(r);
                 if (avanzo && a.getDouble(0) > 1) {
                     ultima = a.getDouble(0);   // al cerrar, el reproductor lo guarda en «Seguir viendo»
-                    setResult(RESULT_OK, new Intent().putExtra("pos", (long) (ultima * 1000)).putExtra("dur", (long) (a.optDouble(9, 0) * 1000)));
+                    setResult(RESULT_OK, new Intent().putExtra("titulo", nombre()).putExtra("pos", (long) (ultima * 1000)).putExtra("dur", (long) (a.optDouble(9, 0) * 1000)));
                 }
                 if (a.getDouble(0) > 0 && !avanzo) { avanzo = true; quitarTapa(); }
                 pintarMonitor(a);
@@ -374,6 +396,11 @@ public class WebVideoActivity extends Activity {
         return false;
     }
 
+    /** 5.6: Facebook e Instagram piden la imagen y el sonido por separado: sacarles un solo mp4 deja el video mudo. Se ven en su página. */
+    private boolean sinOlfato(String h) {
+        return Enlace.red(host) != null || h != null && Enlace.enDominio(h.toLowerCase(java.util.Locale.ROOT), "fbcdn.net", "cdninstagram.com");
+    }
+
     /** ¿La URL parece el video real (lista HLS o archivo)? Mira el path, sin cuenta de las query. */
     static boolean esStream(Uri x) {
         if (!"https".equals(x.getScheme())) return false;
@@ -402,7 +429,7 @@ public class WebVideoActivity extends Activity {
         runOnUiThread(() -> {
             if (web == null) return;
             Intent i = new Intent(this, PlayerActivity.class)
-                    .putExtra("url", u).putExtra("title", titulo)
+                    .putExtra("url", u).putExtra("title", nombre()).putExtra("position_ms", (long) (desde * 1000))
                     .putExtra("headers", hd.toString())
                     .putExtra("pagina_origen", video)   // la página, por si el stream falla con Cloudflare
                     .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -418,6 +445,7 @@ public class WebVideoActivity extends Activity {
      */
     private void agrandarReproductor() {
         if (web == null) return;
+        h.removeCallbacks(anotar); h.postDelayed(anotar, 3000);
         String js = "(function(){if(window.__mochiFull)return;window.__mochiFull=1;"
             // Busca el <video> más grande alcanzable: en el documento y en los iframes del MISMO origen (los de otro origen no se pueden leer).
             + "window.__mochiFind=function(){function all(d){var r=[];try{var vs=d.querySelectorAll('video');for(var i=0;i<vs.length;i++)r.push(vs[i]);}catch(e){}"

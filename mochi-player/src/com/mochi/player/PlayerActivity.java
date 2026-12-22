@@ -84,7 +84,7 @@ import org.json.JSONObject;
 /** Mochi Player: reproductor de streams web para la tele (HLS, HTTP, DASH, RTSP). */
 public class PlayerActivity extends Activity implements Player.Listener {
     static final String TAG = "MochiPlayer";
-    static final int PROG = 0, HLS = 1, DASH = 2, RTSP = 3, IPTV = 4;
+    static final int PROG = 0, HLS = 1, DASH = 2, RTSP = 3, IPTV = 4, PAGINA = 5;
     // Colores y movimiento: alias de los tokens del sistema de diseño (Ui.java)
     static final int ACCENT = Ui.ACCENT, PINK = Ui.PINK, BASE = Ui.BG, CRUST = Ui.INVERSE_ON, SURFACE = Ui.SURFACE_HIGHEST,
             OVER = Ui.OUTLINE, TEXT = Ui.ON_SURFACE, SUB = Ui.ON_SURFACE_VARIANT, GREEN = Ui.GREEN, RED = Ui.RED, PEACH = Ui.PEACH, BLUE = Ui.BLUE;
@@ -128,6 +128,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
     HomeFeed feed;
     long resumePos;
     boolean puenteConfiable; long puenteGen;
+    private String paginaProxima;   // la del enlace que se está por abrir
+    /** Con qué dirección queda en el historial: la página si el video salió de una (el enlace del video vence). */
+    private String claveHistorial() { return paginaOrigen != null && !live ? paginaOrigen : url; }
     String paginaOrigen;    // 4.4: la página desde la que el navegador detectó este stream (para volver si falla con Cloudflare)
     Iptv.Ch playingCh;      // 4.3: el canal que suena (para guardarlo bien aunque ya se haya elegido otro)
     JSONObject retomar;     // 4.3: lo que sonaba al salir con Inicio/standby, para seguir al volver
@@ -218,6 +221,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
     @Override protected void onStart() {
         super.onStart();
         visible = true;
+        if (portadaVieja) { portadaVieja = false; if (home.getVisibility() == View.VISIBLE) fillHome(false); }
+        if (redPendiente != null) { Runnable r = redPendiente; redPendiente = null; r.run(); }
         if (movil && player != null && url != null) {
             if (live) player.seekToDefaultPosition();
             if (player.getPlaybackState() == Player.STATE_IDLE && !failed) player.prepare();
@@ -303,6 +308,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         else if (i.getData() != null) u = i.getDataString();
         else if (i.hasExtra("url")) u = i.getStringExtra("url");
         if (u == null || u.trim().isEmpty()) { if (url == null) showHome(); return; }
+        u = Enlace.limpiar(u);
         // Cualquier app puede mandar enlaces: solo las Mochi (misma llave) o adb pueden pasar cabeceras, lista o cola
         final boolean trusted = trustedCaller(i);
         if (!allowedLink(u, trusted)) {
@@ -335,7 +341,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         nextTcp = i.getBooleanExtra("rtsp_tcp", false);
         nextPrivate = i.getBooleanExtra("no_history", false);
         // 4.4: si este stream lo detectó el navegador de Mochi en una página, guardo la página por si el stream falla con Cloudflare
-        paginaOrigen = trusted ? i.getStringExtra("pagina_origen") : null;
+        paginaProxima = trusted ? i.getStringExtra("pagina_origen") : null;
         // Canal elegido desde el Panel Casita: se carga su lista para poder cambiar de canal con CH+ / CH−
         final String il = trusted ? i.getStringExtra("iptv_list") : null;
         if (il != null) {
@@ -388,8 +394,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     static String firstUrl(String text) {
         if (text == null) return null;
-        Matcher m = Pattern.compile("(?i)\\b(https?|rtsp|ftp)://\\S+").matcher(text);
-        return m.find() ? m.group() : null;
+        return Enlace.primero(text);   // 5.6: sin lo que venga pegado antes o después
     }
 
     // ---------------------------------------------------------------- abrir un video
@@ -398,6 +403,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     void open(String u, String t, Map<String, String> hd, String m, long pos, String mimeHint) {
         final boolean inQueue = fromQueue; fromQueue = false;
         stopPlayback(!inQueue);
+        paginaOrigen = paginaProxima; paginaProxima = null; redPendiente = null;
         int bar = u.indexOf('|');
         if (bar > 0 && u.startsWith("http")) {
             for (String kv : u.substring(bar + 1).split("&")) {
@@ -410,7 +416,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (u.toLowerCase().startsWith("www.")) u = "http://" + u;
         url = u; headers = hd; mode = m;
         arte = arteProximo; arteProximo = null; volverACatalogo = false; abiertoA = android.os.SystemClock.uptimeMillis(); leidoAntes = false; zoom.quitar(); saltos.reiniciar(); fuente = null; webVideo = null; webAudio = null; medio = null; audioCambiado = false;
-        title = t != null && !t.isEmpty() ? t : niceName(u);
+        title = t != null && !t.isEmpty() ? t : nombreLimpio(niceName(u));
         live = "live".equals(m);
         rtspTcp = nextTcp; nextTcp = false; privateNow = nextPrivate; nextPrivate = false;
         external = nextExternal; nextExternal = false;
@@ -441,7 +447,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (anime != null) anime.hide();
         hideOverlay();
         greeted = false; dlCheered = false; airiHold = 0; sinRed = false;
-        if (chPlaying == null && !privateNow) {
+        if (chPlaying == null && !privateNow && Enlace.de(u) == null) {
             try {
                 JSONObject m0 = meta(u);
                 if (m0.optString("s", "").isEmpty()) {
@@ -458,14 +464,87 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (fw != null) { abrirFuente(fw, u, t == null || t.isEmpty(), s, leido != null ? leido : FuenteWeb.tomar(u)); return; }
         // 4.5: sitios que solo abren en un navegador: directo ahí, sin el intento que siempre falla
         if (u.startsWith("https://") && WebVideoActivity.soloNavegador(Uri.parse(u).getHost())) { abrirEnNavegador(!WebVideoActivity.esStream(Uri.parse(u))); return; }
+        // 5.6: videos de redes sociales: en su reproductor oficial, a toda la pantalla
+        final Enlace en = Enlace.de(u);
+        if (en != null) { abrirRed(en, t, s); return; }
+        if (Enlace.salida(u)) { fail("Ese enlace es una salida a otra página, no un video"); return; }
         status("Abriendo…", true);
         final String u0 = u, hint = mimeHint;
         final Map<String, String> h0 = new HashMap<>(hd);
+        // 5.6: si resulta ser una página web, al navegador de una vez (antes se intentaba dos veces como video)
+        final String[] web = playingCh == null && !live && hd.isEmpty() ? new String[1] : null;
         new Thread(() -> {
-            final int k = detect(u0, hint, h0);
+            final int k = detectar(u0, hint, h0, web);
             if (k == IPTV) { loadList(u0, h0, s); return; }
+            if (k == PAGINA) {
+                h.post(() -> {
+                    if (s != session) return;
+                    Enlace e2 = Enlace.de(web[0]);   // un acortador que llevaba a una red
+                    if (e2 != null) abrirRed(e2, t, s); else if (Enlace.salida(web[0])) fail("Ese enlace no lleva a un video"); else cuandoSeVea(() -> { String t0 = t == null || t.isEmpty() ? null : t; webPrivado = privateNow; abrirPagina(web[0], t0, false); });
+                });
+                return;
+            }
             h.post(() -> { if (s == session) { kind = k; startPlayer(); } });
         }, "detect").start();
+    }
+
+    private boolean portadaVieja;   // el historial cambió con otra pantalla encima: se redibuja al volver, no cada vez
+    private Runnable redPendiente;
+    /** Android no deja abrir pantallas con la app atrás: si se salió mientras cargaba, se abre al volver. */
+    private void cuandoSeVea(Runnable r) { if (visible) r.run(); else redPendiente = r; }
+
+    /** 5.6: averigua qué video es (enlaces cortos o de compartir) y cómo se llama, y lo abre en {@link VideoRed}. */
+    private void abrirRed(final Enlace e0, final String t, final int s) {
+        final boolean conTitulo = t != null && !t.trim().isEmpty() && !t.matches("(?is)https?://.*") && !t.equals(e0.titulo());
+        final boolean privado = privateNow;
+        title = conTitulo ? t : e0.titulo(); titleView.setText(title);
+        status("Abriendo en " + e0.red.nombre + "…", true);
+        new Thread(() -> {
+            Enlace e = null; boolean red = false;
+            for (int i = 0; i < 2 && e == null; i++) {
+                try { e = Enlace.resolver(e0); red = false; break; }
+                catch (java.io.IOException x) { red = true; Log.w(TAG, "enlace de " + e0.red.nombre + ": " + x.getClass().getSimpleName()); try { Thread.sleep(1000); } catch (InterruptedException y) { return; } }
+                if (s != session) return;
+            }
+            if (e0.falta()) Log.i(TAG, "enlace corto de " + e0.red.nombre + ": " + Enlace.rastro + (e == null ? " (no dice qué video es)" : ""));
+            final Enlace fe = e != null || red ? e : e0;   // si no quiso decir qué video es, que lo diga la página en el navegador
+            final String[] ti = { null, null };   // título e imagen, si la red los publica
+            if (fe != null && !fe.falta()) try {
+                JSONObject ya = recent(fe.pagina);
+                if (ya != null) { ti[0] = ya.optString("t"); ti[1] = ya.optString("im"); }
+                if ((ti[0] == null || ti[0].isEmpty() || ti[0].equals(fe.titulo())) && fe.oembed() != null) {
+                    JSONObject o = new JSONObject(Enlace.bajar(fe.oembed()));
+                    String n = o.optString("title").replaceAll("\\s+", " ").trim(), a = o.optString("author_name").trim();
+                    ti[0] = n.isEmpty() ? (a.isEmpty() ? null : a + " · " + fe.red.nombre) : n.length() > 110 ? n.substring(0, 109).trim() + "…" : n;
+                    if (o.optString("thumbnail_url").startsWith("https://")) ti[1] = o.optString("thumbnail_url");
+                }
+            } catch (Exception x) { Log.i(TAG, "sin título de " + e0.red.nombre + ": " + x.getClass().getSimpleName()); }
+            h.post(() -> {
+                if (s != session) return;
+                if (fe == null) { fail("No pude preguntarle a " + e0.red.nombre + ".\nRevisa el internet"); return; }
+                cuandoSeVea(() -> {
+                    JSONObject r = recent(fe.pagina);
+                    Intent i = new Intent(this, VideoRed.class).putExtra("url", fe.pagina).putExtra("title", conTitulo ? t : ti[0]).putExtra("im", arte != null ? arte : ti[1])
+                            .putExtra("pos", r == null ? 0 : r.optLong("p"));
+                    if (!privado) i.putExtra("aviso", avisoRed());
+                    if (dormirA > 0) i.putExtra("dormir_ms", Math.max(1000, dormirA - System.currentTimeMillis()));
+                    stopPlayback(false); showHome();
+                    startActivity(i);
+                });
+            });
+        }, "red").start();
+    }
+    /** Por aquí {@link VideoRed} (que corre en otro proceso) cuenta por dónde va. Sirve aunque la cierre otro enlace que llegue. */
+    private android.os.ResultReceiver avisoRed() {
+        android.os.ResultReceiver r = new android.os.ResultReceiver(h) {
+            @Override protected void onReceiveResult(int k, Bundle b) {
+                if (b == null || b.getString("u") == null || isDestroyed()) return;
+                long d = b.getLong("d"), p = b.getLong("p"); boolean fin = b.getBoolean("fin");
+                guardarWeb(b.getString("u"), b.getString("t"), b.getString("im"), fin || d < 120000 || p < 30000 || p > d - 30000 ? 0 : p, d, fin || d > 0 && p > d - 30000);
+            }
+        };
+        android.os.Parcel q = android.os.Parcel.obtain();   // al otro proceso solo viaja el canal, no esta clase
+        try { r.writeToParcel(q, 0); q.setDataPosition(0); return android.os.ResultReceiver.CREATOR.createFromParcel(q); } finally { q.recycle(); }
     }
 
     /** Lee la página del capítulo y parte el video en este reproductor. Si no se puede, queda el navegador de Mochi. */
@@ -707,6 +786,11 @@ public class PlayerActivity extends Activity implements Player.Listener {
     /** true = se abrió desde la ficha del catálogo: Atrás vuelve ahí y no a la portada. */
     boolean volverACatalogo;
 
+    /** «Mi.video_01.mp4» → «Mi video 01». */
+    static String nombreLimpio(String n) {
+        String s = n.replaceFirst("(?i)\\.(m3u8|mpd|mp4|mkv|webm|mov|m4v|avi|ts|m3u)$", "");
+        return s.equals(n) || s.isEmpty() ? n : s.replaceAll("[._+]+", " ").trim();
+    }
     static String niceName(String u) {
         try {
             Uri x = Uri.parse(u);
@@ -717,7 +801,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
     }
 
     /** HLS por extensión o Content-Type; RTSP por esquema; el resto, progresivo. */
-    static int detect(String u, String hint, Map<String, String> hd) {
+    static int detect(String u, String hint, Map<String, String> hd) { return detectar(u, hint, hd, null); }
+    /** Con «pagina» también responde PAGINA si es una página web: ahí queda su dirección final (https). */
+    static int detectar(String u, String hint, Map<String, String> hd, String[] pagina) {
         String l = u.toLowerCase();
         if (l.startsWith("rtsp:")) return RTSP;
         String path = l.split("[?#]")[0];
@@ -739,6 +825,10 @@ public class PlayerActivity extends Activity implements Player.Listener {
             for (Map.Entry<String, String> e : hd.entrySet()) c.setRequestProperty(e.getKey(), e.getValue());
             String ct = String.valueOf(c.getContentType()).toLowerCase();
             String fin = c.getURL().getPath().toLowerCase();
+            boolean html = pagina != null && (ct.startsWith("text/html") || ct.startsWith("application/xhtml")) && c.getURL().getPort() == -1 && Enlace.host(c.getURL().toString()) != null && !c.getURL().getHost().matches("[0-9.]+");
+            if (html) pagina[0] = c.getURL().toString().replaceFirst("^(?i)http:", "https:");
+            int codigo = html ? c.getResponseCode() : 200;   // algunos sitios solo le responden a un navegador
+            if ((codigo == 400 || codigo == 401 || codigo == 403 || codigo == 429 || codigo == 503) && !WebVideoActivity.esStream(Uri.parse(pagina[0]))) return PAGINA;
             if (ct.contains("dash+xml") || fin.endsWith(".mpd")) return DASH;
             if (ct.contains("mpegurl") || ct.startsWith("text/") || ct.contains("octet-stream") || ct.equals("null") || fin.endsWith(".m3u") || fin.endsWith(".m3u8")) {
                 byte[] buf = new byte[8192];
@@ -748,6 +838,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 String head = new String(buf, 0, n, "ISO-8859-1");
                 if (head.replace("\uFEFF", "").trim().startsWith("#EXTM3U") || head.contains("#EXTINF"))
                     return Iptv.looksLikeList(head) ? IPTV : HLS;
+                if (html && head.contains("<")) return PAGINA;
             }
             if (ct.contains("mpegurl") || fin.endsWith(".m3u8")) return HLS;
         } catch (Exception e) {
@@ -858,11 +949,12 @@ public class PlayerActivity extends Activity implements Player.Listener {
             Iptv.Ch ch = playingCh != null && url.equals(playingCh.url) ? playingCh : null;
             boolean channel = ch != null || live;
             String key = channel ? "chrecents" : "recents";
-            JSONObject me = new JSONObject().put("u", url).put("t", title);
-            if (!headers.isEmpty()) me.put("h", new JSONObject(headers));
+            final String cu = channel ? url : claveHistorial();
+            JSONObject me = new JSONObject().put("u", cu).put("t", title);
+            if (!headers.isEmpty() && cu.equals(url)) me.put("h", new JSONObject(headers));
             if (channel) { me.put("lv", true); if (ch != null) { me.put("ch", ch.logo); if (ch.list != null) me.put("l", ch.list); } }
             else {
-                JSONObject old0 = recent(url);
+                JSONObject old0 = recent(cu);
                 boolean sinDato = dur == C.TIME_UNSET || resumePos > 0;   // falló o salió antes de llegar a donde quedó
                 if (sinDato && old0 != null && old0.optLong("p") > 0) { me.put("p", old0.optLong("p")); if (old0.optLong("d") > 0) me.put("d", old0.optLong("d")); }
                 else { me.put("p", pos); if (dur != C.TIME_UNSET && dur > 0) me.put("d", dur); }
@@ -883,11 +975,11 @@ public class PlayerActivity extends Activity implements Player.Listener {
             }
             if (webVideo != null && webVideo.captura != null) { me.put("im", webVideo.captura); if (sigU != null && neu.length() > 0 && !neu.getJSONObject(0).has("im")) neu.getJSONObject(0).put("im", webVideo.captura); }
             else if (!channel && arte != null && arte.startsWith("https://")) me.put("im", arte);   // sin foto propia, el afiche
-            else if (!channel) { JSONObject ya = recent(url); if (ya != null && !ya.optString("im").isEmpty()) me.put("im", ya.optString("im")); }
+            else if (!channel) { JSONObject ya = recent(cu); if (ya != null && !ya.optString("im").isEmpty()) me.put("im", ya.optString("im")); }
             neu.put(me);
             for (int i = 0; i < old.length() && neu.length() < (channel ? 30 : 80); i++) {
                 String ou = old.getJSONObject(i).optString("u");
-                if (!url.equals(ou) && !ou.equals(sigU)) neu.put(old.getJSONObject(i));
+                if (!cu.equals(ou) && !ou.equals(sigU)) neu.put(old.getJSONObject(i));
             }
             prefs.edit().putString(key, neu.toString()).apply();
         } catch (Exception e) { Log.w(TAG, "recents", e); }
@@ -1138,18 +1230,26 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (req != 7 || d == null || webUrl == null) return;
         long p = d.getLongExtra("pos", 0), dur = d.getLongExtra("dur", 0);
         if (p < 30000) return;
+        boolean fin = dur > 120000 && p > dur - 30000;
+        String t = webTitulo != null ? webTitulo : d.getStringExtra("titulo");
+        guardarWeb(webUrl, t, null, fin ? 0 : p, dur, fin);
+    }
+    /** Deja en «Seguir viendo» lo que se vio en otra pantalla. p: por dónde va (0 = desde el comienzo). */
+    private void guardarWeb(String webUrl, String t, String im, long p, long dur, boolean fin) {
         try {
-            boolean fin = dur > 120000 && p > dur - 30000;
             JSONArray old = new JSONArray(prefs.getString("recents", "[]")), neu = new JSONArray();
-            JSONObject me = new JSONObject().put("u", webUrl).put("t", webTitulo == null ? niceName(webUrl) : webTitulo).put("p", fin ? 0 : p).put("fin", fin).put("w", System.currentTimeMillis());
+            JSONObject me = new JSONObject().put("u", webUrl).put("t", t == null || t.isEmpty() ? niceName(webUrl) : t).put("p", p).put("fin", fin).put("w", System.currentTimeMillis());
             if (dur > 0) me.put("d", dur);
+            JSONObject ya = recent(webUrl);
+            if (im == null || !im.startsWith("https://")) im = ya == null ? "" : ya.optString("im");
+            if (!im.isEmpty()) me.put("im", im);
             neu.put(me);
             for (int i = 0; i < old.length() && neu.length() < 80; i++) if (!webUrl.equals(old.getJSONObject(i).optString("u"))) neu.put(old.getJSONObject(i));
             prefs.edit().putString("recents", neu.toString()).apply();
             FuenteWeb fw = FuenteWeb.de(webUrl);
             if (fin && fw != null) marcarVisto(FuenteWeb.serieDe(webUrl), fw.capituloDelEnlace(webUrl), true);
             if (anime.isOpen()) anime.refrescar();
-            if (home.getVisibility() == View.VISIBLE) fillHome(false);
+            if (!visible) portadaVieja = true; else if (home.getVisibility() == View.VISIBLE) fillHome(false);
         } catch (Exception e) { Log.w(TAG, "recents web", e); }
     }
 
@@ -2316,7 +2416,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         String deSitio = FuenteWeb.tituloDe(e.optString("u"));
         if (deSitio != null) return deSitio;
         String n = niceName(e.optString("u"));
-        return queue.size() > 1 || !n.contains(".") || n.matches("[a-z0-9.-]+\\.[a-z]{2,}") ? "Capítulo " + (i + 1) : n;
+        return queue.size() > 1 || !n.contains(".") || n.matches("[a-z0-9.-]+\\.[a-z]{2,}") ? "Capítulo " + (i + 1) : nombreLimpio(n);
     }
 
     File thumbFile(String u) {
@@ -3744,7 +3844,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (Media.FOTO_PELIGROSA) return;
         if (player == null || url == null || privateNow || live || kind == RTSP || vw == 0 || vh == 0 || android.os.Build.VERSION.SDK_INT < 24) return;
         if (chPlaying != null || !surface.getHolder().getSurface().isValid()) return;
-        final String u = url;
+        final String u = claveHistorial();
         final Bitmap b = Bitmap.createBitmap(384, 216, Bitmap.Config.ARGB_8888);
         try {
             android.view.PixelCopy.request(surface, b, res -> {
