@@ -46,7 +46,7 @@ if [ "$T" = telefono ]; then
   s svc wifi disable; s svc data disable; for i in 1 2 3 4 5 6 7 8; do s input keyevent KEYCODE_MEDIA_FAST_FORWARD; sleep 0.3; done; sleep 40; di "40 s sin red: $(pos) $(foco)"
   s svc wifi enable; s svc data enable; sleep 22; di "con red de nuevo: $(pos) $(foco)"
   s svc wifi disable; s svc data disable; sleep 3; abre https://animeav1.com/media/psyren/4; sleep 8; cap 12-sin-red; di "sin red: $(pos) $(foco)"
-  s svc wifi enable; s svc data enable; sleep 9; s input tap $((AL/2)) $((AN/3)); sleep 12; di "reintentar con red: $(pos)"; cap 13-reintentado
+  s svc wifi enable; s svc data enable; sleep 9; s input tap $((AL/2)) $((AN/3)); for i in 1 2 3 4 5 6 7 8; do sleep 2.5; X=$(pos); case "$X" in *PLAYING*) break;; esac; done; di "reintentar con red: $X tras $i pasos de ~3 s"; cap 13-reintentado
   # letra del sistema al 130 %: nada cortado ni encimado
   s am force-stop $P; s settings put system font_scale 1.3; s am start -n $P/.PlayerActivity >/dev/null; sleep 9; cap 20-letra-grande-inicio
   s input tap $((AN*38/100)) $((AL*925/1000)); sleep 2; s input text psyren; s input keyevent 66; sleep 9; cap 21-letra-grande-buscar; s input tap $((AN*20/100)) $((AL*32/100)); sleep 6; cap 22-letra-grande-ficha

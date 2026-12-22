@@ -48,7 +48,8 @@ final class PuenteWeb {
     private static final Map<String, PuenteWeb> VIVOS = new HashMap<>();
     /** Con más de esto sin leer, el navegador espera (los trozos pesan entre 1 y 12 MB). */
     private static final long FRENO = 12 * Media.MB;
-    private static final long ESPERA_MS = 12000, OCIO_MS = 90000;
+    /** Sin noticias por este rato: se da por colgado. ARRANQUE: además, lo que puede tardar en abrirse el navegador (la TCL es lenta). */
+    private static final long ESPERA_MS = 12000, RESPUESTA_MS = 7000, ARRANQUE_MS = 15000, OCIO_MS = 90000;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     static volatile Context app;
 
@@ -69,7 +70,7 @@ final class PuenteWeb {
     private final Map<Integer, Pedido> pedidos = new ConcurrentHashMap<>();
     private final AtomicInteger ids = new AtomicInteger();
     private WebView web;                 // solo en el hilo principal
-    private boolean lista;               // la página ya puede recibir pedidos
+    private volatile boolean lista;               // la página ya puede recibir pedidos
     private final java.util.ArrayDeque<String> porHacer = new java.util.ArrayDeque<>();
 
     private PuenteWeb(String host) { this.host = host; }
@@ -135,6 +136,15 @@ final class PuenteWeb {
         });
         web.loadDataWithBaseURL("https://" + host + "/", PAGINA, "text/html", "utf-8", null);
         web.resumeTimers();
+    }
+
+    /** Cierra este navegador y corta lo que tuviera pendiente: el próximo pedido abre uno nuevo. */
+    private void renovar() {
+        if (web == null) return;
+        for (Pedido p : pedidos.values()) if (p.estado != 0) return;   // otro pedido sí está recibiendo: el navegador anda bien
+        WebView v = web; web = null; lista = false;
+        fallarTodo("Se reinició la conexión");
+        try { v.destroy(); } catch (Throwable ignored) { }
     }
 
     private void fallarTodo(String why) {
@@ -230,7 +240,7 @@ final class PuenteWeb {
             String rango = s.position == 0 && s.length == C.LENGTH_UNSET ? "" : "bytes=" + s.position + "-" + (s.length == C.LENGTH_UNSET ? "" : String.valueOf(s.position + s.length - 1));
             pw.js("pedir(" + id + "," + org.json.JSONObject.quote(s.uri.toString()) + ",'" + rango + "')");
             try {
-                byte[] c = sacar();
+                byte[] c = respuesta();
                 if (c != CABECERA) throw new IOException(p.error == null ? "El navegador no respondió" : p.error);
                 if (p.estado < 200 || p.estado > 299) {
                     Map<String, List<String>> hd = new HashMap<>();
@@ -253,6 +263,23 @@ final class PuenteWeb {
         private HttpDataSourceException falla(IOException e, int tipo) {
             return new HttpDataSourceException(e, spec, e instanceof java.net.SocketTimeoutException
                     ? PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT : PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, tipo);
+        }
+
+        /** La primera respuesta del sitio. Si el navegador ya estaba abierto y no contesta, quedó con una conexión muerta (pasa al volver la red): se abre otro. */
+        private byte[] respuesta() throws IOException {
+            long t0 = android.os.SystemClock.uptimeMillis(), desde = pw.lista ? t0 : -1;
+            for (;;) {
+                byte[] b;
+                try { b = p.cola.poll(500, TimeUnit.MILLISECONDS); }
+                catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new InterruptedIOException(); }
+                long t = android.os.SystemClock.uptimeMillis();
+                if (b != null) { if (t - t0 > 3000) Log.i(TAG, "respuesta lenta: " + (t - t0) + " ms"); return b; }
+                if (desde < 0 && pw.lista) desde = t;
+                if (desde < 0 ? t - t0 < ARRANQUE_MS : t - desde < RESPUESTA_MS) continue;
+                Log.w(TAG, "sin respuesta en " + (t - t0) + " ms: abro otro navegador");
+                final PuenteWeb x = pw; MAIN.post(x::renovar);
+                throw new java.net.SocketTimeoutException("El sitio no contesta");
+            }
         }
 
         private byte[] sacar() throws IOException {
