@@ -202,12 +202,12 @@ public class VideoRed extends Activity {
     private static String marco(String u) {
         return "<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{position:fixed;left:0;top:0;width:100%;height:100%;border:0}</style></head><body>"
                 + "<iframe id=f allow='autoplay; encrypted-media; fullscreen' src=\"" + u.replace("&", "&amp;") + "\"></iframe><script>"
-                + "var O='https://www.tiktok.com',S={listo:0,t:0,d:0,e:-1,err:0},quiere=1;function di(t,v){document.getElementById('f').contentWindow.postMessage({type:t,value:v,'x-tiktok-player':true},O)}"
+                + "var O='https://www.tiktok.com',S={listo:0,t:0,d:0,e:-1,err:0},quiere=1,n=0;function di(t,v){document.getElementById('f').contentWindow.postMessage({type:t,value:v,'x-tiktok-player':true},O)}"
                 + "addEventListener('message',function(ev){if(ev.origin!==O)return;var m=ev.data;try{if(typeof m=='string')m=JSON.parse(m)}catch(x){return}if(!m||!m['x-tiktok-player'])return;var v=m.value;"
                 + "if(m.type=='onPlayerReady'){S.listo=1;di('unMute');di('play')}else if(m.type=='onStateChange'){S.e=v;if(v==1)di('unMute');if(v==0)quiere=0}"
                 + "else if(m.type=='onCurrentTime'&&v){S.t=v.currentTime||0;S.d=v.duration||0;S.listo=1}else if(m.type=='onMute'&&v===true)di('unMute');"
                 + "else if(m.type=='onPlayerError'||m.type=='onError'){var c=v&&v.errorCode||v||1;if(c!=3002)S.err=c}});"
-                + "window.__mochi={leer:function(){if(S.listo&&quiere&&(S.e==2||S.e==-1))di('play');return [S.listo,S.t,S.d,S.e==2?1:0,S.e===0?1:0,0,0,S.err,'','','','']},"
+                + "window.__mochi={leer:function(){if(S.listo&&quiere&&(S.e==2||S.e==-1)&&++n%4==1)di('play');return [S.listo,S.t,S.d,S.e==2?1:0,S.e===0?1:0,0,0,S.err,'','','','']},"
                 + "orden:function(c,x){if(c=='pausa'){quiere=0;di('pause')}else if(c=='sigue'){quiere=1;if(S.e===0)di('seekTo',0);di('play')}else if(c=='a')di('seekTo',x)}}</script></body></html>";
     }
 
@@ -251,10 +251,13 @@ public class VideoRed extends Activity {
             try { mirar(new JSONArray(r)); } catch (Exception ignored) { }   // la página todavía no está
             if (cayo) return;
             if (w != web) return;   // ya va por otro camino
-            if (!partio && SystemClock.uptimeMillis() - desde > (paso + 1 < caminos.length && !hayVideo ? 14000 : SIN_VIDEO_MS)) { Log.w(TAG, "esperé de más. " + ultimo); siguiente(enlace.falta() ? "No se pudo abrir este enlace de " + enlace.red.nombre : hayVideo ? "El video de " + enlace.red.nombre + " no terminó de cargar" : enlace.red.nombre + " no dejó ver este video aquí.\nPuede ser privado o pedir iniciar sesión"); return; }
+            if (!partio && SystemClock.uptimeMillis() - desde > espera()) { Log.w(TAG, "esperé de más. " + ultimo); siguiente(enlace.falta() ? "No se pudo abrir este enlace de " + enlace.red.nombre : hayVideo ? "El video de " + enlace.red.nombre + " no terminó de cargar" : enlace.red.nombre + " no dejó ver este video aquí.\nPuede ser privado o pedir iniciar sesión"); return; }
             h.removeCallbacks(this); h.postDelayed(this, partio ? 500 : 700);
         });
     } };
+
+    /** Cuánto se espera antes de probar por el camino que sigue. El marco de TikTok a veces dice que está listo y no parte nunca. */
+    private long espera() { return paso + 1 >= caminos.length ? SIN_VIDEO_MS : camino() == MARCO ? 11000 : hayVideo ? SIN_VIDEO_MS : 14000; }
 
     private String ultimo = "";   // para el registro cuando algo falla: estado del video y lo primero que dice la página
     private int vueltas; private boolean hayVideo;
@@ -270,7 +273,7 @@ public class VideoRed extends Activity {
         if (encontrado(a.optString(11))) return;
         if (!hay || a.getDouble(1) <= 0) {
             long va = SystemClock.uptimeMillis() - desde;
-            if (!partio && a.getInt(7) != 0 && va > 6000) { siguiente(a.getInt(7) == 1001 ? privado() : "Este equipo no pudo mostrar ese video"); return; }
+            if (!partio && a.getInt(7) != 0 && va > (camino() == MARCO ? 2500 : 6000)) { siguiente(a.getInt(7) == 1001 ? privado() : "Este equipo no pudo mostrar ese video"); return; }
             if (!partio && listaPagina && camino() == INSERTADO && va > 4000 && !hay && NO_ESTA.matcher(a.optString(9)).find()) { siguiente(privado()); return; }
             if (!partio) return;
         }
@@ -300,6 +303,7 @@ public class VideoRed extends Activity {
     /** Sin título propio: el que dice la página, si es de verdad (y no «Facebook» a secas). */
     private void ponerNombre(String n) {
         n = n.replaceAll("\\s+", " ").replaceFirst("^\\(\\d+\\) ", "").replaceFirst("(?i)( [|•-] (facebook|instagram|tiktok|embed))+$", "").trim();
+        n = n.replaceFirst("(?i)^(TikTok|Instagram|Facebook) · (.+)$", "$2 · $1");
         if (n.length() < 3 || n.matches("(?i)(facebook|instagram|tiktok|x|twitter embed|reels?|watch|video|log ?in.*|inicia.*sesi.n.*|iniciar sesi.n.*)") || n.equals(titulo)) return;
         if (n.length() > 110) n = n.substring(0, 109).trim() + "…";
         titulo = n; tituloPropio = true; nombre.setText(n);

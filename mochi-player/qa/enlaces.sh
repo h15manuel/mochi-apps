@@ -18,15 +18,15 @@ di "corto desde aquí: $(curl -sm 12 -A 'Dalvik/2.1.0 (Linux; U; Android 11)' -o
 s am start -n $P/.PlayerActivity >/dev/null; sleep 12
 S=https://www.facebook.com/share/v
 ver fb1 $S/1EHo9MC5Fk/ 40; ver fb2 $S/1CeLBhASWk/ 30; ver fb3 $S/1Ebjo3c6n3/ 30; ver fb4 $S/1AvrJxqDmj/ 30
-ver tiktok https://www.tiktok.com/@scout2015/video/6718335390845095173 14 2
+ver tiktok https://www.tiktok.com/@scout2015/video/6718335390845095173 22 2
 ver fb1-reel https://www.facebook.com/reel/1728925295455964/ 30; ver fb2-reel https://www.facebook.com/reel/1012944858067092/ 30; ver fb4-reel https://www.facebook.com/reel/1744935316993579/ 30
 ver instagram https://www.instagram.com/reel/DhOLwWypYaq/
 # control con un video que sí parte: pausa, sigue, adelantar, atrasar, atrás. El tiempo sale de lo que dice la propia pantalla
 pos(){ s logcat -d -s VideoRed | grep -oE '[A-Z]+ \[[0-9.,-]+' | tail -1 | awk -F, '{print "t="$2" de "$3" pausa="$4}'; }
 control(){ s logcat -c; abre "$2"; sleep "${3:-12}"; s input keyevent 23; sleep 5; di "control $1 · en pausa: $(pos) suena: $(suena)"; cap "control-$1-pausa"; sleep 5; di "control $1 · sigue en pausa: $(pos)"
   s input keyevent 23; sleep 5; di "control $1 · siguió: $(pos) suena: $(suena)"; s input keyevent 22; sleep 5; di "control $1 · tras adelantar: $(pos)"; cap "control-$1-adelanta"; s input keyevent 21; sleep 5; di "control $1 · tras atrasar: $(pos)"
-  s input keyevent 4; sleep 2; di "control $1 · tras Atrás: $(foco) suena: $(suena)"; cap "control-$1-atras"; }
-control instagram https://www.instagram.com/reel/DhOLwWypYaq/; control facebook https://www.facebook.com/facebook/videos/10153231379946729/; control tiktok https://www.tiktok.com/@scout2015/video/6718335390845095173 10
+  s input keyevent 4; sleep 2; di "control $1 · tras Atrás: $(foco) suena: $(suena)"; cap "control-$1-atras"; s logcat -d -s VideoRed MochiPlayer AndroidRuntime > "$OUT/$T-control-$1-logcat.txt"; di "control $1 · $(grep -oE 'partió .*|no anduvo .*|fallo .*' "$OUT/$T-control-$1-logcat.txt" | tr '\n' ' ')"; }
+control instagram https://www.instagram.com/reel/DhOLwWypYaq/; control facebook https://www.facebook.com/facebook/videos/10153231379946729/; control tiktok https://www.tiktok.com/@scout2015/video/6718335390845095173 17
 ver m3u8 https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8 12; ver mp4 https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8https://www.facebook.com/ 9
 ver x https://x.com/SpaceX/status/1732824684683784516; ver vimeo https://vimeo.com/76979871 30; ver fb-insertable https://www.facebook.com/facebook/videos/10153231379946729/; ver streamable https://streamable.com/moo
 ver no-existe https://www.facebook.com/reel/1000000000000001 45; s input keyevent 4; sleep 2; di "tras el aviso, Atrás: $(foco)"
