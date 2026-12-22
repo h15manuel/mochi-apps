@@ -63,6 +63,19 @@ class EnlacesTest {
         assertEquals("Lista de YouTube", Enlaces.leer("https://youtube.com/playlist?list=a")!!.que)
     }
 
+    @Test fun twitchSoloCanales() {
+        for (u in listOf("https://www.twitch.tv/ibai", "https://m.twitch.tv/ibai?sr=a", "https://twitch.tv/ibai/about", "https://twitch.tv/videosdeana"))
+            assertEquals(u, "Canal de Twitch", Enlaces.leer(u)!!.que)
+        for (u in listOf("https://www.twitch.tv/videos/123", "https://clips.twitch.tv/Abc-xyz", "https://www.twitch.tv/ibai/clip/Abc", "https://twitch.tv/directory/game/x",
+            "https://twitch.tv/", "https://twitch.tv")) assertEquals(u, TWITCH_SIN_CANAL, Enlaces.leer(u)!!.que)
+    }
+
+    /** Otra app puede mandar un texto enorme: se descarta al tiro, sin congelar la pantalla. */
+    @Test(timeout = 3000) fun textoEnorme() {
+        assertNull(Enlaces.leer("http://a.com" + ")".repeat(200_000)))
+        assertNull(Enlaces.leer("http://a.com/" + ".".repeat(200_000)))
+    }
+
     /** Sitios que se hacen pasar por otros: se ven como lo que son. */
     @Test fun tramposos() {
         va("https://evilfacebook.com/share/v/1", Familia.WEB, "evilfacebook.com")

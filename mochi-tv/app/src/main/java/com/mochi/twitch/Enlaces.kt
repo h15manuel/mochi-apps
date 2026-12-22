@@ -7,6 +7,8 @@ import java.util.Locale
 const val MOCHI_PLAYER = "Mochi Player"
 const val PROTO_PLAYER = 21
 const val HIJA_PLAYER = "3.11"
+/** Clips, videos guardados y otras páginas de Twitch: la tele todavía no los abre. */
+const val TWITCH_SIN_CANAL = "Enlace de Twitch"
 
 /** De dónde es un enlace y con qué app lo abre la tele (las mismas reglas que Device.appFor en Mochi Hija). */
 enum class Familia(val sitio: String, val app: String, vararg val dominios: String) {
@@ -42,6 +44,8 @@ object Enlaces {
     private val HOST = Regex("^(?=.{4,253}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z0-9]([a-z0-9-]*[a-z0-9])?$")
     private val VIDEO = Regex("\\.(m3u8|mpd|mp4|m4v|mkv|webm|mov)$", RegexOption.IGNORE_CASE)
     private val CANAL_KICK = Regex("^/[A-Za-z0-9_-]{2,40}/?$")
+    /** Lo único de Twitch que abre la tele: un canal (la misma regla que Device.TWITCH_CANAL en Mochi Hija). */
+    private val CANAL_TWITCH = Regex("^/(?!(?:videos|directory|clip|team|downloads)(?:/|$))[A-Za-z0-9_]{1,25}(?!/(?:clip|video|v)/)(?:/|$)", RegexOption.IGNORE_CASE)
     private const val MAX = 4096
 
     /**
@@ -58,6 +62,8 @@ object Enlaces {
             if (t[otro.range.first - 1] != '=') { fin = otro.range.first; break }
             otro = otro.next()
         }
+        // un enlace de verdad nunca es tan largo; sin este tope, recortar el final de un texto enorme congelaba la pantalla
+        if (fin - ini.range.first > 2 * MAX) return null
         var u = t.substring(ini.range.first, fin)
         while (u.isNotEmpty() && sobra(u)) u = u.dropLast(1)
         return u
@@ -83,7 +89,8 @@ object Enlaces {
         val f = familia(host, ruta)
         // Kick solo abre canales; sus clips y videos guardados van al reproductor (igual que en la Hija)
         val app = if (f == Familia.KICK && !(CANAL_KICK.matches(ruta) && host.removePrefix("www.") == "kick.com")) MOCHI_PLAYER else f.app
-        return Enlace(url, host.removePrefix("www.") + dos, f, que(f, ruta, app), app)
+        val que = if (f == Familia.TWITCH && (host.startsWith("clips.") || !CANAL_TWITCH.containsMatchIn(ruta))) TWITCH_SIN_CANAL else que(f, ruta, app)
+        return Enlace(url, host.removePrefix("www.") + dos, f, que, app)
     }
 
     /** El dominio exacto o uno de sus subdominios (no «evilfacebook.com» ni «facebook.com.otro.com»). */

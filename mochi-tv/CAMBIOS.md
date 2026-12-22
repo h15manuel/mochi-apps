@@ -11,6 +11,7 @@
   en esa tele; si no la tiene, avisa antes de mandar). YouTube, Twitch, Kick, Pluto TV y Telegram siguen en sus apps.
 - Si vienen varios enlaces pegados toma el primero, y un sitio que se hace pasar por otro se muestra como lo que es.
 - Los canales de Pluto TV compartidos con nombre ahora sí abren (se cambian por su id).
+- Los clips y videos guardados de Twitch avisan que la tele aún no los abre (antes abría un canal equivocado).
 - Nuevo en Inicio: **Enlace**, para pegar uno copiado. El portapapeles se lee solo al tocar el botón.
 
 ## 5.11 (revisión de seguridad, 22/12/2026)

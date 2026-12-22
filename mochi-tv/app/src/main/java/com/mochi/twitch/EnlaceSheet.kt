@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -105,8 +106,10 @@ fun ColumnScope.EnlaceSheet(texto: String?, cerrar: () -> Unit, vincular: () -> 
     LaunchedEffect(Unit) {
         teles.forEach { d ->
             launch {
-                senales[d.slot] = withContext(Dispatchers.IO) { senalDe(c, t, d.slot) }
+                val s = withContext(Dispatchers.IO) { senalDe(c, t, d.slot) }
+                // primero la versión: si no, alcanzaba a parpadear «necesita Mochi Hija»
                 protos[d.slot] = withContext(Dispatchers.IO) { runCatching { t.protoOf(d.slot) }.getOrDefault(0) }
+                senales[d.slot] = s
             }
         }
     }
@@ -117,7 +120,12 @@ fun ColumnScope.EnlaceSheet(texto: String?, cerrar: () -> Unit, vincular: () -> 
         paso = Paso.Enviando(nombre)
         scope.launch {
             paso = try {
-                Paso.Listo(nombre, withContext(Dispatchers.IO) { abrir(c, t, slot, e) })
+                Paso.Listo(nombre, withContext(Dispatchers.IO) {
+                    val r = runCatching { abrir(c, t, slot, e) }
+                    // si cerraste la hoja mientras mandaba, el resultado igual se cuenta
+                    if (!isActive) avisar(c, r.fold({ "Listo, va en $nombre" }, { x -> enSimple(x as? Exception ?: Exception(x), nombre) }))
+                    r.getOrThrow()
+                })
             } catch (x: CancellationException) {
                 throw x
             } catch (x: Exception) {
@@ -172,8 +180,15 @@ fun ColumnScope.SesionTwitchSheet(texto: String, cerrar: () -> Unit) {
                 Texto("Se guarda cifrada en este celular y pasa a $tele por el Wi‑Fi de casa. Hazlo solo si la exportaste tú desde Keta.")
                 Gap(18.dp)
                 Boton("Usar en $tele", Ic.key) {
+                    if (paso != Paso.Elegir) return@Boton   // un segundo toque mientras la hoja cambia no la manda dos veces
                     paso = Paso.Enviando(tele)
-                    scope.launch { paso = Paso.Listo(tele, withContext(Dispatchers.IO) { t.on(slot) { TwitchSesion.importAndSend(c.applicationContext, texto) } }) }
+                    scope.launch {
+                        paso = Paso.Listo(tele, withContext(Dispatchers.IO) {
+                            val r = t.on(slot) { TwitchSesion.importAndSend(c.applicationContext, texto) }
+                            if (!isActive) avisar(c, r)
+                            r
+                        })
+                    }
                 }
                 Gap(10.dp)
                 Boton("Cancelar", tonal = true, onClick = cerrar)
@@ -389,7 +404,7 @@ private fun colorSenal(s: Senal?): Color? = when (s) { Senal.EN_CASA -> LocalPal
 private fun textoSenal(s: Senal): String? = when (s) {
     Senal.REVISANDO -> "Revisando…"
     Senal.EN_CASA -> "Conectada"
-    Senal.MUDA -> "No responde"
+    Senal.MUDA -> "No responde por Wi‑Fi"
     Senal.NO_SE -> null
 }
 
@@ -404,7 +419,14 @@ private fun senalDe(c: Context, t: Transport, slot: String): Senal = try {
     if (c.getSharedPreferences("señales", Context.MODE_PRIVATE).getBoolean("muda@$slot", false)) Senal.MUDA else Senal.NO_SE
 }
 
+private fun avisar(c: Context, texto: String) {
+    android.os.Handler(android.os.Looper.getMainLooper()).post {
+        android.widget.Toast.makeText(c.applicationContext, texto, android.widget.Toast.LENGTH_LONG).show()
+    }
+}
+
 private fun abrir(c: Context, t: Transport, slot: String, e: Enlace): String {
+    if (e.que == TWITCH_SIN_CANAL) throw Exception("De Twitch la tele solo abre canales, todavía no clips ni videos guardados.")
     // Pluto en la tele solo entiende el id del canal, no el nombre que trae el enlace compartido
     val url = if (e.familia != Familia.PLUTO) e.url else try { Pluto.normalize(c, e.url).first }
         catch (x: IOException) { throw Exception("No pude leer la lista de canales de Pluto TV. Revisa tu internet.") }
@@ -443,7 +465,7 @@ private fun fichaDe(c: Context, e: Enlace): Ficha? = try {
             } finally { h.disconnect() }
         }
         // el nombre del canal, solo si la lista de Pluto ya está bajada (pesa varios MB)
-        e.familia == Familia.PLUTO && File(c.cacheDir, "pluto.json").exists() -> Pluto.normalize(c, e.url).second?.let { Ficha(it, "", null) }
+        e.familia == Familia.PLUTO && System.currentTimeMillis() - File(c.cacheDir, "pluto.json").lastModified() < 23 * 3600_000L -> Pluto.normalize(c, e.url).second?.let { Ficha(it, "", null) }
         else -> null
     }
 } catch (x: Exception) { null }
