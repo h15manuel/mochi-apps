@@ -10,7 +10,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * 5.6: reconoce los enlaces de video de las redes (Facebook, TikTok, Instagram, X, Vimeo, Streamable) y dice cuál
+ * 5.6: reconoce los enlaces de video de las redes (Facebook, TikTok, Instagram, X, Streamable) y dice cuál
  * es la página del reproductor OFICIAL para insertar de cada una. Esa página se ve en {@link VideoRed}.
  * Sin nada de Android, para probarlo suelto: qa/PruebaEnlace.java.
  * El enlace viene de afuera: el sitio se compara por dominio exacto o subdominio, siempre por https, y del enlace solo se
@@ -22,7 +22,6 @@ final class Enlace {
         TIKTOK("TikTok", "tiktok.com"),
         INSTAGRAM("Instagram", "instagram.com", "instagr.am"),
         X("X", "x.com", "twitter.com"),
-        VIMEO("Vimeo", "vimeo.com"),
         STREAMABLE("Streamable", "streamable.com");
         final String nombre; final String[] sitios;
         Red(String n, String... s) { nombre = n; sitios = s; }
@@ -162,12 +161,6 @@ final class Enlace {
             case X:
                 x = grupo("^/(?:[A-Za-z0-9_]{1,20}|i(?:/web)?)/status(?:es)?/(\\d{5,25})(?:/.*)?$", p);
                 return x == null ? null : new Enlace(r, x, "https://x.com/i/status/" + x, "https://platform.twitter.com/embed/Tweet.html?theme=dark&dnt=true&id=" + x);
-            case VIMEO: {
-                x = grupo("^/(?:video/|channels/[^/]+/|groups/[^/]+/videos/)?(\\d{5,15})(?:/.*)?$", p);
-                if (x == null) return null;
-                String clave = grupo("^/\\d+/([0-9a-f]{6,20})/?$", p); if (clave == null) { clave = dato(q, "h"); if (clave != null && !clave.matches("[0-9a-f]{6,20}")) clave = null; }   // videos «solo con el enlace»
-                return new Enlace(r, x, "https://vimeo.com/" + x + (clave == null ? "" : "/" + clave), "https://player.vimeo.com/video/" + x + "?autoplay=1&dnt=1" + (clave == null ? "" : "&h=" + clave));
-            }
             default:
                 x = grupo("^/(?:[eos]/)?([a-z0-9]{3,10})/?$", p);
                 if (x != null) for (String n : NO_STREAMABLE) if (n.equals(x)) return null;
@@ -237,7 +230,6 @@ final class Enlace {
         String u = codificar(pagina);
         switch (red) {
             case TIKTOK: return "https://www.tiktok.com/oembed?url=" + u;
-            case VIMEO: return "https://vimeo.com/api/oembed.json?url=" + u;
             case STREAMABLE: return "https://api.streamable.com/oembed.json?url=" + u;
             default: return null;
         }

@@ -31,7 +31,7 @@ final class PruebaEnlace {
         no("https://www.instagram.com/alguien/"); no("https://www.instagram.com/stories/alguien/123456789/");
 
         video("https://x.com/SpaceX/status/1732824684683784516?s=20", Enlace.Red.X, "1732824684683784516"); video("https://mobile.twitter.com/i/web/status/1732824684683784516", Enlace.Red.X, "1732824684683784516");
-        video("https://vimeo.com/76979871", Enlace.Red.VIMEO, "76979871"); video("https://player.vimeo.com/video/76979871?h=8272103f6e", Enlace.Red.VIMEO, "76979871"); es("vimeo oculto", true, Enlace.de("https://vimeo.com/76979871/8272103f6e").reproductor.endsWith("&h=8272103f6e"));
+        no("https://vimeo.com/76979871"); no("https://player.vimeo.com/video/76979871");   // su reproductor no partía: va al navegador de Mochi
         no("https://www.dailymotion.com/video/x8jnovx"); video("https://streamable.com/moo", Enlace.Red.STREAMABLE, "moo"); no("https://streamable.com/login");
 
         // salidas de la red: ni se reconocen ni se siguen

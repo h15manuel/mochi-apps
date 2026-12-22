@@ -1,5 +1,18 @@
 # Mochi Player — reproductor de streams para la tele y el celular (com.mochi.player)
 
+> **5.6 (22/12/2026) — videos de redes por enlace:**
+> - Abre enlaces de **Facebook, TikTok, Instagram, X y Streamable** a toda la pantalla, solos y con sonido (`VideoRed`). OK pausa,
+>   ← → 10 s (5 si dura menos de un minuto), Atrás sale; mantener OK o MENÚ saca el puntero. En el celular: un toque pausa, dos a un lado saltan.
+> - Usa el reproductor oficial para insertar de cada red. Si el dueño del video no deja insertarlo, abre la página pública del video, sin
+>   cuenta. Si la red pide iniciar sesión, lo dice: no se piden cuentas, no se copian cookies ni se finge otro navegador.
+> - `Enlace` reconoce la red, el video y los enlaces cortos o de compartir (hasta 4 saltos, https, sin salir de esa red). Las salidas
+>   (`l.facebook.com`, `/l.php`) no se siguen. Prueba sin Android: `qa/PruebaEnlace.java`.
+> - Toma el primer enlace aunque venga con texto o pegado a otro. Compartir desde el celular hace lo mismo.
+> - Una página web cualquiera va directo al navegador de Mochi (antes se intentaba dos veces como video).
+> - Quedan en «Seguir viendo» con nombre e imagen si la red los da. Lo sacado de una página se guarda con la página, no con el enlace que vence.
+> - Por IA no cambia nada: no hay herramienta para abrir enlaces.
+> - Registro: `adb logcat -s VideoRed MochiPlayer`. Prueba en emulador: `mochi-player-emulador.yml` con `que=enlaces`.
+>
 > **5.5 (22/12/2026) — una sola lógica de diseño:**
 > - Lo que sube al desplazarse se desvanece bajo la cabecera, sin la franja con corte duro que había en la tele, en todas las pantallas.
 > - Mismos radios, letras, foco, botones y separaciones en todas (reglas en la sección «Diseño»; componentes en `Ui`).
