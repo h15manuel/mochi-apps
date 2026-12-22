@@ -4,6 +4,9 @@
 > - **Airi**: cuenta por dónde vas y cuánto te falta, explica las funciones nuevas sin repetirse, tiene modo normal, callada o apagada,
 >   looks de colores y versión chica en el celular (detalle en la sección «Airi»).
 > - La TCL fotografía mal los cuadros AV1 (salían miniaturas con ruido): esas fotos se descartan y queda la imagen del sitio (`Images.ruido`).
+> - **Caída arreglada en la TCL:** el chip Realtek a veces cerraba la app al sacarle una foto al video (cada 90 s y al salir). En esas
+>   teles ya no se le saca foto (`Media.FOTO_PELIGROSA`): la tarjeta usa la imagen del sitio o el afiche, y las miniaturas de la lista
+>   salen con decodificador por software. Lo que se pierde ahí: reconocer solo, mientras se ve, de qué anime es un enlace pegado.
 > - El minuto también se guarda al pasar a ventana flotante.
 > - Trae lo de la 5.3.1 (no publicada): «Seguir» lee la página del capítulo antes de tocarlo.
 >

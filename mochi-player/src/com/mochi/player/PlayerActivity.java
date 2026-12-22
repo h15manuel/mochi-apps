@@ -882,6 +882,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
                         .put("p", 0).put("sig", true).put("w", System.currentTimeMillis()));
             }
             if (webVideo != null && webVideo.captura != null) { me.put("im", webVideo.captura); if (sigU != null && neu.length() > 0 && !neu.getJSONObject(0).has("im")) neu.getJSONObject(0).put("im", webVideo.captura); }
+            else if (!channel && arte != null && arte.startsWith("https://")) me.put("im", arte);   // sin foto propia, el afiche
+            else if (!channel) { JSONObject ya = recent(url); if (ya != null && !ya.optString("im").isEmpty()) me.put("im", ya.optString("im")); }
             neu.put(me);
             for (int i = 0; i < old.length() && neu.length() < (channel ? 30 : 80); i++) {
                 String ou = old.getJSONObject(i).optString("u");
@@ -2458,7 +2460,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
         Map<String, String> hd = new LinkedHashMap<>();
         JSONObject hj = e.optJSONObject("h");
         if (hj != null) for (Iterator<String> it = hj.keys(); it.hasNext();) { String k = it.next(); hd.put(k, hj.optString(k)); }
-        final ExoPlayer tp = new ExoPlayer.Builder(this, new DefaultRenderersFactory(this).setEnableDecoderFallback(true)).build();
+        DefaultRenderersFactory rf = new DefaultRenderersFactory(this).setEnableDecoderFallback(true);
+        if (Media.FOTO_PELIGROSA) rf.setMediaCodecSelector(Media.POR_SOFTWARE);
+        final ExoPlayer tp = new ExoPlayer.Builder(this, rf).build();
         thumbPlayer = tp;
         tp.setVolume(0f);
         tp.setTrackSelectionParameters(tp.getTrackSelectionParameters().buildUpon().setForceLowestBitrate(true)
@@ -3750,6 +3754,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     /** Saca una foto del video que se está viendo: es su miniatura y sirve para reconocer la serie. */
     void grabShot() {
+        if (Media.FOTO_PELIGROSA) return;
         if (player == null || url == null || privateNow || live || kind == RTSP || vw == 0 || vh == 0 || android.os.Build.VERSION.SDK_INT < 24) return;
         if (chPlaying != null || !surface.getHolder().getSurface().isValid()) return;
         final String u = url;
@@ -3847,7 +3852,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             openRecent(o);
         }));
         it.add(new Item("🔎  Averiguar qué anime es", false, () -> {
-            final File f = shotFile(u);
+            final File f = shotFile(u).exists() ? shotFile(u) : thumbFile(u);
             if (!f.exists()) { airiSay(Airi.FAILED, "Todavía no tengo una foto de ese video.\nMíralo un ratito y lo intento.", 4500); return; }
             airi.play(Airi.REVIEW, false, Airi.IDLE); airi.say("Déjame mirar bien esa imagen…", 0);
             new Thread(() -> identify(u, f, true), "ident").start();

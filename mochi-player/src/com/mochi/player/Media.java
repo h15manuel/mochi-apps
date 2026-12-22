@@ -26,6 +26,19 @@ import java.util.TreeSet;
 
 /** Caché en disco compartida y fábricas de fuentes de datos. */
 final class Media {
+    /**
+     * Las teles con chip Realtek (la TCL) guardan comprimidos los cuadros que decodifica el hardware, y su controlador gráfico
+     * a veces se cae al descomprimirlos para una foto: cierra la app entera (22/12/2026, dos veces: eglCreateImageKHR →
+     * rtk_video_decompress_plane). Ahí no se le pide nunca una foto al video; verlo no pasa por ese camino.
+     */
+    static final boolean FOTO_PELIGROSA = android.os.Build.HARDWARE.toLowerCase(java.util.Locale.ROOT).startsWith("rtd");
+    /** Solo decodificadores por software: sus cuadros vienen sin comprimir y se pueden fotografiar. */
+    static final androidx.media3.exoplayer.mediacodec.MediaCodecSelector POR_SOFTWARE = (tipo, seguro, tunel) -> {
+        java.util.List<androidx.media3.exoplayer.mediacodec.MediaCodecInfo> l = new java.util.ArrayList<>();
+        for (androidx.media3.exoplayer.mediacodec.MediaCodecInfo c : androidx.media3.exoplayer.mediacodec.MediaCodecUtil.getDecoderInfos(tipo, seguro, tunel)) if (c.softwareOnly) l.add(c);
+        return l;
+    };
+
     static final long MB = 1024L * 1024L;
     /** Espacio que siempre queda libre en el disco de la tele. */
     static final long MARGIN = 700 * MB;
