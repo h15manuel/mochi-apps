@@ -203,7 +203,7 @@ final class CineScreen {
         trailerBtn.setVisibility(View.GONE);
         dayRow.removeAllViews(); timeRow.removeAllViews();
         state.setText("⏳  Buscando las funciones de Talca…");
-        trailerBtn.post(() -> ((View) actions.getChildAt(1)).requestFocus());
+        trailerBtn.post(() -> { View b = actions.getChildAt(1); if (b != null) b.requestFocus(); });
         if (cached != null) { show(cached); load(m, true); }   // se ve al instante y se actualiza por detrás
         else { a.airiNote("Reviso los horarios de\n«" + m.title + "»"); load(m, false); }
     }

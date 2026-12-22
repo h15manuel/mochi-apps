@@ -49,7 +49,7 @@ final class Tactil {
     private final ImageView arte;
     private final ProgressBar cargaRueda, rueda;
     private final View play, prev, next, candado, pip, girar;
-    private final TextView opening, idioma, capitulos, velocidad, canales, directo;
+    private final TextView idioma, capitulos, velocidad, canales, directo;
     private final Barra barra;
     private final TextView proximo;   // «Siguiente capítulo», en el último minuto y medio
     private final GestureDetector gestos;
@@ -109,13 +109,10 @@ final class Tactil {
         abajo.addView(t, new LinearLayout.LayoutParams(-1, -2));
         chips = fila();
         directo = chip(Ui.Icon.LIVE, "Ir al directo", a::goLive);
-        canales = chip(Ui.Icon.TV, "Canales", a::reopenBrowser);
+        canales = chip(Ui.Icon.TV, "Canales", a::panelCanales);
         idioma = chip(Ui.Icon.SUBS, "Audio", a::menuLang);
         capitulos = chip(Ui.Icon.LIST, "Capítulos", a::menuCapitulos);
         velocidad = chip(Ui.Icon.SPEED, "Velocidad", a::menuSpeed);
-        opening = chip(Ui.Icon.NEXT, "Saltar opening", () -> a.seekBy(85000));
-        chip(Ui.Icon.FIT, "Imagen", a::menuFit);
-        chip(Ui.Icon.HD, "Calidad", a::menuQuality);
         chip(Ui.Icon.MORE, "Más", a::menuMas);
         HorizontalScrollView hs = new HorizontalScrollView(a);
         hs.setHorizontalScrollBarEnabled(false); hs.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -141,7 +138,7 @@ final class Tactil {
         proximo = Ui.label(a, "Siguiente capítulo", 15, Ui.INVERSE_ON); proximo.setTypeface(Ui.medium); proximo.setIncludeFontPadding(false);
         proximo.setGravity(Gravity.CENTER_VERTICAL); proximo.setPadding(a.dp(16), 0, a.dp(20), 0);
         Ui.lead(proximo, Ui.Icon.NEXT, 18); Ui.presion(proximo, Ui.INVERSE_SURFACE, 24);
-        proximo.setOnClickListener(v -> { proximo.setVisibility(View.GONE); a.saltoLista(1); });
+        proximo.setOnClickListener(v -> { proximo.setVisibility(View.GONE); if (esOpening) { openingUsado = a.url; a.seekBy(85000); } else a.saltoLista(1); });
         proximo.setVisibility(View.GONE);
         avisos.addView(proximo, new FrameLayout.LayoutParams(-2, a.dp(48), Gravity.BOTTOM | Gravity.END));
         candado = redondo(Ui.Icon.LOCK, "Desbloquear los toques", 56, 24, 0x99151515, () -> bloquear(false)); candado.setVisibility(View.GONE);
@@ -275,7 +272,6 @@ final class Tactil {
         prev.setAlpha(ant ? 1f : 0.35f); prev.setEnabled(ant); next.setAlpha(sig ? 1f : 0.35f); next.setEnabled(sig);
         directo.setVisibility(a.live ? View.VISIBLE : View.GONE);
         canales.setVisibility(a.chPlaying != null ? View.VISIBLE : View.GONE);
-        opening.setVisibility(a.webVideo != null ? View.VISIBLE : View.GONE);
         velocidad.setVisibility(a.live ? View.GONE : View.VISIBLE);
         capitulos.setText(a.webVideo != null ? "Capítulos" : "Lista");
         capitulos.setVisibility(a.chPlaying != null ? View.GONE : View.VISIBLE);
@@ -288,12 +284,16 @@ final class Tactil {
     }
 
     /** En el último minuto y medio (los créditos), un botón para pasar al siguiente. Con los controles a la vista se corre arriba. */
+    private boolean esOpening; private String openingUsado;
     void ofrecerSiguiente() {
-        boolean on = false;
+        boolean on = false, op = false;
         if (a.player != null && !a.live && !cargando && !bloqueado && a.hayEnLista(1) && a.chPlaying == null && !Movil.enVentana(a)) {
             long d = a.player.getDuration(), q = d - a.player.getCurrentPosition();
             on = d > 300000 && q > 0 && q < 90000;
         }
+        // los primeros 6 minutos, con los controles a la vista: saltar el opening (una vez por capítulo)
+        if (!on && a.webVideo != null && a.player != null && !cargando && visibles() && a.panel.getVisibility() != View.VISIBLE && a.player.getCurrentPosition() < 360000 && !String.valueOf(a.url).equals(openingUsado)) on = op = true;
+        if (on && (op != esOpening || proximo.getVisibility() != View.VISIBLE)) { esOpening = op; proximo.setText(op ? "Saltar opening" : "Siguiente capítulo"); }
         if (on) proximo.setTranslationY(visibles() ? -a.dp(120) : 0);
         if (on == (proximo.getVisibility() == View.VISIBLE)) return;
         if (on) { proximo.setAlpha(0f); proximo.setVisibility(View.VISIBLE); proximo.animate().alpha(1f).setDuration(Ui.MEDIUM).start(); }

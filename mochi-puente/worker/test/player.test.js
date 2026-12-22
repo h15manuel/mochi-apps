@@ -65,3 +65,10 @@ test("el canal con el nombre exacto gana al parecido", async () => {
   await usar("player_ver_canal", { buscar: "energeek" }, ctx);
   assert.equal(ctx.pedidos[1][1].args.id, "c0000000000000002");
 });
+
+test("dormir: minutos con tope y 0 lo apaga", async () => {
+  const ctx = ctxCon({});
+  assert.match(await usar("player_control", { accion: "dormir", minutos: 999 }, ctx), /180 minutos/);
+  assert.match(await usar("player_control", { accion: "dormir", minutos: 0 }, ctx), /apagado/);
+  assert.deepEqual(ctx.pedidos.map((p) => p[1].args.minutos), [180, 0]);
+});

@@ -122,6 +122,7 @@ final class Movil {
         a.rail.setPadding(a.dp(6), a.dp(6), a.dp(6), a.dp(6));
         for (int i = 0; i < PlayerActivity.RAIL_TAB.length; i++) a.rail.addView(destino(a, i), new LinearLayout.LayoutParams(0, -1, 1));
         a.railTip.setVisibility(View.GONE);
+        Avisos.programar(a);
         View g = Ui.icon(a, Ui.Icon.SETTINGS, Ui.ON_SURFACE, 22);
         g.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES); g.setContentDescription("Ajustes");
         Ui.presion(g, Ui.SECONDARY_CONTAINER, 24);
@@ -178,7 +179,7 @@ final class Movil {
         // portada
         margen((View) a.homeScroll.getParent(), a.bL, 0, a.bR, 0);
         margen(a.homeScroll, 0, 0, 0, 0);
-        margen(a.pageTitle, a.dp(20), a.bT + a.dp(14), 0, 0);
+        margen(a.pageTitle, a.dp(22), a.bT + a.dp(14), 0, 0);
         margen(a.engranaje, 0, a.bT + a.dp(4), a.dp(16), 0);
         a.homeScroll.inset = a.bT + a.dp(60);
         a.homeRows.setPadding(a.dp(12), a.bT + a.dp(56), 0, abajo + a.dp(96));
@@ -203,6 +204,7 @@ final class Movil {
             q.width = ancho ? a.dp(520) : -1; q.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
             q.setMargins(a.dp(12), a.bT + a.dp(ancho ? 8 : 90), a.dp(12), 0); b.setLayoutParams(q);
         }
+        if (a.anime != null) a.anime.medidasMovil();
         a.catalog.medidasMovil(); a.cine.medidasMovil(); a.canalesMovil();
     }
 }

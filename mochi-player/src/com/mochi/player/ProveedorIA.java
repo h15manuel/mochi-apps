@@ -117,6 +117,11 @@ public class ProveedorIA extends ContentProvider {
             }
             if (!out.isEmpty()) break;
         }
+        if (out.isEmpty()) for (FuenteWeb.Serie s : FuenteAv1.buscarBien(nombres.get(0))) {   // nombre en español o apodo conocido
+            if (out.size() >= 10) break;
+            FuenteWeb.Serie f = FuenteAv1.serie(s.id);
+            if (f != null) out.add(f);
+        }
         return out;
     }
     /** Cada palabra del nombre pedido está en el título (la búsqueda del sitio a veces trae cosas parecidas). */
@@ -255,6 +260,8 @@ public class ProveedorIA extends ContentProvider {
                     p.cambiarAudioWeb(k, true);
                     break;
                 }
+                case "dormir": p.ponerDormir((int) Math.max(0, Math.min(180, a.optLong("minutos", 30)))); break;
+                case "dormir_al_terminar": p.ponerDormir(-1); break;
                 default: throw new IllegalArgumentException("Acción no permitida");
             }
             return describir(p).put("ok", true);

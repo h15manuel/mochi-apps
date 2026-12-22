@@ -37,6 +37,7 @@ final class Catalog {
         final boolean manual;
         String backdropUrl, date;   // fondo grande (w1280) y fecha de estreno «2026-12-17», si TMDB los trae
         double rating;              // nota de TMDB (0 = no hay)
+        String av1;                 // 5.1: serie de AnimeAV1 (abre su propia ficha)
         long tmdbId;                // ID numérico de TMDB (0 = no se sabe)
         Title(String id, String idSource, String name, int year, Kind kind, String imageUrl, String overview, boolean manual) {
             this.id = id; this.idSource = idSource; this.name = name; this.year = year; this.kind = kind;

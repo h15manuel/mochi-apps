@@ -16,8 +16,13 @@ if [ "$T" = telefono ]; then
   s input swipe $((AN/2)) $((AL*3/4)) $((AN/2)) $((AL/3)) 300; sleep 2; cap 02-inicio-abajo
   y=$((AL*94/100)); s input tap $((AN*63/100)) $((AL*925/1000)); sleep 2; cap 03-iptv
   s input tap $((AN*83/100)) $((AL*925/1000)); sleep 2; cap 04-videos
-  s input tap $((AN*38/100)) $((AL*925/1000)); sleep 2; cap 05-buscar; s input text frieren; s input keyevent 66; sleep 7; cap 06-resultados
-  s input keyevent 4; sleep 1; s input keyevent 4; sleep 1; di "tras Atrás: $(foco)"
+  s input tap $((AN*38/100)) $((AL*925/1000)); sleep 2; cap 05-buscar; s input text boticaria; s input keyevent 66; sleep 10; cap 06-resultados
+  s input tap $((AN*20/100)) $((AL*30/100)); sleep 6; cap 06b-ficha-anime; di "ficha de anime: $(vivo)"
+  s input keyevent 4; sleep 1.5; cap 06c-vuelve-a-buscar; s input keyevent 4; sleep 1; s input keyevent 4; sleep 2; di "tras Atrás: $(foco)"
+  # abrir una película de la cartelera (en la 5.0 cerraba la app)
+  s am force-stop $P; s am start -n $P/.PlayerActivity >/dev/null; sleep 9
+  s uiautomator dump /sdcard/u.xml >/dev/null 2>&1; X=$(s cat /sdcard/u.xml | tr '>' '\n' | grep -E 'content-desc="[^"]*(Hoy|Desde|Preventa|horarios)' | head -1 | grep -oE '\[[0-9]+,[0-9]+\]' | tr -d '[]' | tr ',\n' '  ')
+  set -- $X; if [ $# = 4 ]; then s input tap $((($1+$3)/2)) $((($2+$4)/2)); sleep 5; cap 06d-cine; di "película de la cartelera: $(vivo) $(foco)"; s input keyevent 4; sleep 1; else di "cartelera: no la vi en pantalla ($X)"; fi
   abre $AV1; sleep 3; cap 07-cargando; sleep 14; di "AnimeAV1: $(pos) $(foco)"; s input tap $((AL/2)) $((AN/4)); sleep 1; cap 08-controles
   di "antes de apagar: $(pos)"; k KEYCODE_SLEEP; sleep 6; di "apagada: $(pos)"; k KEYCODE_WAKEUP 82; sleep 4; di "al volver: $(pos) $(foco) $(vivo)"; cap 09-al-volver
   k KEYCODE_MEDIA_PLAY; sleep 4; di "tras play: $(pos)"
@@ -36,6 +41,9 @@ if [ "$T" = telefono ]; then
   s am start -n $P/.PlayerActivity >/dev/null; sleep 2; k KEYCODE_BACK; sleep 1; k KEYCODE_BACK; sleep 3; cap 11-portada-despues; di "después de salir: $(foco) $(vivo)"
 else
   k 20 20 22 22; sleep 1; cap 02-filas; k 20 20; sleep 1; cap 03-mas-filas
+  k 21 21 21 21 21; k 20; k 23; sleep 2; s input text boticaria; s input keyevent 66; sleep 10; cap 03b-buscar; k 23; sleep 6; cap 03c-ficha-anime; di "ficha de anime en la tele: $(vivo)"
+  k 20; k 22; k 22; sleep 1; cap 03d-ficha-foco; k 4; sleep 1; k 4; sleep 1; k 4; sleep 2; di "tras la ficha: $(foco)"
+  s am force-stop $P; s am start -n $P/.PlayerActivity >/dev/null; sleep 8
   k 21 21 21 21 21; sleep 1; cap 04-barra; k 20 20; sleep 2; cap 05-iptv
   abre $AV1; sleep 4; cap 06-cargando; sleep 14; cap 07-video; di "AnimeAV1 en la tele: $(foco)"
   k 19; sleep 1; cap 08-controles; k 22; k 23; sleep 1; cap 09-idioma; k 20; k 23; sleep 6; cap 10-otro-audio

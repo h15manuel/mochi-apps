@@ -40,9 +40,10 @@ export const herramientas = [
     description: "Abre lo último que Nacho vio en Mochi Player en el CELULAR, donde quedó; o, con buscar, lo que calce de su historial.",
     inputSchema: { type: "object", properties: { buscar: { type: "string", maxLength: 60 } } } },
   { name: "player_control", title: "Controlar Mochi Player (celular)",
-    description: "Maneja lo que se está viendo en Mochi Player en el CELULAR: pausa, seguir, siguiente o anterior (capítulo o canal), adelantar, retroceder, ir_a un minuto, o cambiar el audio a doblado o subtitulado.",
+    description: "Maneja lo que se está viendo en Mochi Player en el CELULAR: pausa, seguir, siguiente o anterior (capítulo o canal), adelantar, retroceder, ir_a un minuto, cambiar el audio a doblado o subtitulado, o el temporizador para dormir (dormir con minutos; 0 lo apaga; dormir_al_terminar).",
     inputSchema: { type: "object", required: ["accion"], properties: {
-      accion: { type: "string", enum: ["pausa", "seguir", "siguiente", "anterior", "adelantar", "retroceder", "ir_a", "doblado", "subtitulado"] },
+      accion: { type: "string", enum: ["pausa", "seguir", "siguiente", "anterior", "adelantar", "retroceder", "ir_a", "doblado", "subtitulado", "dormir", "dormir_al_terminar"] },
+      minutos: { type: "integer", minimum: 0, maximum: 180, description: "Solo para dormir: en cuántos minutos se pausa (0 = apagar)." },
       segundos: { type: "integer", minimum: 0, maximum: 10800, description: "Para adelantar y retroceder (10 si no dice) o el punto exacto en ir_a." } } } },
   { name: "player_cartelera", title: "Cartelera del cine (Muvix Talca)",
     description: "Qué películas hay en cartelera en Muvix Talca, con sus funciones, las preventas y los próximos estrenos.",
@@ -123,7 +124,10 @@ export async function usar(nombre, a, ctx) {
         if (acc === "ir_a" && !Number.isFinite(s)) throw new Error("Dime a qué segundo.");
         args.segundos = Number.isFinite(s) ? Math.max(0, Math.min(10800, Math.round(s))) : 10;
       }
+      if (acc === "dormir") { const m = Number(a.minutos); args.minutos = Number.isFinite(m) ? Math.max(0, Math.min(180, Math.round(m))) : 30; }
       const r = await pedir(ctx, "control", args);
+      if (acc === "dormir") return args.minutos ? `Listo: se pausa en ${args.minutos} minutos.` : "Temporizador apagado.";
+      if (acc === "dormir_al_terminar") return "Listo: se pausa al terminar lo que ves.";
       return `Listo, en el celular: ${r.titulo || acc}${r.pausado ? " (en pausa)" : ""}.`;
     }
     case "player_cartelera": {

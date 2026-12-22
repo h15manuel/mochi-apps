@@ -77,6 +77,19 @@ final class AnimeAv1 {
         return anilist("query($s:String){Page(perPage:20){media(search:$s,type:ANIME){" + CAMPOS + " relations{edges{relationType(version:2) node{type " + CAMPOS + "}}}}}}", "s", q, todas);
     }
 
+    /** Nombres japoneses (en letras latinas) de lo que AniList encuentra con cualquier nombre, sin repetir la misma serie. */
+    static List<String> romaji(String q) throws Catalog.CatalogException {
+        Set<String> out = new LinkedHashSet<>();
+        for (Ficha f : buscar(q, new HashMap<>())) {
+            if (f.romaji == null || f.romaji.isEmpty()) continue;
+            String b = ProveedorIA.base(f.romaji);
+            boolean esta = false;
+            for (String x : out) esta |= ProveedorIA.base(x).equals(b);
+            if (!esta) out.add(f.romaji);
+        }
+        return new ArrayList<>(out);
+    }
+
     private static List<Ficha> anilist(String query, String var, Object valor, Map<Long, Ficha> todas) throws Catalog.CatalogException {
         List<Ficha> out = new ArrayList<>();
         try {

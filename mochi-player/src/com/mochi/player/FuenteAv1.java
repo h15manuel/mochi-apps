@@ -29,7 +29,7 @@ final class FuenteAv1 extends FuenteWeb {
     static Video armar(String html, String slug, String num) throws SinVideo {
         Video v = new Video();
         v.pagina = AnimeAv1.WEB + "/media/" + slug + "/" + num;
-        v.numero = Double.parseDouble(num);
+        v.numero = Double.parseDouble(num); v.id = slug;
         int a = html.indexOf("embeds:{");
         if (a < 0) throw new SinVideo("La página de AnimeAV1 no trae el video");
         int b = html.indexOf("downloads:", a);
@@ -102,6 +102,25 @@ final class FuenteAv1 extends FuenteWeb {
         return l;
     }
 
+    /**
+     * Como buscar(), pero entiende nombres en español: si el sitio no tiene nada que calce, AniList dice cómo se llama en
+     * japonés y se busca con eso. Solo se manda el texto buscado.
+     */
+    static java.util.List<Serie> buscarBien(String q) throws IOException {
+        java.util.List<Serie> l = new java.util.ArrayList<>();
+        java.util.Set<String> ya = new java.util.HashSet<>();
+        for (Serie s : buscar(q)) if (ProveedorIA.calza(s.titulo, q) && ya.add(s.id)) l.add(s);
+        if (l.size() >= 2) return l;
+        java.util.List<String> nombres;
+        try { nombres = AnimeAv1.romaji(q); } catch (Catalog.CatalogException e) { nombres = new java.util.ArrayList<>(); }
+        int n = 0;
+        for (String r : nombres) {
+            if (++n > 2) break;
+            for (Serie s : buscar(ProveedorIA.base(r))) if (ProveedorIA.calza(s.titulo, ProveedorIA.base(r)) && ya.add(s.id)) l.add(s);
+        }
+        return l;
+    }
+
     /** Capítulos y fecha de estreno de una serie. null si no existe. */
     static Serie serie(String slug) throws IOException {
         if (slug == null || !slug.matches("[a-z0-9-]{1,120}")) return null;
@@ -111,7 +130,17 @@ final class FuenteAv1 extends FuenteWeb {
     static Serie serie(String html, String slug) {
         Serie s = new Serie(); s.id = slug; s.titulo = slug.replace('-', ' ');
         Matcher t = Pattern.compile("media:\\{id:(\\d+),categoryId:\\d+,title:\"" + T + "\"").matcher(html);
-        if (t.find()) { s.titulo = texto(t.group(2)); s.imagen = CDN + "/covers/" + t.group(1) + ".jpg"; }
+        if (t.find()) {
+            s.titulo = texto(t.group(2)); s.idSitio = t.group(1);
+            s.imagen = CDN + "/covers/" + s.idSitio + ".jpg"; s.fondo = CDN + "/backdrops/" + s.idSitio + ".jpg";
+        }
+        int m0 = Math.max(0, html.indexOf("media:{id:"));
+        Matcher r = Pattern.compile("synopsis:\"" + T + "\"").matcher(html);
+        if (r.find(m0)) s.resumen = texto(r.group(1)).trim();
+        Matcher st = Pattern.compile("status:(\\d),").matcher(html);
+        if (st.find(m0)) s.emision = st.group(1).equals("2");
+        Matcher o = Pattern.compile("destination:\\{id:\\d+,slug:\"([a-z0-9-]+)\",title:\"" + T + "\",startDate:(?:\"(\\d{4})[^\"]*\"|null)").matcher(html);
+        while (o.find()) s.otras.add(new String[] { o.group(1), texto(o.group(2)), o.group(3) == null ? "" : o.group(3) });
         Matcher d = Pattern.compile("startDate:\"(\\d{4}-\\d{2}-\\d{2})\"").matcher(html);
         if (d.find()) s.inicio = d.group(1);
         Matcher k = Pattern.compile("media:\\{id:\\d+,categoryId:(\\d+),").matcher(html);

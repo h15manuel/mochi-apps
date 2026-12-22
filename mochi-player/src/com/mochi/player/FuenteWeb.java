@@ -22,13 +22,16 @@ abstract class FuenteWeb {
         final Map<String, String> headers = new LinkedHashMap<>();
         /** Otros capítulos, si el sitio los publica: páginas, o null. */
         String anterior, siguiente;
-        String serie, imagen; double numero = -1;
+        String id, serie, imagen; double numero = -1;   // id: el de la serie en el sitio
         final List<Double> capitulos = new ArrayList<>();
     }
 
     /** Una serie del sitio, o un capítulo recién salido (numero >= 0). */
     static final class Serie {
-        String id, titulo, imagen, inicio = "";
+        String id, idSitio, titulo, imagen, fondo, inicio = "", resumen = "";
+        boolean emision;
+        /** Otras temporadas: {id, título, año}. */
+        final List<String[]> otras = new ArrayList<>();
         double numero = -1;
         boolean tv = true;   // serie de televisión (no película, especial ni corto)
         final List<Double> capitulos = new ArrayList<>();

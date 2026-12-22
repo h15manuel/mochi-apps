@@ -198,7 +198,13 @@ final class CatalogScreen {
         grid.setDrawSelectorOnTop(true);
         adapter = new TitleAdapter();
         grid.setAdapter(adapter);
-        grid.setOnItemClickListener((p, v, i, id) -> { if (i >= 0 && i < results.size()) openTitle(results.get(i)); });
+        grid.setOnItemClickListener((p, v, i, id) -> {
+            if (i < 0 || i >= results.size()) return;
+            Catalog.Title t = results.get(i);
+            if (t.av1 == null) { openTitle(t); return; }
+            hideKeyboard(); lastFocus = grid; root.setVisibility(View.GONE);
+            a.anime.open(t.av1, t.name, t.imageUrl, true);
+        });
         grid.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(android.widget.AdapterView<?> p, View v, int i, long id) {
                 if (i >= 0 && i < results.size() && grid.hasFocus()) a.airiNote(results.get(i).name + "\n" + metaLine(results.get(i)));
@@ -460,7 +466,7 @@ final class CatalogScreen {
 
     static String kindName(Catalog.Kind k) { return k == Catalog.Kind.SERIES ? "Serie" : "Película"; }
 
-    static String metaLine(Catalog.Title x) { return (x.year > 0 ? x.year + " · " : "") + kindName(x.kind); }
+    static String metaLine(Catalog.Title x) { if (x.av1 != null) return "Anime"; return (x.year > 0 ? x.year + " · " : "") + kindName(x.kind); }
 
     static String idLine(Catalog.Title x) { return ("imdb".equals(x.idSource) ? "IMDb " : "TMDB ") + x.id; }
 
@@ -638,6 +644,16 @@ final class CatalogScreen {
             List<Catalog.Title> got = null;
             Catalog.CatalogException err = null;
             try { got = pv.search(q); } catch (Catalog.CatalogException e) { err = e; } catch (Throwable e) { err = new Catalog.CatalogException("No pude buscar: " + e.getClass().getSimpleName(), e); }
+            // 5.1: primero el anime de AnimeAV1 (también con nombres en español)
+            if (!man) try {
+                List<Catalog.Title> an = new ArrayList<>();
+                for (FuenteWeb.Serie s : FuenteAv1.buscarBien(q)) {
+                    if (an.size() >= 6) break;
+                    Catalog.Title t = new Catalog.Title(s.id, "av1", s.titulo, 0, Catalog.Kind.SERIES, s.imagen, "", false);
+                    t.av1 = s.id; an.add(t);
+                }
+                if (!an.isEmpty()) { if (got != null) an.addAll(got); got = an; err = null; }
+            } catch (Exception e) { android.util.Log.i("Catalogo", "sin AnimeAV1 en la búsqueda"); }
             final List<Catalog.Title> r = got;
             final Catalog.CatalogException ex = err;
             a.h.post(() -> {
@@ -974,7 +990,7 @@ final class CatalogScreen {
                 if ("no".equals(a.prefs.getString("extraer", "auto"))) { a.verPagina(fu, name, false); return; }   // «nunca»: el navegador, y Atrás vuelve a la ficha
                 a.arteProximo = t.backdropUrl != null ? t.backdropUrl : t.imageUrl;
                 a.open(fu, name, new java.util.LinkedHashMap<>(), "auto", 0, null);
-                a.volverACatalogo = true;
+                a.volverACatalogo = true; a.anime.espera = false;
             });
         });
     }
