@@ -12,7 +12,7 @@ Estas reglas valen para **todas** las apps. Cada app puede tener reglas propias 
 | Carpeta | App | Paquete | Aparato | Estado |
 |---|---|---|---|---|
 | `mochi-tv/` + `mochi-hija/` + `protocolo/` | **Mochi Twitch** (Mamá en el celular + Hija en la tele) | `com.mochi.twitch` / `com.mochi.twitch.tele` | Celular A55 · Chromecast · TV-Box | En `main`. **Reglas propias:** `protocolo/CLAUDE.md` |
-| `mochi-player/` | **Mochi Player** (streams, IPTV, cartelera) | `com.mochi.player` | TCL (Android TV 11, 32 bits) | En `main` |
+| `mochi-player/` | **Mochi Player** (anime, streams, IPTV, cartelera) | `com.mochi.player` | TCL (Android TV 11, 32 bits) · Celular A55 (mismo APK) | En `main` |
 | `mochi-home/` | **Mochi Home** (menú al mantener Home, con Airi) | `com.mochi.home` | TCL | En `main` |
 | `mochi-ebook/` | **Mochi Ebook** (launcher y visor PDF/CBZ) | `com.mochi.ebook` | Ebook Bigme B751C (tinta, sin Google) | En `main`. Sin INTERNET |
 | `mochi-guide/` | **Mochi Guide** (anime por franquicia; antes Anime Tracker) | `com.mochi.guide` | Celular y tele | En `main` |
