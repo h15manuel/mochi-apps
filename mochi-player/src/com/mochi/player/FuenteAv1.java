@@ -155,6 +155,14 @@ final class FuenteAv1 extends FuenteWeb {
         return m.matches() ? enlace(m.group(1), n) : null;
     }
 
+    /** «Kusuriya no Hitorigoto 3rd Season» → «Temporada 3»; «… Part 2» → «Parte 2»; vacío si el nombre no lo dice. */
+    static String temporada(String titulo) {
+        Matcher m = Pattern.compile("(?i)\\b(?:(\\d+)(?:st|nd|rd|th) season|season (\\d+)|(?:part|cour) (\\d+))").matcher(titulo == null ? "" : titulo);
+        String t = "";
+        while (m.find()) t += (t.isEmpty() ? "" : " · ") + (m.group(3) != null ? "Parte " + m.group(3) : "Temporada " + (m.group(1) != null ? m.group(1) : m.group(2)));
+        return t;
+    }
+
     /** Texto escapado de JavaScript a texto normal. */
     static String texto(String s) {
         try { return new org.json.JSONArray("[\"" + s + "\"]").getString(0); } catch (Exception e) { return s; }

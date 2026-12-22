@@ -283,6 +283,15 @@ final class CatalogScreen {
         LinearLayout.LayoutParams vl = new LinearLayout.LayoutParams(-2, -2); vl.leftMargin = a.dp(8);
         movieActions.addView(serverBtn, vl);
         refreshOpts();
+        if (a.movil) dIds.setVisibility(View.GONE);   // el número de TMDB no le sirve a nadie en el celular
+        seguirBtn = a.button(Ui.Icon.PLAY, "Ver", () -> { if (current != null && seguirEp != null) watch(current, seguirEp); }, true);
+        seguirBtn.setVisibility(View.GONE);
+        movieActions.addView(seguirBtn, 0);
+        if (a.movil) {   // fuente, subtítulos y servidor: juntos en un botón
+            TextView op = a.button(Ui.Icon.SETTINGS, "Opciones", this::opcionesMovil);
+            LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(-2, -2); ol.leftMargin = a.dp(8);
+            movieActions.addView(op, ol);
+        }
         if (a.movil) {
             android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(a);
             hs.setHorizontalScrollBarEnabled(false); hs.addView(movieActions); col.addView(hs, new LinearLayout.LayoutParams(-1, -2));
@@ -466,13 +475,48 @@ final class CatalogScreen {
 
     static String kindName(Catalog.Kind k) { return k == Catalog.Kind.SERIES ? "Serie" : "Película"; }
 
-    static String metaLine(Catalog.Title x) { if (x.av1 != null) return "Anime"; return (x.year > 0 ? x.year + " · " : "") + kindName(x.kind); }
+    static String metaLine(Catalog.Title x) { if (x.av1 != null) { String t = FuenteAv1.temporada(x.name); return t.isEmpty() ? "Anime" : "Anime · " + t; } return (x.year > 0 ? x.year + " · " : "") + kindName(x.kind); }
 
     static String idLine(Catalog.Title x) { return ("imdb".equals(x.idSource) ? "IMDb " : "TMDB ") + x.id; }
 
     // ---------------------------------------------------------------- celular
 
     private TextView temporada;
+    /** Botón principal de una serie: el último capítulo que abriste, o el primero. */
+    private TextView seguirBtn; private Catalog.Episode seguirEp;
+    private void botonSeguir() {
+        seguirEp = null;
+        if (seguirBtn == null) return;
+        if (current == null || current.kind != Catalog.Kind.SERIES || eps.isEmpty()) { seguirBtn.setVisibility(View.GONE); return; }
+        int[] v = null;
+        try { org.json.JSONArray x = new org.json.JSONObject(a.prefs.getString("series_ult", "{}")).optJSONArray(current.id); if (x != null) v = new int[] { x.getInt(0), x.getInt(1) }; } catch (Exception ignored) { }
+        for (Catalog.Episode e : eps) if (v != null && e.season == v[0] && e.number == v[1]) seguirEp = e;
+        boolean sigue = seguirEp != null;
+        if (!sigue) seguirEp = eps.get(0);
+        seguirBtn.setText((sigue ? "Seguir T" : "Ver T") + seguirEp.season + " E" + seguirEp.number);
+        seguirBtn.setVisibility(View.VISIBLE);
+    }
+    private void recordarEp(Catalog.Title t, Catalog.Episode ep) {
+        if (ep == null || t == null) return;
+        try {
+            org.json.JSONObject o = new org.json.JSONObject(a.prefs.getString("series_ult", "{}"));
+            if (o.length() > 200) o = new org.json.JSONObject();
+            o.put(t.id, new org.json.JSONArray().put(ep.season).put(ep.number));
+            a.prefs.edit().putString("series_ult", o.toString()).apply();
+        } catch (Exception ignored) { }
+    }
+    private int temporadaGuardada() {
+        try { org.json.JSONArray x = new org.json.JSONObject(a.prefs.getString("series_ult", "{}")).optJSONArray(current.id); return x == null ? -1 : x.getInt(0); } catch (Exception e) { return -1; }
+    }
+    private void opcionesMovil() {
+        List<PlayerActivity.Item> it = new ArrayList<>();
+        it.add(new PlayerActivity.Item("Fuente: " + srcName(), false, this::pickSource));
+        if (!av1On()) {
+            it.add(new PlayerActivity.Item("Subtítulos en español (BingeAPI)", subsOn(), this::toggleSubs));
+            it.add(new PlayerActivity.Item(serverText() + " (BingeAPI)", false, this::pickServer));
+        }
+        a.sheet("Opciones para ver", it);
+    }
     private boolean movilListo;
 
     /** De pie: buscador a todo el ancho, resultados en 3 columnas y la ficha con la imagen arriba. */
@@ -711,7 +755,7 @@ final class CatalogScreen {
         dOverview.setVisibility(t.overview == null || t.overview.isEmpty() ? View.GONE : View.VISIBLE);
         seasons.clear(); eps.clear(); seasonSel = -1;
         seasonRows.items.clear(); seasonRows.marked = -1; seasonRows.notifyDataSetChanged();
-        epAdapter.notifyDataSetChanged();
+        epAdapter.notifyDataSetChanged(); botonSeguir();
         watchBtn.setVisibility(series ? View.GONE : View.VISIBLE);
         refreshOpts();
         seriesArea.setVisibility(series ? View.VISIBLE : View.GONE);
@@ -793,6 +837,7 @@ final class CatalogScreen {
                 seasonRows.notifyDataSetChanged();
                 int first = 0;
                 if (wantSE != null) for (int i = 0; i < seasons.size(); i++) if (seasons.get(i).number == wantSE[0]) first = i;
+                else { int tg = temporadaGuardada(); for (int i = 0; i < seasons.size(); i++) if (seasons.get(i).number == tg) first = i; }   // la que ibas viendo
                 seasonsLv.setSelection(first);
                 pickSeason(first, true);
                 a.airiNote(t.name + "\n" + (seasons.size() == 1 ? "1 temporada" : seasons.size() + " temporadas") + ". Elige un capítulo 🍿");
@@ -809,7 +854,7 @@ final class CatalogScreen {
         final Catalog.Season s = seasons.get(ix);
         lastDetailTry = () -> pickSeason(ix, focusList);
         final int g = ++gen;
-        eps.clear(); epAdapter.notifyDataSetChanged();
+        eps.clear(); epAdapter.notifyDataSetChanged(); botonSeguir();
         detailState("⏳  Cargando capítulos de " + (s.name != null && !s.name.isEmpty() ? s.name : "la temporada " + s.number) + "…", false);
         io.execute(() -> {
             List<Catalog.Episode> got = null;
@@ -823,7 +868,7 @@ final class CatalogScreen {
                 if (r != null) for (Catalog.Episode e : r) if (e != null) eps.add(e);
                 if (eps.isEmpty()) { detailState("Esta temporada no tiene episodios disponibles.", false); return; }
                 detailState(null, false);
-                epAdapter.notifyDataSetChanged();
+                epAdapter.notifyDataSetChanged(); botonSeguir();
                 int sel = 0;
                 if (wantSE != null) { for (int i = 0; i < eps.size(); i++) if (eps.get(i).number == wantSE[1]) sel = i; wantSE = null; }
                 episodes.setSelection(sel);
@@ -860,6 +905,7 @@ final class CatalogScreen {
         srcBtn.setText("Fuente: " + srcName());
         subsBtn.setText("Subtítulos en español: " + (subsOn() ? "activado" : "desactivado"));
         serverBtn.setText(serverText());
+        if (a.movil) { srcBtn.setVisibility(View.GONE); subsBtn.setVisibility(View.GONE); serverBtn.setVisibility(View.GONE); return; }
         serverBtn.setVisibility(!av1On() ? View.VISIBLE : View.GONE);   // solo BingeAPI deja elegir servidor
         subsBtn.setVisibility(av1On() ? View.GONE : View.VISIBLE);       // AnimeAV1 viene subtitulado en el video
     }
@@ -952,6 +998,7 @@ final class CatalogScreen {
         final String name = ep == null ? t.name : t.name + " · T" + ep.season + " E" + ep.number + (ep.name != null && !ep.name.isEmpty() ? " · " + ep.name : "");
         lastFocus = a.getCurrentFocus();
         hideKeyboard();
+        recordarEp(t, ep); if (ep != null) botonSeguir();
         if (av1On() || (autoOn() && provider instanceof Catalog.Tmdb)) { watchAv1(t, ep, name); return; }
         watchBinge(t, ep, name);
     }

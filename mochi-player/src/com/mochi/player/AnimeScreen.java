@@ -82,6 +82,7 @@ final class AnimeScreen {
         GradientDrawable aro = new GradientDrawable(); aro.setColor(0); aro.setCornerRadius(a.dp(14)); aro.setStroke(a.dp(2.5f), PlayerActivity.FOCUS);
         if (a.movil) grilla.setSelector(new android.graphics.drawable.ColorDrawable(0)); else grilla.setSelector(aro);
         grilla.setDrawSelectorOnTop(true);
+        if (!a.movil) { aro.setAlpha(0); grilla.setOnFocusChangeListener((v, f) -> { aro.setAlpha(f ? 255 : 0); grilla.invalidate(); }); }   // el aro solo con el foco adentro
         grilla.setAdapter(caps);
         grilla.setOnItemClickListener((p, v, i, id) -> ver(lista.get(i)));
         grilla.setOnItemLongClickListener((p, v, i, id) -> {

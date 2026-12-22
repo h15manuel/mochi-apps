@@ -1,5 +1,17 @@
 # Mochi Player — reproductor de streams para la tele y el celular (com.mochi.player)
 
+> **5.1 (22/12/2026) — buscar anime, avisos y dormir:**
+> - **Buscar** muestra primero el anime de AnimeAV1 y entiende nombres en español, inglés o japonés («boticaria»; el nombre japonés lo
+>   da AniList). **Ficha de anime**: seguir donde ibas, todos los capítulos con lo visto marcado (mantener apretado lo cambia), otras
+>   temporadas y orden. También desde «Capítulos nuevos» (mantener apretado) y «Capítulos» en la portada del celular.
+> - **Avisarme** (celular, en series en emisión): un aviso por capítulo nuevo. Mira la portada de AnimeAV1 cada 3 h, solo si hay series
+>   marcadas (`Avisos`).
+> - **Temporizador para dormir**: 15 a 90 min o al terminar el capítulo; baja el volumen de a poco y pausa. En el celular está en «Más»;
+>   en la tele, botón «Dormir»; por IA, `player_control` con `dormir` (minutos) o `dormir_al_terminar`.
+> - Celular: lo último que veías en grande, canales en un panel sobre el video, «Saltar opening» flotante solo al principio.
+> - Series de TMDB: botón «Ver T1 E1» / «Seguir T2 E5».
+> - Arreglo: abrir una película de la cartelera cerraba la app en el celular.
+>
 > **5.0 (22/12/2026) — anime en nuestro reproductor, y también en el celular (mismo APK):**
 > - **AnimeAV1 ya no se ve en el navegador**: lo decodifica ExoPlayer, con reanudar, historial, descarga completa, reconexión y
 >   monitor. El sitio entrega los trozos solo a un navegador, así que `PuenteWeb` los baja con un WebView sin ventana (una página
@@ -31,7 +43,7 @@
 > | `player_buscar_anime`, `player_anime_nuevo` | buscar sin abrir; lo recién salido |
 > | `player_canales`, `player_ver_canal` | canales IPTV por nombre |
 > | `player_seguir` | lo último que veías, o algo del historial |
-> | `player_control` | pausa, seguir, siguiente, anterior, adelantar, retroceder, ir_a, doblado, subtitulado |
+> | `player_control` | pausa, seguir, siguiente, anterior, adelantar, retroceder, ir_a, doblado, subtitulado, dormir, dormir_al_terminar |
 > | `player_cartelera` | Muvix Talca |
 >
 > **Falta probar (22/12):** la 5.0 en la TCL real (AV1 por hardware, arranque en frío). Probado en el A55 y en emuladores.
