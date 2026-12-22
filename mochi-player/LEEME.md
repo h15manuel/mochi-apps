@@ -321,6 +321,20 @@ Rediseño integral para Google TV con Material 3 Expressive (tema oscuro), sin q
 ### Historial corto
 - 1.1: primera portada (Seguir viendo / Canales / Listas), grilla con logotipos, buscador, revisión de señal.
 
+## Airi
+- **Sabe** por dónde vas en cada anime, cuántos capítulos te faltan, si salió uno nuevo, si está doblado y si la serie sigue en
+  emisión; también cartelera, estrenos y canales. Solo usa lo que la app ya tiene: no pregunta nada a internet ni manda nada afuera.
+  Sus notas quedan en el aparato (prefs `airi`: `series`, `dicho`, `modo`, `look`). Lo visto en privado no se anota ni se comenta.
+- **No se repite:** cada frase tiene una espera y un tope (`AiriSabe.Memoria`). Explicar una función: máximo 2 veces, y nunca dos
+  explicaciones en 6 h. Entre dos ideas pasan 75 s como mínimo. Si no hay nada nuevo que decir, no habla.
+- **Momentos:** saludo según la hora y las fiestas, cuánto queda al pausar, el temporizador si es tarde (una vez por noche, al
+  partir), felicitación al terminar el último capítulo, aviso si se cae el internet. A los 4 min sin tocar nada se duerme y no redibuja.
+- **Cuánto habla:** Inicio › Más › Airi, o Más › Airi con un video (celular: también en Ajustes). Normal, callada (solo responde
+  a lo que haces) o sin Airi: la figura no se carga (14 MB menos) y los avisos del video siguen saliendo en el globo.
+- **Look:** original (lo de siempre), según la fecha (Navidad, Fiestas Patrias, Halloween) o uno fijo.
+- **Celular:** no flota. Va dentro del contenido, chica: en la pantalla de carga, en una línea del Inicio y en los vacíos.
+- **MCP:** Airi no tiene herramientas propias para la IA; su modo y su look se eligen en la app.
+
 ## Compilar y firmar
 Se compila sola con GitHub Actions (`.github/workflows/mochi-player.yml`) en cada cambio dentro de `mochi-player/`
 y queda en Releases como `mochi-player-<versión>-b<n>`. Si falla, el registro queda en la release `fallo-mochi-player`.
@@ -348,7 +362,10 @@ Hasta la 3.2.2 usaba una llave propia (`firma/player.keystore`, alias `app`, SHA
 | `Prefetcher` | Descarga en segundo plano: video entero si cabe, o una ventana por delante; precarga del capítulo siguiente |
 | `FtpDataSource` | `ftp://usuario:clave@servidor/ruta` |
 | `Iptv` | Listas M3U de canales: leer y guardar varias |
-| `Airi` | La compañera del Panel Casita (misma hoja de animaciones, `assets/airi.webp`) |
+| `Airi` | La compañera del Panel Casita (misma hoja de animaciones, `assets/airi.webp`): se dibuja, camina, habla y descansa |
+| `AiriSabe` | Lo que Airi sabe decir y cómo elige sin repetirse. Lógica pura, se prueba con Java local |
+| `AiriGuia` | Une a Airi con la app: junta los datos (en segundo plano), decide cuándo habla, modo y look |
+| `AiriMini`, `AiriLooks` | Airi chica del celular; los colores de Mochi Home sobre la misma hoja (`assets/airi_mask.bin`) |
 
 Diseño: el mismo del Panel Casita (`com.mochi.home`): superficies oscuras con degradado, Google Sans, foco expresivo.
 

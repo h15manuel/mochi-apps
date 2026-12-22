@@ -2,7 +2,6 @@ package com.mochi.player;
 
 import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Rect;
@@ -16,7 +15,6 @@ import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.util.TypedValue;
 import android.view.View;
-import java.io.InputStream;
 import java.util.Random;
 
 /**
@@ -86,15 +84,43 @@ final class Airi extends View {
         shadow.setColor(0x38000000);
         setFocusable(false); setClickable(false);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        new Thread(() -> {
-            try (InputStream in = c.getAssets().open("airi.webp")) {
-                BitmapFactory.Options o = new BitmapFactory.Options();
-                o.inScaled = false;
-                final Bitmap bm = BitmapFactory.decodeStream(in, null, o);
-                h.post(() -> { atlas = bm; invalidate(); });
-            } catch (Throwable ignored) { }
-        }, "airi-decode").start();
+        toque = SystemClock.uptimeMillis();
         scheduleIdea(5000);
+    }
+
+    // ------------------------------------------------------------------ modos (los elige AiriGuia)
+
+    /** «Sin Airi»: no hay figura ni ideas, pero lo que pasa con el video se sigue avisando en el globo. */
+    boolean soloGlobo;
+    void soloGlobo(boolean b) {
+        soloGlobo = b;
+        if (b) { atlas = null; pedido++; targetX = Float.NaN; }   // suelta los 14 MB de la hoja
+        layout = null; invalidate();
+    }
+
+    private int pedido;
+    /** Lee la hoja con ese look, en segundo plano. La anterior se suelta antes: nunca hay dos en memoria. */
+    void cargar(final int look) {
+        atlas = null;
+        final int n = ++pedido; final Context c = getContext().getApplicationContext();
+        new Thread(() -> {
+            Bitmap b = null;
+            try { b = AiriLooks.hoja(c, look); } catch (Throwable ignored) { }
+            final Bitmap bm = b;
+            h.post(() -> { if (n == pedido) { atlas = bm; invalidate(); } });
+        }, "airi-decode").start();
+    }
+
+    // ------------------------------------------------------------------ descansar
+
+    static final long SUENO = 4 * 60_000L;
+    private long toque; private boolean dormida;
+    /** Alguien tocó algo. true = estaba dormida y se despertó. */
+    boolean despierta() {
+        toque = SystemClock.uptimeMillis();
+        if (!dormida) return false;
+        dormida = false; scheduleIdea(9000); invalidate();
+        return browse && isShown();
     }
 
     int dp(float v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics())); }
@@ -110,7 +136,7 @@ final class Airi extends View {
     /** Pantallas (true) o video (false). */
     void setBrowse(boolean b) {
         if (b == browse) return;
-        browse = b;
+        browse = b; dormida = false;
         scale = b ? browseScale : watchScale;
         layout = null;
         if (!b) { focus = null; pendingNote = null; h.removeCallbacks(noteRun); }
@@ -223,6 +249,7 @@ final class Airi extends View {
         if (getWidth() == 0) { x = tx; if (onArrive != null) onArrive.run(); return; }
         tx = Math.max(minX(), Math.min(maxX(), tx));
         if (x < 0) x = tx;
+        if (soloGlobo) { x = tx; targetX = Float.NaN; invalidate(); if (onArrive != null) onArrive.run(); return; }
         arrive = onArrive;
         if (Math.abs(tx - x) < dp(6)) { targetX = Float.NaN; if (onArrive != null) onArrive.run(); return; }
         boolean wasMoving = !Float.isNaN(targetX) && Math.signum(targetX - x) == Math.signum(tx - x);
@@ -259,7 +286,7 @@ final class Airi extends View {
 
     /** Lo que hace por su cuenta en las pantallas (con el video se queda tranquila). */
     void idea() {
-        if (!browse) { scheduleIdea(15000); return; }
+        if (!browse || soloGlobo || !free() || !isShown()) { scheduleIdea(15000); return; }
         int r = rnd.nextInt(12);
         if (r < 3 && ideas != null) {                       // cuenta algo útil: cartelera, estrenos, consejos
             String t = ideas.tip();
@@ -319,11 +346,37 @@ final class Airi extends View {
 
     // ------------------------------------------------------------------ dibujo
 
+    private void figura(Canvas c, Bitmap bm, int row, int col, float top, float alto, float w, float sombra) {
+        int cw = bm.getWidth() / 8, ch = bm.getHeight() / 11;
+        float feet = feetY();
+        tmp.set(x - sombra / 2, feet - dp(5), x + sombra / 2, feet + dp(5));
+        c.drawOval(tmp, shadow);
+        src.set(col * cw, row * ch, col * cw + cw, row * ch + ch);
+        dst.set(x - w / 2, top, x + w / 2, top + alto);
+        c.drawBitmap(bm, src, dst, paint);
+    }
+
+    /** Dormida de pie: ojos cerrados (cuadro 3 de IDLE) y unas zetas. Sin animación: no pide volver a dibujar. */
+    private void dormir(Canvas c, Bitmap bm) {
+        dormida = true;
+        float w = CW * scale, top = feetY() - BASE * scale;
+        figura(c, bm, IDLE, 3, top, CH * scale, w, w * 0.42f);
+        RectF f = focus == null ? null : grown(focus, dp(6));
+        float zx = x + w * 0.24f, zy = top + dp(26);
+        tmp.set(zx, zy - dp(34), zx + dp(34), zy + dp(4));
+        if (f != null && RectF.intersects(tmp, f)) return;   // ni las zetas tapan lo elegido
+        float t = bubbleText.getTextSize();
+        bubbleText.setAlpha(190);
+        for (int i = 0; i < 3; i++) { bubbleText.setTextSize(t * (0.7f + 0.2f * i)); c.drawText("z", zx + dp(9) * i, zy - dp(9) * i, bubbleText); }
+        bubbleText.setTextSize(t);
+    }
+
     @Override protected void onDraw(Canvas c) {
         Bitmap bm = atlas;
-        if (bm == null || getVisibility() != VISIBLE || getWidth() == 0) return;
+        if ((bm == null && !soloGlobo) || getVisibility() != VISIBLE || getWidth() == 0) return;
         long now = SystemClock.uptimeMillis();
         if (x < 0) x = minX();
+        if (soloGlobo && say == null) return;   // nada que mostrar: no se vuelve a dibujar hasta que haya un aviso
 
         // marcha: acelera y frena; un cuadro del ciclo por cada STRIDE de distancia real
         boolean moving = !Float.isNaN(targetX);
@@ -349,8 +402,12 @@ final class Airi extends View {
             moving = !Float.isNaN(targetX);
         } else if (x > maxX() + dp(4)) {
             walkTo(maxX(), null);
-        } else if (now > nextIdea && anim == IDLE && !talking()) {
-            idea();
+        } else if (browse && !soloGlobo && say == null && anim == IDLE && now - toque > SUENO) {
+            dormir(c, bm);   // cuadro fijo y nada más: con la pantalla sola no gasta
+            return;
+        } else if (now > nextIdea && anim == IDLE && !talking() && !soloGlobo) {
+            nextIdea = now + 60_000L;   // idea() pone la próxima
+            h.post(this::idea);         // elegir qué contar no es trabajo del dibujo
         }
 
         // cuadro
@@ -383,8 +440,6 @@ final class Airi extends View {
             row = anim == LOOK ? LOOK + lookDir / 8 : anim;
             col = anim == LOOK ? lookDir % 8 : f % n;
         }
-        int cw = bm.getWidth() / 8, ch = bm.getHeight() / 11;
-        src.set(col * cw, row * ch, col * cw + cw, row * ch + ch);
         float w = CW * scale, hh = CH * scale, feet = feetY();
         float jump = 0;
         if (anim == JUMP) {
@@ -392,11 +447,8 @@ final class Airi extends View {
             jump = (float) Math.sin(p * Math.PI) * dp(24);
         }
         float top = feet - BASE * scale - jump;
-        float sw = w * 0.42f * (1 - jump / dp(60));
-        tmp.set(x - sw / 2, feet - dp(5), x + sw / 2, feet + dp(5));
-        c.drawOval(tmp, shadow);
-        dst.set(x - w / 2, top, x + w / 2, top + hh);
-        c.drawBitmap(bm, src, dst, paint);
+        if (soloGlobo) top = feet - dp(12);   // el globo, donde estarían sus pies
+        else figura(c, bm, row, col, top, hh, w, w * 0.42f * (1 - jump / dp(60)));
 
         // globo: arriba de la cabeza; si taparía lo seleccionado, a un costado; si igual lo tapa, espera
         boolean bubbleAnim = false;
@@ -442,7 +494,8 @@ final class Airi extends View {
                     float r = Math.min(bh / 2, dp(19));
                     tmp.set(bx, by, bx + bw, by + bh);
                     c.drawRoundRect(tmp, r, r, bubbleBg);
-                    if (tail == 0) { float tx = Math.max(bx + r, Math.min(x, bx + bw - r)); tmp.set(tx - dp(6), by + bh - dp(7), tx + dp(6), by + bh + dp(5)); }
+                    if (soloGlobo) tmp.setEmpty();
+                    else if (tail == 0) { float tx = Math.max(bx + r, Math.min(x, bx + bw - r)); tmp.set(tx - dp(6), by + bh - dp(7), tx + dp(6), by + bh + dp(5)); }
                     else if (tail == 1) tmp.set(bx - dp(6), by + bh - dp(16), bx + dp(8), by + bh - dp(4));
                     else tmp.set(bx + bw - dp(8), by + bh - dp(16), bx + bw + dp(6), by + bh - dp(4));
                     c.drawOval(tmp, bubbleBg);
@@ -459,6 +512,7 @@ final class Airi extends View {
             long delay = 1000 / Math.max(2, FPS[anim]);
             if (say != null) delay = Math.min(delay, Math.max(16, sayUntil - now));
             long untilIdea = nextIdea - now;
+            if (soloGlobo) { if (say != null) postInvalidateDelayed(Math.max(16, Math.min(60_000L, sayUntil - now))); return; }
             if (untilIdea > 0) delay = Math.min(delay, untilIdea);
             postInvalidateDelayed(Math.max(16, delay));
         }

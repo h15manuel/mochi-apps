@@ -124,7 +124,7 @@ final class AnimeScreen {
 
     private void mostrar() {
         root.setVisibility(View.VISIBLE); root.bringToFront(); a.airi.bringToFront(); a.toast.bringToFront();
-        a.airiBusy = false; a.airiHold = Long.MAX_VALUE / 2; a.updateAiri();
+        a.airiBusy = false; a.airiHold = Long.MAX_VALUE / 2; a.updateAiri(); a.guia.enFicha();
     }
 
     private void cargar(final String s, String titulo, String imagen) {
@@ -151,7 +151,7 @@ final class AnimeScreen {
     }
 
     private void mostrarSerie(FuenteWeb.Serie x) {
-        serie = x;
+        serie = x; a.guia.vioFicha(x);
         nombre.setText(x.titulo);
         int n = x.capitulos.size();
         meta.setText((x.inicio.length() >= 4 ? x.inicio.substring(0, 4) + "   ·   " : "") + (n == 0 ? "sin capítulos todavía" : n + (n == 1 ? " capítulo" : " capítulos")) + (x.emision ? "   ·   en emisión" : ""));
