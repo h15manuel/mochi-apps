@@ -76,7 +76,7 @@ else
   abre $AV1; sleep 4; cap 06-cargando; sleep 14; cap 07-video; di "AnimeAV1 en la tele: $(foco)"
   k 19; sleep 1; cap 08-controles; k 22; k 23; sleep 1; cap 09-idioma; k 20; k 23; sleep 6; cap 10-otro-audio
   k 22 22; sleep 3; cap 11-adelantado
-  abre https://prueba.mochi.invalid/psyren/2; sleep 14; cap 11b-nativo; k 19; sleep 1; cap 11c-controles; k 22 22 22 22 22; sleep 0.5; k 23; sleep 1; cap 11d-mas; k 4; sleep 0.5; k 4; sleep 1; di "otra fuente en la tele: $(foco)"
+  abre https://prueba.mochi.invalid/psyren/2; sleep 14; cap 11b-nativo; k 19; sleep 1; cap 11c-controles; k 4; sleep 1; s input keyevent 19 22 22 22 22 23; sleep 1.5; cap 11d-mas; k 4; sleep 0.5; k 4; sleep 1; di "otra fuente en la tele: $(foco)"
   k 26; sleep 5; k 224; sleep 9; cap 12-tras-standby; di "tras standby: $(foco) $(vivo)"
   s svc wifi disable; s svc data disable; sleep 3; abre https://animeav1.com/media/psyren/4; sleep 9; cap 12b-sin-red; k 4; sleep 2; di "sin red, un Atrás: $(foco)"; s svc wifi enable; s svc data enable
   k 4; sleep 1; k 4; sleep 4; cap 13-atras; di "tras Atrás: $(foco) $(vivo)"
