@@ -1,5 +1,12 @@
 # Mochi Player — reproductor de streams para la tele y el celular (com.mochi.player)
 
+> **5.4 (22/12/2026) — Airi sabe lo que ves, y arreglos vistos en la TCL:**
+> - **Airi**: cuenta por dónde vas y cuánto te falta, explica las funciones nuevas sin repetirse, tiene modo normal, callada o apagada,
+>   looks de colores y versión chica en el celular (detalle en la sección «Airi»).
+> - La TCL fotografía mal los cuadros AV1 (salían miniaturas con ruido): esas fotos se descartan y queda la imagen del sitio (`Images.ruido`).
+> - El minuto también se guarda al pasar a ventana flotante.
+> - Trae lo de la 5.3.1 (no publicada): «Seguir» lee la página del capítulo antes de tocarlo.
+>
 > **5.3 (22/12/2026) — mala red, tele más clara y más por IA:**
 > - Al volver el internet ya no espera 12 s a una conexión muerta: a los 7 s sin respuesta abre otro navegador oculto (`PuenteWeb.renovar`).
 > - **Tele:** los botones del video son Capítulos, Idioma, Velocidad, Opening y Más; lo demás (imagen, calidad, dormir, caché, enlaces,
