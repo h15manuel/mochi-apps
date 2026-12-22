@@ -75,6 +75,12 @@ final class Movil {
         pipAuto(a);
     }
 
+    /** En pausa la pantalla se apaga sola como siempre: no calienta ni gasta. */
+    static void pantallaEncendida(PlayerActivity a, boolean si) {
+        if (si) a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else a.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
     // ---------------------------------------------------------------- ventana flotante
 
     static boolean enVentana(PlayerActivity a) { return Build.VERSION.SDK_INT >= 26 && a.isInPictureInPictureMode(); }

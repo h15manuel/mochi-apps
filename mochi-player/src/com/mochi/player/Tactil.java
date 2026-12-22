@@ -38,7 +38,7 @@ import androidx.media3.common.Player;
  */
 final class Tactil {
     private static final int NADA = 0, BUSCAR = 1, BRILLO = 2, VOLUMEN = 3, AJENO = 4;
-    private static final long SUMA_MS = 700, MANTENER_MS = 280;
+    private static final long SUMA_MS = 700, MANTENER_MS = 420;
 
     final PlayerActivity a;
     /** Los controles (se muestran y ocultan) y la capa de carga (tapa el video hasta que parte). */
@@ -49,8 +49,9 @@ final class Tactil {
     private final ImageView arte;
     private final ProgressBar cargaRueda, rueda;
     private final View play, prev, next, candado, pip, girar;
-    private final TextView idioma, capitulos, velocidad, canales, directo;
+    private final TextView opening, idioma, capitulos, velocidad, canales, directo;
     private final Barra barra;
+    private final TextView proximo;   // «Siguiente capítulo», en el último minuto y medio
     private final GestureDetector gestos;
     private final ScaleGestureDetector pellizco;
     private final AudioManager audio;
@@ -59,7 +60,7 @@ final class Tactil {
     private int arrastre = NADA, sumaLado;
     private long suma, sumaHasta, destino = -1, desde;
     private float nivel0, x0, y0, velAntes = 1f;
-    private boolean rapido, ajeno, pellizcado, bloqueado, cargando;
+    private boolean enProximo, rapido, ajeno, pellizcado, bloqueado, cargando;
     private int mL, mT, mR, mB;   // bordes ocupados (cámara, barras)
     private long cargaDesde;
 
@@ -112,6 +113,7 @@ final class Tactil {
         idioma = chip(Ui.Icon.SUBS, "Audio", a::menuLang);
         capitulos = chip(Ui.Icon.LIST, "Capítulos", a::menuCapitulos);
         velocidad = chip(Ui.Icon.SPEED, "Velocidad", a::menuSpeed);
+        opening = chip(Ui.Icon.NEXT, "Saltar opening", () -> a.seekBy(85000));
         chip(Ui.Icon.FIT, "Imagen", a::menuFit);
         chip(Ui.Icon.HD, "Calidad", a::menuQuality);
         chip(Ui.Icon.MORE, "Más", a::menuMas);
@@ -136,6 +138,12 @@ final class Tactil {
         avisos.addView(burbuja, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START));
         rueda = new ProgressBar(a); rueda.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Ui.PRIMARY)); rueda.setVisibility(View.GONE);
         avisos.addView(rueda, new FrameLayout.LayoutParams(a.dp(76), a.dp(76), Gravity.CENTER));
+        proximo = Ui.label(a, "Siguiente capítulo", 15, Ui.INVERSE_ON); proximo.setTypeface(Ui.medium); proximo.setIncludeFontPadding(false);
+        proximo.setGravity(Gravity.CENTER_VERTICAL); proximo.setPadding(a.dp(16), 0, a.dp(20), 0);
+        Ui.lead(proximo, Ui.Icon.NEXT, 18); Ui.presion(proximo, Ui.INVERSE_SURFACE, 24);
+        proximo.setOnClickListener(v -> { proximo.setVisibility(View.GONE); a.saltoLista(1); });
+        proximo.setVisibility(View.GONE);
+        avisos.addView(proximo, new FrameLayout.LayoutParams(-2, a.dp(48), Gravity.BOTTOM | Gravity.END));
         candado = redondo(Ui.Icon.LOCK, "Desbloquear los toques", 56, 24, 0x99151515, () -> bloquear(false)); candado.setVisibility(View.GONE);
         FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(a.dp(56), a.dp(56), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL); cl.bottomMargin = a.dp(36);
         avisos.addView(candado, cl);
@@ -236,6 +244,8 @@ final class Tactil {
         ((FrameLayout.LayoutParams) aviso.getLayoutParams()).topMargin = t + a.dp(ancho ? 20 : 90); aviso.requestLayout();
         FrameLayout.LayoutParams k = (FrameLayout.LayoutParams) carga.getChildAt(carga.getChildCount() - 1).getLayoutParams();
         k.leftMargin = l + a.dp(ancho ? 12 : 8); k.topMargin = t + a.dp(8); carga.requestLayout();
+        FrameLayout.LayoutParams pr = (FrameLayout.LayoutParams) proximo.getLayoutParams();
+        pr.setMargins(0, 0, r + a.dp(ancho ? 28 : 16), b + a.dp(ancho ? 28 : 40)); proximo.setLayoutParams(pr);
         carga.getChildAt(2).setPadding(l + a.dp(24), 0, r + a.dp(24), b + a.dp(30));
     }
 
@@ -262,6 +272,7 @@ final class Tactil {
         prev.setAlpha(ant ? 1f : 0.35f); prev.setEnabled(ant); next.setAlpha(sig ? 1f : 0.35f); next.setEnabled(sig);
         directo.setVisibility(a.live ? View.VISIBLE : View.GONE);
         canales.setVisibility(a.chPlaying != null ? View.VISIBLE : View.GONE);
+        opening.setVisibility(a.webVideo != null ? View.VISIBLE : View.GONE);
         velocidad.setVisibility(a.live ? View.GONE : View.VISIBLE);
         capitulos.setText(a.webVideo != null ? "Capítulos" : "Lista");
         capitulos.setVisibility(a.chPlaying != null ? View.GONE : View.VISIBLE);
@@ -271,6 +282,19 @@ final class Tactil {
         boolean pipOk = android.os.Build.VERSION.SDK_INT >= 26 && a.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE);
         pip.setVisibility(pipOk ? View.VISIBLE : View.GONE);
         avance();
+    }
+
+    /** En el último minuto y medio (los créditos), un botón para pasar al siguiente. Con los controles a la vista se corre arriba. */
+    void ofrecerSiguiente() {
+        boolean on = false;
+        if (a.player != null && !a.live && !cargando && !bloqueado && a.hayEnLista(1) && a.chPlaying == null && !Movil.enVentana(a)) {
+            long d = a.player.getDuration(), q = d - a.player.getCurrentPosition();
+            on = d > 300000 && q > 0 && q < 90000;
+        }
+        if (on) proximo.setTranslationY(visibles() ? -a.dp(120) : 0);
+        if (on == (proximo.getVisibility() == View.VISIBLE)) return;
+        if (on) { proximo.setAlpha(0f); proximo.setVisibility(View.VISIBLE); proximo.animate().alpha(1f).setDuration(Ui.MEDIUM).start(); }
+        else proximo.setVisibility(View.GONE);
     }
 
     void avance() {
@@ -319,7 +343,7 @@ final class Tactil {
     }
     void fin() {
         a.h.removeCallbacks(tarda); a.h.removeCallbacks(ruedaTarde); a.h.removeCallbacks(mantener);
-        cargando = false; carga.setVisibility(View.GONE); rueda.setVisibility(View.GONE); aviso.setVisibility(View.GONE); salto.setVisibility(View.GONE); burbuja.setVisibility(View.GONE);
+        cargando = false; carga.setVisibility(View.GONE); rueda.setVisibility(View.GONE); proximo.setVisibility(View.GONE); aviso.setVisibility(View.GONE); salto.setVisibility(View.GONE); burbuja.setVisibility(View.GONE);
         rapido = false; if (bloqueado) bloquear(false);
         controles.setVisibility(View.GONE);
         WindowManager.LayoutParams w = a.getWindow().getAttributes();
@@ -363,9 +387,11 @@ final class Tactil {
             a.h.removeCallbacks(mantener);
             arrastre = NADA; pellizcado = false; destino = -1;
             x0 = e.getX(); y0 = e.getY();
+            enProximo = dentro(proximo, e);
             ajeno = visibles() && enBoton(e) || enBorde(e);
             if (!ajeno && a.player != null && !a.live) a.h.postDelayed(mantener, MANTENER_MS);
         }
+        if (enProximo) return false;
         if (ajeno) return !visibles();
         if (m == MotionEvent.ACTION_POINTER_DOWN) a.h.removeCallbacks(mantener);
         if (m == MotionEvent.ACTION_MOVE && !rapido && Math.hypot(e.getX() - x0, e.getY() - y0) > margenDedo) a.h.removeCallbacks(mantener);

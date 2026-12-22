@@ -110,7 +110,7 @@ public class ProveedorIA extends ContentProvider {
         List<FuenteWeb.Serie> out = new ArrayList<>();
         for (String n : nombres) {
             for (FuenteWeb.Serie s : FuenteAv1.buscar(n)) {
-                if (out.size() >= 6) break;
+                if (out.size() >= 10) break;
                 if (!calza(s.titulo, n)) continue;
                 FuenteWeb.Serie f = FuenteAv1.serie(s.id);
                 if (f != null) out.add(f);
@@ -122,9 +122,35 @@ public class ProveedorIA extends ContentProvider {
     /** Cada palabra del nombre pedido está en el título (la búsqueda del sitio a veces trae cosas parecidas). */
     static boolean calza(String titulo, String pedido) {
         String t = " " + plano(titulo) + " ";
-        for (String p : plano(pedido).split(" ")) if (p.length() > 1 && !t.contains(p)) return false;
+        for (String p : plano(pedido).split(" ")) if (!t.contains(" " + p + " ")) return false;   // palabras completas: «Mao» no es «Maou»
         return true;
     }
+    /** El nombre sin lo que solo marca la temporada: «Kusuriya no Hitorigoto 3rd Season» → «kusuriya no hitorigoto». */
+    static String base(String s) {
+        StringBuilder b = new StringBuilder();
+        for (String p : plano(s).split(" ")) if (!p.matches("\\d+(st|nd|rd|th)?|season|temporada|part|parte|cour|final|the|ii|iii|iv|v|vi")) b.append(p).append(' ');
+        return b.toString().trim();
+    }
+    /** La serie que corresponde a «el último capítulo de…»: la temporada más nueva. null si hay otra más nueva con otro nombre (que se elija). */
+    static FuenteWeb.Serie ultimaTemporada(List<FuenteWeb.Serie> l, List<String> nombres) {
+        List<FuenteWeb.Serie> con = new ArrayList<>();
+        for (FuenteWeb.Serie x : l) if (!x.capitulos.isEmpty() && x.tv) con.add(x);
+        if (con.isEmpty()) for (FuenteWeb.Serie x : l) if (!x.capitulos.isEmpty()) con.add(x);
+        if (con.size() == 1) return con.get(0);
+        FuenteWeb.Serie mia = null, nueva = null;
+        for (FuenteWeb.Serie x : con) {
+            boolean es = false;
+            for (String n : nombres) es |= base(x.titulo).equals(base(n));
+            if (es && (mia == null || x.inicio.compareTo(mia.inicio) > 0)) mia = x;
+            if (nueva == null || x.inicio.compareTo(nueva.inicio) > 0) nueva = x;
+        }
+        return mia == nueva ? mia : null;
+    }
+    private static JSONObject elegir(List<FuenteWeb.Serie> l) throws Exception {
+        JSONArray o = new JSONArray(); for (FuenteWeb.Serie x : l) o.put(ficha(x));
+        return new JSONObject().put("elegir", o);
+    }
+
     private static String plano(String s) { return PlayerActivity.norm(s).replaceAll("[^a-z0-9]+", " ").trim(); }
 
     private static JSONObject ficha(FuenteWeb.Serie s) throws Exception {
@@ -139,16 +165,17 @@ public class ProveedorIA extends ContentProvider {
             s = FuenteAv1.serie(slug);
             if (s == null) throw new IllegalArgumentException("AnimeAV1 no tiene esa serie");
         } else {
-            List<FuenteWeb.Serie> l = candidatas(nombres(a));
+            List<String> n = nombres(a);
+            List<FuenteWeb.Serie> l = candidatas(n);
             if (l.isEmpty()) throw new IllegalArgumentException("No lo encontré en AnimeAV1. Prueba con el nombre japonés en letras latinas");
             if (cap < 0) {   // «el último capítulo»: la temporada más nueva que ya tenga alguno
-                for (FuenteWeb.Serie x : l) if (!x.capitulos.isEmpty() && (s == null || x.inicio.compareTo(s.inicio) > 0)) s = x;
+                s = ultimaTemporada(l, n);
+                if (s == null && l.size() > 1) return elegir(l);
             } else {
                 List<FuenteWeb.Serie> con = new ArrayList<>();
                 for (FuenteWeb.Serie x : l) if (x.capitulos.contains(cap)) con.add(x);
                 if (con.size() > 1) {   // hay varias temporadas con ese número: que elija la persona, no se adivina
-                    JSONArray o = new JSONArray(); for (FuenteWeb.Serie x : con) o.put(ficha(x));
-                    return new JSONObject().put("elegir", o);
+                    return elegir(con);
                 }
                 if (con.size() == 1) s = con.get(0);
             }
@@ -157,10 +184,12 @@ public class ProveedorIA extends ContentProvider {
         if (cap < 0) cap = s.ultimo();
         if (!s.capitulos.contains(cap)) throw new IllegalArgumentException("«" + s.titulo + "» no tiene el capítulo " + FuenteWeb.numero(cap) + " (va en el " + FuenteWeb.numero(s.ultimo()) + ")");
         String audio = a.optString("audio");
-        if (audio.equals("doblado") || audio.equals("subtitulado")) c.getSharedPreferences("web", 0).edit().putString("av1_audio", audio.equals("doblado") ? "DUB" : "SUB").apply();
+        boolean faltaDoblado = false;
+        if (audio.equals("doblado")) faltaDoblado = !new FuenteAv1().leer(FuenteAv1.enlace(s.id, cap)).audios.containsKey("DUB");   // se avisa antes de abrir
+        if (!faltaDoblado && (audio.equals("doblado") || audio.equals("subtitulado"))) c.getSharedPreferences("web", 0).edit().putString("av1_audio", audio.equals("doblado") ? "DUB" : "SUB").apply();
         String u = FuenteAv1.enlace(s.id, cap), t = s.titulo + " · " + FuenteWeb.numero(cap), id = PuenteProvider.id("a", u);
         synchronized (PREPARADO) { PREPARADO.put(id, new JSONObject().put("url", u).put("title", t).put("arte", s.imagen == null ? "" : s.imagen.replace("/covers/", "/backdrops/"))); }
-        return new JSONObject().put("abrir", id).put("titulo", t);
+        return new JSONObject().put("abrir", id).put("titulo", t).put("sin_doblaje", faltaDoblado);
     }
 
     // ---------------------------------------------------------------- lo que se está viendo
@@ -208,6 +237,7 @@ public class ProveedorIA extends ContentProvider {
                     break;
                 case "siguiente": case "anterior": {
                     int d = q.equals("siguiente") ? 1 : -1;
+                    if (!p.visible) throw new IllegalStateException("Mochi Player está atrás: pídeme «sigue viendo» para abrirlo");
                     if (!p.hayEnLista(d)) throw new IllegalStateException(d > 0 ? "No hay otro después de este" : "No hay otro antes de este");
                     p.saltoLista(d);
                     return new JSONObject().put("ok", true).put("titulo", PuenteProvider.tituloSeguro(p.title == null ? "" : p.title));
@@ -234,9 +264,14 @@ public class ProveedorIA extends ContentProvider {
     // ---------------------------------------------------------------- cartelera
 
     private static JSONObject cartelera(Context c) throws Exception {
-        Muvix.Home h = Muvix.home(c, false);
+        // la portada de Muvix puede tardar 45 s: se responde con lo guardado y se refresca por detrás
+        Muvix.Home h = Muvix.cached();
+        final CountDownLatch listo = new CountDownLatch(1);
+        new Thread(() -> { try { Muvix.home(c, false); } catch (Exception ignored) { } listo.countDown(); }, "cartelera-ia").start();
+        if (h == null) { listo.await(14, TimeUnit.SECONDS); h = Muvix.cached(); }
+        if (h == null) throw new IllegalStateException("Estoy leyendo la cartelera de Muvix: pregúntame de nuevo en un minuto");
         JSONArray hoy = new JSONArray(), pronto = new JSONArray();
-        long hasta = android.os.SystemClock.elapsedRealtime() + 12000;   // los horarios que alcancen a llegar
+        long hasta = android.os.SystemClock.elapsedRealtime() + 6000;   // los horarios que alcancen a llegar
         if (h != null) for (MuvixParse.Movie m : MuvixParse.group(h.now)) {
             JSONObject o = new JSONObject().put("titulo", m.title).put("preventa", m.presale);
             if (android.os.SystemClock.elapsedRealtime() < hasta) {

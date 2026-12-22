@@ -40,6 +40,7 @@ final class HomeFeed {
     /** Últimos capítulos de AnimeAV1 (cada 20 min). */
     volatile List<FuenteWeb.Serie> anime = new ArrayList<>();
     private long animeTime;
+    private boolean animeAndando;
     /** Cartelera agrupada (una película = todas sus versiones) y sus funciones ya unidas (clave: Movie.key). */
     List<MuvixParse.Movie> nowMovies = new ArrayList<>(), soonMovies = new ArrayList<>();
     final Map<String, MuvixParse.Detail> merged = new java.util.concurrent.ConcurrentHashMap<>();
@@ -92,14 +93,20 @@ final class HomeFeed {
 
     /** Refresca lo que esté vencido (o todo, con force). */
     void refresh(final boolean force, final Listener l) {
+        if (!animeAndando && (force || anime.isEmpty() || System.currentTimeMillis() - animeTime > 20 * 60_000L)) {
+            animeAndando = true;   // aparte: si el sitio no responde, no atrasa la portada
+            new Thread(() -> {
+                try {
+                    final List<FuenteWeb.Serie> a = FuenteAv1.nuevos();
+                    if (!a.isEmpty()) main.post(() -> { animeTime = System.currentTimeMillis(); anime = a; if (l != null) l.changed(); });
+                } catch (Exception ignored) { }   // sin la fila, nada más
+                main.post(() -> animeAndando = false);
+            }, "anime-nuevo").start();
+        }
         if (loading) return;
         loading = true;
         io.execute(() -> {
             boolean changed = false;
-            if (force || anime.isEmpty() || System.currentTimeMillis() - animeTime > 20 * 60_000L) try {
-                List<FuenteWeb.Serie> a = FuenteAv1.nuevos();
-                if (!a.isEmpty()) { animeTime = System.currentTimeMillis(); anime = a; if (l != null) main.post(l::changed); }
-            } catch (Exception ignored) { }   // sin la fila, nada más
             // Muvix
             try {
                 Muvix.Home h = Muvix.home(c, force);

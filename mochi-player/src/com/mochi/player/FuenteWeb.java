@@ -30,6 +30,7 @@ abstract class FuenteWeb {
     static final class Serie {
         String id, titulo, imagen, inicio = "";
         double numero = -1;
+        boolean tv = true;   // serie de televisión (no película, especial ni corto)
         final List<Double> capitulos = new ArrayList<>();
         double ultimo() { double u = -1; for (double d : capitulos) u = Math.max(u, d); return u; }
     }

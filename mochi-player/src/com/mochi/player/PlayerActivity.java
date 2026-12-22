@@ -162,7 +162,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     LinearLayout panelList, buttons;
     TextView titleView, timeView, infoView, panelTitle, toast, liveBadge, homeInfo;
     Bar bar;
-    TextView bFirst, bLive, bSpeed, bCache, lastBtn, mState, mRes, mBuf, mDl, mClock;
+    TextView bOpening, bFirst, bLive, bSpeed, bCache, lastBtn, mState, mRes, mBuf, mDl, mClock;
     EditText urlBox;
     int vw, vh; float par = 1f;
     int fit;
@@ -213,14 +213,21 @@ public class PlayerActivity extends Activity implements Player.Listener {
     @Override protected void onStart() {
         super.onStart();
         visible = true;
-        if (movil && player != null && url != null && live) { player.seekToDefaultPosition(); player.prepare(); }
+        if (movil && player != null && url != null) {
+            if (live) player.seekToDefaultPosition();
+            if (player.getPlaybackState() == Player.STATE_IDLE && !failed) player.prepare();
+            if (seguirAlVolver) player.setPlayWhenReady(true);
+        }
+        seguirAlVolver = false;
     }
 
     @Override protected void onStop() {
         super.onStop();
         visible = false;
         if (movil) {   // en el celular queda en pausa donde iba: al volver está ahí mismo
-            if (player != null) { savePosition(); player.setPlayWhenReady(false); if (live) player.stop(); }
+            h.removeCallbacks(recoverRun);
+            if (player != null) { savePosition(); player.setPlayWhenReady(false); if (live || recovering) player.stop(); }
+            recovering = false;
             if (pf != null) { pf.shutdown(); pf = null; }
             if (nextPf != null) { nextPf.shutdown(); nextPf = null; }
             return;
@@ -406,7 +413,10 @@ public class PlayerActivity extends Activity implements Player.Listener {
         qualityLocked = false; userQuality = false; vw = vh = 0;
         JSONObject rec = recent(u);
         resumePos = pos > 0 ? pos : (rec == null ? 0 : rec.optLong("p", 0));
-        if (!inQueue && !prefs.getBoolean("keep", false) && !u.equals(prefs.getString("cached_url", ""))) Media.clear();
+        final FuenteWeb.Video leido = proximo != null && u.equals(proximo.pagina) ? proximo : null;
+        proximo = null; leyendoProximo = false;
+        boolean conservar = conservarCache; conservarCache = false;   // el comienzo de este capítulo ya se bajó
+        if (!inQueue && !conservar && !prefs.getBoolean("keep", false) && !u.equals(prefs.getString("cached_url", ""))) Media.clear();
         if (!inQueue && privateNow) { queue.clear(); qi = 0; saveQueue(); }
         else if (!inQueue) {
             queue.clear(); qi = 0;
@@ -435,7 +445,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (movil) Movil.modoVideo(this, true);
         // 5.0: páginas que sabemos leer: el video se ve aquí, no en el navegador
         final FuenteWeb fw = "no".equals(prefs.getString("extraer", "auto")) ? null : FuenteWeb.de(u);
-        if (fw != null) { abrirFuente(fw, u, t == null || t.isEmpty(), s); return; }
+        if (fw != null) { abrirFuente(fw, u, t == null || t.isEmpty(), s, leido); return; }
         // 4.5: sitios que solo abren en un navegador: directo ahí, sin el intento que siempre falla
         if (u.startsWith("https://") && WebVideoActivity.soloNavegador(Uri.parse(u).getHost())) { abrirEnNavegador(!WebVideoActivity.esStream(Uri.parse(u))); return; }
         status("Abriendo…", true);
@@ -449,12 +459,12 @@ public class PlayerActivity extends Activity implements Player.Listener {
     }
 
     /** Lee la página del capítulo y parte el video en este reproductor. Si no se puede, queda el navegador de Mochi. */
-    private void abrirFuente(final FuenteWeb fw, final String u, final boolean sinTitulo, final int s) {
+    private void abrirFuente(final FuenteWeb fw, final String u, final boolean sinTitulo, final int s, final FuenteWeb.Video leido) {
         fuente = fw;
         status("Abriendo en " + fw.nombre() + "…", true);
         if (fw.sitioDelVideo() != null) PuenteWeb.calentar(fw.sitioDelVideo());
         new Thread(() -> {
-            FuenteWeb.Video v = null; Exception err = null;
+            FuenteWeb.Video v = leido; Exception err = null;
             for (int i = 0; i < 2 && v == null; i++) {
                 try { v = fw.leer(u); }
                 catch (FuenteWeb.SinVideo e) { err = e; break; }
@@ -474,7 +484,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 if (arte == null && fv.imagen != null) { arte = fv.imagen; if (tactil != null) tactil.imagenCarga(arte); }
                 headers.putAll(fv.headers);
                 if (sinTitulo && fv.titulo != null) { title = fv.titulo; titleView.setText(title); ponerTituloEnLista(title); if (tactil != null) tactil.tituloCarga(title); }
-                String quiero = getSharedPreferences("web", 0).getString("av1_audio", "SUB");
+                @SuppressWarnings("deprecation") String quiero = getSharedPreferences("web", MODE_MULTI_PROCESS).getString("av1_audio", "SUB");   // también la cambia el navegador (:web)
                 webAudio = fv.audios.containsKey(quiero) ? quiero : fv.audios.keySet().iterator().next();
                 medio = fv.audios.get(webAudio);
                 kind = detect(medio, MimeTypes.APPLICATION_M3U8, headers);
@@ -518,11 +528,22 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 .putExtra("sin_nativo", true).putExtra("pos", pos).putExtra("extraer", extraerOn()).putExtra("monitor", prefs.getBoolean("monitor", false)));
     }
 
+    private int seguidos;   // capítulos que pasaron solos, sin que nadie toque nada
+    private void sigueSolo() {
+        if (++seguidos <= 3) { toast("Siguiente capítulo"); otroCapitulo(1); return; }
+        List<Item> it = new ArrayList<>();
+        it.add(new Item("Sí, el siguiente capítulo", false, () -> otroCapitulo(1)));
+        it.add(new Item("No, salir", false, this::atrasVideo));
+        sheet("¿Sigues ahí?", it);
+    }
+    @Override public void onUserInteraction() { super.onUserInteraction(); seguidos = 0; }
+
     /** Abre otro capítulo del mismo sitio (los que publica la página). */
     void otroCapitulo(int d) {
         String p = webVideo == null ? null : d > 0 ? webVideo.siguiente : webVideo.anterior;
         if (p == null) { toast(d > 0 ? "No hay un capítulo después de este" : "Este es el primero"); return; }
         boolean cat = volverACatalogo; arteProximo = arte;
+        conservarCache = proximo != null && p.equals(proximo.pagina);
         open(p, null, new LinkedHashMap<>(), "auto", 0, null);
         volverACatalogo = cat;
     }
@@ -611,8 +632,16 @@ public class PlayerActivity extends Activity implements Player.Listener {
         player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
                 .clearOverrides().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build());
         setSource();
-        player.setPlayWhenReady(true);
+        player.setPlayWhenReady(puedeSonar());
         player.prepare();
+    }
+
+    private boolean seguirAlVolver;
+    /** En el celular nada parte con la app atrás o la pantalla apagada: queda listo, y parte al volver. */
+    private boolean puedeSonar() {
+        if (!movil || visible) return true;
+        seguirAlVolver = true;
+        return false;
     }
 
     void setSource() {
@@ -643,7 +672,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             }
             return Math.min(1000L << Math.min(i.errorCount - 1, 3), 8000);
         }
-        @Override public int getMinimumLoadableRetryCount(int dataType) { return 6; }
+        @Override public int getMinimumLoadableRetryCount(int dataType) { return webVideo != null ? 2 : 6; }
     };
 
     void stopPlayback() { stopPlayback(true); }
@@ -659,7 +688,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             player.release();
             player = null;
         }
-        if (clear && url != null && !prefs.getBoolean("keep", false)) Media.clear();
+        if (clear && url != null && !conservarCache && !prefs.getBoolean("keep", false)) Media.clear();
         url = null;
         if (tactil != null) tactil.fin();
         if (sesion != null) sesion.actualizar();
@@ -689,10 +718,20 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 else { me.put("p", pos); if (dur != C.TIME_UNSET && dur > 0) me.put("d", dur); }
                 me.put("w", System.currentTimeMillis());
             }
+            String serie = null;   // 5.0: de una serie del sitio queda una sola tarjeta; al terminar un capítulo, la del siguiente
+            if (webVideo != null && !channel) {
+                serie = url.substring(0, url.lastIndexOf('/') + 1);
+                boolean fin = dur != C.TIME_UNSET && dur > 300000 && player.getCurrentPosition() > dur - 90000;
+                if (fin && webVideo.siguiente != null) {
+                    double sig = -1;
+                    for (double d : webVideo.capitulos) if (d > webVideo.numero && (sig < 0 || d < sig)) sig = d;
+                    me = new JSONObject().put("u", webVideo.siguiente).put("t", (webVideo.serie == null ? "" : webVideo.serie + " · ") + FuenteWeb.numero(sig)).put("p", 0).put("w", System.currentTimeMillis());
+                }
+            }
             JSONArray old = new JSONArray(prefs.getString(key, "[]")), neu = new JSONArray();
             neu.put(me);
             for (int i = 0; i < old.length() && neu.length() < 30; i++)
-                if (!url.equals(old.getJSONObject(i).optString("u"))) neu.put(old.getJSONObject(i));
+                if (!url.equals(old.getJSONObject(i).optString("u")) && (serie == null || !old.getJSONObject(i).optString("u").startsWith(serie))) neu.put(old.getJSONObject(i));
             prefs.edit().putString(key, neu.toString()).apply();
         } catch (Exception e) { Log.w(TAG, "recents", e); }
     }
@@ -731,12 +770,13 @@ public class PlayerActivity extends Activity implements Player.Listener {
             status(null, false);
             if (live || kind == RTSP) recover("terminó el directo");
             else if (qi + 1 < queue.size()) { toast("Siguiente: " + entryTitle(qi + 1)); playIndex(qi + 1); }
-            else if (webVideo != null && webVideo.siguiente != null) { toast("Siguiente capítulo"); otroCapitulo(1); }
+            else if (webVideo != null && webVideo.siguiente != null) sigueSolo();
             else { toast("Fin del video"); h.postDelayed(() -> { if (player != null && player.getPlaybackState() == Player.STATE_ENDED) { boolean cat = volverACatalogo; stopPlayback(); if (cat) { volverACatalogo = false; if (movil) Movil.modoVideo(this, false); catalog.volver(); } else showHome(); } }, 2500); }
         }
         refreshButtons();
     }
 
+    @Override public void onPlayWhenReadyChanged(boolean p, int motivo) { if (movil && url != null) Movil.pantallaEncendida(this, p); }
     @Override public void onIsPlayingChanged(boolean p) { refreshButtons(); if (sesion != null) { sesion.actualizar(); Movil.pipAuto(this); } }
 
     /** Si el propio video trae su título (mp4/mkv con metadatos), se guarda para el historial. */
@@ -771,13 +811,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
         Log.w(TAG, "error " + e.getErrorCodeName(), e);
         int c = e.errorCode;
         if (webVideo != null) {
-            boolean http = e.getCause() instanceof HttpDataSource.InvalidResponseCodeException;
-            // sin red no sirve cambiar de reproductor: se reintenta. Con el sitio en contra, sí
-            if (!http && hayRed() && attempts < 3 || !hayRed()) { recover(describe(e)); return; }
-            if ("DUB".equals(webAudio) && webVideo.audios.containsKey("SUB") && !audioCambiado) {
-                audioCambiado = true; toast("El doblado no abrió: va subtitulado"); cambiarAudioWeb("SUB", false); return;
-            }
-            toast("Aquí no abrió: sigo en el navegador"); alNavegador(); return;
+            fallaWeb(describe(e), e.getCause() instanceof HttpDataSource.InvalidResponseCodeException);
+            return;
         }
         // Un .m3u8 que no era un video sino una lista de canales
         if (kind == HLS && !triedList && c >= 3000 && c < 4000) {
@@ -811,6 +846,17 @@ public class PlayerActivity extends Activity implements Player.Listener {
         int limit = http4 ? 3 : (net ? 40 : 2);
         if (attempts >= limit) { fail(describe(e)); return; }
         recover(describe(e));
+    }
+
+    /** El video de una página no anduvo: se reintenta un par de veces; después el otro audio, y al final el navegador. Nunca en círculos. */
+    private void fallaWeb(String why, boolean elSitioDijoNo) {
+        if (!hayRed()) { recover(why); return; }   // sin red, cambiar de reproductor no sirve
+        if (!elSitioDijoNo && attempts < 2) { recover(why); return; }
+        if ("DUB".equals(webAudio) && webVideo.audios.containsKey("SUB") && !audioCambiado) {
+            audioCambiado = true; toast("El doblado no abrió: va subtitulado"); cambiarAudioWeb("SUB", false); return;
+        }
+        if (movil && !visible) { fail(why); return; }   // con la app atrás no se abre nada
+        toast("Aquí no abrió: sigo en el navegador"); alNavegador();
     }
 
     boolean redMedida() {
@@ -946,7 +992,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (kind == RTSP) { rtspTcp = true; setSource(); }
             else if (live) player.seekToDefaultPosition();
             else if (pos > 0) player.seekTo(pos);
-            player.setPlayWhenReady(true);
+            player.setPlayWhenReady(puedeSonar());
             player.prepare();
         }
     };
@@ -957,6 +1003,14 @@ public class PlayerActivity extends Activity implements Player.Listener {
     }
 
     void retryNow() {
+        if (player == null && url != null) {   // falló antes de tener reproductor (leyendo la página): se abre de nuevo
+            String u = url, t = title; long p = resumePos; boolean cat = volverACatalogo; Map<String, String> hd = new LinkedHashMap<>(headers);
+            arteProximo = arte;
+            fromQueue = qi >= 0 && qi < queue.size() && u.equals(queue.get(qi).optString("u"));
+            open(u, t, hd, mode, p, null);
+            volverACatalogo = cat;
+            return;
+        }
         failed = false; attempts = 0; recovering = false;
         status("Reintentando…", true);
         h.post(recoverRun);
@@ -969,11 +1023,12 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (player == null && home.getVisibility() == View.VISIBLE && feed != null && System.currentTimeMillis() / 1000 % 600 == 0) feed.refresh(false, onFeed);
             if (player == null) { if (home.getVisibility() == View.VISIBLE && System.currentTimeMillis() / 1000 % 30 == 0) clockView.setText(new java.text.SimpleDateFormat("EEEE d · HH:mm", new Locale("es")).format(new java.util.Date())); return; }
             int st = player.getPlaybackState();
-            boolean want = player.getPlayWhenReady() && !failed && !recovering;
+            // una llamada quita el sonido por un momento: eso no es una imagen congelada
+            boolean want = player.getPlayWhenReady() && !failed && !recovering && player.getPlaybackSuppressionReason() == Player.PLAYBACK_SUPPRESSION_REASON_NONE;
             long pos = player.getCurrentPosition();
             if (want && st == Player.STATE_BUFFERING) {
                 bufSecs++;
-                if (bufSecs >= (live || kind == RTSP ? 15 : 35)) { bufSecs = 0; recover("Se quedó cargando"); }
+                if (bufSecs >= (live || kind == RTSP ? 15 : webVideo != null ? 20 : 35)) { bufSecs = 0; if (webVideo != null) fallaWeb("Se quedó cargando", false); else recover("Se quedó cargando"); }
             } else bufSecs = 0;
             if (want && st == Player.STATE_READY) {
                 if (pos == lastPos) { if (++stuckSecs >= 12) { stuckSecs = 0; recover("La imagen se congeló"); } }
@@ -984,6 +1039,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 }
             } else { stableSecs = 0; stuckSecs = 0; }
             lastPos = pos;
+            if (tactil != null) tactil.ofrecerSiguiente();
             if (visible) { feedPrefetch(st, pos); feedNext(); }
             if (want && st == Player.STATE_READY && stableSecs > 0 && stableSecs % 20 == 0) savePosition();   // si la app se cae, no se pierde dónde ibas
             if (sesion != null && stableSecs % 5 == 0) sesion.actualizar();
@@ -1006,6 +1062,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             pf.wantFull = prefs.getBoolean("full", true) && !redMedida();
             pf.start();
         }
+        if (stableSecs % 10 == 0) pf.wantFull = prefs.getBoolean("full", true) && !redMedida();   // de Wi-Fi a datos: ya no baja todo
         pf.posMs = pos; pf.durMs = player.getDuration();
         long ahead = player.getTotalBufferedDuration();
         pf.gate = st == Player.STATE_READY && (kind == HLS ? ahead > 12000 : !player.isLoading());
@@ -2226,8 +2283,32 @@ public class PlayerActivity extends Activity implements Player.Listener {
         }, "thumb-detect").start();
     }
 
+    private FuenteWeb.Video proximo;      // página del siguiente capítulo, ya leída
+    private boolean leyendoProximo, conservarCache;
+    /** 5.0: con este capítulo entero en el equipo, se lee la página del siguiente y se baja su comienzo: así parte al tiro. */
+    private void prepararSiguiente() {
+        if (leyendoProximo || proximo != null || live || webVideo.siguiente == null || pf == null || !pf.complete || redMedida()) return;
+        leyendoProximo = true;
+        final int s = session; final FuenteWeb f = fuente; final String p = webVideo.siguiente, k = webAudio;
+        new Thread(() -> {
+            FuenteWeb.Video v = null;
+            try { v = f.leer(p); } catch (Exception e) { Log.i(TAG, "el siguiente todavía no se puede preparar"); }
+            final FuenteWeb.Video fv = v;
+            h.post(() -> {
+                if (s != session) return;
+                if (fv == null) { h.postDelayed(() -> { if (s == session) leyendoProximo = false; }, 120000); return; }
+                proximo = fv;
+                String m = fv.audios.containsKey(k) ? fv.audios.get(k) : fv.audios.values().iterator().next();
+                nextPf = new Prefetcher(Media.cache, Media.cached(this, fv.headers), Media.direct(this, fv.headers), Uri.parse(m), true);
+                nextPf.resolve = true; nextPf.wantFull = false; nextPf.gate = true; nextPf.windowUs = 120_000_000L;
+                nextPf.start();
+            });
+        }, "siguiente").start();
+    }
+
     /** Cuando el capítulo actual ya está descargado, adelanta el comienzo del siguiente. */
     void feedNext() {
+        if (nextPf == null && webVideo != null && qi + 1 >= queue.size()) { prepararSiguiente(); return; }
         if (nextPf != null || qi + 1 >= queue.size() || player == null) return;
         boolean ready = pf != null ? pf.complete : (live && stableSecs >= 15);
         if (!ready || live) return;
@@ -2300,6 +2381,14 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 else finish();
             }
             return true;
+        }
+        if (home.getVisibility() != View.VISIBLE && player == null && url != null) {   // abriendo, o no se pudo abrir
+            int c = e.getKeyCode();
+            if (c == KeyEvent.KEYCODE_BACK) { if (e.getAction() == KeyEvent.ACTION_UP) atrasVideo(); return true; }
+            if (failed && (c == KeyEvent.KEYCODE_DPAD_CENTER || c == KeyEvent.KEYCODE_ENTER || c == KeyEvent.KEYCODE_NUMPAD_ENTER || c == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || c == KeyEvent.KEYCODE_MEDIA_PLAY)) {
+                if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) retryNow();
+                return true;
+            }
         }
         if (home.getVisibility() == View.VISIBLE || player == null) return super.dispatchKeyEvent(e);
         int k = e.getKeyCode();
@@ -2602,6 +2691,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         bFirst = button(Ui.Icon.HD, "Calidad", this::menuQuality); addBtn(bFirst);
         addBtn(button(Ui.Icon.SUBS, "Idioma", this::menuLang));
         bSpeed = button(Ui.Icon.SPEED, "Velocidad", this::menuSpeed); addBtn(bSpeed);
+        bOpening = button(Ui.Icon.NEXT, "Saltar opening", () -> seekBy(85000)); addBtn(bOpening);
         addBtn(button(Ui.Icon.FIT, "Imagen", this::menuFit));
         bCache = button(Ui.Icon.STORAGE, "Caché", this::menuCache); addBtn(bCache);
         addBtn(button(Ui.Icon.LIST, "Lista", this::menuCapitulos));
@@ -4189,6 +4279,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         bLive.setVisibility(live ? View.VISIBLE : View.GONE);
         bChan.setVisibility(chPlaying != null ? View.VISIBLE : View.GONE);
         bSpeed.setVisibility(live ? View.GONE : View.VISIBLE);
+        bOpening.setVisibility(webVideo != null ? View.VISIBLE : View.GONE);
         bar.setVisibility(player.isCurrentMediaItemSeekable() || !live ? View.VISIBLE : View.INVISIBLE);
         float sp = player.getPlaybackParameters().speed;
         bSpeed.setText(Math.abs(sp - 1f) < 0.01f ? "Velocidad" : ("Velocidad " + sp + "x").replace(".0x", "x"));

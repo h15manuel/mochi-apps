@@ -971,6 +971,7 @@ final class CatalogScreen {
                 cerrarVideo();
                 detailState(null, false);
                 a.airiSay(Airi.JUMP, "¡A ver «" + name + "»!", 2500);
+                if ("no".equals(a.prefs.getString("extraer", "auto"))) { a.verPagina(fu, name, false); return; }   // «nunca»: el navegador, y Atrás vuelve a la ficha
                 a.arteProximo = t.backdropUrl != null ? t.backdropUrl : t.imageUrl;
                 a.open(fu, name, new java.util.LinkedHashMap<>(), "auto", 0, null);
                 a.volverACatalogo = true;

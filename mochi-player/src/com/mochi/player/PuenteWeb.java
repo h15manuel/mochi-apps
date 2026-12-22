@@ -48,7 +48,7 @@ final class PuenteWeb {
     private static final Map<String, PuenteWeb> VIVOS = new HashMap<>();
     /** Con más de esto sin leer, el navegador espera (los trozos pesan entre 1 y 12 MB). */
     private static final long FRENO = 12 * Media.MB;
-    private static final long ESPERA_MS = 20000, OCIO_MS = 90000;
+    private static final long ESPERA_MS = 12000, OCIO_MS = 90000;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     static volatile Context app;
 
@@ -86,7 +86,7 @@ final class PuenteWeb {
     static void calentar(String host) {
         if (app == null) return;
         final PuenteWeb p = de(host.toLowerCase(Locale.ROOT));
-        MAIN.post(p::crear);
+        MAIN.post(() -> { p.crear(); p.ocioso(); });
     }
 
     private static final String PAGINA = "<!doctype html><html><head><meta charset=utf-8>"
@@ -108,6 +108,10 @@ final class PuenteWeb {
     private void crear() {
         MAIN.removeCallbacks(cerrar);
         if (web != null) return;
+        synchronized (VIVOS) {   // a lo más dos abiertos: se cierra el que no esté bajando nada
+            int n = 0; for (PuenteWeb p : VIVOS.values()) if (p.web != null) n++;
+            if (n >= 2) for (PuenteWeb p : VIVOS.values()) if (p != this && p.web != null && p.pedidos.isEmpty()) p.cerrarSiSobra();
+        }
         MuvixRender.carpetaPropia();
         try { web = new WebView(app); }
         catch (Throwable e) { Log.w(TAG, "sin WebView", e); fallarTodo("No hay WebView en este equipo"); return; }

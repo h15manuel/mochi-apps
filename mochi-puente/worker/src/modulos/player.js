@@ -78,8 +78,8 @@ export async function usar(nombre, a, ctx) {
       }
       if (a.audio !== undefined) { if (!["subtitulado", "doblado"].includes(a.audio)) throw new Error("audio: subtitulado o doblado."); args.audio = a.audio; }
       const r = await pedir(ctx, "ver_anime", args);
-      if (r.elegir) return "Ese capítulo está en varias temporadas; no abrí nada. Pregunta cuál y pasa serie:\n" + r.elegir.map(linea).join("\n");
-      return `Abriendo en el celular: ${r.titulo}.`;
+      if (r.elegir) return "Hay más de una posible; no abrí nada. Si por lo que pidió es evidente cuál es (p. ej. la que está saliendo ahora), vuelve a llamar con su serie; si no, pregúntale:\n" + r.elegir.map(linea).join("\n");
+      return `Abriendo en el celular: ${r.titulo}.${r.sin_doblaje ? " Ojo: este capítulo no está doblado, va subtitulado." : ""}`;
     }
     case "player_anime_nuevo": {
       const l = (await pedir(ctx, "anime_nuevo")).capitulos || [];

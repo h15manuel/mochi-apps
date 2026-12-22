@@ -24,7 +24,7 @@ import org.json.JSONObject;
  * (Cloudflare revisa al navegador como siempre; si pide marcar una casilla, se marca con el control) y después
  * reproduce el video en un &lt;video&gt; de una página mínima en ese mismo sitio.
  * No se hace pasar por nada ni copia cookies a otro lado: es el navegador del sistema haciendo lo de siempre.
- * Sin puente JavaScript, sin archivos, sin contenido mixto; la página completa no puede navegar a otros sitios.
+ * En esta pantalla, sin puente JavaScript (el de 5.0 vive aparte, en PuenteWeb, solo en una página propia), sin archivos, sin contenido mixto; la página completa no puede navegar a otros sitios.
  * Solo la abre el propio reproductor (exported=false).
  */
 public class WebVideoActivity extends Activity {

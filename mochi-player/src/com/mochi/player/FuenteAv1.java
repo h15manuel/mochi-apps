@@ -114,6 +114,8 @@ final class FuenteAv1 extends FuenteWeb {
         if (t.find()) { s.titulo = texto(t.group(2)); s.imagen = CDN + "/covers/" + t.group(1) + ".jpg"; }
         Matcher d = Pattern.compile("startDate:\"(\\d{4}-\\d{2}-\\d{2})\"").matcher(html);
         if (d.find()) s.inicio = d.group(1);
+        Matcher k = Pattern.compile("media:\\{id:\\d+,categoryId:(\\d+),").matcher(html);
+        if (k.find()) s.tv = k.group(1).equals("1");
         capitulos(html, s.capitulos);
         return s;
     }
