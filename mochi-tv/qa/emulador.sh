@@ -18,7 +18,7 @@ prefs(){
   adb push /tmp/tele.xml /data/local/tmp/tele.xml >/dev/null; U=$(s stat -c %u /data/data/$P)
   s "mkdir -p $D; cp /data/local/tmp/tele.xml $D/tele.xml; chown -R $U:$U $D; chmod 771 $D; chmod 660 $D/tele.xml; restorecon -R $D"
 }
-comparte(){ s am start -a android.settings.SETTINGS >/dev/null; sleep 1.5; s "am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '$1' -n $P/.ShareActivity" >/dev/null; sleep "${2:-6}"; }
+comparte(){ s am start -a android.settings.SETTINGS >/dev/null; sleep 1.5; quieto; s "am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '$1' -n $P/.ShareActivity" >/dev/null; sleep "${2:-6}"; }
 # toca <texto>: busca el texto (o descripción) en la pantalla y lo toca
 toca(){ s uiautomator dump /sdcard/v.xml >/dev/null 2>&1; local b=$(s cat /sdcard/v.xml | tr '>' '\n' | grep -F "=\"$1" | tail -1 | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' '); set -- $b "$1"; [ $# -ge 5 ] || { di "NO ENCONTRÉ «$1»"; return 1; }; s input tap $((($1+$3)/2)) $((($2+$4)/2)); }
 pantalla(){ s dumpsys window | grep -m1 mCurrentFocus | sed 's/.* //'; }
@@ -32,6 +32,10 @@ PY
 }
 adb root >/dev/null 2>&1; sleep 3; adb wait-for-device; adb install -r "$APK" >/dev/null; s pm grant $P android.permission.POST_NOTIFICATIONS
 s settings put secure immersive_mode_confirmations confirmed; s settings put global hide_error_dialogs 1; s cmd uimode night yes; s logcat -c
+# el inicio del emulador a veces se cuelga y su aviso tapa todo: fuera
+s pm disable-user com.google.android.apps.nexuslauncher >/dev/null
+quieto(){ for i in 1 2 3; do pantalla | grep -q "Not Responding\|nexuslauncher" || s dumpsys window | grep -q "Application Not Responding" || return; toca "Close app"; sleep 2; done; }
+sleep 3; quieto
 NEGRO='{"mode":"dark","color":2,"ui":90,"style":"mochy"}'; CLARO='{"mode":"light","color":2,"ui":90,"style":"cajita"}'; CAJITA='{"mode":"dark","color":2,"ui":90,"style":"cajita"}'
 di "red: $(s dumpsys connectivity | grep -m1 'Active default network')"
 prefs 1 "$NEGRO"; comparte "$FB"; cap 01-una-tele; di "abierta: $(pantalla)"; chicos 01
