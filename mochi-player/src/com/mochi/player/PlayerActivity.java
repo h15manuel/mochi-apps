@@ -571,7 +571,15 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     // ---------------------------------------------------------------- eventos del reproductor
 
+    final Cortes cortes = new Cortes();
+    String cortesDe;
+
+    @Override public void onPositionDiscontinuity(Player.PositionInfo a, Player.PositionInfo b, int motivo) {
+        if (motivo != Player.DISCONTINUITY_REASON_INTERNAL) cortes.salto();
+    }
+
     @Override public void onPlaybackStateChanged(int st) {
+        if (st == Player.STATE_BUFFERING && player != null && player.getPlayWhenReady() && player.getCurrentPosition() > 1000) cortes.corta(); else cortes.sigue();
         if (st == Player.STATE_READY) {
             if (resumePos > 0) {
                 long p = resumePos; resumePos = 0;
@@ -676,6 +684,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         Format v = c == null ? null : player.getVideoFormat();
         if (v == null) { if (fpsView != null) fpsView.setVisibility(View.GONE); fpsDe = null; }
         else {
+            if (!url.equals(cortesDe)) { cortesDe = url; cortes.reiniciar(); }
             c.ensureUpdated();
             long t = android.os.SystemClock.uptimeMillis();
             double f = c != fpsDe || t <= fpsHora ? 0 : (c.renderedOutputBufferCount - fpsAntes) * 1000.0 / (t - fpsHora);
@@ -683,7 +692,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (fpsView == null) { fpsView = vistaMonitor(PlayerActivity.this); root.addView(fpsView); }
             fpsView.setVisibility(View.VISIBLE);
             fpsView.setText(textoMonitor(f, (long) c.renderedOutputBufferCount + c.droppedBufferCount, c.droppedBufferCount, v.width, v.height,
-                    player.getTotalBufferedDuration() / 1000.0, !player.isPlaying()));
+                    player.getTotalBufferedDuration() / 1000.0, !player.getPlayWhenReady(), cortes.texto()));
         }
         if (on) h.postDelayed(this, 1000);
     } };
@@ -701,10 +710,10 @@ public class PlayerActivity extends Activity implements Player.Listener {
         return t;
     }
 
-    static String textoMonitor(double fps, long total, long perdidos, int w, int alto, double buffer, boolean pausa) {
-        return String.format(Locale.US, "%s · %d×%d\nPerdidos: %d de %d (%.1f%%)%s",
+    static String textoMonitor(double fps, long total, long perdidos, int w, int alto, double buffer, boolean pausa, String cortes) {
+        return String.format(Locale.US, "%s · %d×%d\nCuadros perdidos: %d de %d (%.1f%%)%s\n%s",
                 pausa ? "En pausa" : String.format(Locale.US, "%.0f FPS", fps), w, alto, perdidos, total, total == 0 ? 0 : perdidos * 100.0 / total,
-                buffer < 0 ? "" : String.format(Locale.US, "\nBuffer: %.0f s", buffer));
+                buffer < 0 ? "" : String.format(Locale.US, "\nBuffer: %.0f s", buffer), cortes);
     }
 
     void abrirEnNavegador(boolean pagina) {

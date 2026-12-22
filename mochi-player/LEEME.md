@@ -7,6 +7,12 @@
 > - Cambiar de BingeAPI a PlayLatin usa siempre el ID de IMDb (antes podía abrir otro título) y conserva por dónde ibas.
 > - Al cambiar de fuente se respetan tus preferencias de subtítulos, servidor y audio.
 > - Botón **«Otra fuente»** cuando un video falla.
+> - **Audio en AnimeAV1:** ↓ abre Opciones: «Japonés con subtítulos» o «Doblado al español», cuando el capítulo trae los dos.
+>   Sigue en el mismo punto y recuerda tu elección; si un capítulo no está doblado, avisa y va subtitulado. (↓ ya no atrasa 60 s.)
+> - **Monitor de FPS y cortes** (Ajustes u Opciones): cuántas veces se detuvo a cargar y por cuánto tiempo, sin contar el
+>   arranque ni los saltos. En BingeAPI y PlayLatin solo cortes: el sitio no deja leer los FPS.
+> - Si BingeAPI o PlayLatin no parten en 25 s, se explica y se ofrece otra fuente. PlayLatin no muestra el video cuando
+>   la red bloquea anuncios (p. ej. DNS de AdGuard en la tele); no se intenta evitar.
 > - El reproductor web ya no escribe en el archivo de ajustes de la app (podía pisar historial y listas).
 > - Por IA (Mochi Puente) no hay herramientas nuevas: la fuente se elige en la tele.
 >

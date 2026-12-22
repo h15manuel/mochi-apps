@@ -178,12 +178,95 @@ public class WebVideoActivity extends Activity {
         salirDeCompleta();
         video = x.toString();
         host = x.getHost().toLowerCase(java.util.Locale.ROOT);
-        mostrarVideo();
+        audios.clear(); audio = null;
+        if (!esReproductorConTeclado(host)) { mostrarVideo(); return; }
+        // AnimeAV1 publica en la misma página el capítulo subtitulado (SUB) y, si existe, doblado (DUB)
+        web.evaluateJavascript("(function(){var r={},s=document.scripts;for(var i=0;i<s.length;i++){var t=s[i].textContent,k=t.indexOf('embeds:{');if(k<0)continue;"
+                + "var f=t.indexOf('downloads:',k);t=t.substring(k,f<0?t.length:f);['SUB','DUB'].forEach(function(n){var m=new RegExp(n+':\\\\[([^\\\\]]*)').exec(t);"
+                + "var u=m&&/player\\.zilla-networks\\.com\\/play\\/([0-9a-f]{32})/.exec(m[1]);if(u)r[n]=u[1];});}return r})()", r -> {
+            if (web == null || pagina) return;
+            try {
+                JSONObject o = new JSONObject(r);
+                for (String k : new String[] { "SUB", "DUB" }) {
+                    String id = o.optString(k);
+                    if (!id.matches("[0-9a-f]{32}")) continue;
+                    audios.put(k, "https://player.zilla-networks.com/m3u8/" + id);
+                    if (video.contains(id)) audio = k;
+                }
+            } catch (Exception ignored) { }
+            String quiero = getSharedPreferences("web", 0).getString("av1_audio", "SUB");
+            if (audio != null && audios.containsKey(quiero)) { audio = quiero; video = audios.get(quiero); }
+            mostrarVideo();
+            if (audios.size() > 1) aviso(nombreAudio(audio) + " · ↓ para cambiar");
+            else if ("DUB".equals(quiero) && "SUB".equals(audio)) aviso("Este capítulo no está doblado: va subtitulado");
+        });
+    }
+
+    // ---------------------------------------------------------------- 4.6: audio y opciones
+
+    private final java.util.LinkedHashMap<String, String> audios = new java.util.LinkedHashMap<>();
+    private String audio;          // SUB o DUB: lo que se está viendo
+    private double inicio;         // al cambiar de audio, se sigue en el mismo punto
+    private android.widget.LinearLayout opciones;
+
+    static String nombreAudio(String a) { return "DUB".equals(a) ? "Doblado al español" : "Japonés con subtítulos"; }
+
+    /** Cambia entre subtitulado y doblado en el mismo punto, y lo recuerda para los próximos capítulos. */
+    private void cambiarAudio(String a) {
+        String u = audios.get(a);
+        if (u == null || a.equals(audio) || web == null) return;
+        web.evaluateJavascript("(function(){var v=document.getElementById('v');return v?v.currentTime:0})()", r -> {
+            if (web == null || !enVideo) return;
+            try { inicio = Double.parseDouble(r); } catch (Exception e) { inicio = 0; }
+            getSharedPreferences("web", 0).edit().putString("av1_audio", a).apply();
+            audio = a; video = u;
+            ponerTapa();
+            mostrarVideo();
+            aviso(nombreAudio(a));
+        });
+    }
+
+    private void abrirOpciones() {
+        cerrarOpciones();
+        opciones = new android.widget.LinearLayout(this);
+        opciones.setOrientation(android.widget.LinearLayout.VERTICAL);
+        opciones.setPadding(dp(14), dp(16), dp(14), dp(14));
+        opciones.setBackground(Ui.panel(Ui.R_XL));
+        android.widget.TextView t = Ui.title(this, "Opciones", Ui.TITLE_L - 2);
+        t.setPadding(dp(10), 0, 0, dp(10));
+        opciones.addView(t);
+        for (final String a : audios.keySet()) opcion((a.equals(audio) ? "✓  " : "") + nombreAudio(a), () -> cambiarAudio(a));
+        opcion("Monitor de FPS y cortes: " + (monitor ? "activado" : "apagado"), () -> monitor = !monitor);
+        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(dp(400), -2, android.view.Gravity.END | android.view.Gravity.CENTER_VERTICAL);
+        lp.rightMargin = dp(28);
+        raiz.addView(opciones, lp);
+        opciones.getChildAt(1).requestFocus();
+    }
+    private void opcion(String s, final Runnable r) {
+        final android.widget.TextView b = new android.widget.TextView(this);
+        b.setText(s); b.setTextSize(16); b.setTextColor(Ui.ON_SURFACE);
+        b.setPadding(dp(18), dp(12), dp(18), dp(12));
+        b.setFocusable(true); b.setClickable(true);
+        final android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setCornerRadius(dp(22)); g.setColor(Ui.SURFACE_HIGHEST);
+        b.setBackground(g);
+        b.setOnFocusChangeListener((v, f) -> { g.setColor(f ? Ui.PRIMARY : Ui.SURFACE_HIGHEST); b.setTextColor(f ? Ui.ON_PRIMARY : Ui.ON_SURFACE); });
+        b.setOnClickListener(v -> { cerrarOpciones(); r.run(); });
+        android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(0, dp(3), 0, dp(3));
+        opciones.addView(b, lp);
+    }
+    private boolean cerrarOpciones() {
+        if (opciones == null) return false;
+        raiz.removeView(opciones); opciones = null;
+        if (web != null) web.requestFocus(View.FOCUS_DOWN);
+        return true;
     }
 
     /** El video directo no anduvo: si venía de una página, se vuelve a ella (con su propio reproductor). */
     private void fallo() {
         h.removeCallbacks(vigilar);
+        cerrarOpciones();
         if (paginaUrl == null) { aviso("Ni el navegador pudo abrir este video"); finish(); return; }
         video = paginaUrl; paginaUrl = null;
         host = Uri.parse(video).getHost().toLowerCase(java.util.Locale.ROOT);
@@ -198,7 +281,7 @@ public class WebVideoActivity extends Activity {
         if (web == null || !enVideo) return;
         web.evaluateJavascript("(function(){var v=document.getElementById('v');if(!v)return null;var q=v.getVideoPlaybackQuality(),b=v.buffered,e=0;"
                 + "for(var i=0;i<b.length;i++)if(b.start(i)<=v.currentTime+0.5)e=b.end(i);"
-                + "return [v.currentTime,q.totalVideoFrames,q.droppedVideoFrames,v.videoWidth,v.videoHeight,(v.duration&&e>=v.duration-1?-1:Math.max(0,e-v.currentTime)),v.paused?1:0]})()", r -> {
+                + "return [v.currentTime,q.totalVideoFrames,q.droppedVideoFrames,v.videoWidth,v.videoHeight,(v.duration&&e>=v.duration-1?-1:Math.max(0,e-v.currentTime)),v.paused?1:0,window.mc?mc.n:0,window.mc?(mc.s+(mc.t?Date.now()-mc.t:0))/1000:0]})()", r -> {
             if (web == null || !enVideo) return;
             try {
                 org.json.JSONArray a = new org.json.JSONArray(r);
@@ -217,7 +300,7 @@ public class WebVideoActivity extends Activity {
         if (!monitor) { if (fps != null) fps.setVisibility(View.GONE); return; }
         if (fps == null) { fps = PlayerActivity.vistaMonitor(this); raiz.addView(fps); }
         fps.setVisibility(View.VISIBLE);
-        fps.setText(PlayerActivity.textoMonitor(f, total, perdidos, a.getInt(3), a.getInt(4), a.getDouble(5), a.getInt(6) == 1));
+        fps.setText(PlayerActivity.textoMonitor(f, total, perdidos, a.getInt(3), a.getInt(4), a.getDouble(5), a.getInt(6) == 1, Cortes.texto(a.optInt(7), a.optDouble(8, 0))));
     }
 
     private void mostrarVideo() {
@@ -227,8 +310,15 @@ public class WebVideoActivity extends Activity {
                 + "<title>" + esc(titulo == null ? "Mochi" : titulo) + "</title>"
                 + "<style>html,body{margin:0;height:100%;background:#000}video{width:100%;height:100%;object-fit:contain}</style></head>"
                 + "<body><video id=v autoplay playsinline controls src=\"" + esc(video).replace("\"", "%22") + "\"></video>"
-                + "<script>var v=document.getElementById('v');v.onerror=function(){document.title='MOCHI_ERR'};v.play().catch(function(){});</script>"
+                + "<script>var v=document.getElementById('v');v.onerror=function(){document.title='MOCHI_ERR'};"
+                // cortes: se queda esperando datos cuando ya venía avanzando (partir y adelantar no cuentan)
+                + "var mc={n:0,s:0,t:0,p:0};v.onseeking=function(){mc.p=Date.now()+4000};"
+                + "v.onwaiting=function(){if(!mc.t&&v.currentTime>1&&Date.now()>mc.p){mc.t=Date.now();mc.n++}};"
+                + "v.onplaying=function(){if(!mc.p)mc.p=Date.now()+4000;if(mc.t){mc.s+=Date.now()-mc.t;mc.t=0}};"
+                + (inicio > 5 ? "v.addEventListener('loadedmetadata',function(){v.currentTime=" + Math.floor(inicio) + "},{once:true});" : "")
+                + "v.play().catch(function(){});</script>"
                 + "</body></html>";
+        inicio = 0;
         web.loadDataWithBaseURL("https://" + host + "/", html, "text/html", "utf-8", null);
         web.requestFocus(View.FOCUS_DOWN);
     }
@@ -475,8 +565,13 @@ public class WebVideoActivity extends Activity {
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         if (pagina && web != null && teclaPagina(e)) return true;
-        if (enVideo && e.getKeyCode() == KeyEvent.KEYCODE_MENU) {
-            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) { monitor = !monitor; aviso(monitor ? "Monitor de FPS activado" : "Monitor de FPS apagado"); }
+        if (opciones != null) {
+            if (e.getKeyCode() == KeyEvent.KEYCODE_MENU) { if (e.getAction() == KeyEvent.ACTION_UP) cerrarOpciones(); return true; }
+            return super.dispatchKeyEvent(e);
+        }
+        if (enVideo && (e.getKeyCode() == KeyEvent.KEYCODE_MENU || e.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN)) {
+            // al soltar: si se abriera al bajar la tecla, el mismo toque movería la selección
+            if (e.getAction() == KeyEvent.ACTION_UP) abrirOpciones();
             return true;
         }
         if (enVideo && e.getAction() == KeyEvent.ACTION_DOWN) {
@@ -488,7 +583,6 @@ public class WebVideoActivity extends Activity {
                 case KeyEvent.KEYCODE_DPAD_RIGHT: case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD: js("v.currentTime+=10;"); return true;
                 case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_MEDIA_REWIND: js("v.currentTime=Math.max(0,v.currentTime-10);"); return true;
                 case KeyEvent.KEYCODE_DPAD_UP: js("v.currentTime+=60;"); return true;
-                case KeyEvent.KEYCODE_DPAD_DOWN: js("v.currentTime=Math.max(0,v.currentTime-60);"); return true;
             }
         }
         return super.dispatchKeyEvent(e);
@@ -510,6 +604,7 @@ public class WebVideoActivity extends Activity {
     @Override protected void onStop() { super.onStop(); h.removeCallbacksAndMessages(null); if (!isFinishing()) finish(); }
 
     @Override public void onBackPressed() {
+        if (cerrarOpciones()) return;
         if (pantallaCompleta != null) { salirDeCompleta(); return; }
         if (pagina && web != null && web.canGoBack()) { web.goBack(); return; }
         super.onBackPressed();

@@ -81,7 +81,8 @@ public final class EmbedActivity extends Activity {
     static void start(Context c, String src, String url, String title, String id, String imdb, int season, int episode, boolean subs, String server, String lang) {
         Intent i = new Intent(c, EmbedActivity.class).putExtra("url", url).putExtra("title", title).putExtra("src", src)
                 .putExtra("id", id).putExtra("imdb", imdb).putExtra("season", season).putExtra("episode", episode)
-                .putExtra("subs", subs).putExtra("server", server).putExtra("lang", lang);
+                .putExtra("subs", subs).putExtra("server", server).putExtra("lang", lang)
+                .putExtra("monitor", c.getSharedPreferences("p", 0).getBoolean("monitor", false));   // se lee en el proceso de la app
         c.startActivity(i);
     }
 
@@ -133,6 +134,7 @@ public final class EmbedActivity extends Activity {
         mediaId = getIntent().getStringExtra("id");
         imdbId = getIntent().getStringExtra("imdb");
         prefSubs = getIntent().getBooleanExtra("subs", true);
+        monitor = getIntent().getBooleanExtra("monitor", false);
         if (getIntent().hasExtra("server")) prefServer = getIntent().getStringExtra("server");
         if (getIntent().hasExtra("lang")) prefLang = getIntent().getStringExtra("lang");
         season = getIntent().getIntExtra("season", 0);
@@ -143,6 +145,7 @@ public final class EmbedActivity extends Activity {
         immersive();
         loadHost();
         h.postDelayed(stallCheck, 2000);
+        h.post(medir);
     }
 
     // ---------------------------------------------------------------- interfaz
@@ -243,13 +246,14 @@ public final class EmbedActivity extends Activity {
             String antes = src;
             switchTo(latin() ? BINGE : LATIN, prefLang);
             if (!antes.equals(src)) errorBox.setVisibility(View.GONE);
-        }, Ui.SURFACE_HIGHEST, Ui.ON_SURFACE));
+        }, Ui.SURFACE_HIGHEST, Ui.ON_SURFACE), conMargen());
+        er.addView(button(null, "Ver la página", () -> { errorBox.setVisibility(View.GONE); web.requestFocus(); }, Ui.SURFACE_HIGHEST, Ui.ON_SURFACE), conMargen());
         TextView back = button(Ui.Icon.BACK, "Volver", this::finish, Ui.SECONDARY_CONTAINER, Ui.ON_SECONDARY_CONTAINER);
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2); bp.leftMargin = dp(12);
         er.addView(back, bp);
         errorBox.addView(er);
         errorBox.setVisibility(View.GONE);
-        root.addView(errorBox, new FrameLayout.LayoutParams(dp(560), -2, Gravity.CENTER));
+        root.addView(errorBox, new FrameLayout.LayoutParams(dp(720), -2, Gravity.CENTER));
 
         // ayuda breve y puntero
         hint = label("Cruceta: mover el puntero · OK: clic · mantén OK: modo control (↓ opciones) · Atrás: volver", 12, PlayerActivity.SUB);
@@ -271,8 +275,14 @@ public final class EmbedActivity extends Activity {
         setContentView(root);
     }
 
+    LinearLayout.LayoutParams conMargen() {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2); p.leftMargin = dp(12); return p;
+    }
+
     /** La página propia: el iframe con el embed y el puente de postMessage (solo órdenes y eventos del reproductor). */
     void loadHost() {
+        cortes.reiniciar();
+        h.removeCallbacks(noParte); h.postDelayed(noParte, 25000);
         h.removeCallbacks(kick1); h.removeCallbacks(kick2);   // eran del video anterior
         pageLoaded = false; playerReady = false;
         lastAdvance = 0; stallTries = 0; userPaused = false;
@@ -364,12 +374,13 @@ public final class EmbedActivity extends Activity {
             case "ended": playing = false; break;
             case "time": posSec = num(info, posSec); break;
             case "duration": durSec = num(info, durSec); break;
-            case "seek": posSec = num(info, posSec); break;
+            case "seek": posSec = num(info, posSec); cortes.salto(); break;
             case "volume": vol = num(info, vol); break;
             case "buffering":
                 boolean b = "true".equals(info);
                 loadingText.setText("Cargando…");
                 loadingBox.setVisibility(b ? View.VISIBLE : View.GONE);
+                if (b && playing) cortes.corta(); else cortes.sigue();
                 if (b) { bufSince = SystemClock.uptimeMillis(); h.removeCallbacks(slowHint); h.postDelayed(slowHint, 8000); }
                 else h.removeCallbacks(slowHint);
                 break;
@@ -401,7 +412,7 @@ public final class EmbedActivity extends Activity {
     void seekBy(double sec) {
         double to = Math.max(0, posSec + sec);
         if (durSec > 0) to = Math.min(durSec - 1, to);
-        if (command("seek", to)) { posSec = to; flash((sec > 0 ? "⏩ " : "⏪ ") + clock(to) + (durSec > 0 ? " / " + clock(durSec) : "")); }
+        if (command("seek", to)) { cortes.salto(); lastAdvance = SystemClock.uptimeMillis(); posSec = to; flash((sec > 0 ? "⏩ " : "⏪ ") + clock(to) + (durSec > 0 ? " / " + clock(durSec) : "")); }
     }
 
     static String clock(double s) {
@@ -503,6 +514,39 @@ public final class EmbedActivity extends Activity {
         }
     };
 
+    // ---------------------------------------------------------------- monitor de calidad y «no parte»
+
+    final Cortes cortes = new Cortes();
+    boolean monitor;
+    TextView vistaMon;
+
+    /** Cada segundo. El video está dentro de otro sitio, que no deja leer los FPS: aquí se miden los cortes. */
+    final Runnable medir = new Runnable() {
+        @Override public void run() {
+            h.postDelayed(this, 1000);
+            if (latin() && lastAdvance > 0) {   // PlayLatin no avisa que carga: se nota porque el tiempo no avanza
+                if (playing && !userPaused && SystemClock.uptimeMillis() - lastAdvance > 2000) cortes.corta(); else cortes.sigue();
+            }
+            boolean ver = monitor && playing && (Build.VERSION.SDK_INT < 24 || !isInPictureInPictureMode());
+            if (!ver) { if (vistaMon != null) vistaMon.setVisibility(View.GONE); return; }
+            if (vistaMon == null) {
+                vistaMon = PlayerActivity.vistaMonitor(EmbedActivity.this);
+                ((FrameLayout.LayoutParams) vistaMon.getLayoutParams()).topMargin = dp(66);   // debajo del título
+                root.addView(vistaMon);
+            }
+            vistaMon.setVisibility(View.VISIBLE);
+            String q = latin() ? null : BingeApi.qualityOfName(serverNow);
+            vistaMon.setText(nombre() + (serverNow == null ? "" : " · " + serverNow) + (q == null ? "" : " (" + q + ")") + "\n" + cortes.texto() + "\nFPS: el sitio no los muestra");
+        }
+    };
+
+    /** Pasaron 25 s y no hay video: se explica y se ofrece la otra fuente, en vez de dejar la pantalla del sitio. */
+    final Runnable noParte = () -> {
+        if (web == null || playing || posSec > 0.5 || userPaused || errorBox.getVisibility() == View.VISIBLE || optsBox.getVisibility() == View.VISIBLE) return;
+        showError(latin() ? "PlayLatin no partió. Suele pasar cuando la tele o la red bloquean anuncios (por ejemplo, con el DNS de AdGuard): el sitio lo detecta y no muestra el video."
+                : "BingeAPI no partió. Puede que el servidor esté lento o no tenga este título.");
+    };
+
     void openOptions() {
         Uri u = Uri.parse(url);
         optsList.removeAllViews();
@@ -519,6 +563,7 @@ public final class EmbedActivity extends Activity {
                 loadHost();
             });
             addOpt("Ver en BingeAPI (4K / HD, más calidad)", () -> switchTo(BINGE, null));
+            optMonitor();
             optsBox.setVisibility(View.VISIBLE);
             optsBox.bringToFront();
             pointer.setVisibility(View.GONE);
@@ -529,6 +574,7 @@ public final class EmbedActivity extends Activity {
         final boolean subs = u.getQueryParameter("sub_lang") != null;
         addOpt("Ver en PlayLatin (audio latino)", () -> switchTo(LATIN, prefLang));
         addOpt((subs ? "✓ " : "") + "Subtítulos en español: " + (subs ? "activado" : "desactivado"), () -> reloadWith(cur, !subs));
+        optMonitor();
         addOpt((BingeApi.HD.equals(cur) ? "✓ " : "") + "HD primero · más fluido", () -> reloadWith(BingeApi.HD, subs));
         addOpt((BingeApi.FOUR_K.equals(cur) ? "✓ " : "") + "4K primero", () -> reloadWith(BingeApi.FOUR_K, subs));
         addOpt((cur.isEmpty() ? "✓ " : "") + "Orden del sitio", () -> reloadWith("", subs));
@@ -549,6 +595,8 @@ public final class EmbedActivity extends Activity {
         lp.setMargins(0, dp(3), 0, dp(3));
         optsList.addView(b, lp);
     }
+
+    void optMonitor() { addOpt((monitor ? "✓ " : "") + "Monitor de cortes: " + (monitor ? "activado" : "apagado"), () -> monitor = !monitor); }
 
     void closeOptions() {
         optsBox.setVisibility(View.GONE);
