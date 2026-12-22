@@ -4,7 +4,20 @@ Reemplazo propio de la app de Pavlok para lo que se usa de verdad: **despertador
 (estilo Rutinas de Samsung). Habla **directo por Bluetooth** con la Pavlok 3, sin internet ni nube.
 Reemplaza a la app oficial (probado sin ella: conecta, lee, escribe alarmas y manda estímulos).
 
-**Versión actual: 1.2 (versionCode 24) — 17/12/2026**, paquete `com.mochi.pavlok` (hasta la 1.1, `com.casita.pavlok`).
+**Versión actual: 1.3 (versionCode 25) — 22/12/2026**, paquete `com.mochi.pavlok` (hasta la 1.1, `com.casita.pavlok`).
+
+## Control por IA (MCP, vía Mochi Puente) — nuevo en 1.3
+Apagado por defecto: **Ajustes › «Permitir que la IA controle esta app»**. Solo Mochi Puente (misma llave `mochi`,
+permiso de firma `com.mochi.pavlok.permission.PUENTE` + revisión del paquete) entra por `content://com.mochi.pavlok.puente`
+(`ProveedorIA.java`). Herramientas MCP (worker `mochi-puente/worker/src/modulos/pavlok.js`):
+- `pavlok_estado`: conectada, batería, pausa, si suena una alarma.
+- `pavlok_alarmas` / `pavlok_reglas`: solo lectura (las reglas sin remitentes ni palabras). Las alarmas se cambian en la app.
+- `pavlok_avisar`: **solo vibrar o pitido**, 5–100 %, 1–5 veces; máximo 1 cada 5 s y 20 por hora. **Nunca zap.**
+- `pavlok_detener`: detiene la alarma que suena (si no suena, no hace nada).
+- `pavlok_pausar_avisos`: pausar sí; reanudar solo si no hay reglas con zap activas (eso lo decide Nacho en la app).
+Sin claves, sin vincular la pulsera, sin cambiar botones ni el zap máximo.
+
+**1.2 (17/12/2026):**
 - **Seguridad de la pulsera:** los zaps ya no quedan «en espera»: si la pulsera no está conectada se descartan (antes se
   guardaban hasta 2 min y salían todos juntos al reconectar, aunque ya hubieras apagado la alarma). Lo demás (vibrar,
   pitido) guarda solo el último aviso y por 10 s. Apagar la alarma o «Pausar avisos» borra lo que estaba en espera.
@@ -97,6 +110,7 @@ adb shell dumpsys deviceidle whitelist +com.mochi.pavlok
 ```
 
 ## Cambios
+- **1.3** (22/12/2026): control por IA vía Mochi Puente (ver arriba), revisado con agentes ECC.
 - **1.0** (14/12/2026): versión final. Pruebas guiadas en el teléfono (alarma detenida con el botón, temporizador por botón, alarma sin teléfono). Botón del medio sin zap. Se quitó el código de pruebas.
 - **0.20** (14/12/2026): pantalla de pruebas guiadas (`Instruccion`); registro de botones y del temporizador.
 - **0.19** (14/12/2026): probado en la pulsera desde Mochi: temporizador (iniciar/pausar/reanudar/detener), cronómetro y botón con temporizador. Arreglos: rueda de horas mostraba vacío; opciones largas se achican en vez de partirse.
