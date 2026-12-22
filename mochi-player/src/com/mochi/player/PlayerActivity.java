@@ -92,6 +92,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             CARD = Ui.SURFACE_HIGH, FOCUS = Ui.INVERSE_SURFACE;
     static final android.animation.TimeInterpolator SPRING = Ui.SPRING, EMPHASIZED = Ui.EMPHASIZED;
     Airi airi;
+    AiriGuia guia;   // qué sabe Airi y cuándo habla
     long airiHold;
     boolean airiBusy, greeted, dlCheered;
     Typeface mono, monoB;
@@ -199,6 +200,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         Ui.init(this);
         mono = Ui.regular; monoB = Ui.medium;
         Media.init(this);
+        guia = new AiriGuia(this);   // antes que las pantallas: la de carga ya pregunta si va Airi
         buildUi();
         if (movil) { Movil.ventana(this); sesion = new Sesion(this); }
         handleIntent(getIntent());
@@ -266,6 +268,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         Checker.cancel(); // que la revisión de señal no siga andando sin nadie mirando
         stopPlayback();
         if (sesion != null) sesion.cerrar();
+        guia.cerrar();
         super.onDestroy();
     }
 
@@ -436,7 +439,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (cine != null) cine.hide();
         if (anime != null) anime.hide();
         hideOverlay();
-        greeted = false; dlCheered = false; airiHold = 0;
+        greeted = false; dlCheered = false; airiHold = 0; sinRed = false;
         if (chPlaying == null && !privateNow) {
             try {
                 JSONObject m0 = meta(u);
@@ -639,7 +642,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         it.add(new Item("No, salir", false, this::atrasVideo));
         sheet("¿Sigues ahí?", it);
     }
-    @Override public void onUserInteraction() { super.onUserInteraction(); seguidos = 0; }
+    @Override public void onUserInteraction() { super.onUserInteraction(); seguidos = 0; if (airi != null && airi.despierta()) guia.desperto(); }
 
     /** Abre otro capítulo del mismo sitio (los que publica la página). */
     void otroCapitulo(int d) {
@@ -827,6 +830,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         h.removeCallbacks(recoverRun);
         if (pf != null) { pf.shutdown(); pf = null; }
         if (player != null) {
+            guia.alTerminar();   // salió en los créditos del último capítulo: Airi lo celebra al volver
             savePosition();
             player.removeListener(this);
             player.release();
@@ -908,12 +912,15 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (st == Player.STATE_BUFFERING && player != null && player.getPlayWhenReady() && player.getCurrentPosition() > 1000) cortes.corta();
         else if (st == Player.STATE_READY || st == Player.STATE_ENDED) cortes.sigue();
         if (st == Player.STATE_READY) {
+            final long desde = live ? 0 : resumePos;
             if (resumePos > 0) {
                 long p = resumePos; resumePos = 0;
                 if (!live && player.isCurrentMediaItemSeekable()) player.seekTo(p);
             }
             if (!recovering) status(null, false);
-            if (!greeted) { greeted = true; airiSay(Airi.WAVE, live ? "¡Estamos en vivo!" : "¡Listo! Que lo disfrutes", 2600); }
+            if (!greeted) { greeted = true; String t = guia.alPartir(desde); airiCharla(Airi.WAVE, t, t.length() > 42 ? 4000 : 2600); }
+            else if (sinRed) airiCharla(Airi.JUMP, AiriSabe.VOLVIO, 1800);
+            sinRed = false;
         } else if (st == Player.STATE_BUFFERING) {
             if (!recovering && !failed) status(null, true);
         } else if (st == Player.STATE_ENDED && dormirAlFinal) {
@@ -924,7 +931,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (live || kind == RTSP) recover("terminó el directo");
             else if (qi + 1 < queue.size() && !saltos.ocultas.contains("sig")) { toast("Siguiente: " + entryTitle(qi + 1)); playIndex(qi + 1); }
             else if (webVideo != null && webVideo.siguiente != null && !saltos.ocultas.contains("sig")) sigueSolo();
-            else { toast("Fin del video"); h.postDelayed(() -> { if (player != null && player.getPlaybackState() == Player.STATE_ENDED) { boolean cat = volverACatalogo; stopPlayback(); if (cat) { volverACatalogo = false; if (movil) Movil.modoVideo(this, false); volverAFicha(); } else showHome(); } }, 2500); }
+            else { String t = guia.alTerminar(); if (t == null || movil) toast(t == null ? "Fin del video" : t.replace('\n', ' ')); else airiCharla(Airi.JUMP, t, 9000); h.postDelayed(() -> { if (player != null && player.getPlaybackState() == Player.STATE_ENDED) { boolean cat = volverACatalogo; stopPlayback(); if (cat) { volverACatalogo = false; if (movil) Movil.modoVideo(this, false); volverAFicha(); } else showHome(); } }, 2500); }
         }
         pantalla();
         refreshButtons();
@@ -1178,6 +1185,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     // ---------------------------------------------------------------- recuperación y vigilante
 
+    private boolean sinRed;   // se cayó el internet: al volver la imagen, Airi avisa
     void recover(String why) {
         cortes.corta();   // se cayó: cuenta como corte hasta que vuelva la imagen
         if (player == null || recovering) return;
@@ -1185,7 +1193,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
         attempts++;
         long delay = Math.min(1000L << Math.min(attempts - 1, 4), 15000);
         Log.i(TAG, "recuperar #" + attempts + " en " + delay + " ms: " + why);
-        status(why + "\nReconectando… (intento " + attempts + ")", true);
+        if (!live && !hayRed()) { sinRed = true; status(AiriSabe.SIN_RED, true); }
+        else status(why + "\nReconectando… (intento " + attempts + ")", true);
         h.removeCallbacks(recoverRun);
         h.postDelayed(recoverRun, delay);
     }
@@ -1258,7 +1267,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 if (System.currentTimeMillis() > hideAt && panel.getVisibility() != View.VISIBLE && player.isPlaying()) hideOverlay();
             }
             if (infoOn) infoView.setText(infoText());
-            if (pf != null && pf.complete && !dlCheered) { dlCheered = true; if (pf.fullActive) airiSay(Airi.JUMP, "¡Ya lo tengo guardado entero!\nAhora no se corta aunque falle el internet.", 4000); }
+            if (pf != null && pf.complete && !dlCheered) { dlCheered = true; if (pf.fullActive) airiCharla(Airi.JUMP, "¡Ya lo tengo guardado entero!\nAhora no se corta aunque falle el internet.", 4000); }
             if (!airiBusy && airi.getVisibility() == View.VISIBLE && System.currentTimeMillis() > airiHold && overlay.getVisibility() != View.VISIBLE) updateAiri();
         }
     };
@@ -1336,7 +1345,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     void togglePlay() {
         if (player == null) return;
         if (failed) { retryNow(); return; }
-        if (!airiBusy) airiSay(player.getPlayWhenReady() ? Airi.WAITING : Airi.WAVE, player.getPlayWhenReady() ? "En pausa. Te espero aquí." : "¡Seguimos!", 2500);
+        if (!airiBusy) airiCharla(player.getPlayWhenReady() ? Airi.WAITING : Airi.WAVE, player.getPlayWhenReady() ? guia.enPausa() : "¡Seguimos!", 2500);
         if (player.getPlaybackState() == Player.STATE_ENDED) player.seekTo(0);
         player.setPlayWhenReady(!player.getPlayWhenReady());
     }
@@ -2224,7 +2233,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                     if (d >= t) {
                         logosRunning = false; logosDone.add(u);
                         if (browser.getVisibility() == View.VISIBLE) chanAdapter.notifyDataSetChanged();
-                        if (!adminBusy()) adminDone("¡Guardé los logotipos de «" + listName(u) + "»!\nAhora aparecen al instante.");
+                        if (!adminBusy() && guia.conversa()) adminDone("¡Guardé los logotipos de «" + listName(u) + "»!\nAhora aparecen al instante.");
                         adminAll();
                     } else adminProgress();
                 });
@@ -2251,7 +2260,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     }
 
     void adminProgress() {
-        if (!adminBusy()) return;
+        if (!adminBusy() || !guia.conversa()) return;
         StringBuilder sb = new StringBuilder();
         if (Checker.running != null) sb.append("Revisando la señal de «").append(listName(Checker.running)).append("»… ").append(chkDone).append("/").append(chkTotal);
         if (logosRunning && logoTotal > 0) { if (sb.length() > 0) sb.append("\n"); sb.append("Guardando logotipos… ").append(logoDone).append("/").append(logoTotal); }
@@ -2281,7 +2290,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         } catch (Exception ignored) { }
         long t = bList != null ? chkOf(bList).time : 0;
         return (chAll.size() - dd) + " canales con señal" + (dd > 0 ? " (escondí " + dd + ")" : "") + "."
-                + (seen > 0 ? "\nYa viste " + seen + "." : "") + (t == 0 ? "" : "\nRevisé la señal " + agoText(t) + ".");
+                + (seen + t == 0 ? "" : "\n" + (seen > 0 ? "Ya viste " + seen : "") + (t == 0 ? "" : (seen > 0 ? " · señal revisada " : "Revisé la señal ") + agoText(t)) + ".");
     }
 
     static String agoText(long t) {
@@ -2293,7 +2302,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     /** Comentario corto de Airi (no interrumpe cuando está contando algo importante). */
     void airiNote(String s) {
-        if (airi == null || s == null || System.currentTimeMillis() < airiQuiet) return;
+        if (airi == null || s == null || movil || !guia.conversa() || System.currentTimeMillis() < airiQuiet) return;
         airi.note(s);   // espera a que el foco se quede quieto
     }
 
@@ -2543,6 +2552,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     // ---------------------------------------------------------------- teclas
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        if (e.getAction() == KeyEvent.ACTION_DOWN && airi.despierta()) guia.desperto();   // aquí: varias teclas no llegan a onUserInteraction
         if (e.getAction() == KeyEvent.ACTION_UP && e.getKeyCode() >= KeyEvent.KEYCODE_DPAD_UP && e.getKeyCode() <= KeyEvent.KEYCODE_DPAD_RIGHT) {
             h.removeCallbacks(airiTrack); h.postDelayed(airiTrack, 220);
         }
@@ -2771,6 +2781,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         int av = Avisos.cuantas(this);
         if (av > 0) it.add(new Item("Avisos de capítulos nuevos: " + av + (av == 1 ? " serie" : " series"), false, this::ajustesAvisos));
         it.add(new Item("Monitor de FPS y cortes: " + (mon ? "activado" : "apagado"), mon, () -> { prefs.edit().putBoolean("monitor", !mon).apply(); h.post(fpsTick); }));
+        it.add(new Item(guia.resumenAjuste(), false, () -> guia.menu(false)));
         it.add(new Item("Borrar la caché de videos (" + size(Media.used()) + ")", false, () -> { Media.clear(); toast("Caché borrada"); }));
         sheet("Ajustes", it);
     }
@@ -2819,6 +2830,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         final boolean mon = prefs.getBoolean("monitor", false);
         it.add(new Item("Monitor de FPS y cortes", mon, () -> { prefs.edit().putBoolean("monitor", !mon).apply(); h.post(fpsTick); closePanel(); }));
         if (webVideo != null) it.add(new Item("Ver en el navegador de Mochi", false, this::alNavegador));
+        it.add(new Item(guia.resumenAjuste(), false, () -> guia.menu(true)));
         showPanel("Más", it);
     }
 
@@ -3021,6 +3033,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
         root.addView(toast, tp);
 
         airi = new Airi(this, mono);
+        if (guia.modo() == AiriGuia.SIN) airi.soloGlobo(true);
+        else if (!movil) airi.cargar(guia.look());   // en el celular va chica (AiriMini) y no lee la hoja entera
         // Airi mira lo seleccionado y se aparta si lo tapa (después de que la lista termina de desplazarse)
         root.getViewTreeObserver().addOnGlobalFocusChangeListener((o, n) -> {
             h.removeCallbacks(airiTrack); h.postDelayed(airiTrack, 180);
@@ -3028,7 +3042,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (n != null && homeRows != null && inside(n, homeRows)) lastHomeFocus = n;
         });
         airi.setVisibility(View.INVISIBLE);
-        airi.ideas = this::airiTip;
+        airi.ideas = guia::idea;
         root.addView(airi, new FrameLayout.LayoutParams(-1, -1));
 
         // Miniaturas: un segundo reproductor mudo dibuja aquí y se le saca una foto
@@ -3327,7 +3341,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         revealNext = true;
         if (backdrop != null) backdrop.show(i == 0 && heroNow() != null ? heroArt(heroNow()) : null, Images.BACKDROP);
         fillHome(false);
-        if (!animate) { airi.placeAt(tabX(i)); return; }
+        if (!animate || !guia.conversa()) { airi.placeAt(tabX(i)); return; }
         airi.moveTo(tabX(i));
         airi.play(Airi.WORK, false, Airi.IDLE);
         airi.say(i == 0 ? "A ver qué tenemos hoy…" : i == 1 ? "Voy por tus canales…" : "Busco lo que estabas viendo…", 0);
@@ -3336,7 +3350,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         updateAiri();
         final int want = i;
         h.removeCallbacks(tabReport);
-        tabReport = () -> { if (tab == want && home.getVisibility() == View.VISIBLE && !isSheetOpen()) { if (adminBusy()) { airiQuiet = 0; adminProgress(); } else airiSay(Airi.JUMP, tabSummary(want), 6000); } };
+        tabReport = () -> { if (tab == want && home.getVisibility() == View.VISIBLE && !isSheetOpen()) { if (adminBusy()) { airiQuiet = 0; adminProgress(); } else airiCharla(Airi.JUMP, tabSummary(want), 6000); } };
         h.postDelayed(tabReport, 950);
     }
 
@@ -3897,6 +3911,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         final List<JSONObject> vids = FuenteWeb.porSerie(recentsOf("recents")), chrec = recentsOf("chrecents");
         final List<String> lists = listUrls();
         final List<Iptv.Ch> favs = colList(FAV, null);
+        guia.favoritos = favs.size();
         final List<Iptv.Ch> recCh = new ArrayList<>();
         for (JSONObject o : chrec) {
             Map<String, Iptv.Ch> ix = listIndex.get(o.optString("l"));
@@ -3947,6 +3962,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 }
                 action(row, "⚙", "Opciones", "señal, nombre, borrar", () -> listSheet(u), null, "Revisar señal, actualizar,\nrenombrar o borrar la lista");
             }
+            if (movil && lists.isEmpty() && guia.modo() != AiriGuia.SIN) homeRows.addView(guia.fila("Todavía no tienes listas de canales.\nAñade una y yo la ordeno.", Airi.WAITING), new LinearLayout.LayoutParams(-1, -2));
             LinearLayout row = section(lists.isEmpty() ? "Empieza aquí" : "Más listas", null);
             action(row, "＋", "Añadir lista", "enlace .m3u", () -> ask("Añadir lista IPTV", "Pega el enlace de la lista (.m3u). Puedes tener varias.", "https://…", true, u -> open(u, null, new LinkedHashMap<>(), "auto", 0, null)),
                     null, "Puedes tener varias listas:\nChile, internacional, deportes…");
@@ -3958,7 +3974,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
                     LinearLayout row2 = section("Historial", "lo que viste antes");
                     for (int i = 6; i < vids.size() && i < 30; i++) videoCard(row2, vids.get(i));
                 }
-            } else {
+            } else if (movil && guia.modo() != AiriGuia.SIN) homeRows.addView(guia.fila("Todavía no has visto nada.\nAbre un video y aquí queda dónde vas.", Airi.WAITING), new LinearLayout.LayoutParams(-1, -2));
+            else {
                 TextView e = label("Todavía no has visto ningún video.\nAbre un enlace y aquí quedará con su miniatura, su nombre y dónde te quedaste.", 14, SUB);
                 e.setPadding(dp(4), dp(10), 0, dp(10));
                 homeRows.addView(e);
@@ -4002,8 +4019,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         adminAll();
         if (focus && !homeGreeted) {
             homeGreeted = true;
-            if (adminBusy()) adminProgress(); else airiSay(Airi.WAVE, "¡Hola! " + tabSummary(tab), 6500);
-            airiHold = Long.MAX_VALUE / 2;
+            guia.llegar();
         }
     }
 
@@ -4076,6 +4092,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         }
 
         LinearLayout row;
+        if (movil) guia.ponerTira(homeRows);
 
         // 2. Seguir viendo: en el celular, lo primero que se busca (en la tele está en Videos)
         if (movil && vids.size() > 1) {
@@ -4147,6 +4164,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         // 6. Actualizar (buscar está en la barra lateral; abrir enlaces, seguir viendo y canales, en Videos e IPTV)
         row = section("Más", null);
         action(row, "↻", "Actualizar", "cartelera y estrenos", () -> { toast("Actualizando…"); feed.refresh(true, onFeed); }, null, "Vuelvo a leer Muvix y TMDB");
+        action(row, "💜", "Airi", guia.modo() == AiriGuia.SIN ? "apagada" : "cuánto habla y look", () -> guia.menu(false), null, "Elige cuánto hablo\ny de qué color ando 💜");
     }
 
     /** Celular: lo último que veías, a todo el ancho y con un toque para seguir. */
@@ -4362,53 +4380,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
         airi.setFocus(new android.graphics.RectF(l, t, l + n.getWidth() * n.getScaleX(), t + n.getHeight() * n.getScaleY()));
     };
 
-    final java.util.Random tipRnd = new java.util.Random();
-    String lastTip;
-
-    /** Algo útil que Airi puede contar cuando está libre, según la pantalla que se ve (null: nada que decir). */
-    String airiTip() {
-        if (isSheetOpen()) return null;
-        List<String> t = new ArrayList<>();
-        if (cine != null && cine.isOpen()) {
-            t.add("Elige un horario y te muestro\nel QR para comprar 🎟");
-            t.add("Las salas Aera tienen\nsonido Dolby Atmos 🔊");
-        } else if (catalog != null && catalog.isOpen()) {
-            t.add("También puedes buscar por ID:\ntt0903747 2 5 abre T2 E5 🔎");
-            t.add("En Ajustes eliges subtítulos\ny servidor 💬");
-        } else if (browser.getVisibility() == View.VISIBLE) {
-            t.add("Mantén OK sobre un canal:\nfavorito o a un grupo tuyo ★");
-            t.add("Con CH+ y CH− cambias de canal\nsin volver aquí 📺");
-        } else if (home.getVisibility() == View.VISIBLE) {
-            if (tab == 0) {
-                Muvix.Home mh = feed == null ? null : feed.muvix;
-                if (mh != null) {
-                    for (MuvixParse.Movie m : feed.nowMovies) {
-                        if (m.presale) t.add("«" + m.title + "»\nya está en preventa en Muvix 🎟");
-                        String sum = feed.summary(m);
-                        if (sum != null && sum.startsWith("Hoy")) t.add("«" + m.title + "»\n" + sum + " 🍿");
-                    }
-                    for (int i = 0; i < feed.soonMovies.size() && i < 4; i++) { MuvixParse.Movie m = feed.soonMovies.get(i); t.add("El " + Muvix.shortDate(m.date) + " se estrena\n«" + m.title + "» 🎬"); }
-                }
-                List<Catalog.Title> tr = feed == null ? new ArrayList<>() : feed.list("trend");
-                if (!tr.isEmpty()) t.add("Lo más visto de la semana:\n«" + tr.get(0).name + "» 🔥");
-            } else if (tab == 1) {
-                int favs = colList(FAV, null).size();
-                t.add(favs == 0 ? "Mantén OK sobre un canal\npara dejarlo en favoritos ★" : "Tienes " + favs + (favs == 1 ? " canal favorito" : " canales favoritos") + " ★");
-                t.add("En Opciones de una lista\npuedo revisar qué canales tienen señal 🩺");
-            } else {
-                int half = 0;
-                for (JSONObject o : recentsOf("recents")) if (o.optLong("p", 0) > 0) half++;
-                if (half > 0) t.add("Tienes " + half + (half == 1 ? " video a medias" : " videos a medias") + ".\nOK y sigues donde quedaste ▶");
-                t.add("Pega un enlace m3u8 o mp4\ny lo abro al tiro 🔗");
-            }
-        }
-        if (t.isEmpty()) return null;
-        String pick = t.get(tipRnd.nextInt(t.size()));
-        if (pick.equals(lastTip) && t.size() > 1) pick = t.get((t.indexOf(pick) + 1) % t.size());
-        lastTip = pick;
-        return pick;
-    }
-
     /**
      * En una fila horizontal (carátulas, botones, pestañas), ← y → recorren solo esa fila y se detienen en las
      * puntas: con la tecla mantenida ya no se escapa el foco a otra fila ni a las pestañas.
@@ -4451,16 +4422,18 @@ public class PlayerActivity extends Activity implements Player.Listener {
         }
         if (t == 2) {
             if (vids.isEmpty()) return "Aquí guardo lo que vas viendo:\nminiatura, nombre y dónde quedaste.";
+            String sabe = guia.resumenVideos();
+            if (sabe != null) return sabe;
             JSONObject o = vids.get(0);
             long p = o.optLong("p", 0);
-            return (vids.size() == 1 ? "1 video" : vids.size() + " videos") + " en tu historial.\nLo último: «" + videoName(o.optString("u"), o.optString("t", "")) + "»" + (p > 0 ? " (" + time(p) + ")" : "");
+            return (vids.size() == 1 ? "1 video" : vids.size() + " videos") + " en tu historial.\n" + AiriSabe.con("Lo último: ", videoName(o.optString("u"), o.optString("t", "")), p > 0 ? " (" + time(p) + ")" : "");
         }
         Muvix.Home mh = feed == null ? null : feed.muvix;
         if (mh != null && !mh.now.isEmpty()) {
             int pre = 0;
             for (MuvixParse.Film f : mh.now) if (f.presale) pre++;
-            return "En Muvix Talca hay " + mh.now.size() + (mh.now.size() == 1 ? " película" : " películas")
-                    + (pre > 0 ? ",\n" + pre + " en preventa." : ".") + (mh.soon.isEmpty() ? "" : "\n" + mh.soon.size() + " estrenos en camino.");
+            String mas = pre > 0 && !mh.soon.isEmpty() ? pre + " en preventa y " + mh.soon.size() + " por estrenar 🎬" : pre > 0 ? pre + " en preventa 🎟" : mh.soon.isEmpty() ? "" : mh.soon.size() + (mh.soon.size() == 1 ? " estreno" : " estrenos") + " en camino 🎬";
+            return "En Muvix Talca hay " + mh.now.size() + (mh.now.size() == 1 ? " película" : " películas") + (mas.isEmpty() ? "." : ",\n" + mas);
         }
         int half = 0;
         for (JSONObject o : vids) if (o.optLong("p", 0) > 0) half++;
@@ -4548,6 +4521,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
         updateAiri();
     }
 
+    /** Lo que Airi dice por conversar (saludos, resúmenes, «En pausa»): callada o sin Airi, no sale. */
+    void airiCharla(int anim, String text, long ms) { if (text != null && guia.conversa()) airiSay(anim, text, ms); }
+
     /** Airi aparece con el menú, en la portada o cuando tiene algo que decir; si no, deja ver el video. */
     void updateAiri() {
         if (airi == null) return;
@@ -4581,6 +4557,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (focusPlay) bFirst.requestFocus();
         bump();
         updateAiri();
+        guia.alAbrirControles();
     }
 
     /** Muestra los controles un momento sin robar el foco (teclas multimedia). */

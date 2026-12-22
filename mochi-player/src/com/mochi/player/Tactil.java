@@ -164,6 +164,9 @@ final class Tactil {
         carga.addView(velo, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout cx = new LinearLayout(a); cx.setOrientation(LinearLayout.VERTICAL);
         cx.setPadding(a.dp(24), 0, a.dp(24), a.dp(30));
+        airi = new AiriMini(a, Airi.WAITING, 0);   // dentro de la columna, sobre el nombre: no tapa nada
+        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(a.dp(60), a.dp(92)); al.bottomMargin = a.dp(6);
+        cx.addView(airi, al); verAiri(a.guia.modo() != AiriGuia.SIN);
         cargaTitulo = Ui.title(a, "", 24); cargaTitulo.setMaxLines(2); cargaTitulo.setEllipsize(TextUtils.TruncateAt.END);
         cx.addView(cargaTitulo);
         cargaTexto = Ui.label(a, "", 14, 0xCCFFFFFF); cargaTexto.setPadding(0, a.dp(10), 0, a.dp(14));
@@ -345,6 +348,7 @@ final class Tactil {
             abrirCarga();
             cargaTexto.setText(msg != null ? msg.replace("OK para reintentar · Atrás para salir", "Toca para reintentar") : a.resumePos > 0 ? "Siguiendo desde " + PlayerActivity.time(a.resumePos) : "Cargando…");
             cargaRueda.setVisibility(spin ? View.VISIBLE : View.INVISIBLE);
+            airi.gesto(spin ? Airi.WAITING : Airi.FAILED);
             if (spin) a.h.postDelayed(tarda, Math.max(500, 9000 - (SystemClock.uptimeMillis() - cargaDesde)));
         } else a.h.postDelayed(ruedaTarde, 500);
     }
@@ -364,6 +368,8 @@ final class Tactil {
         if (a.arte != null) Images.into(arte, a.arte, Images.BACKDROP);
     }
     void imagenCarga(String u) { if (cargando) Images.into(arte, u, Images.BACKDROP); }
+    private final AiriMini airi;
+    void verAiri(boolean si) { airi.setVisibility(si ? View.VISIBLE : View.GONE); }
     void tituloCarga(String t) { cargaTitulo.setText(t); }
     private void cerrarCarga() {
         if (!cargando) return;
