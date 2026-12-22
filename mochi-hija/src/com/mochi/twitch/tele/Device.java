@@ -465,6 +465,10 @@ final class Device {
     static final String PLAYER = "com.mochi.player";
     /** Primera versión de Mochi Player que entiende los videos de redes (5.6). */
     static final int PLAYER_REDES = 40;
+    /** Un canal de Twitch en un enlace; no clips, videos guardados ni otras páginas. */
+    static final java.util.regex.Pattern TWITCH_CANAL = java.util.regex.Pattern.compile("(?i)^https?://(?!clips\\.)(?:[a-z-]+\\.)?twitch\\.tv/"
+            + "(?!(?:videos|directory|clip|team|downloads)(?:[/?#]|$))([a-z0-9_]{1,25})(?!/(?:clip|video|v)/)(?:[/?#]|$)");
+
     /** 3.11: redes cuyos videos se ven en Mochi Player. Es también lo ÚNICO sin app propia que puede mandar la IA. */
     static final String[] REDES = {"facebook.com", "fb.watch", "tiktok.com", "instagram.com", "instagr.am",
             "x.com", "twitter.com", "vimeo.com", "dailymotion.com", "dai.ly", "streamable.com"};

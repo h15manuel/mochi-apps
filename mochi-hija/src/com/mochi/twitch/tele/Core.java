@@ -14,7 +14,7 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "3.11.0";
+    static final String VERSION = "3.11.1";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
     static final int PROTO = 21;
     final Store store;
@@ -1507,12 +1507,13 @@ final class Core {
                     for (String c : Device.candidates(app)) faltan.append(faltan.length() == 0 ? "" : " ni ").append(Device.appName(c));
                     throw new IllegalArgumentException("Ninguna app de la tele abre ese enlace (no está " + faltan + ")");
                 }
-                pauseForManualUse();
-                if (app.equals(Device.TWITCH)) {
-                    java.util.regex.Matcher m = java.util.regex.Pattern.compile("twitch\\.tv/([A-Za-z0-9_]{1,25})").matcher(url);
-                    if (!m.find()) throw new IllegalArgumentException("No encontré el canal en ese enlace de Twitch");
+                if (app.equals(Device.TWITCH)) {   // 3.11.1: un clip o un video guardado ya no se toma como nombre de canal
+                    java.util.regex.Matcher m = Device.TWITCH_CANAL.matcher(url);
+                    if (!m.find()) throw new IllegalArgumentException("De Twitch la tele solo abre canales, todavía no clips ni videos guardados");
+                    pauseForManualUse();
                     return action("open", new JSONObject().put("channel", m.group(1)));
                 }
+                pauseForManualUse();
                 peers.clearMine();
                 pool.execute(() -> {
                     String err;

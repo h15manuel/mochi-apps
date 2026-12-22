@@ -1,5 +1,7 @@
 # Mochi Hija 2.7 — una sola app para el Chromecast y la TV-Box de la pieza
 
+> **3.11.1 (versionCode 58), 22/12/2026:** los clips y videos guardados de Twitch ya no abren un canal equivocado: avisa que solo abre canales.
+>
 > **3.11.0 (versionCode 57, proto 21), 22/12/2026: compartir videos de redes a la tele** (pedido de Nacho).
 > - `open_url`: Facebook, TikTok, Instagram, X, Vimeo, Dailymotion, `.m3u8`, videos sueltos y otras webs se abren en **Mochi Player**
 >   (antes: «Ese enlace no es de YouTube…»). YouTube, Pluto, Twitch, Kick y Telegram siguen en sus apps.
