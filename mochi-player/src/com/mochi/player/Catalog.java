@@ -133,7 +133,7 @@ final class Catalog {
         @Override public String name() { return "búsqueda por ID (sin TMDB)"; }
         @Override public List<Title> search(String q) throws CatalogException {
             String[] id = parseId(q);
-            if (id == null) throw new CatalogException("Sin clave de TMDB solo puedo buscar por ID.\nEscribe un ID de IMDb (tt0903747) o de TMDB (1396).\nPara series puedes sumar temporada y episodio: «tt0903747 2 5».");
+            if (id == null) throw new CatalogException("Aquí se busca por ID.\nEscribe un ID de IMDb (tt0903747) o de TMDB (1396).\nPara series puedes sumar temporada y episodio: «tt0903747 2 5».");
             List<Title> out = new ArrayList<>();
             String src = id[1].equals("imdb") ? "IMDb " : "TMDB ";
             out.add(new Title(id[0], id[1], src + id[0], 0, Kind.MOVIE, null, "Película con el ID " + src + id[0] + ".", true));
@@ -328,7 +328,7 @@ final class Catalog {
                 c.setRequestProperty("Accept", "application/json");
                 if (bearer()) c.setRequestProperty("Authorization", "Bearer " + key);
                 int code = c.getResponseCode();
-                if (code == 401) throw new CatalogException("TMDB rechazó la clave. Revisa la clave cargada en Ajustes.");
+                if (code == 401) throw new CatalogException("TMDB no aceptó la consulta (401). Prueba más tarde.");
                 if (code == 404) throw new CatalogException("TMDB no tiene ese título.");
                 if (code == 429) throw new CatalogException("TMDB pide esperar un poco (demasiadas consultas).");
                 if (code >= 400) throw new CatalogException("TMDB respondió con error " + code + ".");

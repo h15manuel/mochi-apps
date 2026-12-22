@@ -543,8 +543,8 @@ final class CatalogScreen {
 
     private void showIdle() {
         if (!manual()) state("🎬", "Escribe el título de una película o serie y pulsa Enter.\nTambién acepta IDs de IMDb (tt…) o TMDB.", false);
-        else state("🔑", "Sin clave de TMDB solo se busca por ID.\nEscribe un ID de IMDb (tt0903747) o de TMDB (1396) y pulsa Enter.\n"
-                + "Para series puedes sumar temporada y episodio: «tt0903747 2 5».\nCarga la clave en Ajustes para buscar por título.", false);
+        else state("🎬", "Búsqueda por ID.\nEscribe un ID de IMDb (tt0903747) o de TMDB (1396) y pulsa Enter.\n"
+                + "Para series puedes sumar temporada y episodio: «tt0903747 2 5».", false);
     }
 
     private void state(String icon, String text, boolean canRetry) {
@@ -590,7 +590,7 @@ final class CatalogScreen {
                     if (man) state("🔑", ex.getMessage(), false);
                     else state("⚠", "No se pudo completar la búsqueda.\n" + ex.getMessage(), true);
                     (man ? search : retry).requestFocus();
-                    a.airiSay(Airi.FAILED, man ? "Necesito un ID o la clave de TMDB." : "Algo falló al buscar…", 4000);
+                    a.airiSay(Airi.FAILED, man ? "Necesito un ID de IMDb o TMDB." : "Algo falló al buscar…", 4000);
                     return;
                 }
                 results.clear();
@@ -836,7 +836,7 @@ final class CatalogScreen {
 
     private void setServer(String s) { a.prefs.edit().putString("emb_server", s).putBoolean("emb_srv_user", true).apply(); refreshOpts(); }
 
-    /** Ajustes: subtítulos, servidor y la clave de TMDB (guardada cifrada en la tele, nunca en el APK). */
+    /** Ajustes: fuente, audio, subtítulos y servidor. La clave de TMDB viene al compilar; aquí solo se borra una propia, si hay. */
     private void settings() {
         final boolean hasKey = Secrets.has(a, Secrets.TMDB);
         List<PlayerActivity.Item> it = new ArrayList<>();
@@ -844,13 +844,13 @@ final class CatalogScreen {
         it.add(new PlayerActivity.Item("🗣  PlayLatin · audio: " + PlayLatin.langName(lang()), false, this::pickLang));
         it.add(new PlayerActivity.Item("💬  BingeAPI · subtítulos en español: " + (subsOn() ? "activado" : "desactivado"), subsOn(), this::toggleSubs));
         it.add(new PlayerActivity.Item("🖥  BingeAPI · " + serverText(), false, this::pickServer));
-        it.add(new PlayerActivity.Item("🔑  " + (hasKey ? "Cambiar la clave de TMDB" : "Cargar la clave de TMDB"), hasKey, () ->
-                a.ask("Clave de TMDB", "API Key (v3) o token de lectura (v4). Se guarda cifrada solo en esta tele.", "Pega o escribe la clave", false, v -> {
-                    boolean ok = Secrets.put(a, Secrets.TMDB, v.replaceAll("\\s", ""));
-                    a.toast(ok ? "Clave de TMDB guardada" : "No se pudo guardar la clave");
-                    if (ok) reload();
-                })));
-        if (hasKey) it.add(new PlayerActivity.Item("🗑  Borrar la clave de TMDB", false, () -> { Secrets.put(a, Secrets.TMDB, ""); a.toast("Clave de TMDB borrada"); reload(); }));
+        final String ex = a.prefs.getString("extraer", "auto");
+        it.add(new PlayerActivity.Item("🎞  Páginas web · video en Mochi Player: " + ("si".equals(ex) ? "siempre" : "no".equals(ex) ? "nunca" : "según la red"), false, () -> {
+            String n = "auto".equals(ex) ? "si" : "si".equals(ex) ? "no" : "auto";
+            a.prefs.edit().putString("extraer", n).apply();
+            a.toast("si".equals(n) ? "Siempre: saca el video de la página" : "no".equals(n) ? "Nunca: se ve en el navegador de Mochi" : "Según la red: no lo saca con datos medidos");
+        }));
+        if (hasKey) it.add(new PlayerActivity.Item("🗑  Borrar la clave propia de esta tele (usar la incluida)", false, () -> { Secrets.put(a, Secrets.TMDB, ""); a.toast("Clave de TMDB borrada"); reload(); }));
         a.sheet("Ajustes de Películas y series", it);
     }
 

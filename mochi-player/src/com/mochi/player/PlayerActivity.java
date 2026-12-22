@@ -646,17 +646,25 @@ public class PlayerActivity extends Activity implements Player.Listener {
         recover(describe(e));
     }
 
+    /** 4.5: ¿sacar el video de las páginas para verlo en este reproductor? «auto»: sí, salvo en una red de uso medido. */
+    boolean extraerOn() {
+        String m = prefs.getString("extraer", "auto");
+        if (!"auto".equals(m)) return "si".equals(m);
+        try { return !((android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).isActiveNetworkMetered(); }
+        catch (Exception e) { return true; }
+    }
+
     void abrirEnNavegador(boolean pagina) {
         final String u0 = url, t0 = title;
         stopPlayback(false); showHome();
-        startActivity(new Intent(this, WebVideoActivity.class).putExtra("url", u0).putExtra("title", t0).putExtra("pagina", pagina));
+        startActivity(new Intent(this, WebVideoActivity.class).putExtra("url", u0).putExtra("title", t0).putExtra("pagina", pagina).putExtra("extraer", extraerOn()));
     }
 
     /** Abre una página en el navegador de Mochi. sinNativo: no volver a probar el reproductor nativo (ya falló con Cloudflare). */
     void abrirPagina(String pag, String t0, boolean sinNativo) {
         stopPlayback(false); showHome();
         startActivity(new Intent(this, WebVideoActivity.class).putExtra("url", pag).putExtra("title", t0)
-                .putExtra("pagina", true).putExtra("sin_nativo", sinNativo));
+                .putExtra("pagina", true).putExtra("sin_nativo", sinNativo).putExtra("extraer", extraerOn()));
     }
 
     static boolean esCloudflare(PlaybackException e) {
@@ -3341,10 +3349,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         }
 
         // 5. TMDB
-        if (!feed.hasTmdb()) {
-            row = section("Películas y series", "carga tu clave de TMDB para ver estrenos y tendencias");
-            action(row, "🔑", "Clave de TMDB", "Películas y series → Ajustes", () -> catalog.open(false), null, "Con la clave de TMDB te muestro\nestrenos y tendencias");
-        } else {
+        if (feed.hasTmdb()) {
             tmdbRow("Tendencias de la semana", "películas y series", feed.list("trend"), true, false);
             tmdbRow("En cines de Chile", "según TMDB", feed.list("now"), false, false);
             tmdbRow("Próximos estrenos en Chile", "fecha de estreno", feed.list("soon"), false, true);

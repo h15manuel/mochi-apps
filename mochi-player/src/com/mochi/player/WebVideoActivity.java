@@ -12,8 +12,6 @@ import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
-import android.os.SystemClock;
-import android.view.MotionEvent;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -32,7 +30,23 @@ import org.json.JSONObject;
 public class WebVideoActivity extends Activity {
     private WebView web;
     private String video, host, titulo;
-    private boolean enVideo, pagina, sinNativo, yaProbado;
+    private boolean enVideo, pagina, sinNativo;
+    private volatile boolean yaProbado;   // se lee y escribe fuera del hilo principal (shouldInterceptRequest)
+    private boolean extraer = true;    // 4.5: ¿intentar sacar el stream de la página para el reproductor nativo? (apagable)
+    private boolean videoAlcanzable;   // en modo página: ¿hay un <video> del mismo origen que puedo controlar por JS?
+    // 4.5: puntero (como en EmbedActivity) y «modo control»; mantener OK cambia entre los dos
+    private android.widget.FrameLayout raiz;
+    private EmbedActivity.Pointer puntero;
+    private float px, py;
+    private boolean modoPuntero = true, eligio, okLargo;
+    private final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+    // 4.5: el reproductor de AnimeAV1 (JW Player, en un iframe de zilla) se maneja con el teclado: TAB le da el foco,
+    // ESPACIO parte o pausa y las flechas adelantan o atrasan. Un toque no sirve: lo recibe una capa de publicidad.
+    private boolean teclado, conFoco, partio, okBajo;
+    private View tapa;                 // «Cargando el capítulo…», hasta que el video parte
+    private final Runnable partir = () -> { if (!partio) { partio = true; alternar(); } h.postDelayed(this::quitarTapa, 3000); };
+    private final Runnable cansado = () -> { if (tapa != null) { quitarTapa(); aviso("Si no parte solo, presiona OK"); } };
+    private final Runnable okSostenido = () -> { okLargo = true; eligio = true; ponerModo(!modoPuntero); };
     private View pantallaCompleta;
     private WebChromeClient.CustomViewCallback salirCompleta;
 
@@ -43,11 +57,13 @@ public class WebVideoActivity extends Activity {
         titulo = getIntent().getStringExtra("title");
         pagina = getIntent().getBooleanExtra("pagina", false);   // la página del capítulo, con su propio reproductor
         sinNativo = getIntent().getBooleanExtra("sin_nativo", false);   // ya se probó el reproductor nativo y falló con Cloudflare: quedarse en el navegador
+        extraer = getIntent().getBooleanExtra("extraer", true);   // 4.5: el interruptor de «extraer el video de la página» (lo decide el reproductor)
         Uri u = video == null ? null : Uri.parse(video);
         if (u == null || !"https".equals(u.getScheme()) || u.getHost() == null || u.getUserInfo() != null) { finish(); return; }
         host = u.getHost().toLowerCase(java.util.Locale.ROOT);
 
         web = new WebView(this);
+        if (android.os.Build.VERSION.SDK_INT >= 26) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         web.setBackgroundColor(Color.BLACK);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -74,12 +90,23 @@ public class WebVideoActivity extends Activity {
                 String h = x.getHost();
                 if (h != null && esPublicidad(h.toLowerCase(java.util.Locale.ROOT)))
                     return new WebResourceResponse("text/plain", "utf-8", new java.io.ByteArrayInputStream(new byte[0]));
-                // 4.4: en modo página, si veo el stream real que carga el reproductor del sitio, lo mando a NUESTRO reproductor
-                if (pagina && !sinNativo && !yaProbado && esStream(x)) olfateado(x, r.getRequestHeaders());
+                if (pagina && h != null && esReproductorConTeclado(h.toLowerCase(java.util.Locale.ROOT))) {
+                    String ruta = x.getPath() == null ? "" : x.getPath();
+                    final boolean nuevo = ruta.startsWith("/play/"), video = ruta.startsWith("/segs/");   // reproductor de otro capítulo / trozos del video
+                    runOnUiThread(() -> pidioReproductor(nuevo, video));
+                }
+                // 4.5: en modo página, si veo el stream real que carga el reproductor del sitio, lo mando a NUESTRO reproductor.
+                // Pero NO en sitios que protegen los segmentos con Cloudflare (p. ej. AnimeAV1): ahí el nativo da 403 y solo
+                // provoca rebotes; mejor quedarse en el navegador. Se puede apagar del todo con el interruptor «extraer».
+                if (pagina && extraer && !soloNavegador(host) && !sinNativo && !yaProbado && esStream(x)) olfateado(x, r.getRequestHeaders());
                 return null;
             }
             @Override public void onPageFinished(WebView v, String url) {
-                if (pagina) { agrandarReproductor(); return; }
+                if (pagina) {
+                    String tp = v.getTitle() == null ? "" : v.getTitle().toLowerCase(java.util.Locale.ROOT);
+                    if (tp.contains("just a moment") || tp.contains("un momento") || tp.contains("attention")) { quitarTapa(); return; }   // la casilla la marca la persona, con el puntero
+                    agrandarReproductor(); return;
+                }
                 if (enVideo) return;
                 String t = v.getTitle() == null ? "" : v.getTitle().toLowerCase(java.util.Locale.ROOT);
                 // mientras Cloudflare revisa ("Just a moment…", "Attention Required") se espera; si pide casilla, se marca con el control
@@ -100,14 +127,31 @@ public class WebVideoActivity extends Activity {
             @Override public void onShowCustomView(View view, CustomViewCallback cb) {
                 if (pantallaCompleta != null) { cb.onCustomViewHidden(); return; }
                 pantallaCompleta = view; salirCompleta = cb;
-                setContentView(view);
+                raiz.addView(view, 1, new android.widget.FrameLayout.LayoutParams(-1, -1));   // encima de la página, debajo del puntero
                 view.setFocusableInTouchMode(true); view.requestFocus();
             }
             @Override public void onHideCustomView() { salirDeCompleta(); }
+            // Canal de vuelta del controlador (sin puente JavaScript): la página avisa si hay un <video> alcanzable.
+            @Override public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
+                String t = m == null ? null : m.message();
+                if (t != null && t.startsWith("MOCHIVID:")) {
+                    videoAlcanzable = t.startsWith("MOCHIVID:1");
+                    if (pagina && modoPuntero && !eligio && t.endsWith(" listo")) { modoPuntero = false; puntero.setVisibility(View.GONE); }   // ya está el reproductor
+                }
+                return true;
+            }
         });
-        setContentView(web);
+        raiz = new android.widget.FrameLayout(this);
+        raiz.setBackgroundColor(Color.BLACK);
+        raiz.addView(web, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        puntero = new EmbedActivity.Pointer(this);
+        raiz.addView(puntero, new android.widget.FrameLayout.LayoutParams(dp(26), dp(26)));
+        puntero.setVisibility(pagina ? View.VISIBLE : View.GONE);
+        if (pagina) ponerTapa();
+        setContentView(raiz);
+        raiz.post(() -> { px = raiz.getWidth() / 2f; py = raiz.getHeight() / 2f; moverPuntero(0, 0, 0); });
         web.requestFocus(View.FOCUS_DOWN);
-        aviso(pagina ? "Abriendo la página en el navegador de Mochi (Atrás para salir)…" : "Abriendo en el navegador de Mochi…");
+        if (!pagina) aviso("Abriendo en el navegador de Mochi…");
         if (pagina) web.loadUrl(video);   // la página tal cual, como en Chrome
         else web.loadUrl("https://" + host + "/");   // primero el sitio: Cloudflare revisa al navegador
     }
@@ -138,6 +182,17 @@ public class WebVideoActivity extends Activity {
     };
     static boolean esPublicidad(String h) {
         for (String d : PUBLICIDAD) if (h.equals(d) || h.endsWith("." + d)) return true;
+        return false;
+    }
+
+    /**
+     * Sitios que protegen los segmentos del video con Cloudflare: el reproductor nativo siempre recibe 403, así que no se
+     * intenta extraer el stream (evita rebotes) y se ve directo en el navegador de Mochi, que sí pasa la revisión.
+     */
+    static final String[] SOLO_NAVEGADOR = { "animeav1.com", "zilla-networks.com" };
+    static boolean soloNavegador(String h) {
+        if (h == null) return false;
+        for (String d : SOLO_NAVEGADOR) if (h.equals(d) || h.endsWith("." + d)) return true;
         return false;
     }
 
@@ -186,52 +241,174 @@ public class WebVideoActivity extends Activity {
     private void agrandarReproductor() {
         if (web == null) return;
         String js = "(function(){if(window.__mochiFull)return;window.__mochiFull=1;"
-            + "function f(){var b=null,m=40000;"
+            // Busca el <video> más grande alcanzable: en el documento y en los iframes del MISMO origen (los de otro origen no se pueden leer).
+            + "window.__mochiFind=function(){function all(d){var r=[];try{var vs=d.querySelectorAll('video');for(var i=0;i<vs.length;i++)r.push(vs[i]);}catch(e){}"
+            + "try{var fr=d.querySelectorAll('iframe');for(var j=0;j<fr.length;j++){try{var cd=fr[j].contentDocument;if(cd)r=r.concat(all(cd));}catch(e){}}}catch(e){}return r;}"
+            + "var vs=all(document),b=null,m=40000;for(var i=0;i<vs.length;i++){var r=vs[i].getBoundingClientRect();var a=r.width*r.height;if(a>m){m=a;b=vs[i];}}return b;};"
+            // Controla ese video (play/pausa/avanzar/retroceder). Lo llama el control desde Java.
+            + "window.__mochiDo=function(c){var v=window.__mochiFind();if(!v)return 'none';try{"
+            + "if(c=='pp'){if(v.paused)v.play();else v.pause();}else if(c=='ff')v.currentTime+=10;else if(c=='rw')v.currentTime=Math.max(0,v.currentTime-10);"
+            + "else if(c=='ff60')v.currentTime+=60;else if(c=='rw60')v.currentTime=Math.max(0,v.currentTime-60);}catch(e){}return 'ok';};"
+            // Oculta lo que rodea al reproductor (hermanos de cada ancestro) para que la tele no lo dibuje; el iframe no se mueve ni se recarga
+            + "var cur=null;function aislar(b){for(var p=b;p&&p!==document.body&&p.parentElement;p=p.parentElement){var s=p.parentElement.children;"
+            + "for(var i=0;i<s.length;i++){var c=s[i];if(c!==p&&!/^(SCRIPT|STYLE|LINK)$/.test(c.tagName)&&!c.hasAttribute('data-mochi-off'))c.setAttribute('data-mochi-off','');}}}"
+            + "function f(){if(cur&&cur.isConnected&&cur.hasAttribute('data-mochi')){if(cur.tagName==='IFRAME'){aislar(cur);if(document.activeElement!==cur)cur.focus();}return;}"
+            + "document.querySelectorAll('[data-mochi-off]').forEach(function(e){e.removeAttribute('data-mochi-off');});"
+            + "var b=null,m=40000;"
             + "document.querySelectorAll('iframe,video').forEach(function(e){var r=e.getBoundingClientRect();var a=r.width*r.height;if(a>m){m=a;b=e;}});"
-            + "var o=document.querySelector('[data-mochi]');if(o){if(o===b||!b)return;o.removeAttribute('data-mochi');}"
-            + "if(!b)return;b.setAttribute('data-mochi','1');b.setAttribute('allowfullscreen','');"
+            + "var o=document.querySelector('[data-mochi]');if(o&&o!==b&&b)o.removeAttribute('data-mochi');"
+            + "if(b){b.setAttribute('data-mochi','1');b.setAttribute('allowfullscreen','');"
             // los ancestros con transform/filter/contain atrapan el position:fixed: se neutralizan
             + "for(var p=b.parentElement;p&&p.tagName!=='BODY';p=p.parentElement){p.style.setProperty('transform','none','important');p.style.setProperty('filter','none','important');p.style.setProperty('contain','none','important');}"
             + "var st=document.getElementById('mochi-full');if(!st){st=document.createElement('style');st.id='mochi-full';document.head.appendChild(st);}"
             + "st.textContent='html,body{overflow:hidden!important;background:#000!important}"
-            + "[data-mochi]{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;"
+            + "[data-mochi-off]{display:none!important}[data-mochi]{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;"
             + "max-width:none!important;max-height:none!important;margin:0!important;border:0!important;z-index:2147483647!important;background:#000!important}';}"
-            + "f();setInterval(f,1500);})()";
+            // Avisa a Java si hay <video> controlable por JS. Si no (reproductor de otro dominio), enfoca su iframe para que el control le llegue.
+            + "var hasv=!!window.__mochiFind();"
+            + "if(b&&(b.tagName!=='IFRAME'||/(^|\\.)zilla-networks\\.com$/.test((b.src.split('/')[2]||''))))cur=b;"
+            + "console.log('MOCHIVID:'+(hasv?1:0)+(b?' listo':' espera'));"
+            + "if(!hasv&&b&&b.tagName==='IFRAME'&&document.activeElement!==b){try{b.focus();}catch(e){}}}"   // cierra f()
+            + "setInterval(f,1500);f();})()";
         web.evaluateJavascript(js, null);
     }
 
-    /** Un toque en la página a una fracción del ancho (0.5 = centro: play; 0.15/0.85: zonas de retroceso/avance de muchos reproductores). */
-    private void tocar(float fx) {
-        if (web == null) return;
-        long t = SystemClock.uptimeMillis();
-        float x = web.getWidth() * fx, y = web.getHeight() / 2f;
-        MotionEvent down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0);
-        MotionEvent up = MotionEvent.obtain(t, t + 60, MotionEvent.ACTION_UP, x, y, 0);
-        web.dispatchTouchEvent(down); web.dispatchTouchEvent(up);
-        down.recycle(); up.recycle();
+    /** Comando del controlador JS para una tecla del D-pad en modo página; null si la tecla no controla el video. */
+    private static String comando(int k) {
+        switch (k) {
+            case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE: return "pp";
+            case KeyEvent.KEYCODE_DPAD_RIGHT: case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD: return "ff";
+            case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_MEDIA_REWIND: return "rw";
+            case KeyEvent.KEYCODE_DPAD_UP: return "ff60";
+            case KeyEvent.KEYCODE_DPAD_DOWN: return "rw60";
+            default: return null;
+        }
     }
-    private void tocarDoble(float fx) { tocar(fx); if (web != null) web.postDelayed(() -> tocar(fx), 130); }
 
     private static String esc(String s) { return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"); }
 
     private void js(String code) { if (web != null && enVideo) web.evaluateJavascript("(function(){var v=document.getElementById('v');if(v){" + code + "}})()", null); }
 
-    @Override public boolean dispatchKeyEvent(KeyEvent e) {
-        if (pagina && e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
-            switch (e.getKeyCode()) {   // en modo página los toques caen en el reproductor del sitio (no se puede tocar su <video> de otro origen)
-                case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
-                case KeyEvent.KEYCODE_MEDIA_PLAY: case KeyEvent.KEYCODE_MEDIA_PAUSE: tocar(0.5f); return true;
-                case KeyEvent.KEYCODE_DPAD_RIGHT: case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD: tocarDoble(0.85f); return true;
-                case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_MEDIA_REWIND: tocarDoble(0.15f); return true;
+    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+    private View destino() { return pantallaCompleta != null ? pantallaCompleta : web; }
+
+    /** Puntero: las flechas lo mueven y OK hace clic. Control: OK pausa y ←/→ atrasan o adelantan. */
+    private void ponerModo(boolean p) {
+        modoPuntero = p;
+        puntero.setVisibility(p ? View.VISIBLE : View.GONE);
+        aviso(p ? "Puntero: las flechas lo mueven, OK hace clic (mantén OK para volver)" : "Control: OK pausa, ←/→ adelanta o atrasa (mantén OK para el puntero)");
+    }
+
+    private void moverPuntero(int dx, int dy, int rep) {
+        float paso = dp(rep < 3 ? 14 : rep < 10 ? 28 : 48);
+        px = Math.max(0, Math.min(raiz.getWidth() - 1, px + dx * paso));
+        py = Math.max(0, Math.min(raiz.getHeight() - 1, py + dy * paso));
+        puntero.setTranslationX(px - dp(13)); puntero.setTranslationY(py - dp(13));
+    }
+
+    /** Un toque de verdad en la pantalla: también llega a un reproductor de otro dominio, sin leerlo. */
+    private void tocar(float x, float y) {
+        View d = destino();
+        if (d == null) return;
+        long t = android.os.SystemClock.uptimeMillis();
+        android.view.MotionEvent a = android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, x, y, 0);
+        android.view.MotionEvent b = android.view.MotionEvent.obtain(t, t + 60, android.view.MotionEvent.ACTION_UP, x, y, 0);
+        a.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN); b.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
+        d.dispatchTouchEvent(a); d.dispatchTouchEvent(b);
+        a.recycle(); b.recycle();
+    }
+
+    private void enviarTecla(int code) {
+        View d = destino();
+        if (d == null) return;
+        long t = android.os.SystemClock.uptimeMillis();
+        d.dispatchKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0));
+        d.dispatchKeyEvent(new KeyEvent(t, t + 40, KeyEvent.ACTION_UP, code, 0));
+    }
+
+    static boolean esReproductorConTeclado(String h) { return h.equals("zilla-networks.com") || h.endsWith(".zilla-networks.com"); }
+
+    /** Da el foco al reproductor (una vez por capítulo) y parte o pausa. */
+    private void alternar() {
+        darFoco();
+        h.postDelayed(() -> enviarTecla(KeyEvent.KEYCODE_SPACE), 150);
+    }
+    private void darFoco() {
+        if (conFoco) return;
+        conFoco = true;   // sin web.requestFocus(): sacaría el foco del iframe y el TAB se perdería
+        enviarTecla(KeyEvent.KEYCODE_TAB);
+    }
+
+    /** El reproductor pidió algo a su sitio. Parte solo cuando ya está bajando el video, no antes (perdería la tecla). */
+    private void pidioReproductor(boolean nuevo, boolean video) {
+        if (web == null) return;
+        teclado = true;
+        if (nuevo) { conFoco = false; partio = false; h.removeCallbacks(partir); }
+        if (!video || partio) return;
+        h.removeCallbacks(partir);
+        h.postDelayed(partir, 1200);
+    }
+
+    private void ponerTapa() {
+        android.widget.LinearLayout l = new android.widget.LinearLayout(this);
+        l.setOrientation(android.widget.LinearLayout.VERTICAL);
+        l.setGravity(android.view.Gravity.CENTER);
+        l.setBackgroundColor(Color.BLACK);
+        l.addView(new android.widget.ProgressBar(this), dp(48), dp(48));
+        android.widget.TextView t = new android.widget.TextView(this);
+        t.setText((titulo == null || titulo.isEmpty() ? "" : titulo + "\n") + "Cargando el capítulo…");
+        t.setTextColor(Color.WHITE); t.setTextSize(16); t.setGravity(android.view.Gravity.CENTER);
+        t.setPadding(dp(24), dp(16), dp(24), 0);
+        l.addView(t);
+        tapa = l;
+        raiz.addView(l, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        h.postDelayed(cansado, 30000);
+    }
+    private void quitarTapa() {
+        h.removeCallbacks(cansado);
+        if (tapa != null) { raiz.removeView(tapa); tapa = null; }
+    }
+
+    private void orden(String c) {
+        if (teclado) darFoco();
+        if (videoAlcanzable) { web.evaluateJavascript("window.__mochiDo&&window.__mochiDo('" + c + "')", null); return; }
+        switch (c) {
+            case "pp":
+                if (teclado) { h.removeCallbacks(partir); partio = true; alternar(); break; }
+                tocar(raiz.getWidth() / 2f, raiz.getHeight() / 2f); break;
+            case "ff": enviarTecla(KeyEvent.KEYCODE_DPAD_RIGHT); break;
+            case "rw": enviarTecla(KeyEvent.KEYCODE_DPAD_LEFT); break;
+            case "ff60": enviarTecla(KeyEvent.KEYCODE_DPAD_UP); break;
+            default: enviarTecla(KeyEvent.KEYCODE_DPAD_DOWN);
+        }
+    }
+
+    private boolean teclaPagina(KeyEvent e) {
+        int k = e.getKeyCode();
+        boolean baja = e.getAction() == KeyEvent.ACTION_DOWN;
+        if (tapa != null && (comando(k) != null || k == KeyEvent.KEYCODE_NUMPAD_ENTER)) return true;   // todavía carga: parte solo
+        if (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER) {
+            if (baja) { if (e.getRepeatCount() == 0) { okBajo = true; okLargo = false; h.removeCallbacks(okSostenido); h.postDelayed(okSostenido, 600); } }
+            else {
+                h.removeCallbacks(okSostenido);
+                if (okBajo && !okLargo) { if (modoPuntero) tocar(px, py); else orden("pp"); }
+                okLargo = false; okBajo = false;
             }
+            return true;
         }
-        if (pagina && e.getAction() == KeyEvent.ACTION_UP && e.getRepeatCount() == 0) {
-            int k = e.getKeyCode();
-            if (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
-                || k == KeyEvent.KEYCODE_MEDIA_PLAY || k == KeyEvent.KEYCODE_MEDIA_PAUSE
-                || k == KeyEvent.KEYCODE_DPAD_RIGHT || k == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD
-                || k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_MEDIA_REWIND) return true;
-        }
+        String c = comando(k);
+        if (c == null && (k == KeyEvent.KEYCODE_MEDIA_PLAY || k == KeyEvent.KEYCODE_MEDIA_PAUSE)) c = "pp";
+        if (c == null) return false;
+        int dx = k == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : k == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : 0;
+        int dy = k == KeyEvent.KEYCODE_DPAD_UP ? -1 : k == KeyEvent.KEYCODE_DPAD_DOWN ? 1 : 0;
+        if (!baja) return true;
+        if (modoPuntero && (dx != 0 || dy != 0)) moverPuntero(dx, dy, e.getRepeatCount());
+        else if (e.getRepeatCount() == 0 || c.equals("ff") || c.equals("rw")) orden(c);
+        return true;
+    }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        if (pagina && web != null && teclaPagina(e)) return true;
         if (enVideo && e.getAction() == KeyEvent.ACTION_DOWN) {
             switch (e.getKeyCode()) {
                 case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
@@ -249,15 +426,18 @@ public class WebVideoActivity extends Activity {
 
     private void salirDeCompleta() {
         if (pantallaCompleta == null) return;
+        raiz.removeView(pantallaCompleta);
         pantallaCompleta = null;
         if (salirCompleta != null) salirCompleta.onCustomViewHidden();
         salirCompleta = null;
-        setContentView(web);
         web.requestFocus(View.FOCUS_DOWN);
     }
 
     @Override protected void onPause() { super.onPause(); if (web != null) web.onPause(); }
     @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); }
+
+    /** Al salir de la app se cierra, para que no quede sonando atrás (igual que EmbedActivity). */
+    @Override protected void onStop() { super.onStop(); h.removeCallbacksAndMessages(null); if (!isFinishing()) finish(); }
 
     @Override public void onBackPressed() {
         if (pantallaCompleta != null) { salirDeCompleta(); return; }

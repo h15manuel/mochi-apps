@@ -84,7 +84,8 @@ final class HomeFeed {
 
     List<Catalog.Title> list(String key) { List<Catalog.Title> l = lists.get(key); return l == null ? new ArrayList<>() : l; }
 
-    boolean hasTmdb() { return Secrets.has(c, Secrets.TMDB); }
+    /** ¿Hay clave de TMDB, propia de la tele o incluida al compilar? */
+    boolean hasTmdb() { return !BuildKeys.TMDB.isEmpty() || Secrets.has(c, Secrets.TMDB); }
 
     /** Refresca lo que esté vencido (o todo, con force). */
     void refresh(final boolean force, final Listener l) {
