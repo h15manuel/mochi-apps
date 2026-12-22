@@ -34,6 +34,8 @@
 > | `player_control` | pausa, seguir, siguiente, anterior, adelantar, retroceder, ir_a, doblado, subtitulado |
 > | `player_cartelera` | Muvix Talca |
 >
+> **Falta probar (22/12):** la 5.0 en la TCL real (AV1 por hardware, arranque en frío). Probado en el A55 y en emuladores.
+>
 > **Pruebas:** cambiar algo en `qa/` en una rama corre `mochi-player-emulador.yml` (teléfono y Android TV 11) y deja capturas.
 
 > **4.6 (22/12/2026) — AnimeAV1 en el catálogo, y sin PlayLatin:**

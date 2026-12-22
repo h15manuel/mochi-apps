@@ -522,6 +522,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     /** El reproductor no pudo con el video de la página: se ve en el navegador de Mochi, en el mismo punto. */
     private void alNavegador() {
         String p = url, t0 = title;
+        webPrivado = privateNow;
         long pos = resumePos > 0 ? resumePos : player == null ? 0 : player.getCurrentPosition();
         boolean cat = volverACatalogo;
         stopPlayback(false);
@@ -801,11 +802,12 @@ public class PlayerActivity extends Activity implements Player.Listener {
     @Override public void onPlayWhenReadyChanged(boolean p, int motivo) { pantalla(); }
     /** Encendida solo mientras se ve algo: ni en pausa, ni con un error, ni al terminar (te puedes haber quedado dormido). */
     void pantalla() {
-        if (!movil || url == null || player == null) return;
+        if (url == null || player == null) return;
+        if (!movil) { if (player.isPlaying()) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); return; }
         int st = player.getPlaybackState();
         Movil.pantallaEncendida(this, !failed && player.getPlayWhenReady() && (st == Player.STATE_READY || st == Player.STATE_BUFFERING));
     }
-    @Override public void onIsPlayingChanged(boolean p) { refreshButtons(); if (sesion != null) { sesion.actualizar(); Movil.pipAuto(this); } }
+    @Override public void onIsPlayingChanged(boolean p) { pantalla(); refreshButtons(); if (sesion != null) { sesion.actualizar(); Movil.pipAuto(this); } }
 
     /** Si el propio video trae su título (mp4/mkv con metadatos), se guarda para el historial. */
     @Override public void onMediaMetadataChanged(androidx.media3.common.MediaMetadata md) {
@@ -890,7 +892,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     /** El video de una página no anduvo: se reintenta un par de veces; después el otro audio, y al final el navegador. Nunca en círculos. */
     private void fallaWeb(String why, boolean elSitioDijoNo) {
-        if (!hayRed()) { recover(why); attempts = 0; return; }   // sin internet, cambiar de reproductor no sirve ni cuenta como intento
+        if (!elSitioDijoNo && !hayRed()) { recover(why); attempts = 0; return; }   // sin internet, cambiar de reproductor no sirve ni cuenta como intento
         if (!elSitioDijoNo && attempts < 2) { recover(why); return; }
         if ("DUB".equals(webAudio) && webVideo.audios.containsKey("SUB") && !audioCambiado) {
             audioCambiado = true; toast("El doblado no abrió: va subtitulado"); cambiarAudioWeb("SUB", false); return;
@@ -981,7 +983,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
     }
 
     private String webUrl, webTitulo;
-    private void aWeb(String u, String t, Intent i) { webUrl = u; webTitulo = t; startActivityForResult(i, 7); }
+    private boolean webPrivado;   // pedido sin dejar rastro: tampoco si termina en el navegador
+    private void aWeb(String u, String t, Intent i) { webUrl = webPrivado ? null : u; webPrivado = false; webTitulo = t; startActivityForResult(i, 7); }
 
     /** Lo que se alcanzó a ver en el navegador de Mochi también queda en «Seguir viendo». */
     @Override protected void onActivityResult(int req, int res, Intent d) {
@@ -1065,7 +1068,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     void fail(String msg) {
         failed = true;
-        pantalla();
+        if (movil) Movil.pantallaEncendida(this, false);
         status(msg + "\n\nOK para reintentar · Atrás para salir", false);
     }
 
@@ -2489,7 +2492,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 return true;
             }
             if (failed && ok) { if (down) retryNow(); return true; }
-            if (ok && proximoTele != null && proximoTele.getVisibility() == View.VISIBLE) { if (down && e.getRepeatCount() == 0) { proximoTele.setVisibility(View.GONE); otroCapitulo(1); } return true; }
+            if (ok && proximoTele != null && proximoTele.getVisibility() == View.VISIBLE) { if (down && e.getRepeatCount() == 0) { proximoTele.setVisibility(View.GONE); saltoLista(1); } return true; }
             if (ok) { if (down && e.getRepeatCount() == 0) { togglePlay(); showOverlay(false); bar.requestFocus(); } return true; }
             if (k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_MENU) {
                 if (down && e.getRepeatCount() == 0) showOverlay(true);
@@ -3624,7 +3627,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         })));
         it.add(new Item("🗑  Quitar del historial", false, () -> {
             List<JSONObject> l = recentsOf("recents"), n = new ArrayList<>();
-            for (JSONObject x : l) if (!u.equals(x.optString("u"))) n.add(x);
+            for (JSONObject x : l) if (!FuenteWeb.serieDe(u).equals(FuenteWeb.serieDe(x.optString("u")))) n.add(x);   // la tarjeta es la serie: se van todos sus capítulos
             saveRecents("recents", n);
             shotFile(u).delete();
             fillHome(false);
