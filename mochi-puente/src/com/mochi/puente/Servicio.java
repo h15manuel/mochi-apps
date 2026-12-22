@@ -213,6 +213,8 @@ public class Servicio extends Service {
                 return Tele.pedir(this, "orden", a);
             case "parlante":   // 1.7: módulo Parlante (Chromecast del JBL; NewPipe saca el audio)
                 return Parlante.pedir(this, a);
+            case "app":   // 1.9: Mochi Apps con su propio proveedor de IA (tabla fija en App.java)
+                return App.pedir(this, a);
         }
         throw new IllegalArgumentException("Orden desconocida: " + op + " (actualiza Mochi Puente)");
     }

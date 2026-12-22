@@ -37,7 +37,9 @@ final class Modulos {
         "Teles: Tu IA abre canales, apps y videos, aprieta teclas, cambia el volumen, prende, apaga y saca capturas, a través de Mochi TV.", Tele.PAQUETE);
     static final Modulo TMP = new Modulo("tmplayer", "TMPlayer",
         "Videos de Telegram: Tu IA busca el capítulo en el canal y TMPlayer lo reproduce en el celular.", "com.tmplayer");
-    static final Modulo[] TODOS = {MOCHY, TUBE, TELE, TMP};
+    static final Modulo PAVLOK = new Modulo("pavlok", "Mochi Pavlok",
+        "Pulsera Pavlok: Tu IA ve el estado, las alarmas y las reglas, manda una vibración o un pitido, detiene la alarma y pausa los avisos. Nunca zap.", App.PAVLOK);
+    static final Modulo[] TODOS = {MOCHY, TUBE, TELE, TMP, PAVLOK};
 
     private Modulos() {}
 
@@ -89,6 +91,14 @@ final class Modulos {
             }
         }
         if (m == TMP) return new Estado(EN_LINEA, "En línea");
+        if (m == PAVLOK) {
+            try {
+                JSONObject r = App.pedir(c, new JSONObject().put("app", "pavlok").put("metodo", "estado"));
+                return r.optBoolean("conectada") ? new Estado(EN_LINEA, "En línea · batería " + r.optInt("bateria") + " %") : new Estado(AVISO, "La pulsera no está conectada");
+            } catch (Exception e) {
+                return new Estado(AVISO, e.getMessage() == null ? "Sin respuesta de Mochi Pavlok" : e.getMessage());
+            }
+        }
         return new Estado(FUERA, "Desconocido");
     }
 

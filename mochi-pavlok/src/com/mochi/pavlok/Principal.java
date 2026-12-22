@@ -161,6 +161,11 @@ public class Principal extends Pantalla {
         fp.setOnClickListener(v -> { boolean n = !Datos.pausa(this); Datos.poner(this, "pausa", n); pausa.poner(n, true); if (n) Pulsera.de(this).limpiarPendientes(); });
         aj.addView(fp);
         aj.addView(divisor());
+        Estilo.Interruptor ia = new Estilo.Interruptor(this, ProveedorIA.permitida(this));
+        View fi = fila("Permitir que la IA controle esta app", "Por Mochi Puente: ver estado, alarmas y reglas, vibrar o pitar, detener la alarma y pausar avisos. Nunca zap", ia);
+        fi.setOnClickListener(v -> { boolean n = !ProveedorIA.permitida(this); ProveedorIA.permitir(this, n); ia.poner(n, true); });
+        aj.addView(fi);
+        aj.addView(divisor());
         aj.addView(etiqueta("Espera mínima entre avisos de la misma regla (si llegan varios seguidos, avisa una sola vez)"));
         aj.addView(deslizador(0, 120, Datos.espera(this), " s", v -> Datos.poner(this, "espera", v)));
         añadir(aj, 10, 16);

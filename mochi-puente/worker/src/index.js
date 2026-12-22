@@ -14,12 +14,13 @@ import * as puente from "./modulos/puente.js";
 import * as tele from "./modulos/tele.js";
 import * as tmplayer from "./modulos/tmplayer.js";
 import * as parlante from "./modulos/parlante.js";
+import * as pavlok from "./modulos/pavlok.js";
 import { RUTA as RUTA_TELE, nuevoNonce, revisarTele, b64uEnc, b64uDec } from "./tele-auth.js";
 import * as acceso from "./acceso.js";
 import { metadatosRecurso, metadatosServidor, paginaAutorizar, paginaError, CORS } from "./paginas.js";
 
-const MODULOS = [puente, mochy, youtube, tele, tmplayer, parlante];
-const VERSION = "1.8.2";
+const MODULOS = [puente, mochy, youtube, tele, tmplayer, parlante, pavlok];
+const VERSION = "1.9.0";
 const PROTOCOLOS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const ESPERA_MS = 25_000;
 const MAX_MSG = 2 * 1024 * 1024;   // tope por mensaje de una tele o del celular

@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.mochi.pavlok" android:versionCode="24" android:versionName="1.2">
+    package="com.mochi.pavlok" android:versionCode="25" android:versionName="1.3">
     <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="34"/>
+    <!-- 1.3: solo apps con la llave mochi (Mochi Puente) pueden usar la puerta de IA -->
+    <permission android:name="com.mochi.pavlok.permission.PUENTE" android:protectionLevel="signature"/>
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
@@ -41,5 +43,7 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
             </intent-filter>
         </receiver>
+        <provider android:name=".ProveedorIA" android:authorities="com.mochi.pavlok.puente" android:exported="true"
+            android:permission="com.mochi.pavlok.permission.PUENTE"/>
     </application>
 </manifest>
