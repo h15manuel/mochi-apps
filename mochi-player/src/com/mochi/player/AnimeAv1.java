@@ -286,7 +286,7 @@ final class AnimeAv1 {
                 return bo.toString("UTF-8");
             }
         } catch (java.io.IOException e) {
-            throw new Catalog.CatalogException("Sin conexión con " + quien + ". Revisa el internet de la tele.", e);
+            throw new Catalog.CatalogException("Sin conexión con " + quien + ". Revisa el internet.", e);
         } finally {
             if (c != null) c.disconnect();
         }

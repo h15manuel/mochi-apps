@@ -43,6 +43,16 @@ abstract class FuenteWeb {
         return null;
     }
 
+    /** Clave de la serie a la que pertenece un enlace: agrupa sus capítulos en una sola tarjeta. Los demás videos, cada uno la suya. */
+    static String serieDe(String url) { return de(url) == null ? url : url.substring(0, url.lastIndexOf('/') + 1); }
+    /** De una lista de recientes (lo último primero) deja solo lo último de cada serie. */
+    static List<org.json.JSONObject> porSerie(List<org.json.JSONObject> l) {
+        List<org.json.JSONObject> out = new ArrayList<>();
+        java.util.Set<String> v = new java.util.HashSet<>();
+        for (org.json.JSONObject o : l) if (v.add(serieDe(o.optString("u")))) out.add(o);
+        return out;
+    }
+
     abstract String nombre();
     abstract boolean reconoce(String url);
     /** Lee la página. Usa la red: fuera del hilo principal. */

@@ -332,7 +332,7 @@ final class Catalog {
             } catch (CatalogException e) {
                 throw e;
             } catch (java.net.UnknownHostException | java.net.SocketTimeoutException e) {
-                throw new CatalogException("Sin conexión con TMDB. Revisa el internet de la tele.", e);
+                throw new CatalogException("Sin conexión con TMDB. Revisa el internet.", e);
             } catch (Exception e) {
                 throw new CatalogException("No pude leer la respuesta de TMDB.", e);   // sin la URL: lleva la clave
             } finally {

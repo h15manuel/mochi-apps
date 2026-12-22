@@ -407,6 +407,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         live = "live".equals(m);
         rtspTcp = nextTcp; nextTcp = false; privateNow = nextPrivate; nextPrivate = false;
         external = nextExternal; nextExternal = false;
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         triedHls = false; triedList = false; failed = false; recovering = false;
         if (!viaIptv) chPlaying = null;
         viaIptv = false;
@@ -477,7 +478,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 if (s != session) return;
                 if (fv == null) {
                     Log.w(TAG, "fuente " + fw.nombre() + ": " + fe);
-                    if (fe instanceof FuenteWeb.SinVideo) { toast(fe.getMessage() + ": lo abro en el navegador"); alNavegador(); }
+                    if (fe instanceof FuenteWeb.SinVideo && (!movil || visible)) { toast(fe.getMessage() + ": lo abro en el navegador"); alNavegador(); }
                     else fail(fe == null || fe.getMessage() == null ? "No pude leer la página" : fe.getMessage());
                     return;
                 }
@@ -525,13 +526,28 @@ public class PlayerActivity extends Activity implements Player.Listener {
         boolean cat = volverACatalogo;
         stopPlayback(false);
         if (cat) { volverACatalogo = false; if (movil) Movil.modoVideo(this, false); catalog.volver(); } else showHome();
-        startActivity(new Intent(this, WebVideoActivity.class).putExtra("url", p).putExtra("title", t0).putExtra("pagina", true)
+        aWeb(p, t0, new Intent(this, WebVideoActivity.class).putExtra("url", p).putExtra("title", t0).putExtra("pagina", true)
                 .putExtra("sin_nativo", true).putExtra("pos", pos).putExtra("extraer", extraerOn()).putExtra("monitor", prefs.getBoolean("monitor", false)));
+    }
+
+    TextView proximoTele;
+    /** Tele: en el último minuto y medio, OK pasa al siguiente capítulo (▶❚❚ sigue pausando y ↑ abre el menú). */
+    private void ofrecerEnTele() {
+        long d = player.getDuration(), q = d - player.getCurrentPosition();
+        boolean on = !live && webVideo != null && webVideo.siguiente != null && d > 300000 && q > 0 && q < 90000 && overlay.getVisibility() != View.VISIBLE && player.getPlayWhenReady();
+        if (on && proximoTele == null) {
+            proximoTele = label("OK   Siguiente capítulo", 16, Ui.INVERSE_ON); proximoTele.setTypeface(monoB); proximoTele.setIncludeFontPadding(false);
+            proximoTele.setPadding(dp(22), dp(14), dp(22), dp(14)); proximoTele.setBackground(box(Ui.INVERSE_SURFACE, 24));
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END); lp.setMargins(0, 0, dp(Ui.SAFE_H), dp(Ui.SAFE_V + 12));
+            root.addView(proximoTele, lp);
+        }
+        if (proximoTele != null) proximoTele.setVisibility(on ? View.VISIBLE : View.GONE);
     }
 
     private int seguidos;   // capítulos que pasaron solos, sin que nadie toque nada
     private void sigueSolo() {
         if (++seguidos <= 3) { toast("Siguiente capítulo"); otroCapitulo(1); return; }
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);   // nadie contesta: la pantalla se puede apagar
         List<Item> it = new ArrayList<>();
         it.add(new Item("Sí, el siguiente capítulo", false, () -> otroCapitulo(1)));
         it.add(new Item("No, salir", false, this::atrasVideo));
@@ -692,6 +708,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (clear && url != null && !conservarCache && !prefs.getBoolean("keep", false)) Media.clear();
         url = null;
         if (tactil != null) tactil.fin();
+        if (proximoTele != null) proximoTele.setVisibility(View.GONE);
         if (sesion != null) sesion.actualizar();
         subs.setCues(new ArrayList<>());
     }
@@ -720,20 +737,22 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 if (pos == 0 && dur != C.TIME_UNSET && dur > 0) me.put("fin", player.getPlaybackState() == Player.STATE_ENDED || player.getCurrentPosition() > dur - 30000);
                 me.put("w", System.currentTimeMillis());
             }
-            String serie = null;   // 5.0: de una serie del sitio queda una sola tarjeta; al terminar un capítulo, la del siguiente
-            if (webVideo != null && !channel) {
-                serie = url.substring(0, url.lastIndexOf('/') + 1);
-                boolean fin = dur != C.TIME_UNSET && dur > 300000 && player.getCurrentPosition() > dur - 90000;
-                if (fin && webVideo.siguiente != null) {
-                    double sig = -1;
-                    for (double d : webVideo.capitulos) if (d > webVideo.numero && (sig < 0 || d < sig)) sig = d;
-                    me = new JSONObject().put("u", webVideo.siguiente).put("t", (webVideo.serie == null ? "" : webVideo.serie + " · ") + FuenteWeb.numero(sig)).put("p", 0).put("sig", true).put("w", System.currentTimeMillis());
-                }
-            }
+            // 5.0: cada capítulo guarda su minuto; en pantalla se agrupan por serie. Al terminar uno, primero queda el siguiente
             JSONArray old = new JSONArray(prefs.getString(key, "[]")), neu = new JSONArray();
+            String sigU = null;
+            if (webVideo != null && !channel && webVideo.siguiente != null && dur != C.TIME_UNSET && dur > 300000 && player.getCurrentPosition() > dur - 90000) {
+                sigU = webVideo.siguiente;
+                JSONObject ya = recent(sigU);
+                double n = -1;
+                for (double d : webVideo.capitulos) if (d > webVideo.numero && (n < 0 || d < n)) n = d;
+                neu.put(ya != null && ya.optLong("p") > 0 ? ya : new JSONObject().put("u", sigU).put("t", (webVideo.serie == null ? "" : webVideo.serie + " · ") + FuenteWeb.numero(n))
+                        .put("p", 0).put("sig", true).put("w", System.currentTimeMillis()));
+            }
             neu.put(me);
-            for (int i = 0; i < old.length() && neu.length() < 30; i++)
-                if (!url.equals(old.getJSONObject(i).optString("u")) && (serie == null || !old.getJSONObject(i).optString("u").startsWith(serie))) neu.put(old.getJSONObject(i));
+            for (int i = 0; i < old.length() && neu.length() < (channel ? 30 : 80); i++) {
+                String ou = old.getJSONObject(i).optString("u");
+                if (!url.equals(ou) && !ou.equals(sigU)) neu.put(old.getJSONObject(i));
+            }
             prefs.edit().putString(key, neu.toString()).apply();
         } catch (Exception e) { Log.w(TAG, "recents", e); }
     }
@@ -775,10 +794,17 @@ public class PlayerActivity extends Activity implements Player.Listener {
             else if (webVideo != null && webVideo.siguiente != null) sigueSolo();
             else { toast("Fin del video"); h.postDelayed(() -> { if (player != null && player.getPlaybackState() == Player.STATE_ENDED) { boolean cat = volverACatalogo; stopPlayback(); if (cat) { volverACatalogo = false; if (movil) Movil.modoVideo(this, false); catalog.volver(); } else showHome(); } }, 2500); }
         }
+        pantalla();
         refreshButtons();
     }
 
-    @Override public void onPlayWhenReadyChanged(boolean p, int motivo) { if (movil && url != null) Movil.pantallaEncendida(this, p); }
+    @Override public void onPlayWhenReadyChanged(boolean p, int motivo) { pantalla(); }
+    /** Encendida solo mientras se ve algo: ni en pausa, ni con un error, ni al terminar (te puedes haber quedado dormido). */
+    void pantalla() {
+        if (!movil || url == null || player == null) return;
+        int st = player.getPlaybackState();
+        Movil.pantallaEncendida(this, !failed && player.getPlayWhenReady() && (st == Player.STATE_READY || st == Player.STATE_BUFFERING));
+    }
     @Override public void onIsPlayingChanged(boolean p) { refreshButtons(); if (sesion != null) { sesion.actualizar(); Movil.pipAuto(this); } }
 
     /** Si el propio video trae su título (mp4/mkv con metadatos), se guarda para el historial. */
@@ -864,7 +890,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     /** El video de una página no anduvo: se reintenta un par de veces; después el otro audio, y al final el navegador. Nunca en círculos. */
     private void fallaWeb(String why, boolean elSitioDijoNo) {
-        if (!hayRed()) { recover(why); return; }   // sin red, cambiar de reproductor no sirve
+        if (!hayRed()) { recover(why); attempts = 0; return; }   // sin internet, cambiar de reproductor no sirve ni cuenta como intento
         if (!elSitioDijoNo && attempts < 2) { recover(why); return; }
         if ("DUB".equals(webAudio) && webVideo.audios.containsKey("SUB") && !audioCambiado) {
             audioCambiado = true; toast("El doblado no abrió: va subtitulado"); cambiarAudioWeb("SUB", false); return;
@@ -877,7 +903,11 @@ public class PlayerActivity extends Activity implements Player.Listener {
         try { return ((android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).isActiveNetworkMetered(); } catch (Exception e) { return false; }
     }
     boolean hayRed() {
-        try { return ((android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).getActiveNetworkInfo() != null; } catch (Exception e) { return true; }
+        try {   // con internet de verdad, no solo conectado al router
+            android.net.ConnectivityManager c = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            android.net.NetworkCapabilities n = c.getNetworkCapabilities(c.getActiveNetwork());
+            return n != null && n.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+        } catch (Exception e) { return true; }
     }
 
     /** 4.5: ¿sacar el video de las páginas para verlo en este reproductor? «auto»: sí, salvo en una red de uso medido. */
@@ -945,8 +975,30 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     /** Igual, pero sin tocar lo que hay debajo: al volver se sigue en la misma pantalla (el catálogo). */
     void verPagina(String pag, String t0, boolean sinNativo) {
-        startActivity(new Intent(this, WebVideoActivity.class).putExtra("url", pag).putExtra("title", t0)
+        JSONObject r = recent(pag);
+        aWeb(pag, t0, new Intent(this, WebVideoActivity.class).putExtra("url", pag).putExtra("title", t0).putExtra("pos", r == null ? 0 : r.optLong("p"))
                 .putExtra("pagina", true).putExtra("sin_nativo", sinNativo).putExtra("extraer", extraerOn()).putExtra("monitor", prefs.getBoolean("monitor", false)));
+    }
+
+    private String webUrl, webTitulo;
+    private void aWeb(String u, String t, Intent i) { webUrl = u; webTitulo = t; startActivityForResult(i, 7); }
+
+    /** Lo que se alcanzó a ver en el navegador de Mochi también queda en «Seguir viendo». */
+    @Override protected void onActivityResult(int req, int res, Intent d) {
+        super.onActivityResult(req, res, d);
+        if (req != 7 || d == null || webUrl == null) return;
+        long p = d.getLongExtra("pos", 0), dur = d.getLongExtra("dur", 0);
+        if (p < 30000) return;
+        try {
+            boolean fin = dur > 120000 && p > dur - 30000;
+            JSONArray old = new JSONArray(prefs.getString("recents", "[]")), neu = new JSONArray();
+            JSONObject me = new JSONObject().put("u", webUrl).put("t", webTitulo == null ? niceName(webUrl) : webTitulo).put("p", fin ? 0 : p).put("fin", fin).put("w", System.currentTimeMillis());
+            if (dur > 0) me.put("d", dur);
+            neu.put(me);
+            for (int i = 0; i < old.length() && neu.length() < 80; i++) if (!webUrl.equals(old.getJSONObject(i).optString("u"))) neu.put(old.getJSONObject(i));
+            prefs.edit().putString("recents", neu.toString()).apply();
+            if (home.getVisibility() == View.VISIBLE) fillHome(false);
+        } catch (Exception e) { Log.w(TAG, "recents web", e); }
     }
 
     static boolean esCloudflare(PlaybackException e) {
@@ -1013,13 +1065,14 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     void fail(String msg) {
         failed = true;
+        pantalla();
         status(msg + "\n\nOK para reintentar · Atrás para salir", false);
     }
 
     void retryNow() {
         if (player == null && url != null) {   // falló antes de tener reproductor (leyendo la página): se abre de nuevo
             String u = url, t = title; long p = resumePos; boolean cat = volverACatalogo; Map<String, String> hd = new LinkedHashMap<>(headers);
-            arteProximo = arte;
+            arteProximo = arte; nextPrivate = privateNow; nextExternal = external;
             fromQueue = qi >= 0 && qi < queue.size() && u.equals(queue.get(qi).optString("u"));
             open(u, t, hd, mode, p, null);
             volverACatalogo = cat;
@@ -1045,7 +1098,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 if (bufSecs >= (live || kind == RTSP ? 15 : webVideo != null ? 20 : 35)) { bufSecs = 0; if (webVideo != null) fallaWeb("Se quedó cargando", false); else recover("Se quedó cargando"); }
             } else bufSecs = 0;
             if (want && st == Player.STATE_READY) {
-                if (pos == lastPos) { if (++stuckSecs >= 12) { stuckSecs = 0; recover("La imagen se congeló"); } }
+                if (pos == lastPos) { if (++stuckSecs >= 12) { stuckSecs = 0; if (webVideo != null) fallaWeb("La imagen se congeló", false); else recover("La imagen se congeló"); } }
                 else {
                     stuckSecs = 0;
                     if (++stableSecs >= 20) attempts = 0;
@@ -1053,7 +1106,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 }
             } else { stableSecs = 0; stuckSecs = 0; }
             lastPos = pos;
-            if (tactil != null) tactil.ofrecerSiguiente();
+            if (tactil != null) tactil.ofrecerSiguiente(); else ofrecerEnTele();
             if (visible) { feedPrefetch(st, pos); feedNext(); }
             if (want && st == Player.STATE_READY && stableSecs > 0 && stableSecs % 20 == 0) savePosition();   // si la app se cae, no se pierde dónde ibas
             if (sesion != null && stableSecs % 5 == 0) sesion.actualizar();
@@ -2436,6 +2489,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 return true;
             }
             if (failed && ok) { if (down) retryNow(); return true; }
+            if (ok && proximoTele != null && proximoTele.getVisibility() == View.VISIBLE) { if (down && e.getRepeatCount() == 0) { proximoTele.setVisibility(View.GONE); otroCapitulo(1); } return true; }
             if (ok) { if (down && e.getRepeatCount() == 0) { togglePlay(); showOverlay(false); bar.requestFocus(); } return true; }
             if (k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_MENU) {
                 if (down && e.getRepeatCount() == 0) showOverlay(true);
@@ -2536,6 +2590,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         String p = webVideo == null || !webVideo.capitulos.contains(n) ? null : fuente.capitulo(webVideo, n);
         if (p == null) { toast("Ese capítulo no está en " + (fuente == null ? "el sitio" : fuente.nombre())); return; }
         boolean cat = volverACatalogo; arteProximo = arte;
+        conservarCache = proximo != null && p.equals(proximo.pagina);
         open(p, null, new LinkedHashMap<>(), "auto", 0, null);
         volverACatalogo = cat;
     }
@@ -2549,7 +2604,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             toast(ia ? "La IA ya no puede manejar Mochi Player" : "Listo: tus IA pueden poner capítulos, canales y pausar");
         }));
         it.add(new Item("Abrir un enlace", false, this::askLink));
-        it.add(new Item("Películas y series: fuente, subtítulos y servidor", false, () -> { catalog.open(false); catalog.settings(); }));
+        it.add(new Item("Fuente de películas y series", false, () -> { catalog.open(false); catalog.settings(); }));
         it.add(new Item("Monitor de FPS y cortes: " + (mon ? "activado" : "apagado"), mon, () -> { prefs.edit().putBoolean("monitor", !mon).apply(); h.post(fpsTick); }));
         it.add(new Item("Borrar la caché de videos (" + size(Media.used()) + ")", false, () -> { Media.clear(); toast("Caché borrada"); }));
         sheet("Ajustes", it);
@@ -3631,7 +3686,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         homeRows.removeAllViews();
         clockView.setText(new java.text.SimpleDateFormat("EEEE d · HH:mm", new Locale("es")).format(new java.util.Date()));
 
-        final List<JSONObject> vids = recentsOf("recents"), chrec = recentsOf("chrecents");
+        final List<JSONObject> vids = FuenteWeb.porSerie(recentsOf("recents")), chrec = recentsOf("chrecents");
         final List<String> lists = listUrls();
         final List<Iptv.Ch> favs = colList(FAV, null);
         final List<Iptv.Ch> recCh = new ArrayList<>();
@@ -3821,8 +3876,15 @@ public class PlayerActivity extends Activity implements Player.Listener {
         // 3. Capítulos nuevos de AnimeAV1: directo al reproductor
         if (!feed.anime.isEmpty()) {
             row = section("Capítulos nuevos", "AnimeAV1");
-            for (final FuenteWeb.Serie x : feed.anime) {
-                final String cap = "Capítulo " + FuenteWeb.numero(x.numero);
+            java.util.Set<String> sigo = new java.util.HashSet<>();
+            for (JSONObject o : vids) sigo.add(FuenteWeb.serieDe(o.optString("u")));
+            List<FuenteWeb.Serie> orden = new ArrayList<>();
+            for (FuenteWeb.Serie x : feed.anime) if (sigo.contains(FuenteWeb.serieDe(FuenteAv1.enlace(x.id, x.numero)))) orden.add(x);
+            final int mias = orden.size();
+            for (FuenteWeb.Serie x : feed.anime) if (!orden.contains(x)) orden.add(x);
+            for (int z = 0; z < orden.size(); z++) {
+                final FuenteWeb.Serie x = orden.get(z);
+                final String cap = (z < mias ? "★ La sigues · " : "Capítulo ") + (z < mias ? "cap. " : "") + FuenteWeb.numero(x.numero);
                 View c = card(row, dp(movil ? 200 : 176), dp(movil ? 112 : 98), null, null, null, x.titulo, cap, ACCENT, 0, () -> {
                     arteProximo = x.imagen;
                     open(FuenteAv1.enlace(x.id, x.numero), x.titulo + " · " + FuenteWeb.numero(x.numero), new LinkedHashMap<>(), "auto", 0, null);
@@ -4130,7 +4192,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     /** Lo que Airi cuenta al llegar a cada pestaña. */
     String tabSummary(int t) {
-        List<JSONObject> vids = recentsOf("recents");
+        List<JSONObject> vids = FuenteWeb.porSerie(recentsOf("recents"));
         List<String> lists = listUrls();
         int favs = colList(FAV, null).size();
         if (t == 1) {

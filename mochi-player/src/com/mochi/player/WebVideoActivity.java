@@ -298,11 +298,14 @@ public class WebVideoActivity extends Activity {
         if (web == null || !enVideo) return;
         web.evaluateJavascript("(function(){var v=document.getElementById('v');if(!v)return null;var q=v.getVideoPlaybackQuality(),b=v.buffered,e=0;"
                 + "for(var i=0;i<b.length;i++)if(b.start(i)<=v.currentTime+0.5)e=b.end(i);"
-                + "return [v.currentTime,q.totalVideoFrames,q.droppedVideoFrames,v.videoWidth,v.videoHeight,(v.duration&&e>=v.duration-1?-1:Math.max(0,e-v.currentTime)),v.paused?1:0,window.mc?mc.n:0,window.mc?(mc.s+(mc.t?Date.now()-mc.t:0))/1000:0]})()", r -> {
+                + "return [v.currentTime,q.totalVideoFrames,q.droppedVideoFrames,v.videoWidth,v.videoHeight,(v.duration&&e>=v.duration-1?-1:Math.max(0,e-v.currentTime)),v.paused?1:0,window.mc?mc.n:0,window.mc?(mc.s+(mc.t?Date.now()-mc.t:0))/1000:0,isFinite(v.duration)?v.duration:0]})()", r -> {
             if (web == null || !enVideo) return;
             try {
                 org.json.JSONArray a = new org.json.JSONArray(r);
-                if (avanzo && a.getDouble(0) > 1) ultima = a.getDouble(0);
+                if (avanzo && a.getDouble(0) > 1) {
+                    ultima = a.getDouble(0);   // al cerrar, el reproductor lo guarda en «Seguir viendo»
+                    setResult(RESULT_OK, new Intent().putExtra("pos", (long) (ultima * 1000)).putExtra("dur", (long) (a.optDouble(9, 0) * 1000)));
+                }
                 if (a.getDouble(0) > 0 && !avanzo) { avanzo = true; quitarTapa(); }
                 pintarMonitor(a);
             } catch (Exception ignored) { }

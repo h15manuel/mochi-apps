@@ -116,9 +116,11 @@ public class PuenteProvider extends ContentProvider {
         JSONArray out = new JSONArray();
         for (String k : new String[] { "recents", "chrecents" }) {
             JSONArray a = new JSONArray(prefs(c).getString(k, "[]"));
-            for (int i = 0; i < a.length() && i < 10; i++) {
+            Set<String> series = new HashSet<>();   // de cada serie, solo lo último que se vio
+            for (int i = 0, n = 0; i < a.length() && n < 10; i++) {
                 JSONObject x = a.optJSONObject(i);
-                if (x == null || x.optString("u").isEmpty()) continue;
+                if (x == null || x.optString("u").isEmpty() || !series.add(FuenteWeb.serieDe(x.optString("u")))) continue;
+                n++;
                 JSONObject o = new JSONObject().put("id", id("r", x.optString("u"))).put("titulo", tituloSeguro(x.optString("t", "")))
                         .put("tipo", k.equals("recents") ? "video" : "canal");
                 if (x.optLong("p") > 0) o.put("quedaste_min", x.optLong("p") / 60000);
