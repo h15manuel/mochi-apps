@@ -1,0 +1,151 @@
+name: Mochi Puente (APK)
+
+on:
+  push:
+    # main publica la oficial; las ramas claude/** publican una prerelease «prueba-» para probar a mano.
+    branches: [main, "claude/**"]
+    paths:
+      - "mochi-puente/**"
+      - "!mochi-puente/worker/**"
+      - ".github/workflows/mochi-puente.yml"
+  pull_request:
+    paths:
+      - "mochi-puente/**"
+      - "!mochi-puente/worker/**"
+      - ".github/workflows/mochi-puente.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mochi-puente
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"   # 1.7: NewPipe Extractor pide Java 21 para compilarse
+
+      - name: SDK de Android
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;36.0.0" > /dev/null
+          echo "SDK=$ANDROID_HOME/platforms/android-34/android.jar" >> "$GITHUB_ENV"
+          echo "BT=$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_ENV"
+
+      # 1.7 (módulo Parlante): NewPipe Extractor se compila desde su código (commit fijo), con caché.
+      # 1.7.4 (revisión de seguridad): ANTES de preparar la firma, para que código de terceros nunca vea la llave.
+      - name: NewPipe Extractor (caché)
+        uses: actions/cache@v4
+        with:
+          path: mochi-puente/libs/jar
+          key: newpipe-${{ hashFiles('mochi-puente/libs/traer-newpipe.sh') }}
+      - name: Compilar NewPipe Extractor
+        run: sh mochi-puente/libs/traer-newpipe.sh
+      # Informativa: los servidores de GitHub tienen IP de datacenter y YouTube suele frenarlos (la prueba real es en el celular)
+      - name: Prueba del audio del parlante (NewPipe)
+        continue-on-error: true
+        run: |
+          cd mochi-puente && mkdir -p out/prueba
+          CP=$(ls libs/jar/*.jar | tr '\n' ':')
+          javac -nowarn -encoding UTF-8 -cp "$CP" -d out/prueba src/com/mochi/puente/Bajador.java src/com/mochi/puente/Audio.java pruebas/PruebaAudio.java
+          timeout 120 java -cp "out/prueba:$CP" com.mochi.puente.PruebaAudio
+
+      # Firma «mochi»: solo desde los secretos del repo (MOCHI_*). La llave no vive en el repo.
+      - name: Preparar firma
+        env:
+          KS_B64: ${{ secrets.MOCHI_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.MOCHI_KS_PASS }}
+          KEY_ALIAS: ${{ secrets.MOCHI_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.MOCHI_KEY_PASS }}
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            # PR: llave de depuración creada aquí y descartada. No se usa la llave casita ni se publica nada.
+            keytool -genkeypair -keystore "$RUNNER_TEMP/debug.keystore" -alias debug -keyalg RSA -keysize 2048 -validity 30 \
+              -storepass android -keypass android -dname "CN=Mochi debug PR" >/dev/null 2>&1
+            echo "KS=$RUNNER_TEMP/debug.keystore" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=debug" >> "$GITHUB_ENV"
+            echo "KS_PASS=android" >> "$GITHUB_ENV"   # clave de la llave de depuración descartable (faltaba: «falta KS_PASS»)
+            echo "KEY_PASS=android" >> "$GITHUB_ENV"
+            echo "::notice::PR: firmado con llave de DEPURACIÓN (no se instala encima de la versión firmada)"
+            exit 0
+          elif [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/casita.keystore"
+            echo "KS=$RUNNER_TEMP/casita.keystore" >> "$GITHUB_ENV"
+          else
+            echo "::error::Faltan los secretos MOCHI_* de firma (la llave ya no vive en el repo)"; exit 1
+          fi
+          [ -n "$KS_PASS" ] && echo "KS_PASS=$KS_PASS" >> "$GITHUB_ENV"
+          [ -n "$KEY_ALIAS" ] && echo "KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          [ -n "$KEY_PASS" ] && echo "KEY_PASS=$KEY_PASS" >> "$GITHUB_ENV"
+          true
+
+      - name: Compilar
+        env:
+          CODIGO: ${{ github.run_number }}
+        run: |
+          set -o pipefail
+          sh mochi-puente/build.sh 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - name: Publicar APK
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(grep -oP 'versionName="\K[^"]+' mochi-puente/AndroidManifest.xml)
+          N="MochiPuente-$V-b${{ github.run_number }}.apk"
+                    cp mochi-puente/out/MochiPuente.apk "$RUNNER_TEMP/$N"
+          F=prueba; T="prueba-mochi-puente-$V-b${{ github.run_number }}"
+          if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            F=estable; T="mochi-puente-$V-b${{ github.run_number }}"
+            gh release create "mochi-puente-$V-b${{ github.run_number }}" "$RUNNER_TEMP/$N" \
+              --title "Mochi Puente $V (compilación ${{ github.run_number }})" \
+              --notes "Commit ${{ github.sha }}. Instálala en el teléfono (ver mochi-puente/LEEME.md)." \
+              --latest=false
+          else
+            # Compilación a mano desde otra rama: APK firmada «casita» para probar, como prerelease
+            # (Mochi TV ignora las prerelease y esta etiqueta: no se ofrece como actualización).
+            gh release create "prueba-mochi-puente-$V-b${{ github.run_number }}" "$RUNNER_TEMP/$N" \
+              --title "PRUEBA Mochi Puente $V (rama ${{ github.ref_name }}, compilación ${{ github.run_number }})" \
+              --notes "Commit ${{ github.sha }} de la rama ${{ github.ref_name }}. Para probar a mano; no es una actualización automática." \
+              --prerelease --target "${{ github.sha }}"
+          fi
+          # 1.13: la ficha que lee el actualizador de la app. NO borrar el release versiones-mochi-puente.
+          jq -n --argjson c ${{ github.run_number }} --arg v "$V" --argjson p "$(stat -c %s "$RUNNER_TEMP/$N")" \
+            --arg h "$(sha256sum "$RUNNER_TEMP/$N" | cut -d' ' -f1)" \
+            --arg u "https://github.com/${{ github.repository }}/releases/download/$T/$N" \
+            '{codigo:$c, version:$v, peso:$p, sha256:$h, url:$u}' > "$RUNNER_TEMP/$F.json"
+          gh release view versiones-mochi-puente >/dev/null 2>&1 || gh release create versiones-mochi-puente \
+            --title "Mochi Puente: última versión" --notes "La lee la app para saber si hay una versión nueva. No borrar." --prerelease --target "${{ github.sha }}"
+          gh release upload versiones-mochi-puente "$RUNNER_TEMP/$F.json" --clobber
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MochiPuente-${{ github.event_name == 'pull_request' && 'debug-PR' || 'apk' }}-${{ github.run_number }}
+          path: |
+            mochi-puente/out/MochiPuente.apk
+
+      # 1.7: las bibliotecas de NewPipe, para probar el audio desde la casa (Termux) con pruebas/PruebaAudio.java
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: newpipe-libs-${{ github.run_number }}
+          path: mochi-puente/libs/jar/*.jar
+          retention-days: 7
+
+      - name: Guardar registro del error
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -f "$RUNNER_TEMP/build.log" ] || echo "Falló antes de compilar" > "$RUNNER_TEMP/build.log"
+          gh release delete fallo-mochi-puente --yes --cleanup-tag 2>/dev/null || true
+          gh release create fallo-mochi-puente "$RUNNER_TEMP/build.log" \
+            --title "Último fallo de Mochi Puente (run ${{ github.run_number }})" --notes "Commit ${{ github.sha }}" --prerelease
