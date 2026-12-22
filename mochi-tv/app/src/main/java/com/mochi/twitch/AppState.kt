@@ -45,6 +45,8 @@ sealed class Sheet {
     data object Devices : Sheet()
     data class Backup(val export: Boolean) : Sheet()
     object AddAdb : Sheet()
+    /** 5.13: pegar un enlace y abrirlo en la tele que elijas (la misma hoja que «Compartir»). */
+    object PegarEnlace : Sheet()
     /** 5.4: poner o cambiar el bot de Mochi TV (para manejar las teles fuera de casa). */
     object Bot : Sheet()
 }

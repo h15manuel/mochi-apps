@@ -434,6 +434,9 @@ public final class Transport {
 
     static final int SEAL_PROTO = 13;
 
+    /** 5.13: protocolo conocido de una tele (0 = todavía no se sabe). */
+    int protoOf(String slot) throws Exception { return on(slot, () -> prefs.getInt(sk("proto"), 0)); }
+
     /**
      * 5.1: anota el protocolo de la tele elegida. Con una tele todavía desconocida (primer contacto, sin sobre) la
      * respuesta no viene autenticada: ahí solo puede SUBIR el número, nunca bajarlo. Así nadie en la red puede hacer

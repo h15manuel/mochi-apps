@@ -54,7 +54,7 @@ import org.json.JSONObject
 import java.text.Normalizer
 
 @Composable
-fun SheetContent(app: AppState, s: Sheet, actions: Actions) {
+fun ColumnScope.SheetContent(app: AppState, s: Sheet, actions: Actions) {
     when (s) {
         is Sheet.Apps -> AppsSheet(app, s, actions)
         is Sheet.AppInfo -> AppInfoSheet(app, s)
@@ -67,13 +67,14 @@ fun SheetContent(app: AppState, s: Sheet, actions: Actions) {
         is Sheet.Tele -> TeleSheet(app, s)
         Sheet.Devices -> DevicesSheet(app)
         Sheet.AddAdb -> AddAdbSheet(app)
+        Sheet.PegarEnlace -> EnlaceSheet(null, cerrar = { app.closeSheet() }, vincular = { app.openPair(give = false) })
         Sheet.Bot -> BotSheet(app)
         is Sheet.Backup -> BackupSheet(app, s, actions)
     }
 }
 
 @Composable
-private fun SheetTitle(text: String) {
+internal fun SheetTitle(text: String) {
     val p = LocalPal.current
     Text(text, Modifier.padding(start = 6.dp, bottom = 14.dp), color = p.on, fontFamily = Fonts.display, fontSize = 24.sp)
 }
@@ -595,17 +596,19 @@ private fun BotSheet(app: AppState) = Scroll {
 @Composable
 internal fun Field(value: String, hint: String, type: androidx.compose.ui.text.input.KeyboardType, password: Boolean = false, onChange: (String) -> Unit) {
     val p = LocalPal.current
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(p.surfHigh).heightIn(min = 56.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) Text(hint, color = p.onVar, fontFamily = Fonts.medium, fontSize = 16.sp)
-            BasicTextField(
-                value, onChange, Modifier.fillMaxWidth(), singleLine = true,
-                textStyle = TextStyle(color = p.on, fontFamily = Fonts.medium, fontSize = 16.sp), cursorBrush = SolidColor(p.pri),
-                keyboardOptions = KeyboardOptions(keyboardType = type),
-                visualTransformation = if (password) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-            )
-        }
-    }
+    // el fondo va dentro del campo: así toda la píldora se puede tocar y TalkBack lee la pista cuando está vacío
+    BasicTextField(
+        value, onChange, Modifier.fillMaxWidth(), singleLine = true,
+        textStyle = TextStyle(color = p.on, fontFamily = Fonts.medium, fontSize = 16.sp), cursorBrush = SolidColor(p.pri),
+        keyboardOptions = KeyboardOptions(keyboardType = type),
+        visualTransformation = if (password) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+        decorationBox = { campo ->
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(p.surfHigh).heightIn(min = 56.dp).padding(horizontal = 18.dp), contentAlignment = Alignment.CenterStart) {
+                if (value.isEmpty()) Text(hint, color = p.onVar, fontFamily = Fonts.medium, fontSize = 16.sp)
+                campo()
+            }
+        },
+    )
 }
 
 // ── copia cifrada con contraseña ─────────────────────────────────────────────

@@ -293,6 +293,8 @@ fun HomeScreen(app: AppState, actions: Actions) {
         ActionPill(Ic.upload, "Instalar", Color(0xFF8A3FA0), Modifier.weight(1f), shape = Cookie) { actions.pickApk() }
         ActionPill(Ic.remote, "Control", Color(0xFF0F6B5C), Modifier.weight(1f), shape = Clover) { app.tab = 2 }
     }
+    Gap(12.dp)
+    ActionPill(Ic.link, "Abrir un enlace", p.vivid, Modifier.fillMaxWidth().enter(5), shape = Flower) { app.sheet = Sheet.PegarEnlace }
 
     // ── mis canales ──
     val chans = s.optJSONArray("channels").objects().sortedByDescending { it.optBoolean("live") }

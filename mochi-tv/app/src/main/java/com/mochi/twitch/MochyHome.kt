@@ -175,11 +175,12 @@ fun MochyHome(app: AppState, actions: Actions) {
 
     // ── atajos redondos ──
     Gap(26.dp)
-    Row(Modifier.fillMaxWidth().enter(5), horizontalArrangement = Arrangement.SpaceEvenly) {
-        Shortcut(Ic.apps, "Apps") { app.openApps(null) }
-        Shortcut(Ic.music, "Música") { app.openApps("music") }
-        Shortcut(Ic.upload, "Instalar") { actions.pickApk() }
-        Shortcut(Ic.eye, "Captura") { app.sheet = Sheet.Shot; app.loadShot() }
+    Row(Modifier.fillMaxWidth().enter(5)) {
+        Shortcut(Ic.apps, "Apps", Modifier.weight(1f)) { app.openApps(null) }
+        Shortcut(Ic.music, "Música", Modifier.weight(1f)) { app.openApps("music") }
+        Shortcut(Ic.link, "Enlace", Modifier.weight(1f)) { app.sheet = Sheet.PegarEnlace }
+        Shortcut(Ic.upload, "Instalar", Modifier.weight(1f)) { actions.pickApk() }
+        Shortcut(Ic.eye, "Captura", Modifier.weight(1f)) { app.sheet = Sheet.Shot; app.loadShot() }
     }
 
     // ── otras teles: una línea cada una ──
@@ -207,7 +208,7 @@ fun MochyHome(app: AppState, actions: Actions) {
 }
 
 @Composable
-private fun Dot(c: Color) = Box(Modifier.size(8.dp).clip(CircleShape).background(c))
+internal fun Dot(c: Color) = Box(Modifier.size(8.dp).clip(CircleShape).background(c))
 
 /** Aviso de una línea con un botón (en vez de párrafos). */
 @Composable
@@ -291,9 +292,9 @@ private fun Carousel(items: List<JSONObject>, current: String, onOpen: (JSONObje
 
 /** Atajo: círculo con ícono y una palabra debajo. */
 @Composable
-private fun Shortcut(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun Shortcut(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val p = LocalPal.current
-    Column(Modifier.tap(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.tap(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(62.dp).clip(CircleShape).background(p.surfHigh), contentAlignment = Alignment.Center) {
             Icon(icon, label, Modifier.size(26.dp), tint = p.on)
         }

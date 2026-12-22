@@ -69,6 +69,10 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -579,17 +583,19 @@ fun MSlider(label: String, value: Int, range: IntRange, suffix: String, onChange
 
 /** Botón de texto grande (lleno o tonal). */
 @Composable
-fun BigButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, tonal: Boolean = false, danger: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+fun BigButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, tonal: Boolean = false, danger: Boolean = false, enabled: Boolean = true, lines: Int = 1, onClick: () -> Unit) {
     val p = LocalPal.current
     val bg = when { danger -> p.live.copy(alpha = .18f); tonal -> p.secCont; else -> p.pri }
     val fg = when { danger -> p.live; tonal -> p.onSecCont; else -> p.onPri }
     Row(
         modifier.then(if (enabled) Modifier.tap(onClick = onClick) else Modifier.graphicsLayer { alpha = .45f })
+            .semantics { role = Role.Button; if (!enabled) disabled() }
             .clip(RoundedCornerShape(50)).background(bg).heightIn(min = 46.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         if (icon != null) { Icon(icon, null, Modifier.size(18.dp), tint = fg); Box(Modifier.width(6.dp)) }
-        Text(text, color = fg, fontFamily = Fonts.semi, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, color = fg, fontFamily = Fonts.semi, fontSize = 15.sp, maxLines = lines, overflow = TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
