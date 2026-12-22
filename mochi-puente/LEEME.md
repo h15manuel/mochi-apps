@@ -4,12 +4,16 @@
 de Hola Soy Germán») y Claude maneje las apps del celular, sin ADB ni depuración.
 
 - Paquete `com.mochi.puente` · Celular (A55) · Android 12 o más nuevo.
-- Versión **1.11** (conector 1.11.0).
+- Versión **1.11.1** (conector 1.11.1).
 
 > **1.11 / conector 1.11.0 (22/12/2026): las búsquedas de YouTube y YouTube Music salen desde el celular.** YouTube empezó a
 > responder 403 a Cloudflare. Ahora el conector le pide la búsqueda al celular (op `youtube`, `BusquedaYt.java`) y, si no
 > puede, intenta directo. Las herramientas MCP son las mismas. Puerta cerrada: solo youtube.com y music.youtube.com, solo
 > buscar, página de artista y radio, sin cuenta; cada dato se revisa en el celular. Sin celular conectado no hay búsquedas.
+> - **1.11.1 (parlante mudo):** a veces YouTube da una dirección de audio que entrega el primer mega y al resto responde 403. La
+>   app ahora revisa el final de cada canción antes de mandarla, pide otra si no sirve y no guarda las malas.
+>   Si YouTube bloquea la conexión por exceso de pedidos («not a bot»), deja de pedir por 10 min y lo dice. Y solo dice
+>   «Sonando» cuando el parlante lo confirma (antes decía que sí aunque la hubiera descartado).
 
 > **1.10 / conector 1.10.1 (22/12/2026): módulo Mochi Player en el celular** (anime, canales IPTV, seguir viendo, controles y
 > cartelera). Va por la op genérica `app` (tabla fija en `App.java`). Cuando hay algo que abrir, Mochi Player devuelve un id

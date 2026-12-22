@@ -57,7 +57,9 @@ async function cargar(ctx, a, songs, empezar = 0) {
   const r = await ctx.pedir("parlante", { accion: "cargar", canciones: paraParlante(songs).slice(0, 80), empezar, ...nombreDe(a) });
   const bajo = r.silencio ? " Ojo: el parlante está en SILENCIO; dile a Nacho o usa volumen_parlante con silencio=false."
     : (r.volumen === 0 ? " Ojo: el parlante está en volumen 0 % (no se escucha); dile a Nacho o súbelo con volumen_parlante." : "");
-  return `Sonando en ${r.parlante || "el parlante"}: ${r.sonando || "?"}${r.artista ? " — " + r.artista : ""} (${r.formato || "?"}). ` +
+  // 1.11.1: solo se dice «Sonando» si el parlante lo confirmó
+  const suena = !r.estado || r.estado === "PLAYING";
+  return `${suena ? "Sonando" : "Cargando (todavía no confirma que suene; revisa con que_suena_parlante)"} en ${r.parlante || "el parlante"}: ${r.sonando || "?"}${r.artista ? " — " + r.artista : ""} (${r.formato || "?"}). ` +
     `Cola de ${r.en_cola} canciones en el parlante (se termina de cargar en ~30 s): sigue sola y sus botones funcionan.` + bajo;
 }
 

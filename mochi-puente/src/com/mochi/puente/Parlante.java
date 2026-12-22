@@ -127,7 +127,7 @@ final class Parlante {
         List<Cancion> primeras = new ArrayList<>(l.subList(desde, Math.min(l.size(), desde + 3)));
         List<Future<Audio.Pista>> fut = new ArrayList<>();
         for (Cancion s : primeras) fut.add(EXTRAER.submit(() -> Audio.resolver(s.id, VIGENCIA)));
-        long fin = System.currentTimeMillis() + 19_000;   // el conector espera 25 s
+        long fin = System.currentTimeMillis() + 19_000, limite = fin + 3_500;   // el conector espera 25 s
         synchronized (COLA) {
             int gen = ++generacion;
             try (Cast k = abrir(c, nombre)) {
@@ -148,16 +148,17 @@ final class Parlante {
                     JSONObject r = k.media(new JSONObject().put("type", "QUEUE_LOAD").put("items", new JSONArray().put(it))
                         .put("startIndex", 0).put("repeatMode", "REPEAT_OFF"));
                     sesion = k.conectarReproductor();
-                    estado = confirmar(k, r);   // ¿de verdad arrancó? (un archivo que no puede tocar aparece como IDLE con error)
+                    estado = confirmar(k, r, Math.min(System.currentTimeMillis() + 8_000, limite));   // ¿de verdad arrancó? (un archivo que no puede tocar aparece como IDLE con error)
                 } catch (IllegalStateException e) {
                     // 1.7.3: si no pudo con ese formato, la misma canción en el otro (AAC ↔ Opus)
                     Cancion s0 = l.get(primera);
+                    Audio.olvidar(s0.id);
                     boolean eraOpus = it.getJSONObject("media").getJSONObject("customData").optInt("itag") == 251;
                     it = item(s0, Audio.resolver(s0.id, VIGENCIA, !eraOpus));
                     JSONObject r = k.media(new JSONObject().put("type", "QUEUE_LOAD").put("items", new JSONArray().put(it))
                         .put("startIndex", 0).put("repeatMode", "REPEAT_OFF"));
                     sesion = k.conectarReproductor();
-                    estado = confirmar(k, r);
+                    estado = confirmar(k, r, limite);
                 }
                 Cancion s = l.get(primera);
                 List<Cancion> resto = new ArrayList<>(l.subList(primera + 1, l.size()));
@@ -173,16 +174,17 @@ final class Parlante {
         }
     }
 
-    /** Espera hasta ~5 s a que el parlante esté sonando o cargando; si se detuvo con error, avisa. */
-    private static String confirmar(Cast k, JSONObject respuesta) throws Exception {
+    /** Espera a que el parlante esté sonando de verdad. 1.11.1: un audio que no puede bajar lo descarta a los ~5,4 s (IDLE
+     *  con error, y enseguida queda sin nada cargado): las dos cosas son una falla, no «cargando». */
+    private static String confirmar(Cast k, JSONObject respuesta, long fin) throws Exception {
         JSONObject st = primero(respuesta);
-        long fin = System.currentTimeMillis() + 5000;
         while (true) {
             String e = st == null ? "" : st.optString("playerState");
-            if (e.equals("PLAYING") || e.equals("BUFFERING")) return e;
-            if (e.equals("IDLE") && "ERROR".equals(st.optString("idleReason"))) throw new IllegalStateException("El parlante no pudo bajar la canción (dirección rechazada)");
-            if (System.currentTimeMillis() > fin) return e.isEmpty() ? "cargando" : e;
-            Thread.sleep(700);
+            if (e.equals("PLAYING")) return e;
+            if (st == null || (e.equals("IDLE") && !st.optString("idleReason").isEmpty()))
+                throw new IllegalStateException("El parlante no pudo bajar la canción");
+            if (System.currentTimeMillis() > fin) return e;   // sigue cargando: la IA lo dice así
+            Thread.sleep(500);
             st = k.estadoMedia();
         }
     }

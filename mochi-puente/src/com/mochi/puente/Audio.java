@@ -29,6 +29,9 @@ final class Audio {
     }
 
     private static final Map<String, Pista> CACHE = new HashMap<>();
+    private static final int INTENTOS = 3;
+    private static final long PAUSA = 10 * 60_000L;
+    private static volatile long pausaHasta;   // 1.11.1: YouTube pidió verificar; no se insiste para no alargar el bloqueo
     private static volatile boolean listo;
 
     private Audio() {}
@@ -53,6 +56,60 @@ final class Audio {
             if (p != null && p.vence - System.currentTimeMillis() > minVigencia) return p;
         }
         iniciar();
+        // 1.11.1: a veces (~1 de cada 8) YouTube da una dirección que entrega el primer mega y al resto responde 403: el
+        // parlante no la puede tocar. Se revisa el final antes de usarla; si no sirve se pide otra y nunca se guarda.
+        for (int intento = 0; intento < INTENTOS; intento++) {
+            long falta = pausaHasta - System.currentTimeMillis();
+            if (falta > 0) throw new IllegalStateException(BLOQUEO + (falta / 60_000 + 1) + " min.");
+            Pista p;
+            try { p = extraer(id, opusPrimero); }
+            catch (Exception e) {
+                if (!esBloqueo(e)) throw e;
+                pausaHasta = System.currentTimeMillis() + PAUSA;
+                throw new IllegalStateException(BLOQUEO + PAUSA / 60_000 + " min.", e);
+            }
+            if (!completa(p.url)) continue;
+            synchronized (CACHE) {
+                if (CACHE.size() > 300) CACHE.clear();
+                CACHE.put(clave, p);
+            }
+            return p;
+        }
+        throw new IllegalStateException("YouTube está cortando el audio de " + id + " (403)");
+    }
+
+    private static final String BLOQUEO = "YouTube bloqueó por un rato el audio desde esta conexión (demasiados pedidos seguidos). No insistas: prueba de nuevo en ";
+
+    private static boolean esBloqueo(Throwable e) {
+        for (int i = 0; e != null && i < 5; i++, e = e.getCause()) {
+            String m = String.valueOf(e.getMessage());
+            if (m.contains("LOGIN_REQUIRED") || m.contains("not a bot") || m.contains("(429)")) return true;
+        }
+        return false;
+    }
+
+    /** 1.11.1: olvida las direcciones de esa canción (el parlante no pudo con ellas). */
+    static void olvidar(String id) {
+        synchronized (CACHE) { CACHE.remove(id + "/aac"); CACHE.remove(id + "/opus"); }
+    }
+
+    /** ¿YouTube entrega también el final? Pide solo el último kilobyte (clen= es el largo del archivo). */
+    static boolean completa(String url) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("[?&]clen=(\\d{1,12})").matcher(url);
+        if (!m.find()) return true;   // sin largo no se puede revisar
+        long largo = Long.parseLong(m.group(1));
+        java.net.HttpURLConnection h = null;
+        try {
+            h = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            h.setConnectTimeout(4_000);
+            h.setReadTimeout(4_000);
+            h.setRequestProperty("Range", "bytes=" + Math.max(0, largo - 1024) + "-" + (largo - 1));
+            return h.getResponseCode() == 206;
+        } catch (java.io.IOException e) { return false; }
+        finally { if (h != null) h.disconnect(); }
+    }
+
+    private static Pista extraer(String id, boolean opusPrimero) throws Exception {
         StreamInfo info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=" + id);
         AudioStream opus = null, aac = null;
         for (AudioStream a : info.getAudioStreams()) {
@@ -67,14 +124,9 @@ final class Audio {
         if (elegido == null) throw new IllegalStateException("YouTube no dio un audio directo para " + id);
         boolean esOpus = elegido == opus;
         String url = elegido.getContent();
-        Pista p = new Pista(id, url, esOpus ? "audio/webm; codecs=\"opus\"" : "audio/mp4", elegido.getItag(),
+        return new Pista(id, url, esOpus ? "audio/webm; codecs=\"opus\"" : "audio/mp4", elegido.getItag(),
             Math.max(0, elegido.getAverageBitrate() > 0 ? elegido.getAverageBitrate() : elegido.getBitrate() / 1000),
             info.getDuration(), System.currentTimeMillis() + venceEn(url));
-        synchronized (CACHE) {
-            if (CACHE.size() > 300) CACHE.clear();
-            CACHE.put(clave, p);
-        }
-        return p;
     }
 
     /** Lo que falta para que venza la dirección (parámetro expire=, en segundos epoch); 5 h si no viene. */

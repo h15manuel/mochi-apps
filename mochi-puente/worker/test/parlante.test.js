@@ -75,3 +75,9 @@ test("1.11: la radio que completa la cola se pide por el celular", async () => {
   assert.deepEqual(pedidos.map((p) => p.op), ["youtube", "parlante"]);
   assert.equal(pedidos[0].args.videoId, "gh87sZtbYTA");
 });
+
+test("1.11.1: solo dice Sonando si el parlante lo confirmó", async () => {
+  const uno = { canciones: ["gh87sZtbYTA"], radio: false };
+  assert.match(await parlante.usar("musica_parlante", uno, falso({ estado: "PLAYING" }).ctx), /^Sonando en JBL/);
+  assert.match(await parlante.usar("musica_parlante", uno, falso({ estado: "BUFFERING" }).ctx), /^Cargando/);
+});
