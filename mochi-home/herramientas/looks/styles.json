@@ -1,0 +1,191 @@
+{
+ "original": {},
+ "sakura": {
+  "hair": [
+   "#4a1a2e",
+   "#c25a84",
+   "#f29bbb",
+   "#ffe0ec"
+  ],
+  "streak": [
+   "#2a2a3a",
+   "#8d8fb0",
+   "#e8eaf8",
+   "#ffffff"
+  ],
+  "hood": [
+   "#3d5e52",
+   "#7fb8a3",
+   "#bfe8d6",
+   "#effff8"
+  ]
+ },
+ "rubia": {
+  "hair": [
+   "#4a2a0e",
+   "#c48a32",
+   "#f2cf78",
+   "#fff5d6"
+  ],
+  "streak": [
+   "#4a1030",
+   "#c2457f",
+   "#ff8ec0",
+   "#ffd2e6"
+  ],
+  "hood": [
+   "#1e3a66",
+   "#4a7cc4",
+   "#9cc2f2",
+   "#e3f0ff"
+  ]
+ },
+ "noche": {
+  "hair": [
+   "#0b0b12",
+   "#24242f",
+   "#4a4a5c",
+   "#8d8da6"
+  ],
+  "streak": [
+   "#3a0710",
+   "#a3172c",
+   "#ff4a5c",
+   "#ffb0b8"
+  ],
+  "hood": [
+   "#121216",
+   "#2c2c33",
+   "#55555f",
+   "#9a9aa6"
+  ]
+ },
+ "plateada": {
+  "hair": [
+   "#3c3c48",
+   "#9a9aac",
+   "#d9d9e6",
+   "#ffffff"
+  ],
+  "streak": [
+   "#2c1a4a",
+   "#7a4ec2",
+   "#b48cff",
+   "#e8dcff"
+  ],
+  "hood": [
+   "#5a1e3c",
+   "#c4507f",
+   "#f09ab8",
+   "#ffe0ec"
+  ]
+ },
+ "oceano": {
+  "hair": [
+   "#0c1838",
+   "#1f4a96",
+   "#4e8ae0",
+   "#a8d0ff"
+  ],
+  "streak": [
+   "#3a2a00",
+   "#c99a10",
+   "#ffd84a",
+   "#fff4c0"
+  ],
+  "hood": [
+   "#5a4400",
+   "#d1a514",
+   "#ffe066",
+   "#fff8d6"
+  ]
+ },
+ "pelirroja": {
+  "hair": [
+   "#3a0e06",
+   "#a8321a",
+   "#e8673a",
+   "#ffc09a"
+  ],
+  "streak": [
+   "#4a2a00",
+   "#e08a10",
+   "#ffc04a",
+   "#ffe8b8"
+  ],
+  "hood": [
+   "#1a3a1e",
+   "#3f8a4a",
+   "#86c98f",
+   "#dff5e2"
+  ]
+ },
+ "menta": {
+  "hair": [
+   "#0e3a34",
+   "#2a8a7a",
+   "#6ad1bc",
+   "#d0fff4"
+  ],
+  "streak": [
+   "#3a0e3a",
+   "#a8329e",
+   "#ec7ae0",
+   "#ffd4fa"
+  ],
+  "hood": [
+   "#3a1e4a",
+   "#7a4aa8",
+   "#b88ae8",
+   "#efe0ff"
+  ]
+ },
+ "patria": {
+  "streak": [
+   "#0a1a4a",
+   "#1f45b8",
+   "#5c86f0",
+   "#d8e4ff"
+  ],
+  "hood": [
+   "#4a0610",
+   "#a8101e",
+   "#e0303c",
+   "#ff9aa0"
+  ]
+ },
+ "navidad": {
+  "streak": [
+   "#0e3a1a",
+   "#1f8a3c",
+   "#5cd17a",
+   "#e0ffe8"
+  ],
+  "hood": [
+   "#4a0610",
+   "#a8101e",
+   "#e0303c",
+   "#ff9aa0"
+  ]
+ },
+ "halloween": {
+  "hair": [
+   "#0b0b12",
+   "#24242f",
+   "#4a4a5c",
+   "#8d8da6"
+  ],
+  "streak": [
+   "#2c0e4a",
+   "#7a2cc2",
+   "#b46cff",
+   "#ead8ff"
+  ],
+  "hood": [
+   "#5a2800",
+   "#d1600e",
+   "#ff9a3c",
+   "#ffe2c4"
+  ]
+ }
+}
