@@ -348,7 +348,7 @@ private fun BuscarCanal(texto: String, modifier: Modifier, onTexto: (String) -> 
                 leadingIcon = { Icon(AppIcons.Search, contentDescription = null, tint = Pal.Muted) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { teclado?.hide(); focos.moveFocus(FocusDirection.Down) }),
-                colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Pal.CardStrong, unfocusedContainerColor = Pal.CardStrong, unfocusedBorderColor = Pal.CardStrong, focusedBorderColor = Pal.Muted),
+                colors = coloresCampo(),
                 modifier = Modifier.fillMaxWidth().then(m),
             )
         }
@@ -501,7 +501,7 @@ private fun PedirNombre(titulo: String, inicial: String, ejemplo: String, onCerr
 private fun Campo(texto: String, ejemplo: String, error: String?, onTexto: (String) -> Unit) = OutlinedTextField(
     value = texto, onValueChange = onTexto, singleLine = true, isError = error != null,
     placeholder = { Text(ejemplo, maxLines = 1, overflow = TextOverflow.Ellipsis) }, supportingText = error?.let { { Text(it) } },
-    keyboardOptions = tecladoOpciones(ImeAction.Done), modifier = Modifier.fillMaxWidth().tecladoConOk(),
+    keyboardOptions = tecladoOpciones(ImeAction.Done), modifier = Modifier.fillMaxWidth().tecladoConOk(), colors = coloresCampo(), shape = Forma.Portada
 )
 
 @Composable

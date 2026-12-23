@@ -302,12 +302,7 @@ fun ExploreScreen(onOpen: (Long) -> Unit, onTitulo: (String) -> Unit) {
                     focos.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)
                 }),
                 shape = Forma.Tarjeta,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Pal.CardStrong,
-                    unfocusedContainerColor = Pal.CardStrong,
-                    unfocusedBorderColor = Pal.CardStrong,
-                    focusedBorderColor = Pal.Muted,
-                ),
+                colors = coloresCampo(),
                 modifier = Modifier.fillMaxWidth().then(campoMod),
             )
             }

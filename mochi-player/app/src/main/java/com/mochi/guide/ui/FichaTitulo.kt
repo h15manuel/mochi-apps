@@ -293,7 +293,7 @@ private fun BotonFuente() {
                 if (varios) item {
                     OutlinedTextField(
                         value = orden, onValueChange = { orden = it.filter { c -> c.isDigit() || c == ',' }.take(60) },
-                        placeholder = { Text("94,88,80") }, singleLine = true, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().tecladoConOk(),
+                        placeholder = { Text("94,88,80") }, singleLine = true, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().tecladoConOk(), colors = coloresCampo(), shape = Forma.Portada
                     )
                 }
             }

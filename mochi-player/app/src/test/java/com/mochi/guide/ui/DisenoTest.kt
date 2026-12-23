@@ -47,6 +47,15 @@ class DisenoTest {
         assertTrue("Usa un ícono de AppIcons:\n" + f.joinToString("\n"), f.isEmpty())
     }
 
+    @Test fun losEstilosSePuedenMezclar() {
+        // Material anima la etiqueta de un campo entre dos estilos: con altos en unidades distintas se cerraba la app.
+        val t = tipos(androidx.compose.ui.text.font.FontFamily.Default)
+        listOf(t.displayLarge, t.headlineMedium, t.headlineSmall, t.titleLarge, t.titleMedium, t.bodyLarge, t.bodyMedium, t.bodySmall, t.labelLarge, t.labelMedium, t.labelSmall).forEach {
+            assertTrue(it.fontSize.isSp); assertTrue(it.lineHeight.isSp); assertTrue(it.letterSpacing.isEm)
+        }
+        androidx.compose.ui.text.lerp(t.bodyLarge, t.bodySmall, 0.5f)
+    }
+
     @Test fun ningunTextoEmpiezaConUnEspacioSobrante() {
         // Al quitar un emoji del comienzo queda « Favorito»: se nota corrido.
         val f = faltas(ui, emptyMap(), Regex("""Text\((if \([^"]*\) )?" \S"""))

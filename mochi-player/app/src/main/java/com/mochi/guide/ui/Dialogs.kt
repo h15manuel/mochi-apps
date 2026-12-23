@@ -49,9 +49,9 @@ fun FranchiseDialog(
         title = { Text(if (existing == null) "Agregar anime" else "Editar ficha") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                CampoTele(Forma.Chica) { campo -> OutlinedTextField(title, { title = it }, label = { Text("Título principal") }, singleLine = true, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().then(campo).tecladoConOk()) }
-                CampoTele(Forma.Chica) { campo -> OutlinedTextField(alt, { alt = it }, label = { Text("Otros títulos (separados por coma)") }, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().then(campo).tecladoConOk()) }
-                CampoTele(Forma.Chica) { campo -> OutlinedTextField(synopsis, { synopsis = it }, label = { Text("Sinopsis (opcional)") }, minLines = 3, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().then(campo).tecladoConOk()) }
+                CampoTele(Forma.Chica) { campo -> OutlinedTextField(title, { title = it }, label = { Text("Título principal") }, singleLine = true, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().then(campo).tecladoConOk(), colors = coloresCampo(), shape = Forma.Portada) }
+                CampoTele(Forma.Chica) { campo -> OutlinedTextField(alt, { alt = it }, label = { Text("Otros títulos (separados por coma)") }, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().then(campo).tecladoConOk(), colors = coloresCampo(), shape = Forma.Portada) }
+                CampoTele(Forma.Chica) { campo -> OutlinedTextField(synopsis, { synopsis = it }, label = { Text("Sinopsis (opcional)") }, minLines = 3, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().then(campo).tecladoConOk(), colors = coloresCampo(), shape = Forma.Portada) }
                 if (onDelete != null) {
                     BotonTexto(onClick = { confirmDelete = true }, peligro = true) { Text("Borrar ficha") }
                 }
@@ -101,14 +101,14 @@ fun ProductionDialog(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Tipo", color = Pal.Muted, fontSize = Letra.Detalle)
                 PillRow { Kind.entries.forEach { k -> Pill(k.label, k == kind, onClick = { kind = k }) } }
-                CampoTele(Forma.Chica) { campo -> OutlinedTextField(title, { title = it }, label = { Text("Nombre") }, singleLine = true, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().then(campo).tecladoConOk()) }
+                CampoTele(Forma.Chica) { campo -> OutlinedTextField(title, { title = it }, label = { Text("Nombre") }, singleLine = true, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().then(campo).tecladoConOk(), colors = coloresCampo(), shape = Forma.Portada) }
                 CampoTele(Forma.Chica) { campo -> OutlinedTextField(
                     total, { v -> total = v.filter { it.isDigit() }.take(4) },
                     label = { Text("Episodios en total (vacío si no se sabe)") },
                     singleLine = true,
                     isError = !totalValid,
                     keyboardOptions = tecladoOpciones().copy(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth().then(campo).tecladoConOk(),
+                    modifier = Modifier.fillMaxWidth().then(campo).tecladoConOk(), colors = coloresCampo(), shape = Forma.Portada
                 ) }
                 Text("Relación", color = Pal.Muted, fontSize = Letra.Detalle)
                 PillRow { Relation.entries.forEach { r -> Pill(r.label, r == relation, onClick = { relation = r }) } }

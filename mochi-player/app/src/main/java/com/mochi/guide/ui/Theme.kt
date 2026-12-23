@@ -132,19 +132,30 @@ private fun redonda(): FontFamily {
 
 val LocalGraph = staticCompositionLocalOf<AppGraph> { error("Falta AppGraph") }
 
-@Composable
-fun AppTheme(content: @Composable () -> Unit) {
-    val familia = redonda()
-    // Material separa las letras (+0,5 en el texto común): eso es lo que más hacía ver antigua la app.
+/** Los seis estilos de [Letra]. Todos con el alto de línea en sp: Material mezcla estilos al animar la etiqueta de un campo y
+ * se cae si uno está en em. */
+internal fun tipos(familia: FontFamily): Typography {
     fun estilo(tam: Int, alto: Int, peso: FontWeight, junta: Float) =
         TextStyle(fontFamily = familia, fontSize = tam.sp, lineHeight = alto.sp, fontWeight = peso, letterSpacing = junta.em)
     val pantalla = estilo(32, 38, FontWeight.Bold, -0.03f)
     val seccion = estilo(20, 25, FontWeight.Bold, -0.015f)
     val titulo = estilo(17, 22, FontWeight.SemiBold, 0f)
-    // El alto de línea va en proporción: así también queda bien en los textos que piden otro tamaño.
-    val texto = estilo(15, 21, FontWeight.Normal, 0f).copy(lineHeight = 1.4.em)
+    val texto = estilo(15, 21, FontWeight.Normal, 0f)
     val detalle = estilo(13, 18, FontWeight.Normal, 0f)
     val minimo = estilo(12, 16, FontWeight.Medium, 0f)
+    return Typography(
+        displayLarge = pantalla, displayMedium = pantalla, displaySmall = pantalla,
+        headlineLarge = pantalla, headlineMedium = pantalla, headlineSmall = seccion,
+        titleLarge = seccion, titleMedium = titulo, titleSmall = titulo,
+        bodyLarge = texto, bodyMedium = texto, bodySmall = detalle,
+        labelLarge = texto.copy(fontWeight = FontWeight.SemiBold), labelMedium = detalle, labelSmall = minimo,
+    )
+}
+
+@Composable
+fun AppTheme(content: @Composable () -> Unit) {
+    val familia = redonda()
+    val tipos = remember(familia) { tipos(familia) }
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = Pal.Vidrio,
@@ -164,16 +175,11 @@ fun AppTheme(content: @Composable () -> Unit) {
             outlineVariant = Pal.Linea,
             error = Pal.Peligro,
         ),
-        typography = Typography(
-            displayLarge = pantalla, displayMedium = pantalla, displaySmall = pantalla,
-            headlineLarge = pantalla, headlineMedium = pantalla, headlineSmall = seccion,
-            titleLarge = seccion, titleMedium = titulo, titleSmall = titulo,
-            bodyLarge = texto, bodyMedium = texto, bodySmall = detalle,
-            labelLarge = texto.copy(fontWeight = FontWeight.SemiBold), labelMedium = detalle, labelSmall = minimo,
-        ),
+        typography = tipos,
     ) {
-        // Sin esto, el texto fuera de una Surface sale negro y con la letra del sistema.
-        CompositionLocalProvider(LocalContentColor provides Pal.Text, LocalTextStyle provides texto, content = content)
+        // Sin esto, el texto fuera de una Surface sale negro y con la letra del sistema. El alto de línea va en proporción:
+        // así también queda bien en los textos que piden otro tamaño.
+        CompositionLocalProvider(LocalContentColor provides Pal.Text, LocalTextStyle provides tipos.bodyLarge.copy(lineHeight = 1.4.em), content = content)
     }
 }
 

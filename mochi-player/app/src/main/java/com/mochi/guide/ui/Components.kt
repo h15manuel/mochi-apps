@@ -552,6 +552,14 @@ fun abrirSelector(context: Context, abrir: () -> Unit) {
     }
 }
 
+/** Campo para escribir: gris y redondeado, con borde solo al usarlo. Todos los de la app. */
+@Composable
+fun coloresCampo() = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = Pal.CardStrong, unfocusedContainerColor = Pal.CardStrong, errorContainerColor = Pal.CardStrong,
+    focusedBorderColor = Pal.Muted, unfocusedBorderColor = Color.Transparent, errorBorderColor = Pal.Peligro,
+    focusedLabelColor = Pal.Muted, unfocusedLabelColor = Pal.Muted, cursorColor = Pal.Text,
+)
+
 /**
  * Campos de texto en la tele: el teclado no aparece al pasar con las flechas (molesta y tapa la pantalla), sale al
  * apretar OK. En el teléfono, igual que siempre.

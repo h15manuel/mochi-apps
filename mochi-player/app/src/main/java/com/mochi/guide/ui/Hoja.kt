@@ -128,7 +128,7 @@ fun Hoja(
             ) {
                 if (!centrada && !escribe) Box(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 16.dp).size(width = 36.dp, height = 4.dp).clip(Forma.Completa).background(Pal.Alta).clearAndSetSemantics {})
                 CompositionLocalProvider(LocalContentColor provides Pal.Text, LocalTextStyle provides MaterialTheme.typography.titleLarge, content = title)
-                CompositionLocalProvider(LocalContentColor provides Pal.Text, LocalTextStyle provides MaterialTheme.typography.bodyLarge) {
+                CompositionLocalProvider(LocalContentColor provides Pal.Text) {
                     Box(Modifier.weight(1f, fill = false).padding(top = 14.dp)) { text() }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {

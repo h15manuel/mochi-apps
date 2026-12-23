@@ -1384,7 +1384,7 @@ private fun OpinionDialog(title: String, t: Tracking, onDismiss: () -> Unit, onS
                 androidx.compose.material3.OutlinedTextField(
                     value = notes, onValueChange = { notes = it.take(300) },
                     label = { Text("Notas") }, placeholder = { Text("Lo que quieras recordar…") },
-                    minLines = 2, maxLines = 4, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().tecladoConOk(),
+                    minLines = 2, maxLines = 4, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().tecladoConOk(), colors = coloresCampo(), shape = Forma.Portada
                 )
             }
         },

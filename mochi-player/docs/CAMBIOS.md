@@ -297,3 +297,6 @@ rehace y se borra en la misma etapa.
 272. Las filas que se deslizan llegan hasta el borde de la pantalla.
 273. Un nombre largo en la ficha de película se achica en vez de cortarse.
 274. Prueba nueva `DisenoTest`: si una pantalla inventa un color, un tamaño, una ventana o un emoji en un control, no compila.
+275. Campos de texto grises y redondeados, los mismos en toda la app.
+276. «Seguir viendo» de Inicio muestra la foto de dónde quedaste cuando el video no tiene portada, igual que en Videos.
+277. Corregido un cierre al abrir «Tu opinión» y al editar una ficha (de este mismo cambio, no llegó a entregarse), con su prueba.

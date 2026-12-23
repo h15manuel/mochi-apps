@@ -363,7 +363,7 @@ private fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> U
 internal fun KeyField(value: String, onChange: (String) -> Unit, label: String) {
     OutlinedTextField(
         value = value, onValueChange = { onChange(it.trim()) }, label = { Text(label) },
-        singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().tecladoConOk(),
+        singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().tecladoConOk(), colors = coloresCampo(), shape = Forma.Portada
     )
 }
 

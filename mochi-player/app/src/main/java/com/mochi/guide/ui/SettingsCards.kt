@@ -319,7 +319,7 @@ internal fun PersonalizacionPage() {
             text = {
                 androidx.compose.material3.OutlinedTextField(
                     value = text, onValueChange = { text = it.take(24) }, singleLine = true,
-                    placeholder = { Text("Por ejemplo: Nacho") }, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().tecladoConOk(),
+                    placeholder = { Text("Por ejemplo: Nacho") }, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().tecladoConOk(), colors = coloresCampo(), shape = Forma.Portada
                 )
             },
             confirmButton = {
