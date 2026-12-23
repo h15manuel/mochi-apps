@@ -93,8 +93,11 @@ fun LibraryScreen(onOpen: (Long) -> Unit, onRecap: () -> Unit = {}) {
     var favOnly by rememberSaveable { mutableStateOf(false) }
     var sort by rememberSaveable { mutableStateOf(0) }
     val tracked = store.productions.filter { it.tracking != null }
+    // 6.0: «Sin estado» = lo que está en tu catálogo sin seguimiento (antes se recorría en Explorar sin escribir).
+    var sinEstado by rememberSaveable { mutableStateOf(false) }
+    val sueltas = store.productions.filter { it.tracking == null }
     val base = if (favOnly) tracked.filter { it.tracking!!.favorite } else tracked.filter { it.tracking!!.status == status }
-    val shown = when (sort) {
+    val shown = if (sinEstado) sueltas.sortedBy { (store.franchise(it.franchiseId)?.title ?: it.title).lowercase() } else when (sort) {
         1 -> base.sortedWith(compareByDescending<Production> { it.tracking!!.score ?: -1 }.thenByDescending { it.tracking!!.updatedAt })
         2 -> base.sortedBy { (store.franchise(it.franchiseId)?.title ?: it.title).lowercase() }
         3 -> base.sortedByDescending { Progress.fraction(it.tracking, it.totalEpisodes) ?: 0f }
@@ -199,15 +202,17 @@ fun LibraryScreen(onOpen: (Long) -> Unit, onRecap: () -> Unit = {}) {
             // Tele: al bajar a los filtros el foco cae en el elegido (siempre está a la vista, aunque tenga 0).
             val focoFav = remember { androidx.compose.ui.focus.FocusRequester() }
             val focosEstado = remember { Status.entries.associateWith { androidx.compose.ui.focus.FocusRequester() } }
-            PillRow(modifier = Modifier.volverAlElegido(if (favOnly) focoFav else focosEstado.getValue(status))) {
+            val focoSueltas = remember { androidx.compose.ui.focus.FocusRequester() }
+            PillRow(modifier = Modifier.volverAlElegido(if (sinEstado) focoSueltas else if (favOnly) focoFav else focosEstado.getValue(status))) {
                 val favs = tracked.count { it.tracking!!.favorite }
-                if (!teleFiltros || favs > 0 || favOnly) Pill("⭐ Favoritos", favOnly, onClick = { favOnly = !favOnly }, count = favs, modifier = Modifier.focusRequester(focoFav))
+                if (!teleFiltros || favs > 0 || favOnly) Pill("⭐ Favoritos", favOnly && !sinEstado, onClick = { sinEstado = false; favOnly = !favOnly }, count = favs, modifier = Modifier.focusRequester(focoFav))
                 Status.entries.forEach { s ->
                     val n = tracked.count { it.tracking!!.status == s }
-                    if (!teleFiltros || n > 0 || (!favOnly && s == status)) {
-                        Pill(s.label, !favOnly && s == status, onClick = { favOnly = false; status = s }, count = n, alEnfocar = true, modifier = Modifier.focusRequester(focosEstado.getValue(s)))
+                    if (!teleFiltros || n > 0 || (!favOnly && !sinEstado && s == status)) {
+                        Pill(s.label, !favOnly && !sinEstado && s == status, onClick = { favOnly = false; sinEstado = false; status = s }, count = n, alEnfocar = true, modifier = Modifier.focusRequester(focosEstado.getValue(s)))
                     }
                 }
+                if (sueltas.isNotEmpty() || sinEstado) Pill("🗂 Sin estado", sinEstado, onClick = { favOnly = false; sinEstado = true }, count = sueltas.size, alEnfocar = true, modifier = Modifier.focusRequester(focoSueltas))
             }
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -221,7 +226,7 @@ fun LibraryScreen(onOpen: (Long) -> Unit, onRecap: () -> Unit = {}) {
         if (shown.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 EmptyNote(
-                    if (favOnly) "Todavía no tienes favoritos ⭐" else "Nada en «${status.label}» 🍵",
+                    if (sinEstado) "Todo tu catálogo tiene estado ✨" else if (favOnly) "Todavía no tienes favoritos ⭐" else "Nada en «${status.label}» 🍵",
                     if (tracked.isEmpty()) "Agrega producciones desde la ficha de cada anime para empezar tu biblioteca."
                     else "Cuando cambies el estado de una producción a «${status.label}», aparece aquí.",
                 )

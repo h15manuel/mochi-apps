@@ -26,6 +26,8 @@ public class MuvixDiaTest {
         assertEquals("rtsp://camara.local/1", Motor.enlaceEn("rtsp://camara.local/1"));   // como «Abrir enlace»
         assertNull(Motor.enlaceEn("file:///sdcard/x.mp4"));      // nunca archivos del equipo
         assertNull(Motor.enlaceEn(null));
+        assertEquals("https://www.ejemplo.cl/v.mp4", Motor.enlaceEn("www.ejemplo.cl/v.mp4"));   // como «Abrir enlace»
+        assertNull(Motor.enlaceEn("www"));
     }
 
     @Test public void lopegadoNoTraeCabecerasOcultas() {

@@ -156,3 +156,11 @@ Cada cambio dice qué cambió, por qué le sirve a Nacho y cómo se comprobó. �
 144. **Atrás desde una lista abierta en Biblioteca vuelve a Mochi Play**, no a la portada vieja (`closeBrowser` usa `irAInicio`, como el video). Si pones un canal desde la lista, Atrás vuelve primero a la lista y después a Biblioteca: deshace un paso, nunca más (regla 4).
 145. El reproductor solo abre listas por id si se lo pide la propia app (`trustedCaller`), y si la lista ya no existe lo dice («Ya no encuentro esa lista») en vez de quedar en blanco.
 146. La tarjeta provisional «Reproductor» queda arriba en las tres secciones y dice para qué sirve hoy: agregar listas IPTV, películas y series (lo que todavía no se mudó).
+147. **Corrección del representante: Calendario › Cine ya no dice «ningún estreno» mientras carga.** Muestra «Buscando los estrenos…», después lo guardado al instante y luego lo puesto al día. Si no hay nada (sin internet y nunca leído), lo dice y ofrece «Reintentar».
+148. **Biblioteca › Anime gana «🗂 Sin estado»**: lo que está en tu catálogo sin seguimiento, por nombre. Antes se recorría en Explorar sin escribir; al sacar «Tu catálogo» de Explorar (133) se había quedado sin lugar (hallazgo del representante).
+149. **Atrás desde una lista abierta en Biblioteca vuelve a Biblioteca aunque haya un video pausado debajo** (antes volvía al video). Cumple de verdad lo prometido en el 144.
+150. **Contar los canales de cada lista no la lee entera**: se usa el número que la lista guardó al bajarse. En la TCL eso evita cargar miles de canales solo para mostrar un número.
+151. **Explorar no lee tus listas si no tienes favoritos** (`PuenteProvider.canales` sin búsqueda y sin favoritos responde vacío al tiro; el resultado es el mismo de antes, solo sin trabajo de más).
+152. **Pegar «www.algo.cl/video» también ofrece abrirlo**, como lo aceptaba «Abrir enlace» (se abre con https). Prueba nueva en `MuvixDiaTest`.
+153. **Si un enlace pegado era una lista .m3u que no se pudo bajar**, el aviso sale y Atrás te deja en Mochi Play, no en la portada vieja.
+154. LEEME: ya no dice que «Abrir enlace» y «Pegar y ver» están en Videos.

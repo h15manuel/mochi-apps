@@ -107,6 +107,7 @@ public class PuenteProvider extends ContentProvider {
         String q = buscar == null ? "" : PlayerActivity.norm(buscar.trim());
         if (q.length() > 60) q = q.substring(0, 60);
         Set<String> fav = favoritos(c);
+        if (q.isEmpty() && fav.isEmpty()) return new JSONArray();   // 6.0: sin favoritos no hay nada que leer (la TCL tiene poca memoria)
         List<JSONObject> primero = new ArrayList<>(), resto = new ArrayList<>();
         Set<String> vistos = new HashSet<>();
         for (String l : listas(c)) {

@@ -227,11 +227,15 @@ private fun WeekTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia) -
     val onlyMine = filtro == 1
     val cine = filtro == 2
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val estrenos by androidx.compose.runtime.produceState(emptyList<com.mochi.player.Motor.Pelicula>()) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            com.mochi.player.Motor.cartelera(ctx, true, true).filter { it.dia >= 0 }
-        }
+    // null = todavía leyendo. Primero lo guardado (al instante) y después, si hace falta, puesto al día por la red.
+    var cineIntento by remember { mutableIntStateOf(0) }
+    val estrenosLeidos by androidx.compose.runtime.produceState<List<com.mochi.player.Motor.Pelicula>?>(null, cineIntento) {
+        val io = kotlinx.coroutines.Dispatchers.IO
+        val guardado = kotlinx.coroutines.withContext(io) { com.mochi.player.Motor.cartelera(ctx, true, false) }
+        if (guardado.isNotEmpty()) value = guardado
+        value = kotlinx.coroutines.withContext(io) { com.mochi.player.Motor.cartelera(ctx, true, true) }
     }
+    val estrenos = estrenosLeidos.orEmpty().filter { it.dia >= 0 }
     val monday = LocalDate.ofEpochDay(weekStart)
     val from = monday.atStartOfDay(CHILE).toEpochSecond()
     val g = LocalGraph.current
@@ -306,6 +310,10 @@ private fun WeekTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia) -
             }
         }
         when {
+            cine && estrenosLeidos == null -> item { Loading("Buscando los estrenos de cine… 🎬") }
+            cine && estrenosLeidos.isNullOrEmpty() -> item {
+                EmptyNote("Sin estrenos de cine a la vista 🎬", "Muvix no anunció estrenos o no pude leerlos (puede ser la conexión).", action = { PrimaryButton("Reintentar", AppIcons.Refresh, onClick = { cineIntento++ }) })
+            }
             cine && pelisDelDia.isEmpty() -> item {
                 EmptyNote("Ningún estreno de cine este día 🎬", "Son los próximos estrenos de Muvix Talca. La cartelera de hoy está en Inicio.")
             }

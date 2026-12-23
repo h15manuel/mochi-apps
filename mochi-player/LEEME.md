@@ -322,7 +322,7 @@ Rediseño integral para Google TV con Material 3 Expressive (tema oscuro), sin q
   camina hasta debajo de lo que tiene el foco y habla ahí; el contenido termina arriba de la franja y ya no la tapa.
   Con un video puesto sigue como antes. Las pestañas y el reloj subieron.
 - **Inicio = cartelera y películas:** destacado, Muvix Talca (cartelera y próximamente), estrenos y tendencias de TMDB y Buscar.
-  Abrir enlace, pegar y ver y Seguir viendo están en **Videos**; los canales, en **IPTV**.
+  Seguir viendo está en **Videos**; los canales, en **IPTV**. Desde la 6.0, un enlace se pega en el buscador de **Explorar**.
 - **Muvix con datos de TMDB** (`MuvixTmdb`): carátula y fondo de TMDB (cargan más rápido), nota y sinopsis; se busca cada
   título una vez y queda guardado.
 

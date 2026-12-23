@@ -318,8 +318,12 @@ public class PlayerActivity extends Activity implements Player.Listener {
     }
 
     /** Biblioteca › Canales: abre esa lista (o los favoritos) en el navegador de canales; Atrás vuelve a Mochi Play. */
+    /** La lista a la vista se abrió desde Biblioteca: Atrás vuelve allá aunque haya un video pausado debajo (regla 4). */
+    private boolean listaDeBiblioteca;
+
     private void abrirListaDeInicio(Intent i, String id) {
         if (!trustedCaller(i)) { if (url == null) showHome(); return; }
+        listaDeBiblioteca = true;
         if ("fav".equals(id)) { openCol(FAV); return; }
         String u = null;
         if (id.matches("l[0-9a-f]{16}")) for (String l : PuenteProvider.listas(this)) if (id.equals(PuenteProvider.id("l", l))) { u = l; break; }
@@ -333,6 +337,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (cineClave != null) { abrirPeliculaDeInicio(cineClave); return; }
         // 6.0: una lista IPTV (o tus favoritos) tocada en Biblioteca › Canales. Solo un id opaco de una lista guardada.
         final String listaId = i.getStringExtra("lista_id");
+        listaDeBiblioteca = false;
         if (listaId != null) { abrirListaDeInicio(i, listaId); return; }
         // 4.3: la IA (Mochi Hija por shell) pide un canal o un «seguir viendo» por id opaco: nunca manda enlaces
         final String pid = i.getStringExtra("puente_id");
@@ -1808,7 +1813,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (s != session) return;
             if (ferr != null) {   // 4.3: no era una lista: era el video con un tropiezo. Reintentar sin borrar la cola
                 if (player != null) { recover("El video no respondió bien"); return; }
-                stopPlayback(false); showHome(); toast(ferr); return;
+                stopPlayback(false); toast(ferr); if (!irAInicio()) showHome(); return;
             }
             stopPlayback(false);
             queue.clear(); saveQueue();
@@ -2297,6 +2302,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     void closeBrowser() {
         ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(searchBox.getWindowToken(), 0);
         browser.setVisibility(View.GONE);
+        if (listaDeBiblioteca) { listaDeBiblioteca = false; if (irAInicio()) return; }
         if (url == null) { if (!irAInicio()) showHome(); } else { if (movil) { Movil.modoVideo(this, true); tactil.taparse(false); } updateAiri(); }
     }
 

@@ -193,6 +193,10 @@ public final class Motor {
      */
     public static String enlaceEn(String texto) {
         String u = Enlace.primero(texto);
+        if (u == null && texto != null) {   // «www.algo.cl/video»: «Abrir enlace» también lo aceptaba
+            java.util.regex.Matcher w = java.util.regex.Pattern.compile("(?i)(?:^|\\s)(www\\.[^\\s]+\\.[^\\s]+)").matcher(texto);
+            if (w.find()) u = "https://" + w.group(1);
+        }
         if (u == null) return null;
         int bar = u.indexOf('|');   // lo pegado nunca trae cabeceras ocultas, aunque la app sea de confianza
         if (bar >= 0) u = u.substring(0, bar);
@@ -236,11 +240,17 @@ public final class Motor {
         java.util.List<Lista> out = new java.util.ArrayList<>();
         for (String u : PuenteProvider.listas(c)) {
             String n = PuenteProvider.nombreLista(c, u);
-            int k = 0;
-            try { k = Iptv.load(c, u).size(); } catch (Exception ignored) { }
+            int k = cuantosCanales(c, u);
             out.add(new Lista(PuenteProvider.id("l", u), n == null || n.trim().isEmpty() ? "Lista sin nombre" : n, k));
         }
         return out;
+    }
+
+    /** Cuántos canales tiene: el número que guardó la lista al bajarse («c»), sin leerla entera (la TCL tiene poca memoria). */
+    private static int cuantosCanales(Context c, String u) {
+        org.json.JSONArray a = Iptv.saved(PuenteProvider.prefs(c));
+        for (int i = 0; i < a.length(); i++) { org.json.JSONObject x = a.optJSONObject(i); if (x != null && u.equals(x.optString("u"))) return x.optInt("c"); }
+        return 0;
     }
 
     /** Abre esa lista (o «fav»: tus favoritos de todas) en el navegador de canales de siempre. Atrás vuelve a Mochi Play. */
