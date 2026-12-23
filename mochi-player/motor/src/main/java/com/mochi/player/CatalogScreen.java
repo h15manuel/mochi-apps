@@ -976,12 +976,7 @@ final class CatalogScreen {
         it.add(new PlayerActivity.Item("📺  Fuente: " + srcName(), false, this::pickSource));
         it.add(new PlayerActivity.Item("💬  BingeAPI · subtítulos en español: " + (subsOn() ? "activado" : "desactivado"), subsOn(), this::toggleSubs));
         it.add(new PlayerActivity.Item("🖥  BingeAPI · " + serverText(), false, this::pickServer));
-        final boolean mon = a.prefs.getBoolean("monitor", false);
-        it.add(new PlayerActivity.Item("📊  Monitor de FPS y cortes: " + (mon ? "activado" : "apagado"), mon, () -> {
-            Preferencias.ponerMonitor(a, !mon);
-            a.h.post(a.fpsTick);
-            a.toast(mon ? "Monitor de FPS apagado" : "Verás FPS, cuadros perdidos, buffer y cortes sobre el video");
-        }));
+        // 6.0: sin el monitor de FPS aquí: se cambia en el video, Más › Información
         final String ex = a.prefs.getString("extraer", "auto");
         it.add(new PlayerActivity.Item("🎞  Páginas web · video en Mochi Player: " + ("si".equals(ex) ? "siempre" : "no".equals(ex) ? "nunca" : "según la red"), false, () -> {
             String n = "auto".equals(ex) ? "si" : "si".equals(ex) ? "no" : "auto";

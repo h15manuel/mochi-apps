@@ -478,7 +478,7 @@ public final class EmbedActivity extends Activity {
         optsList.addView(b, lp);
     }
 
-    void optMonitor() { addOpt((monitor ? "✓ " : "") + "Monitor de cortes: " + (monitor ? "activado" : "apagado"), () -> { if (Preferencias.ponerMonitor(this, !monitor)) monitor = Preferencias.monitor(this); }); }
+    void optMonitor() { addOpt((monitor ? "✓ " : "") + "Monitor de FPS y cortes: " + (monitor ? "activado" : "apagado"), () -> { if (Preferencias.ponerMonitor(this, !monitor)) monitor = Preferencias.monitor(this); }); }
 
     /** Las opciones se abrieron desde el aviso de error: si se cierran sin recargar, el aviso vuelve. */
     boolean desdeError;

@@ -2962,12 +2962,11 @@ public class PlayerActivity extends Activity implements Player.Listener {
     /** Celular: los ajustes de toda la app, desde el engranaje de la portada. */
     void ajustes() {
         List<Item> it = new ArrayList<>();
-        final boolean mon = prefs.getBoolean("monitor", false);
         // 6.0: «Permitir que la IA controle esta app» pasó a Ajustes › IA de Mochi Play (un solo interruptor)
         it.add(new Item("Fuente de películas y series", false, () -> { catalog.open(false); catalog.settings(); }));
         int av = Avisos.cuantas(this);
         if (av > 0) it.add(new Item("Avisos de capítulos nuevos: " + av + (av == 1 ? " serie" : " series"), false, this::ajustesAvisos));
-        it.add(new Item("Monitor de FPS y cortes: " + (mon ? "activado" : "apagado"), mon, () -> { Preferencias.ponerMonitor(this, !mon); h.post(fpsTick); }));
+        // 6.0: el monitor de FPS se cambia en un solo lugar del reproductor: Más › Información
         it.add(new Item(guia.resumenAjuste(), false, () -> guia.menu(false)));
         sheet("Ajustes", it);
     }
@@ -3013,12 +3012,23 @@ public class PlayerActivity extends Activity implements Player.Listener {
         it.add(new Item("Lista de enlaces", false, this::menuQueue));
         if (!movil) it.add(new Item("Buscar películas y series", false, () -> { closePanel(); catalog.open(true); }));
         if (ultimaMarca != null && System.currentTimeMillis() < ultimaMarcaHasta) it.add(new Item("Deshacer: " + ultimaMarcaTexto, false, () -> { closePanel(); deshacerMarca(); }));
-        it.add(new Item("Información del video", infoOn, () -> { closePanel(); toggleInfo(); }));
-        final boolean mon = prefs.getBoolean("monitor", false);
-        it.add(new Item("Monitor de FPS y cortes", mon, () -> { Preferencias.ponerMonitor(this, !mon); h.post(fpsTick); closePanel(); }));
+        it.add(new Item("Información", infoOn || prefs.getBoolean("monitor", false), this::menuInfo));
         if (webVideo != null) it.add(new Item("Ver en el navegador de Mochi", false, this::alNavegador));
         it.add(new Item(guia.resumenAjuste(), false, () -> guia.menu(true)));
         showPanel("Más", it);
+    }
+
+    /** 6.0: «Información» reúne los datos del video y el monitor de FPS y cortes, que es su único control en el reproductor. */
+    void menuInfo() {
+        List<Item> it = new ArrayList<>();
+        it.add(new Item("Datos del video: " + (infoOn ? "a la vista" : "ocultos"), infoOn, () -> { closePanel(); toggleInfo(); }));
+        final boolean mon = Preferencias.monitor(this);   // lo guardado de verdad, no lo que se tocó antes
+        it.add(new Item("Monitor de FPS y cortes: " + (mon ? "activado" : "apagado"), mon, () -> {
+            if (!Preferencias.ponerMonitor(this, !mon)) toast("No pude cambiar el monitor");
+            h.post(fpsTick);
+            menuInfo();
+        }));
+        showPanel("Información", it);
     }
 
     /** Mientras más tiempo se mantiene la tecla, más grande el salto. */
