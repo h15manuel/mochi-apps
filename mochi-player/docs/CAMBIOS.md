@@ -248,3 +248,27 @@ rehace y se borra en la misma etapa.
 229. Una búsqueda pedida desde otra pantalla parte arriba, no donde había quedado la lista anterior.
 230. Dos toques casi juntos en Explorar ya no abren dos fichas, una encima de la otra.
 231. Filas de Fuentes y claves más bajas: caben más en la pantalla.
+
+## En vivo y videos
+
+232. **«En vivo y videos»**: canales y videos en una sola pantalla de Mochi Play, con un solo botón en Biblioteca. Dos pestañas: Canales y Videos.
+233. Biblioteca vuelve a ser solo tu anime: se van los filtros «Canales» y «Videos». La tarjeta «Reproductor» queda solo para la cartelera y sus ajustes.
+234. **Canales**: favoritos y recientes con su logo, tus listas con cuántos canales tienen señal, y tus grupos.
+235. **Una lista** se abre en Mochi Play y no en el navegador viejo: canales en cuadrícula, buscador, grupos, favoritos y «Ver sin señal».
+236. Mantener apretado un canal (OK en la tele): favorito, ponerlo en un grupo, crear uno con él o ponerlo primero.
+237. ⋮ de cada lista: revisar la señal, actualizarla, cambiarle el nombre o borrarla (pregunta antes).
+238. **Añadir lista** desde la misma pantalla, con nombre opcional. Si el enlace falla, dice el motivo ahí mismo.
+239. Si una actualización falla, la lista de antes queda entera: se baja a un archivo aparte.
+240. Canal siguiente y anterior recorren lo que tenías a la vista: el grupo, la búsqueda, tus favoritos. Atrás vuelve al mismo lugar.
+241. La señal se sigue revisando sola una vez al día. Mientras revisa, vale el resultado anterior; antes se veían todos.
+242. **Videos**: «Seguir viendo» solo trae lo que quedó a medias; lo demás va en Historial. Antes eran los primeros seis, terminados o no.
+243. ⋮ de cada video: ver desde el principio, averiguar qué anime es, ponerle nombre y quitarlo.
+244. El nombre que le pones a un video se ve también en «Seguir viendo» de Inicio; antes solo en la portada vieja.
+245. «Tu lista de capítulos» también está en Videos.
+246. Una lista abierta por enlace o compartida queda guardada y se abre en Mochi Play.
+247. En el video, «Canales» de la tele abre el panel al costado, con el video andando; «Ver la lista completa» lleva a Mochi Play.
+248. El panel «Canales» muestra tus favoritos aunque el canal se haya abierto desde fuera de la portada.
+249. **`Canales`** e **`Historial`**: únicos dueños de listas, favoritos, grupos, vistos, señal, historial y nombres. El reproductor, las pantallas y la IA usan los mismos.
+250. Las listas se leen una vez para toda la app, no una por pantalla. Si falta memoria, se sueltan solas.
+251. Las pantallas nunca reciben la dirección de una lista o de un canal, y los errores no la muestran.
+252. Pruebas nuevas: `CanalesTest`, `EnVivoTest`, `canalesEHistorialSoloPorSusDuenos` y `lasListasNoSeAbrenEnElReproductor`.

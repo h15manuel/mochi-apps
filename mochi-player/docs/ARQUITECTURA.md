@@ -24,7 +24,8 @@ Las dependencias van en un solo sentido: `app` → `motor` → `nucleo`. Las pan
 | `Secrets` (Claves) | nucleo/net/Net.kt, `Secrets.de(c)` | claves de las fuentes, cifradas | **hecho**: una sola instancia; la clave vieja de Player se migra con `ClaveVieja` |
 | `Preferencias` | motor/Preferencias.java | audio preferido por sitio y monitor de FPS | **hecho**: el proceso `:web` pide por la puerta interna |
 | `Reproduccion` | motor (pendiente) | qué suena, pausa, minuto, velocidad, calidad, temporizador y continuar | pendiente; es lo más delicado y va al final |
-| `Canales` | motor (pendiente) | listas IPTV, favoritos, grupos y último canal | pendiente |
+| `Canales` | motor/Canales.java | listas IPTV, favoritos, grupos, vistos y señal; las pantallas solo reciben ids opacos | **hecho** (el guardado de listas está en `Iptv`) |
+| `Historial` | motor/Historial.java | videos y canales recientes, nombre y foto de cada video; lee la cola del reproductor | **hecho** |
 | `Avisos` | nucleo (pendiente) | qué se avisa y qué ya se avisó | en parte: `notified` ya guarda el orden; falta unir los dos revisores (etapa 7) |
 | `Ajustes` | nucleo (pendiente) | las demás preferencias, incluidos el permiso de la IA y Airi | pendiente |
 | `Sincronizacion` | nucleo (pendiente) | cuenta de Drive, última vez, pendientes y errores | etapa 6; espera el proyecto de Google Cloud |
@@ -69,7 +70,7 @@ Cualquier otra cosa se rechaza (`PreferenciasTest`).
 | Cambiar audio | el video actual, la preferencia, la ficha y lo que responde la IA | preferencia única: hecho |
 | Apagar la IA | se rechaza todo pedido desde ese momento, en celular y tele | celular sí; en la tele lo decide Nacho |
 | Desconectar Drive | se detiene la sincronización; la biblioteca local queda intacta | etapa 6 |
-| Borrar una lista IPTV | favoritos, recientes y resultados de esa lista; si está sonando, sigue hasta salir | con `Canales` |
+| Borrar una lista IPTV | favoritos, recientes y resultados de esa lista; si está sonando, sigue hasta salir | **hecho**: `Canales.borrar` (vuelven si se agrega la misma lista) |
 
 ## Lo que no se toca
 

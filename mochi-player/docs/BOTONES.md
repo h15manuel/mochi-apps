@@ -358,3 +358,21 @@ Son los SOBRA? que no están en la tabla del plan. No se quitan sin su permiso.
 
 - El permiso «Permitir que la IA controle esta app» solo existe en los ajustes viejos (PlayerActivity:2975). Hay que pasarlo a Guide antes de quitar esa pantalla.
 - Airi y las opciones del reproductor tampoco tienen lugar todavía en el Ajustes de Guide.
+
+## En vivo y videos (6.0): dónde quedó cada botón de IPTV y Videos
+
+| Antes, en la portada vieja o su navegador | Ahora |
+|---|---|
+| Ver todos (favoritos), tarjetas de favoritos y recientes | Canales › ★ Favoritos («Ver los N») y Recientes |
+| Todos, categorías, columna de grupos | Tocar la lista; dentro, «Todos los grupos ▾» |
+| Favoritos de cada lista | Dentro de la lista, «★ Favoritos» |
+| Buscar canal, Ver o esconder sin señal | Dentro de la lista |
+| Mantener un canal: favorito, grupos, poner primero, nuevo grupo | Igual, en cualquier parte donde salga el canal |
+| Grupos: abrir, nuevo, cambiar nombre, borrar | Canales › Mis grupos y su ⋮ |
+| Opciones de la lista: señal, actualizar, nombre, borrar | ⋮ de la lista, y arriba dentro de ella |
+| Añadir lista | Canales › Añadir lista |
+| Tarjeta de video y sus opciones | Videos y su ⋮ |
+| «Seguir viendo» en el menú de un video | No se pasó: es lo mismo que tocarlo |
+| Tu lista de capítulos | Videos, al final |
+
+Lo viejo sigue en «Reproductor» hasta que Nacho lo revise. Los «SOBRA?» de estas filas se conservaron, salvo «Seguir viendo».
