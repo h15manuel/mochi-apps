@@ -33,7 +33,8 @@ object Unir {
         val (mejor, episodio) = conDato.maxByOrNull { it.second!! }?.let { it.first to it.second!! }
             ?: filas.maxBy { it.t.episode }.let { it to it.t.episode }
         val completa = (total != null && total > 0 && episodio >= total) ||
-            (mejor.t.status == Status.COMPLETED && (mejor.yaUnida || mejor.indice == episodios.lastIndex))
+            // Una fila ya unida y terminada cubría las partes de antes: si llegó una nueva, la temporada sigue abierta.
+            (mejor.t.status == Status.COMPLETED && !mejor.yaUnida && mejor.indice == episodios.lastIndex)
         val status = when {
             completa -> Status.COMPLETED
             mejor.t.status == Status.COMPLETED -> Status.WATCHING // terminó una parte, no la temporada

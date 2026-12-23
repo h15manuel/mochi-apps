@@ -12,6 +12,22 @@ Consultas al representante de Nacho (agente ECC) y reglas que Nacho agregó mien
 | 6 | (hallazgo) Lo visto sumaba repeticiones | Retroceder y volver a ver sumaba dos veces | Corregir | Se cuentan tramos distintos; al marcar empieza de cero; ending válido desde el 75 % |
 | 7 | (pendiente) ¿La parte 2 de AnimeAV1 viene numerada desde 1 o sigue la cuenta? | Sin comprobar en el sitio | Falta probar | Al unir con la biblioteca se usa el primer número de la lista del sitio |
 
+## Revisión del lote del núcleo (23/12, representante nuevo: el primero ya había terminado; leyó este archivo antes)
+
+Veredicto: **no**, hasta arreglar la prueba mal nombrada; después, «falta probar».
+
+| Hallazgo | Qué se hizo |
+|---|---|
+| Grave: `PreferenciasTest` usaba una clase que no existe (`ReglasReglasPreferencias`) | Corregido (error al renombrar) |
+| Medio: `mergeParts` perdía el progreso si solo seguías la parte 2 | Corregido con `domain/Unir.kt` y pruebas (CAMBIOS 47) |
+| Medio: temporada ya unida + parte nueva bajaba a 12 | Corregido igual; la fila principal reconoce que ya estaba unida |
+| Medio: `Db` escribe el seguimiento al sincronizar, fuera de Biblioteca | Anotado como excepción en ARQUITECTURA.md; pasa a Biblioteca en la etapa 6 |
+| Menor: lectura fallida de vistos se guardaba como vacía; carrera con la importación | Corregido con un contador (CAMBIOS 48) |
+| Menor: la puerta se llama desde el hilo principal de `:web` | Falta probar en la tele (matar el proceso principal con el navegador abierto) |
+| Menor: faltan pruebas de importar una sola vez, transacción y v8→v9 | Pendiente: necesitan la base real; se comprueban en los aparatos |
+
+Sobre la decisión 7: marcar solo usa el número de MyAnimeList de la parte. Si AnimeAV1 numera la parte 2 desde 1, suma las anteriores. Si sigue la cuenta (13, 14…), el número no cabe en la parte y **no marca**. Nunca marca mal; en el peor caso no marca.
+
 ## Reglas nuevas de Nacho
 - Si una compilación o prueba pasa de una hora, un vigilante la corta y un agente ECC revisa si estaba trabada.
 - Sin emuladores de GitHub: se prueba en su celular y en la TCL. Se quitaron el flujo y sus scripts.

@@ -58,6 +58,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -280,9 +281,35 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = if (anchoBotones) Modifier.horizontalScroll(rememberScrollState()) else Modifier) {
                         // En el teléfono el botón principal ocupa lo que sobra; en la tele, su ancho natural.
                         val principal = if (anchoBotones) Modifier.widthIn(min = 220.dp).focusRequester(primerFoco) else Modifier.weight(1f)
+                        // Mochi Play: «Reproducir» el capítulo que te toca, directo en AnimeAV1. Solo aparece si se sabe con
+                        // certeza dónde está (número de MyAnimeList de la parte); si no, queda lo de antes.
+                        val aVer = summary.current
+                        val epAVer = aVer?.let { p -> p.tracking?.episode?.plus(1)?.takeIf { e -> val t = p.totalEpisodes; t == null || t <= 0 || e <= t } }
+                        val enSitio by produceState<com.mochi.guide.domain.Visto.EnSitio?>(null, aVer?.id, epAVer) {
+                            value = if (aVer != null && epAVer != null) g.biblioteca.dondeVer(aVer.id, epAVer) else null
+                        }
+                        var abriendo by remember { mutableStateOf(false) }
+                        enSitio?.let { sitio ->
+                            PrimaryButton(if (abriendo) "Buscando…" else "Reproducir ep. $epAVer", AppIcons.Play, onClick = {
+                                if (!abriendo) {
+                                    abriendo = true
+                                    com.mochi.player.Motor.reproducirAnime(context, sitio.mal.toLong(), sitio.numero) { abierto, motivo ->
+                                        abriendo = false
+                                        if (!abierto) toast(context, motivo ?: "No pude abrirlo en AnimeAV1")
+                                    }
+                                }
+                            }, modifier = principal)
+                        }
                         // TMPlayer: copia el título y abre TMPlayer directo en su buscador (vos pegás).
                         val tm = remember { com.mochi.guide.integration.TmPlayer.installed(context) }
-                        if (tm && !g.prefs.showTmPlayer) {
+                        if (enSitio != null) {
+                            // Ya hay botón principal: TMPlayer queda al lado, como un servicio más.
+                            if (tm && g.prefs.showTmPlayer) GhostButton("TMPlayer", AppIcons.Play, onClick = {
+                                copyText(context, f.title)
+                                if (!com.mochi.guide.integration.TmPlayer.openSearch(context)) toast(context, "No pude abrir TMPlayer")
+                                else toast(context, "Copié «${f.title}»: mantené apretado el buscador y tocá Pegar 🔎")
+                            })
+                        } else if (tm && !g.prefs.showTmPlayer) {
                             if (!anchoBotones) Box(Modifier.weight(1f))
                         } else if (tm) {
                             PrimaryButton("TMPlayer", AppIcons.Play, onClick = {

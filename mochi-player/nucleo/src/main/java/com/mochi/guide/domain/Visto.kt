@@ -70,6 +70,36 @@ object Visto {
         return Donde(p.id, episodio)
     }
 
+    /** Dónde ver un capítulo en un sitio que numera cada parte desde 1 (AnimeAV1): serie [mal] y su capítulo [numero]. */
+    data class EnSitio(val mal: Int, val numero: Int)
+
+    /**
+     * Lo inverso de [ubicar]: el [episodio] de tu biblioteca (contado desde el inicio de la temporada) en el sitio.
+     * null si falta un dato para estar seguro (el total de una parte anterior o el número de MyAnimeList de la parte).
+     */
+    fun enSitio(p: Production, vinculos: List<Vinculo>, episodio: Int): EnSitio? {
+        if (episodio < 1) return null
+        val propios = vinculos.filter { it.productionId == p.id && it.mal > 0 }
+        if (p.parts.size <= 1) {
+            val v = propios.filter { it.parteAnilist == 0 }.distinctBy { it.mal }.singleOrNull()
+                ?: propios.distinctBy { it.mal }.singleOrNull() ?: return null
+            if (p.totalEpisodes != null && p.totalEpisodes > 0 && episodio > p.totalEpisodes) return null
+            return EnSitio(v.mal, episodio)
+        }
+        var antes = 0
+        for ((i, parte) in p.parts.withIndex()) {
+            val e = parte.episodes
+            // Sin el total de esta parte solo se sabe si es la última: si no, el capítulo podría estar en la siguiente.
+            if (e == null && i < p.parts.lastIndex) return null
+            if (e == null || episodio <= antes + e) {
+                val v = propios.firstOrNull { it.parteAnilist == parte.anilistId } ?: return null
+                return EnSitio(v.mal, episodio - antes)
+            }
+            antes += e
+        }
+        return null
+    }
+
     /** El seguimiento con [episodio] marcado, o null si no hay nada que subir. Nunca baja. */
     fun subir(actual: Tracking, episodio: Int, total: Int?, ahora: Long): Tracking? =
         if (episodio <= actual.episode) null

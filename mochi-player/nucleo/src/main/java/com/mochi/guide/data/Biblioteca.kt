@@ -175,6 +175,16 @@ class Biblioteca internal constructor(private val context: Context, private val 
         }
     }
 
+    /**
+     * Dónde ver el [episodio] de una producción en AnimeAV1 (que numera cada parte desde 1): número de MyAnimeList de la
+     * parte y capítulo. null si falta un dato para estar seguro: entonces no se ofrece «Reproducir».
+     */
+    suspend fun dondeVer(productionId: Long, episodio: Int): com.mochi.guide.domain.Visto.EnSitio? {
+        val p = store.production(productionId) ?: return null
+        val v = store.read { it.vinculosDe(productionId) }
+        return com.mochi.guide.domain.Visto.enSitio(p, v, episodio)
+    }
+
     /** Para el reproductor (Java): [alTerminar] en segundo plano; [listo] recibe el resultado en ese hilo. */
     fun interface Listo { fun recibir(r: AlTerminar) }
 

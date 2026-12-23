@@ -147,4 +147,37 @@ class VistoTest {
         assertTrue(r.texto().split(',').size <= 64)
         assertTrue(r.vistoMs >= 200_000L)
     }
+
+    // ── enSitio: de tu biblioteca al capítulo en AnimeAV1 ──
+    @Test fun enSitioUnaParte() {
+        val p = serie(1, 12)
+        assertEquals(Visto.EnSitio(100, 5), Visto.enSitio(p, listOf(Visto.Vinculo(1, 0, 100)), 5))
+        assertNull(Visto.enSitio(p, listOf(Visto.Vinculo(1, 0, 100)), 13))
+        assertNull(Visto.enSitio(p, emptyList(), 5))
+        assertNull(Visto.enSitio(p, listOf(Visto.Vinculo(2, 0, 100)), 5)) // de otra producción
+    }
+    @Test fun enSitioTemporadaPartida() {
+        val p = serie(1, 25, 11 to 12, 22 to 13)
+        val v = listOf(Visto.Vinculo(1, 11, 100), Visto.Vinculo(1, 22, 200))
+        assertEquals(Visto.EnSitio(100, 12), Visto.enSitio(p, v, 12))
+        assertEquals(Visto.EnSitio(200, 1), Visto.enSitio(p, v, 13))
+        assertEquals(Visto.EnSitio(200, 13), Visto.enSitio(p, v, 25))
+        assertNull(Visto.enSitio(p, v, 26))
+    }
+    @Test fun enSitioSinTotalDeUnaParteAnterior() {
+        val p = serie(1, null, 11 to null, 22 to 13)
+        assertNull(Visto.enSitio(p, listOf(Visto.Vinculo(1, 11, 100), Visto.Vinculo(1, 22, 200)), 15))
+    }
+    @Test fun enSitioUltimaParteEnEmision() {
+        val p = serie(1, null, 11 to 12, 22 to null)
+        assertEquals(Visto.EnSitio(200, 3), Visto.enSitio(p, listOf(Visto.Vinculo(1, 11, 100), Visto.Vinculo(1, 22, 200)), 15))
+    }
+    @Test fun enSitioYUbicarSonInversos() {
+        val p = serie(1, 25, 11 to 12, 22 to 13)
+        val v = listOf(Visto.Vinculo(1, 11, 100), Visto.Vinculo(1, 22, 200))
+        for (ep in 1..25) {
+            val s = Visto.enSitio(p, v, ep)!!
+            assertEquals(Visto.Donde(1, ep), Visto.ubicar(listOf(p), v, s.mal, s.numero.toDouble()))
+        }
+    }
 }

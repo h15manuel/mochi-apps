@@ -540,6 +540,15 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 9) {
             arrayOf(mal.toString()),
         ).use { c -> buildList { while (c.moveToNext()) add(com.mochi.guide.domain.Visto.Vinculo(c.getLong(0), c.getInt(1), mal)) } }
 
+    /** Los números de MyAnimeList de una producción (uno por parte si viene partida). */
+    internal fun vinculosDe(productionId: Long): List<com.mochi.guide.domain.Visto.Vinculo> =
+        readableDatabase.rawQuery(
+            "SELECT part_anilist_id, value FROM external_id WHERE source = 'mal' AND production_id = ?",
+            arrayOf(productionId.toString()),
+        ).use { c ->
+            buildList { while (c.moveToNext()) c.getString(1).toIntOrNull()?.let { add(com.mochi.guide.domain.Visto.Vinculo(productionId, c.getInt(0), it)) } }
+        }
+
     internal fun malDeSerie(serie: String): Long? =
         readableDatabase.rawQuery("SELECT mal FROM sitio_mal WHERE serie = ?", arrayOf(serie)).use { c ->
             if (c.moveToFirst()) c.getLong(0) else null

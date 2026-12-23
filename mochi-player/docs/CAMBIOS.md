@@ -62,3 +62,7 @@ Cada cambio dice qué cambió, por qué le sirve a Nacho y cómo se comprobó. �
 50. **Solo se marca el capítulo siguiente al que ibas.** Si te saltaste capítulos, avisa y no marca. Si la serie no está en tu biblioteca, lo dice y no la agrega sola.
 51. **«Deshacer» en «Más» por 10 minutos** después de marcar solo. Si cambiaste algo después, no pisa tu cambio y te lo dice.
 52. **Esto nunca molesta al video:** corre en el tic que ya existía, en segundo plano, y si algo falla solo queda en el registro.
+53. **«Reproducir ep. N» en la ficha**, como botón principal: abre el capítulo que te toca directo en AnimeAV1, con el reproductor de siempre. Solo aparece si se sabe con certeza dónde está; si no, la ficha queda como antes.
+54. **TMPlayer queda al lado de Reproducir**, como un servicio más, sin dos botones principales.
+55. **De tu biblioteca a AnimeAV1 sin adivinar:** el episodio 15 de una temporada partida se busca como el 3 de la parte 2, por su número de MyAnimeList. Hay una prueba que comprueba que ida y vuelta dan lo mismo en los 25 capítulos.
+56. **`AnimeAv1.enlacePorMal`** reutiliza la búsqueda y la comprobación que ya existían: AnimeAV1 tiene que publicar el mismo número de MAL, y si todavía no tiene el capítulo, lo dice.

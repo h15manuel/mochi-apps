@@ -68,6 +68,21 @@ final class AnimeAv1 {
         return pagina(f, numero, sigue);
     }
 
+    /**
+     * Mochi Play: enlace del capítulo [numero] (contado desde 1 en esa ficha, como lo numera AnimeAV1) de la serie [mal]
+     * de MyAnimeList. Es lo que usa «Reproducir» de la ficha de tu biblioteca. El nombre se pide a AniList por el número,
+     * y la página de AnimeAV1 tiene que publicar ese mismo número: si no, no se abre nada.
+     */
+    static String enlacePorMal(long mal, int numero, Sigue sigue) throws Catalog.CatalogException {
+        if (mal <= 0 || numero < 1) throw error("Falta el número de MyAnimeList o del capítulo.");
+        Map<Long, Ficha> todas = new HashMap<>();
+        List<Ficha> l = anilist("query($m:Int){Page(perPage:1){media(idMal:$m,type:ANIME){" + CAMPOS + " relations{edges{relationType(version:2) node{type " + CAMPOS + "}}}}}}", "m", mal, todas);
+        Ficha f = l.isEmpty() ? null : l.get(0);
+        if (f == null || f.mal != mal) throw error("No lo encontré en AniList, así que no puedo ubicarlo en AnimeAV1.");
+        if (f.capitulos > 0 && numero > f.capitulos) throw error("Esta temporada tiene " + f.capitulos + " capítulos en AnimeAV1.");
+        return pagina(f, numero, sigue);
+    }
+
     // ---------------------------------------------------------------- qué ficha es (AniList)
 
     private static final String CAMPOS = "id idMal format episodes countryOfOrigin title{romaji native} startDate{year month day}";
