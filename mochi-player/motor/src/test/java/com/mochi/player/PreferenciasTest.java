@@ -6,23 +6,23 @@ import org.junit.Test;
 /** La puerta interna solo acepta claves y valores conocidos: nada de escribir cualquier cosa en el archivo. */
 public class PreferenciasTest {
     @Test public void clavesDeAudio() {
-        assertTrue(ReglasReglasPreferencias.prefValida("av1_audio"));
-        assertTrue(ReglasReglasPreferencias.prefValida("audio_animeflv"));
-        assertFalse(ReglasReglasPreferencias.prefValida(null));
-        assertFalse(ReglasReglasPreferencias.prefValida(""));
-        assertFalse(ReglasReglasPreferencias.prefValida("monitor"));
-        assertFalse(ReglasReglasPreferencias.prefValida("tmdb_key"));
-        assertFalse(ReglasReglasPreferencias.prefValida("audio_"));
-        assertFalse(ReglasReglasPreferencias.prefValida("audio_../x"));
-        assertFalse(ReglasReglasPreferencias.prefValida("AUDIO_X"));
+        assertTrue(ReglasPreferencias.prefValida("av1_audio"));
+        assertTrue(ReglasPreferencias.prefValida("audio_animeflv"));
+        assertFalse(ReglasPreferencias.prefValida(null));
+        assertFalse(ReglasPreferencias.prefValida(""));
+        assertFalse(ReglasPreferencias.prefValida("monitor"));
+        assertFalse(ReglasPreferencias.prefValida("tmdb_key"));
+        assertFalse(ReglasPreferencias.prefValida("audio_"));
+        assertFalse(ReglasPreferencias.prefValida("audio_../x"));
+        assertFalse(ReglasPreferencias.prefValida("AUDIO_X"));
     }
 
     @Test public void valoresDeAudio() {
-        assertTrue(ReglasReglasPreferencias.audioValido("SUB"));
-        assertTrue(ReglasReglasPreferencias.audioValido("DUB"));
-        assertFalse(ReglasReglasPreferencias.audioValido("sub"));
-        assertFalse(ReglasReglasPreferencias.audioValido(""));
-        assertFalse(ReglasReglasPreferencias.audioValido(null));
+        assertTrue(ReglasPreferencias.audioValido("SUB"));
+        assertTrue(ReglasPreferencias.audioValido("DUB"));
+        assertFalse(ReglasPreferencias.audioValido("sub"));
+        assertFalse(ReglasPreferencias.audioValido(""));
+        assertFalse(ReglasPreferencias.audioValido(null));
     }
 
     @Test public void cambiosConValor() {

@@ -4,6 +4,7 @@ import android.content.Context
 import com.mochi.guide.domain.Marcar
 import com.mochi.guide.domain.Recap
 import com.mochi.guide.domain.intentar
+import kotlinx.coroutines.launch
 
 /**
  * Dueño de tu seguimiento: progreso, estado, nota, favorito, notas e historial (Recap). Es el ÚNICO que escribe en las
@@ -94,12 +95,18 @@ class Biblioteca internal constructor(private val context: Context, private val 
     // las escrituras van en orden por un solo hilo.
 
     private val vistosSitio = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
+    private val generacion = java.util.concurrent.atomic.AtomicInteger()
     private val escritor = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "biblioteca-sitio") }
 
     /** Capítulos vistos de una serie de un sitio («12», «12.5»). [serie] es la clave del sitio. */
-    fun vistosEnSitio(serie: String): Set<String> =
-        vistosSitio[serie] ?: (intentar { store.directo { it.vistosEnSitio(serie) } }.getOrNull() ?: emptySet())
-            .also { vistosSitio.putIfAbsent(serie, it) }
+    fun vistosEnSitio(serie: String): Set<String> {
+        vistosSitio[serie]?.let { return it }
+        val antes = generacion.get()
+        // Si la lectura falla no se guarda «vacío»: se vuelve a intentar la próxima vez.
+        val leido = intentar { store.directo { it.vistosEnSitio(serie) } }.getOrNull() ?: return emptySet()
+        // Si mientras tanto se importó, lo leído puede ser de antes: no se guarda.
+        return if (generacion.get() == antes) vistosSitio.putIfAbsent(serie, leido) ?: leido else leido
+    }
 
     /** Marca o desmarca un capítulo de un sitio. true si cambió algo. */
     @Synchronized fun marcarEnSitio(serie: String, numero: String, si: Boolean): Boolean {
@@ -118,7 +125,7 @@ class Biblioteca internal constructor(private val context: Context, private val 
      */
     fun importarVistosViejos(vistos: Map<String, Collection<String>>): Int {
         val n = store.directo { it.importarVistosSitio("vistos_mochi_player_5", vistos, System.currentTimeMillis()) }
-        if (n > 0) vistosSitio.clear()
+        if (n > 0) { generacion.incrementAndGet(); vistosSitio.clear() }
         return n
     }
 
@@ -126,6 +133,67 @@ class Biblioteca internal constructor(private val context: Context, private val 
     fun recordarMal(serie: String, mal: Long) {
         if (mal <= 0) return
         escritor.execute { intentar { store.directo { it.recordarMal(serie, mal, System.currentTimeMillis()) } } }
+    }
+
+    // ───────────── Marcar solo al terminar un capítulo (etapa 3) ─────────────
+
+    /** Qué pasó con un capítulo que terminaste de ver en un sitio. */
+    sealed interface AlTerminar {
+        /** Se marcó solo; la pantalla ofrece «Deshacer» con [marca]. */
+        data class Marcado(val marca: Marca, val titulo: String, val episodio: Int) : AlTerminar
+        /** Te saltaste capítulos: se pregunta antes de marcar (ibas en [ibas]). */
+        data class Preguntar(val productionId: Long, val titulo: String, val episodio: Int, val ibas: Int) : AlTerminar
+        /** La serie está en tu catálogo pero no la sigues: se ofrece agregarla, sin hacerlo solo. */
+        data class NoLaSigues(val productionId: Long, val titulo: String, val episodio: Int) : AlTerminar
+        /** Ya estaba marcado (o más adelante): nada que hacer. */
+        data object YaEstaba : AlTerminar
+        /** No hay cómo ubicarlo con seguridad (no está, sin número de MAL, temporada partida sin datos, «12.5»). */
+        data object NoSeSabe : AlTerminar
+    }
+
+    /**
+     * Lleva a tu biblioteca el capítulo [numero] de la serie [mal] (MyAnimeList) que terminaste de ver. Solo sube y solo
+     * el siguiente capítulo se marca solo; nunca adivina por el nombre. Quien llama ya comprobó que se vio de verdad
+     * ([com.mochi.guide.domain.Visto.terminado]).
+     */
+    suspend fun alTerminar(mal: Int, numero: Double): AlTerminar {
+        if (mal <= 0) return AlTerminar.NoSeSabe
+        if (!store.loaded) store.refresh()
+        val vinculos = store.read { it.vinculosMal(mal) }
+        val donde = com.mochi.guide.domain.Visto.ubicar(store.productions, vinculos, mal, numero) ?: return AlTerminar.NoSeSabe
+        val p = store.production(donde.productionId) ?: return AlTerminar.NoSeSabe
+        val titulo = nombre(p)
+        val t = p.tracking ?: return AlTerminar.NoLaSigues(p.id, titulo, donde.episodio)
+        return when (com.mochi.guide.domain.Visto.paso(t.episode, donde.episodio)) {
+            com.mochi.guide.domain.Visto.Paso.NADA -> AlTerminar.YaEstaba
+            com.mochi.guide.domain.Visto.Paso.PREGUNTAR -> AlTerminar.Preguntar(p.id, titulo, donde.episodio, t.episode)
+            com.mochi.guide.domain.Visto.Paso.MARCAR -> when (val r = marcar(p.id, donde.episodio, Marcar.Origen.AUTOMATICO)) {
+                is Resultado.Hecho -> AlTerminar.Marcado(r.marca, titulo, donde.episodio)
+                Resultado.SinCambio -> AlTerminar.YaEstaba
+                else -> AlTerminar.NoSeSabe
+            }
+        }
+    }
+
+    /** Para el reproductor (Java): [alTerminar] en segundo plano; [listo] recibe el resultado en ese hilo. */
+    fun interface Listo { fun recibir(r: AlTerminar) }
+
+    private val alcance = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+
+    fun alTerminarLuego(mal: Int, numero: Double, listo: Listo) {
+        alcance.launch { listo.recibir(intentar { alTerminar(mal, numero) }.getOrNull() ?: AlTerminar.NoSeSabe) }
+    }
+
+    /** Deshacer desde el reproductor (Java), en segundo plano. */
+    fun deshacerLuego(m: Marca, listo: java.util.function.Consumer<Boolean>) {
+        alcance.launch { listo.accept(intentar { deshacer(m) }.getOrNull() == true) }
+    }
+
+    /** «Frieren», o «Spy x Family · Temporada 2» si la serie tiene varias producciones. */
+    private fun nombre(p: Production): String {
+        val serie = store.franchises.firstOrNull { it.id == p.franchiseId }?.title ?: return p.title
+        val varias = store.productions.count { it.franchiseId == p.franchiseId } > 1
+        return if (varias && p.title != serie) "$serie · ${p.title}" else serie
     }
 
     /** Lo que tiene que pasar después de cualquier cambio (tabla «Efectos» de ARQUITECTURA.md). */

@@ -137,6 +137,10 @@ public class PlayerActivity extends Activity implements Player.Listener {
     int session;
     /** 5.0: si «url» es la página de un capítulo, aquí va lo que se leyó de ella; null en los demás videos. */
     FuenteWeb fuente; FuenteWeb.Video webVideo;
+    /** Mochi Play: cuánto de este capítulo se vio de verdad (adelantar no cuenta) y si ya se avisó a la Biblioteca. */
+    com.mochi.guide.domain.Reproducido visto = new com.mochi.guide.domain.Reproducido(null); boolean vistoListo;
+    /** Lo último que se marcó solo, para «Deshacer» en «Más» durante unos minutos. */
+    com.mochi.guide.data.Biblioteca.Marca ultimaMarca; String ultimaMarcaTexto; long ultimaMarcaHasta;
     String webAudio, medio;   // audio elegido y enlace real del video (null = es la misma «url»)
     boolean audioCambiado;    // ya se pasó solo del doblado al subtitulado
     /** Lo que baja el reproductor: el video de la página, o el enlace mismo. */
@@ -430,6 +434,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         qualityLocked = false; userQuality = false; vw = vh = 0;
         JSONObject rec = recent(u);
         resumePos = pos > 0 ? pos : (rec == null ? 0 : rec.optLong("p", 0));
+        visto = new com.mochi.guide.domain.Reproducido(rec == null ? null : rec.optString("vt", null)); vistoListo = false;   // al retomar, suma lo ya visto
         final FuenteWeb.Video leido = proximo != null && u.equals(proximo.pagina) ? proximo : null;
         proximo = null; leyendoProximo = false;
         boolean conservar = conservarCache; conservarCache = false;   // el comienzo de este capítulo ya se bajó
@@ -737,6 +742,44 @@ public class PlayerActivity extends Activity implements Player.Listener {
         volverACatalogo = cat;
     }
 
+    // ---- Mochi Play, etapa 3: marcar solo en tu biblioteca al terminar un capítulo (por MyAnimeList, nunca por nombre)
+    void seguirVisto() {
+        FuenteWeb.Video v = webVideo;
+        if (v == null || v.mal <= 0 || v.numero < 1 || vistoListo || visto == null) return;
+        long dur = player.getDuration();
+        if (dur == C.TIME_UNSET || dur <= 0) return;
+        long pos = player.getCurrentPosition();
+        visto.avance(pos, android.os.SystemClock.uptimeMillis(), player.isPlaying(), player.getPlaybackParameters().speed);
+        Long ending = null;
+        for (Saltos.Tramo t : saltos.tramos) if (t.ed()) { ending = t.ini; break; }
+        if (!com.mochi.guide.domain.Visto.INSTANCE.terminado(pos, dur, ending, visto.getVistoMs())) return;
+        vistoListo = true;
+        final String u = url;
+        biblioteca().alTerminarLuego((int) v.mal, v.numero, r -> h.post(() -> { if (!isDestroyed()) alTerminar(r, u); }));
+    }
+
+    void alTerminar(com.mochi.guide.data.Biblioteca.AlTerminar r, String u) {
+        if (r instanceof com.mochi.guide.data.Biblioteca.AlTerminar.Marcado) {
+            com.mochi.guide.data.Biblioteca.AlTerminar.Marcado m = (com.mochi.guide.data.Biblioteca.AlTerminar.Marcado) r;
+            ultimaMarca = m.getMarca(); ultimaMarcaHasta = System.currentTimeMillis() + 10 * 60000;
+            ultimaMarcaTexto = m.getTitulo() + ": ep. " + m.getEpisodio();
+            toast("✓ " + ultimaMarcaTexto + " marcado en tu biblioteca · Deshacer en «Más»");
+        } else if (r instanceof com.mochi.guide.data.Biblioteca.AlTerminar.Preguntar) {
+            com.mochi.guide.data.Biblioteca.AlTerminar.Preguntar q = (com.mochi.guide.data.Biblioteca.AlTerminar.Preguntar) r;
+            toast(q.getTitulo() + ": ibas en el " + q.getIbas() + ". No marqué el " + q.getEpisodio() + " porque te saltaste capítulos");
+        } else if (r instanceof com.mochi.guide.data.Biblioteca.AlTerminar.NoLaSigues) {
+            com.mochi.guide.data.Biblioteca.AlTerminar.NoLaSigues n = (com.mochi.guide.data.Biblioteca.AlTerminar.NoLaSigues) r;
+            toast(n.getTitulo() + " no está en tu biblioteca: agrégala desde su ficha para llevar la cuenta");
+        }
+    }
+
+    void deshacerMarca() {
+        final com.mochi.guide.data.Biblioteca.Marca m = ultimaMarca; final String txt = ultimaMarcaTexto;
+        ultimaMarca = null;
+        if (m == null) return;
+        biblioteca().deshacerLuego(m, ok -> h.post(() -> toast(ok ? "Listo: " + txt + " ya no está marcado" : "No pude deshacerlo: cambió después. Corrígelo en su ficha")));
+    }
+
     /** Vuelve a la ficha desde donde se abrió el video: la del anime o la del catálogo. */
     void volverAFicha() { if (anime.espera) anime.volver(); else catalog.volver(); }
 
@@ -952,6 +995,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 boolean sinDato = dur == C.TIME_UNSET || resumePos > 0;   // falló o salió antes de llegar a donde quedó
                 if (sinDato && old0 != null && old0.optLong("p") > 0) { me.put("p", old0.optLong("p")); if (old0.optLong("d") > 0) me.put("d", old0.optLong("d")); }
                 else { me.put("p", pos); if (dur != C.TIME_UNSET && dur > 0) me.put("d", dur); }
+                if (webVideo != null && visto != null) me.put("vt", visto.texto());
                 if (pos == 0 && dur != C.TIME_UNSET && dur > 0) me.put("fin", player.getPlaybackState() == Player.STATE_ENDED || player.getCurrentPosition() > dur - 30000);
                 me.put("w", System.currentTimeMillis());
             }
@@ -1338,6 +1382,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             h.postDelayed(this, 1000);
             if (player == null && home.getVisibility() == View.VISIBLE && feed != null && System.currentTimeMillis() / 1000 % 600 == 0) feed.refresh(false, onFeed);
             if (player == null) { if (home.getVisibility() == View.VISIBLE && System.currentTimeMillis() / 1000 % 30 == 0) clockView.setText(new java.text.SimpleDateFormat("EEEE d · HH:mm", new Locale("es")).format(new java.util.Date())); return; }
+            try { seguirVisto(); } catch (Exception e) { Log.w(TAG, "visto: " + e.getClass().getSimpleName()); }   // nunca debe molestar al video
             int st = player.getPlaybackState();
             // una llamada quita el sonido por un momento: eso no es una imagen congelada
             boolean want = player.getPlayWhenReady() && !failed && !recovering && player.getPlaybackSuppressionReason() == Player.PLAYBACK_SUPPRESSION_REASON_NONE;
@@ -2923,6 +2968,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         it.add(new Item("Caché y descarga", false, this::menuCache));
         it.add(new Item("Lista de enlaces", false, this::menuQueue));
         if (!movil) it.add(new Item("Buscar películas y series", false, () -> { closePanel(); catalog.open(true); }));
+        if (ultimaMarca != null && System.currentTimeMillis() < ultimaMarcaHasta) it.add(new Item("Deshacer: " + ultimaMarcaTexto, false, () -> { closePanel(); deshacerMarca(); }));
         it.add(new Item("Información del video", infoOn, () -> { closePanel(); toggleInfo(); }));
         final boolean mon = prefs.getBoolean("monitor", false);
         it.add(new Item("Monitor de FPS y cortes", mon, () -> { Preferencias.ponerMonitor(this, !mon); h.post(fpsTick); closePanel(); }));

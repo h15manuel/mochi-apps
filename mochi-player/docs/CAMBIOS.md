@@ -42,7 +42,7 @@ Cada cambio dice qué cambió, por qué le sirve a Nacho y cómo se comprobó. �
 30. **La unión con tu biblioteca es por número de MyAnimeList, nunca por nombre.** En temporadas partidas suma las partes anteriores; si falta un dato, no marca.
 31. **Biblioteca es la única que escribe tu seguimiento.** Antes lo guardaban 7 pantallas, la sincronización y el respaldo, cada una con su propio cálculo. Ahora todas llaman a la misma acción, y una prueba hace fallar la compilación si otra lo intenta.
 32. **Marcar lee el dato actual en la misma transacción**, así dos toques seguidos no se pisan.
-33. **Unir las partes de una temporada ya no pierde la nota, el favorito ni las notas**, y el historial pasa a la serie que queda, con los números corridos.
+33. **Unir las partes de una temporada ya no pierde la nota, el favorito ni las notas**, y el historial pasa a la serie que queda, con los números corridos. (El progreso todavía podía perderse: se corrigió en el 47.)
 34. **Restaurar un respaldo dos veces no duplica el historial del Recap.**
 35. **«Ya avisé» guarda el orden y borra los más viejos**, no al azar. Antes podía volver a avisar un capítulo reciente.
 36. **Una sola clave de TMDB para toda la app.** Player y Guide tenían cada uno su copia cifrada. La tuya se pasa una vez al almacén único; el original se conserva por si hay que volver a la 5.7.
@@ -56,3 +56,9 @@ Cada cambio dice qué cambió, por qué le sirve a Nacho y cómo se comprobó. �
 44. **Cada serie de un sitio recuerda su número de MyAnimeList** al abrir un capítulo. Es la base para marcar tu biblioteca sola sin adivinar por el nombre (etapa 3).
 45. **La base sube a la versión 9 sin borrar nada:** solo agrega tablas nuevas.
 46. **La puerta interna tiene sus reglas en una clase aparte, sin Android**, para probarlas de verdad.
+47. **Unir partes ya no pierde tu progreso** (hallazgo del representante). Antes, si seguías solo la parte 2, o si la temporada ya estaba unida y llegaba una parte nueva, el progreso se borraba o bajaba a 12. Ahora cada parte aporta lo que sabe y gana lo más avanzado. La regla está en `domain/Unir.kt` con 9 pruebas.
+48. **Si falla leer tus vistos, no se guarda «nada visto» en memoria**: se vuelve a leer la próxima vez. Tampoco se guarda una lectura de antes de la importación.
+49. **Al terminar un capítulo de AnimeAV1, se marca solo en tu biblioteca.** Cuenta: llegar al ending (AniSkip) o al 90 %, habiendo visto de verdad al menos la mitad. Adelantar no cuenta, y al retomar un capítulo se suma lo que ya habías visto.
+50. **Solo se marca el capítulo siguiente al que ibas.** Si te saltaste capítulos, avisa y no marca. Si la serie no está en tu biblioteca, lo dice y no la agrega sola.
+51. **«Deshacer» en «Más» por 10 minutos** después de marcar solo. Si cambiaste algo después, no pisa tu cambio y te lo dice.
+52. **Esto nunca molesta al video:** corre en el tic que ya existía, en segundo plano, y si algo falla solo queda en el registro.

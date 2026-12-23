@@ -533,6 +533,13 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 9) {
         }, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
+    /** Las producciones (y partes) vinculadas de forma oficial con ese número de MyAnimeList. */
+    internal fun vinculosMal(mal: Int): List<com.mochi.guide.domain.Visto.Vinculo> =
+        readableDatabase.rawQuery(
+            "SELECT production_id, part_anilist_id FROM external_id WHERE source = 'mal' AND value = ?",
+            arrayOf(mal.toString()),
+        ).use { c -> buildList { while (c.moveToNext()) add(com.mochi.guide.domain.Visto.Vinculo(c.getLong(0), c.getInt(1), mal)) } }
+
     internal fun malDeSerie(serie: String): Long? =
         readableDatabase.rawQuery("SELECT mal FROM sitio_mal WHERE serie = ?", arrayOf(serie)).use { c ->
             if (c.moveToFirst()) c.getLong(0) else null
@@ -746,45 +753,31 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 9) {
                 arrayOf<Any>(headRow, off, row),
             )
         }
-        // Progreso combinado, parte por parte en orden.
-        var episode = 0
-        var any = false
-        var allDone = true
-        var started: Long? = null
-        var finished: Long? = null
-        var updated = 0L
-        for ((part, row) in rows) {
-            val t = row?.let { readTracking(w, it) }
-            if (t == null) { allDone = false; break }
-            any = true
-            started = listOfNotNull(started, t.startedAt).minOrNull()
-            updated = maxOf(updated, t.updatedAt)
-            val eps = part.episodes
-            if (t.status == Status.COMPLETED || (eps != null && t.episode >= eps)) {
-                episode += eps ?: t.episode
-                finished = t.finishedAt ?: finished
-            } else {
-                episode += t.episode
-                allDone = false
-                break
-            }
+        // Progreso combinado: cada fila aporta lo que sabe y gana lo más avanzado (domain/Unir.kt, con pruebas). Se lee
+        // antes de borrar las partes. «yaUnida»: la fila principal ya cubría varias partes (unida en una sincronización anterior).
+        val yaUnida = w.rawQuery("SELECT parts FROM production WHERE id = ?", arrayOf(headRow.toString()))
+            .use { c -> c.moveToFirst() && decodeParts(c.getString(0)).size > 1 }
+        val filas = rows.mapIndexedNotNull { i, (_, row) ->
+            if (row == null || rows.indexOfFirst { it.second == row } != i) return@mapIndexedNotNull null
+            readTracking(w, row)?.let { com.mochi.guide.domain.Unir.Fila(i, it, row == headRow && yaUnida) }
         }
+        val combinado = com.mochi.guide.domain.Unir.progreso(p.parts.map { it.episodes }, filas)
         rows.mapNotNull { it.second }.filter { it != headRow }.distinct().forEach { id ->
             w.delete("production", "id = ?", arrayOf(id.toString()))
         }
         rows.forEach { (part, _) -> if (part.anilistId != p.anilistId) local.remove(part.anilistId) }
         w.delete("episode", "production_id = ?", arrayOf(headRow.toString())) // se vuelven a pedir unidos
-        if (any) {
+        if (combinado != null) {
             w.insertWithOnConflict("tracking", null, ContentValues().apply {
                 put("production_id", headRow)
-                put("status", (if (allDone) Status.COMPLETED else Status.WATCHING).name)
-                put("episode", episode)
+                put("status", combinado.status.name)
+                put("episode", combinado.episode)
                 if (nota == null) putNull("score") else put("score", nota)
                 put("notes", notas)
                 put("favorite", if (favorito) 1 else 0)
-                if (started == null) putNull("started_at") else put("started_at", started)
-                if (!allDone || finished == null) putNull("finished_at") else put("finished_at", finished)
-                put("updated_at", if (updated > 0) updated else System.currentTimeMillis())
+                combinado.startedAt.let { if (it == null) putNull("started_at") else put("started_at", it) }
+                combinado.finishedAt.let { if (it == null) putNull("finished_at") else put("finished_at", it) }
+                put("updated_at", if (combinado.updatedAt > 0) combinado.updatedAt else System.currentTimeMillis())
             }, SQLiteDatabase.CONFLICT_REPLACE)
         }
     }
