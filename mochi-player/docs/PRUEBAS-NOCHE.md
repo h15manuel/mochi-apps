@@ -24,3 +24,8 @@
 2. Textos con «vos» (Buscá, tocá, tenés…) → «tú», como habla Nacho (corregido, CAMBIOS 61).
 3. «1 estrenos para estos días» → «Un estreno…» (corregido, CAMBIOS 62).
 4. Falta probar con datos: marcar solo, «Deshacer» y «Reproducir» necesitan la biblioteca importada.
+
+### `canales` vacío en la tele (revisado)
+- `PuenteProvider.java` e `Iptv.java` son **idénticos** a los de la 5.7 (`diff` contra `main` sin diferencias).
+- Sin búsqueda, `canales` solo devuelve los **favoritos**; vacío quiere decir que la tele no tiene canales marcados como favoritos.
+  No es un error de la 6.0. Falta probarlo con una búsqueda (por ejemplo «TVN») cuando la tele esté libre.
