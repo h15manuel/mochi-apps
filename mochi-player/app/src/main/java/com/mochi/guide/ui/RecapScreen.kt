@@ -348,18 +348,19 @@ private fun counted(target: Int, active: Boolean): Int {
 @Composable
 private fun PeriodChips(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     val names = labels.mapIndexed { i, l -> when (i) { 0 -> "Este mes"; 1 -> "Esta temporada"; 2 -> "Este año"; else -> "Desde siempre" } }
+    // Dos rieles, con lo elegido más claro: igual que en el resto de la app.
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         names.chunked(2).forEachIndexed { r, row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().clip(Forma.Completa).background(Pal.SobreImagen).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 row.forEachIndexed { c, n ->
                     val i = r * 2 + c
                     FocoSurface(
                         onClick = { onSelect(i) }, shape = Forma.Completa,
                         // Tele: pasar por un período ya lo elige (sin OK).
-                        modifier = Modifier.elegirAlEnfocar(i == selected) { onSelect(i) },
-                        color = if (i == selected) Pal.Velo else Pal.Cristal,
+                        modifier = Modifier.weight(1f).elegirAlEnfocar(i == selected) { onSelect(i) },
+                        color = if (i == selected) elegidoFondo() else Color.Transparent,
                         contentColor = Color.White,
-                    ) { Text(n, Modifier.padding(horizontal = 14.dp, vertical = 8.dp), fontSize = Letra.Texto, fontWeight = FontWeight.SemiBold) }
+                    ) { Text(n, Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 11.dp), textAlign = TextAlign.Center, fontSize = Letra.Texto, fontWeight = FontWeight.SemiBold, maxLines = 1) }
                 }
             }
         }

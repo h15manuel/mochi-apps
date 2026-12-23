@@ -4650,6 +4650,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         refreshButtons(); refreshProgress();
         overlay.setVisibility(View.VISIBLE);
         overlay.setAlpha(0f); overlay.animate().alpha(1f).setDuration(150).start();
+        subs.animate().translationY(-dp(movil ? 84 : 96)).setDuration(150).start();   // los subtítulos no se cruzan con los botones
         if (focusPlay) bFirst.requestFocus();
         bump();
         updateAiri();
@@ -4659,7 +4660,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     /** Muestra los controles un momento sin robar el foco (teclas multimedia). */
     void peek() { if (overlay.getVisibility() != View.VISIBLE) { showOverlay(false); bar.requestFocus(); } else bump(); refreshButtons(); }
 
-    void hideOverlay() { if (movil && url != null) Movil.barras(this, false); overlay.setVisibility(View.GONE); panel.setVisibility(View.GONE); updateAiri(); }
+    void hideOverlay() { if (movil && url != null) Movil.barras(this, false); overlay.setVisibility(View.GONE); if (subs != null) subs.animate().translationY(0).setDuration(150).start(); panel.setVisibility(View.GONE); updateAiri(); }
 
     void toggleInfo() {
         infoOn = !infoOn;

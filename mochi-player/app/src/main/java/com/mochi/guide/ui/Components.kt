@@ -648,6 +648,18 @@ fun CampoTele(shape: androidx.compose.ui.graphics.Shape, campo: @Composable (Mod
     }
 }
 
+/** El deslizador de toda la app: línea fina y bolita redonda, sin los puntos de Material. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun Deslizador(
+    value: Float, onChange: (Float) -> Unit, range: ClosedFloatingPointRange<Float>, modifier: Modifier = Modifier, steps: Int = 0,
+    source: MutableInteractionSource = remember { MutableInteractionSource() },
+) = androidx.compose.material3.Slider(
+    value = value, onValueChange = onChange, valueRange = range, steps = steps, interactionSource = source, modifier = modifier,
+    thumb = { Box(Modifier.size(22.dp).clip(CircleShape).background(Pal.Text)) },
+    track = { ProgressLine((value - range.start) / (range.endInclusive - range.start), height = 5.dp, color = Pal.Text) },
+)
+
 /**
  * Deslizador manejable con el control (tele): ↑ ↓ pasan a lo de arriba/abajo (antes el deslizador se quedaba con todas
  * las flechas y no se podía salir sin Atrás) y ← → bajan/suben el valor de a un paso (1/20 del rango).

@@ -144,14 +144,7 @@ internal fun SliderCard(
             Text(title, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto, modifier = Modifier.weight(1f))
             Text(valueText, fontWeight = FontWeight.Bold, fontSize = Letra.Texto, color = Pal.Muted)
         }
-        Slider(
-            value = value, onValueChange = onChange, valueRange = range, interactionSource = source,
-            modifier = Modifier.deslizadorConControl(value, range, onChange),
-            colors = SliderDefaults.colors(
-                thumbColor = Pal.Text, activeTrackColor = Pal.Text, inactiveTrackColor = Pal.Alta,
-                activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent,
-            ),
-        )
+        Deslizador(value, onChange, range, Modifier.deslizadorConControl(value, range, onChange), source = source)
         Row {
             Text(startLabel, color = Pal.Muted, fontSize = Letra.Minimo, modifier = Modifier.weight(1f))
             Text(endLabel, color = Pal.Muted, fontSize = Letra.Minimo)

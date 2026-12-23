@@ -50,7 +50,7 @@ final class Ui {
     /** Texto secundario sobre una imagen de fondo (destacado, fichas) y títulos de fila: más claro, para que se lea. */
     static final int ON_IMAGE = 0xFFE4E4EA;
     /** Vidrio de la barra y los paneles: gris oscuro, como las barras de la app. Se nota el video y el texto se lee; sin desenfoque en vivo. */
-    static final int GLASS = 0xCC161618, GLASS_EDGE = 0x14FFFFFF;
+    static final int GLASS = 0xE0141416, GLASS_EDGE = 0x14FFFFFF;
     /** Foco: vidrio claro con aro (elegidoFondo y focusRing de la app); se ve desde el sillón. */
     static final int FOCO = 0x4DFFFFFF;
     /** Avisos breves y la oferta de saltar: claros con letra oscura, para que se vean sobre cualquier escena. */

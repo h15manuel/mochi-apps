@@ -213,7 +213,7 @@ private fun IaPage() {
 @Composable
 private fun BigTitle(text: String) {
     Text(
-        text, fontSize = 40.sp, lineHeight = 46.sp, fontWeight = FontWeight.Bold,
+        text, style = androidx.compose.material3.MaterialTheme.typography.headlineMedium,
         modifier = Modifier.padding(top = 6.dp, bottom = 6.dp),
     )
 }
@@ -328,11 +328,7 @@ private fun LabeledSlider(
             Text(title, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto, modifier = Modifier.weight(1f))
             Text(value, color = Pal.Text, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto)
         }
-        Slider(
-            value = v, onValueChange = onChange, valueRange = range,
-            modifier = Modifier.deslizadorConControl(v, range, onChange),
-            colors = SliderDefaults.colors(thumbColor = Pal.Vidrio, activeTrackColor = Pal.Vidrio, inactiveTrackColor = Pal.Alta),
-        )
+        Deslizador(v, onChange, range, Modifier.deslizadorConControl(v, range, onChange))
         if (startLabel != null && endLabel != null) {
             Row {
                 Text(startLabel, color = Pal.Muted, fontSize = Letra.Detalle, modifier = Modifier.weight(1f))

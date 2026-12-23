@@ -301,3 +301,7 @@ rehace y se borra en la misma etapa.
 276. «Seguir viendo» de Inicio muestra la foto de dónde quedaste cuando el video no tiene portada, igual que en Videos.
 277. Corregido un cierre al abrir «Tu opinión» y al editar una ficha (de este mismo cambio, no llegó a entregarse), con su prueba.
 278. El aviso «Copié el título: toca Pegar» se ve encima de TMPlayer o del servicio que se abre.
+279. Un solo deslizador en toda la app: línea fina y bolita redonda.
+280. Tu Recap elige el período igual que el resto de la app.
+281. Los subtítulos del video suben mientras se ven los controles (los que vienen grabados en la imagen no se pueden mover).
+282. Los paneles del reproductor son un poco más opacos: el texto se lee sobre cualquier escena.

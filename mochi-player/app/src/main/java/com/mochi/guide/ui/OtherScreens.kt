@@ -115,11 +115,11 @@ fun LibraryScreen(onOpen: (Long) -> Unit, onRecap: () -> Unit = {}, onEnVivo: ()
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     val vivo = rememberVivo()
-                    Acceso(EN_VIVO_Y_VIDEOS, vivo.canales.takeIf { it > 0 }?.toString(), Modifier.weight(1f).recordarFoco("envivo"), onEnVivo) { i, m ->
+                    Acceso(EN_VIVO_Y_VIDEOS, vivo.canales.takeIf { it > 0 }?.toString(), "canales", Modifier.weight(1f).recordarFoco("envivo"), onEnVivo) { i, m ->
                         vivo.logos.getOrNull(i)?.let { b -> androidx.compose.foundation.Image(b, contentDescription = null, modifier = m.background(Pal.Alta).padding(8.dp)) }
                     }
                     val portadas = remember(tracked) { tracked.sortedByDescending { it.tracking!!.updatedAt }.mapNotNull { it.coverPath ?: store.franchise(it.franchiseId)?.coverPath }.distinct().take(2) }
-                    if (tracked.isNotEmpty()) Acceso("Tu Recap", LocalDate.now().year.toString(), Modifier.weight(1f), onRecap) { i, m -> portadas.getOrNull(i)?.let { Cover(it, null, "", m) } }
+                    if (tracked.isNotEmpty()) Acceso("Tu Recap", LocalDate.now().year.toString(), null, Modifier.weight(1f), onRecap) { i, m -> portadas.getOrNull(i)?.let { Cover(it, null, "", m) } }
                 }
                 // Provisional: lo del reproductor que todavía no se muda (cartelera y sus ajustes).
                 FocoSurface(onClick = { com.mochi.player.Motor.abrirPortada(context) }, shape = Forma.Portada, color = Pal.Card, modifier = Modifier.fillMaxWidth()) {
@@ -179,7 +179,7 @@ private val ORDENES = listOf("Recientes" to AppIcons.Reloj, "Mi nota" to AppIcon
 
 /** Entrada a otra pantalla de lo tuyo: su nombre, un número grande y dos muestras inclinadas que asoman por la esquina. */
 @Composable
-private fun Acceso(titulo: String, numero: String?, modifier: Modifier, onClick: () -> Unit, muestra: @Composable (Int, Modifier) -> Unit) {
+private fun Acceso(titulo: String, numero: String?, unidad: String?, modifier: Modifier, onClick: () -> Unit, muestra: @Composable (Int, Modifier) -> Unit) {
     GlassCard(modifier, onClick = onClick) {
         Box(Modifier.fillMaxWidth().height(104.dp)) {
             listOf(Triple(1, (-26).dp, -8f), Triple(0, 10.dp, 7f)).forEach { (i, x, giro) ->
@@ -188,7 +188,10 @@ private fun Acceso(titulo: String, numero: String?, modifier: Modifier, onClick:
             Column(Modifier.fillMaxHeight().padding(start = 16.dp, top = 14.dp, end = 12.dp, bottom = 10.dp)) {
                 TextoJusto(titulo, MaterialTheme.typography.labelLarge.copy(color = Pal.Text), Letra.Texto)
                 Box(Modifier.weight(1f))
-                if (numero != null) Text(numero, style = MaterialTheme.typography.headlineMedium, color = Pal.Muted, maxLines = 1)
+                if (numero != null) Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(numero, style = MaterialTheme.typography.headlineMedium, color = Pal.Muted, maxLines = 1, modifier = Modifier.alignByBaseline())
+                    if (unidad != null) Text(unidad, color = Pal.Muted, fontSize = Letra.Minimo, maxLines = 1, modifier = Modifier.alignByBaseline())
+                }
             }
         }
     }

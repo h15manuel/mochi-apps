@@ -422,11 +422,11 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
             val veil = androidx.compose.ui.graphics.lerp(Pal.Bg, Color(tonoLimpio(f.tint ?: 0xFFF7CFE0.toInt())), 0.4f)
             Box(
                 Modifier.fillMaxWidth().background(
-                    Brush.verticalGradient(0f to veil, 0.72f to veil, 0.86f to veil.copy(alpha = 0.6f), 1f to Color.Transparent)
+                    Brush.verticalGradient(0f to veil, 0.86f to veil, 0.94f to veil.copy(alpha = 0.6f), 1f to Color.Transparent)
                 )
             ) {
                 Row(
-                    Modifier.statusBarsPadding().padding(start = margenFicha(), end = margenFicha(), top = 6.dp, bottom = 22.dp),
+                    Modifier.statusBarsPadding().padding(start = margenFicha(), end = margenFicha(), top = 6.dp, bottom = 24.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -1371,12 +1371,9 @@ private fun OpinionDialog(title: String, t: Tracking, onDismiss: () -> Unit, onS
                     fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto,
                 )
                 // Tele: ← → cambian la nota de a un punto y ↑ ↓ pasan a lo de arriba/abajo (sin quedar atrapado).
-                androidx.compose.material3.Slider(
-                    value = (score ?: 0).toFloat(),
-                    onValueChange = { v -> score = v.toInt().takeIf { it > 0 } },
-                    valueRange = 0f..10f, steps = 9,
-                    modifier = Modifier.deslizadorConControl((score ?: 0).toFloat(), 0f..10f, { v -> score = v.toInt().takeIf { it > 0 } }, pasoFijo = 1f),
-                )
+                val nota = (score ?: 0).toFloat()
+                val poner: (Float) -> Unit = { v -> score = Math.round(v).takeIf { it > 0 } }
+                Deslizador(nota, poner, 0f..10f, Modifier.deslizadorConControl(nota, 0f..10f, poner, pasoFijo = 1f), steps = 9)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Favorito", Modifier.weight(1f), fontSize = Letra.Texto)
                     MochiSwitch(fav) { fav = it }

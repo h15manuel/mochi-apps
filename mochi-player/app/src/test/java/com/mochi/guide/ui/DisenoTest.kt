@@ -35,7 +35,7 @@ class DisenoTest {
     }
 
     @Test fun nadaDeVentanasNiMenusDeMaterial() {
-        val f = faltas(ui, emptyMap(), Regex("""(?<!\w)(AlertDialog|DropdownMenu|DropdownMenuItem|ModalBottomSheet)\("""))
+        val f = faltas(ui, emptyMap(), Regex("""(?<!\w)(AlertDialog|OutlinedTextField|DropdownMenu|DropdownMenuItem|ModalBottomSheet)\("""))
         assertTrue("Usa Hoja, HojaMenu u HojaConfirmar:\n" + f.joinToString("\n"), f.isEmpty())
     }
 
