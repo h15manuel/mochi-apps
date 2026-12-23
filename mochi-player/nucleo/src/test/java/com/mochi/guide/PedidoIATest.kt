@@ -50,6 +50,11 @@ class PedidoIATest {
         assertEquals(11L, PedidoIA.produccion(l, null)?.id)
     }
 
+    @Test fun sinTemporadasYUnaSolaPeliculaEsEsa() {
+        assertEquals(12L, PedidoIA.produccion(listOf(p(12, 1, Kind.MOVIE)), null)?.id)
+        assertNull(PedidoIA.produccion(listOf(p(12, 1, Kind.MOVIE), p(13, 2, Kind.MOVIE)), null))
+    }
+
     @Test fun dosTemporadasViendoHayQuePreguntar() {
         assertNull(PedidoIA.produccion(listOf(p(10, 1, t = t(Status.WATCHING)), p(11, 2, t = t(Status.WATCHING))), null))
     }

@@ -32,6 +32,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Avisos de Mochi Guide:
@@ -113,7 +114,7 @@ object Avisos {
             .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
         if (enlace != null) {
             val ver = PendingIntent.getActivity(context, "ver-$productionId-$episode".hashCode(),
-                com.mochi.player.Motor.verAhora(context, enlace), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                com.mochi.player.Motor.verAhora(context, enlace, "ep-$productionId-$episode".hashCode()), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             b.addAction(0, "Ver ahora", ver)
         }
         NotificationManagerCompat.from(context).notify("ep-$productionId-$episode".hashCode(), b.build())
@@ -121,12 +122,13 @@ object Avisos {
 
     /** Pasaron 48 horas y el capítulo no llegó a AnimeAV1: se dice una vez, con la ficha (ahí están los demás servicios). */
     @android.annotation.SuppressLint("MissingPermission")
-    fun noLlego(context: Context, franchiseId: Long, productionId: Long, title: String, episode: Int) {
+    fun noLlego(context: Context, franchiseId: Long, productionId: Long, title: String, episode: Int, dudoso: Boolean) {
         if (!canNotify(context)) return
         val n = NotificationCompat.Builder(context, CH_EPISODES)
             .setSmallIcon(R.drawable.ic_aviso)
-            .setContentTitle("El ep. $episode de $title no llegó a AnimeAV1")
-            .setContentText("Salió en Japón hace 2 días. En su ficha están los otros servicios.")
+            .setContentTitle(if (dudoso) "Salió el ep. $episode de $title" else "El ep. $episode de $title no llegó a AnimeAV1")
+            .setContentText(if (dudoso) "No pude comprobar si está en AnimeAV1. En su ficha están los otros servicios."
+                else "Salió en Japón hace 2 días. En su ficha están los otros servicios.")
             .setContentIntent(openIntent(context, "ficha:$franchiseId:$productionId", productionId.toInt() + 200_000))
             .setAutoCancel(true)
             .build()
@@ -146,6 +148,7 @@ object Avisos {
             if (!g.prefs.notified("${p.id}-${p.nextEpisode}"))
                 pend = com.mochi.guide.domain.Espera.sumar(pend, p.id, p.nextEpisode!!, p.nextAiringAt!! * 1000, now)
         }
+        g.prefs.esperaAv1 = com.mochi.guide.domain.Espera.codificar(pend)   // se guarda antes de usar la red
         val siguen = mutableListOf<com.mochi.guide.domain.Espera.Pendiente>()
         for (x in pend) {
             if (g.prefs.notified(x.clave)) continue
@@ -161,16 +164,19 @@ object Avisos {
                 g.prefs.markNotified(x.clave)
                 continue
             }
+            var dudoso = false
             val enlace = try {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.mochi.player.Motor.enAnimeAv1(donde.mal.toLong(), donde.numero) }
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }   // todavía no, o sin red: esperar
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: com.mochi.player.Motor.Todavia) { null }               // la serie está, el capítulo todavía no
+            catch (e: Exception) { dudoso = true; null }                      // sin red, sitio caído o sin certeza
             if (enlace != null) {
                 episode(context, p.franchiseId, p.id, titulo, p.title, x.episodio, enlace)
                 g.prefs.markNotified(x.clave)
             } else {
                 val prox = com.mochi.guide.domain.Espera.proxima(x.salio, now)
-                if (prox != null) siguen += x.copy(proxima = prox)
-                else { noLlego(context, p.franchiseId, p.id, titulo, x.episodio); g.prefs.markNotified(x.clave) }
+                if (prox != null) siguen += x.copy(proxima = prox, dudoso = dudoso)
+                else { noLlego(context, p.franchiseId, p.id, titulo, x.episodio, dudoso); g.prefs.markNotified(x.clave) }
             }
         }
         g.prefs.esperaAv1 = com.mochi.guide.domain.Espera.codificar(siguen)
@@ -207,8 +213,13 @@ object Avisos {
         NotificationManagerCompat.from(context).notify(7007, n)
     }
 
+    /** Una revisión a la vez: la de cada hora y la programada pueden coincidir (no se pisan la lista ni se avisa dos veces). */
+    private val candado = kotlinx.coroutines.sync.Mutex()
+
     /** La revisión: avisa episodios que ya salieron, actualiza emisiones y programa la próxima. */
-    suspend fun run(context: Context) {
+    suspend fun run(context: Context) = candado.withLock { revisar(context) }
+
+    private suspend fun revisar(context: Context) {
         val g = AppGraph.get(context)
         g.store.refresh()
         val now = System.currentTimeMillis()
@@ -219,6 +230,14 @@ object Avisos {
         val volver = if (g.prefs.notifyEpisodes) revisarEspera(context, g, now) else null
         intentar { g.sync.refreshAiring(force = true) }
         g.store.refresh()
+        // Lo que viene se anota ya, con su hora: si algo cambia el «próximo capítulo» antes de que este corra, no se pierde
+        if (g.prefs.notifyEpisodes) {
+            var pend = com.mochi.guide.domain.Espera.leer(g.prefs.esperaAv1)
+            watching().filter { it.nextAiringAt!! * 1000 > now }.forEach { p ->
+                pend = com.mochi.guide.domain.Espera.anotar(pend, p.id, p.nextEpisode!!, p.nextAiringAt!! * 1000, now)
+            }
+            g.prefs.esperaAv1 = com.mochi.guide.domain.Espera.codificar(pend)
+        }
 
         // Temporadas que esperabas: ¿ya se estrenaron?
         g.prefs.premiereWatch.forEach { id ->
@@ -234,7 +253,8 @@ object Avisos {
 
         val waiting = g.store.productions.filter { it.id in g.prefs.premiereWatch }
         val salida = (watching() + waiting).mapNotNull { it.nextAiringAt }.filter { it * 1000 > now }.minOrNull()?.let { it * 1000 + 90_000 }
-        listOfNotNull(salida, volver).minOrNull()?.let { scheduleAt(context, it) }
+        val esperando = com.mochi.guide.domain.Espera.leer(g.prefs.esperaAv1).minOfOrNull { it.proxima }
+        listOfNotNull(salida, volver, esperando).minOrNull()?.let { scheduleAt(context, it) }
 
         if (g.prefs.notifyPremieres && now - g.prefs.lastPremiereDigest > 6 * 24 * 3600_000L) {
             val today = LocalDate.now(ZONE)

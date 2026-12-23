@@ -11,8 +11,11 @@ object Espera {
     const val PRIMERAS = 6 * HORA
     const val TOPE = 48 * HORA
 
-    /** [salio]: cuándo salió en Japón (ms). [proxima]: cuándo volver a mirar (ms). */
-    data class Pendiente(val produccion: Long, val episodio: Int, val salio: Long, val proxima: Long) {
+    /**
+     * [salio]: cuándo sale o salió en Japón (ms). [proxima]: cuándo volver a mirar (ms). [dudoso]: la última vez no se
+     * pudo comprobar (sin red, sitio caído o sin certeza), que no es lo mismo que «todavía no llega».
+     */
+    data class Pendiente(val produccion: Long, val episodio: Int, val salio: Long, val proxima: Long, val dudoso: Boolean = false) {
         val clave get() = "$produccion-$episodio"
     }
 
@@ -26,18 +29,29 @@ object Espera {
 
     /** Se guarda como texto: una línea por capítulo, «producción|episodio|salió|próxima». Lo que no se entiende se ignora. */
     fun codificar(l: List<Pendiente>): String =
-        l.takeLast(MAX).joinToString("\n") { "${it.produccion}|${it.episodio}|${it.salio}|${it.proxima}" }
+        l.takeLast(MAX).joinToString("\n") { "${it.produccion}|${it.episodio}|${it.salio}|${it.proxima}" + if (it.dudoso) "|?" else "" }
 
     fun leer(s: String?): List<Pendiente> = s.orEmpty().split('\n').mapNotNull { linea ->
         val p = linea.split('|')
-        if (p.size != 4) return@mapNotNull null
+        if (p.size != 4 && !(p.size == 5 && p[4] == "?")) return@mapNotNull null
         val prod = p[0].toLongOrNull(); val ep = p[1].toIntOrNull(); val salio = p[2].toLongOrNull(); val prox = p[3].toLongOrNull()
-        if (prod == null || ep == null || ep < 1 || salio == null || prox == null) null else Pendiente(prod, ep, salio, prox)
+        if (prod == null || ep == null || ep < 1 || salio == null || prox == null) null else Pendiente(prod, ep, salio, prox, p.size == 5)
     }.distinctBy { it.clave }
 
     /** Suma lo que acaba de salir, sin repetir lo que ya espera. Se mira al tiro ([ahora]). */
     fun sumar(l: List<Pendiente>, produccion: Long, episodio: Int, salio: Long, ahora: Long): List<Pendiente> =
         if (l.any { it.produccion == produccion && it.episodio == episodio }) l else l + Pendiente(produccion, episodio, salio, ahora)
+
+    /**
+     * Anota un capítulo que todavía no sale ([salio] en el futuro), para mirarlo a esa hora aunque la ficha cambie
+     * antes el «próximo capítulo» al siguiente. Si ya estaba anotado y aún no sale, se corrige la hora (se atrasó o adelantó).
+     */
+    fun anotar(l: List<Pendiente>, produccion: Long, episodio: Int, salio: Long, ahora: Long): List<Pendiente> {
+        val ya = l.firstOrNull { it.produccion == produccion && it.episodio == episodio }
+            ?: return l + Pendiente(produccion, episodio, salio, salio)
+        if (ya.salio <= ahora || ya.salio == salio) return l
+        return l.map { if (it === ya) it.copy(salio = salio, proxima = salio) else it }
+    }
 
     /** Cuántos se guardan como máximo (los más viejos salen primero). */
     const val MAX = 60

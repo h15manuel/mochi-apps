@@ -75,7 +75,7 @@ Cada cambio dice qué cambió, por qué le sirve a Nacho y cómo se comprobó. �
 63. **La IA puede decirte qué estás viendo** (`player_viendo`): en qué capítulo vas, cuántos tiene y cuándo sale el siguiente.
 64. **La IA puede decirte qué sale esta semana** de lo que sigues (`player_proximos`, de 1 a 14 días).
 65. **La IA puede marcar «el 8 de X»** (`player_marcar`). Solo sube, pasa por Biblioteca como todo, y respeta tu interruptor de la IA.
-66. **La IA no adivina la serie:** el nombre tiene que ser uno de sus títulos (sin importar tildes ni mayúsculas). Si dos series calzan, pregunta cuál; si hay varias temporadas y no dijiste cuál, pregunta. Con pruebas.
+66. **La IA no adivina la serie:** el nombre tiene que ser uno de sus títulos (sin importar tildes ni mayúsculas). Si dos series calzan, pregunta cuál. Sin temporada, usa la que estás viendo (si ves dos, pregunta, ver 97); si no ves ninguna y hay varias, pregunta. Con pruebas.
 67. **Estas tres solo van en el celular.** La tele no cambia: Mochi Hija y Mochi TV no se tocan.
 68. **«Seguir viendo ▶» en Inicio**, con el diseño de Guide: lo que dejaste a medias en el reproductor (anime, series, videos), uno por serie, con su imagen y cuánto falta. Tocar sigue donde quedaste, por el mismo camino que ya usaba la IA.
 69. **Se pone al día solo** al volver a la app, por ejemplo al salir de un video. Solo lee el historial: no lo cambia.
@@ -96,12 +96,12 @@ Cada cambio dice qué cambió, por qué le sirve a Nacho y cómo se comprobó. �
 84. **«Ver ahora» en el aviso**: abre ese capítulo directo en el reproductor. Tocar el aviso sigue abriendo la ficha.
 85. **Si a las 48 horas no llegó, lo dice una vez** y lleva a la ficha, donde están los demás servicios.
 86. **No avisa lo que ya viste** (si lo marcaste mientras esperaba) **ni lo que dejaste de seguir.**
-87. **Si la serie no se puede ubicar en AnimeAV1** (falta su número de MyAnimeList), queda el aviso de siempre a la hora de Japón: nunca se pierde un aviso.
+87. **Si la serie no se puede ubicar en AnimeAV1** (falta su número de MyAnimeList), queda el aviso de siempre a la hora de Japón.
 88. La lista de espera se guarda en un solo lugar (`Prefs.esperaAv1`, máximo 60, los más viejos salen primero) y solo la escribe Avisos. DuenosTest sube Store.kt de 24 a 25 escrituras, a propósito.
 89. `AnimeAv1` distingue «la serie está pero el capítulo todavía no» (`Todavia`) de «no se pudo saber». En el reproductor el mensaje es el mismo de antes.
 90. **Arreglo grave (representante): «Seguir viendo» de Inicio usaba otra regla que la portada** y, al terminar un capítulo, mostraba uno viejo a medias o hacía desaparecer la serie. Ahora usa la misma (`FuenteWeb.porSerie`: lo último de cada serie) y recién después filtra: al terminar el 8 aparece el 9 con «Capítulo siguiente» (`Motor.paraSeguir`, 3 pruebas en `SeguirTest`).
 91. **Títulos de «Seguir viendo»** con el nombre normal (`FuenteWeb.titulo`), no con el filtro de la IA, que cambiaba a «Sin título» los que tenían `&`, `?` o palabras largas.
-92. **Atrás vuelve a Mochi Play desde todo lo que abre**: «Seguir viendo», películas, «Reproducir» de la ficha y «Ver ahora» de un aviso llevan `desde_inicio`. Al salir del video (Atrás, fin del video o en la tele) o de la ficha de cine, se abre Inicio a propósito, aunque el reproductor la hubiera cerrado (es `singleTask`). Lo que llega de afuera (Mochi Hija, enlaces) sigue igual que en la 5.7.
+92. **Atrás vuelve a Mochi Play desde lo que abre**: «Seguir viendo», películas, «Reproducir» de la ficha y «Ver ahora» de un aviso llevan `desde_inicio`. Al salir del video (Atrás, fin del video o en la tele) o de la ficha de cine, se abre Inicio a propósito, aunque el reproductor la hubiera cerrado (es `singleTask`). Lo que llega de afuera (Mochi Hija, enlaces) sigue igual que en la 5.7.
 93. **La ficha de cine ya no queda «pegada» a Inicio**: cerrarla por otro camino borra a dónde volver (`CineScreen.hide`). Y busca la película en la cartelera compartida más nueva, no en la que tenía la pantalla al abrirse.
 94. **Recap en «tú» y sin género**: «Eres de mañana / tarde / noche / madrugada».
 95. **La IA avisa si pide doblado y el capítulo no lo trae** también al ubicar por la biblioteca, sin cambiar la preferencia (igual que antes ya hacía con un nombre).
@@ -111,3 +111,12 @@ Cada cambio dice qué cambió, por qué le sirve a Nacho y cómo se comprobó. �
 99. **Explorar encuentra también tus canales** («Canales 📺»): buscar «tvn» muestra TVN, TVN 3 y TVN 24 Horas de tus listas, favoritos primero. Es la misma búsqueda de la IA (`PuenteProvider.canales`), no una segunda, y no usa internet.
 100. **Tocar un canal lo pone en el reproductor** por su id (el camino de la IA y de «Seguir viendo»); Atrás vuelve a Explorar.
 101. El buscador dice «Buscar anime o canales», y «Sin resultados» solo sale si no hay nada en ninguna parte. Los estrenos de la temporada se muestran solo sin escribir, como antes.
+102. **Avisos que no se pierden**: lo que va a salir se anota con su hora (`Espera.anotar`); si abrir la ficha cambia antes el «próximo capítulo» al siguiente, el que salió igual se revisa y se avisa. La lista se guarda antes de usar la red (2 pruebas).
+103. **Una revisión de avisos a la vez** (`Mutex`): la de cada hora y la programada ya no se pisan la lista ni avisan dos veces.
+104. **«No llegó» solo si de verdad no llegó**: si no se pudo comprobar (sin red, sitio caído), a las 48 h dice «No pude comprobar si está en AnimeAV1» (prueba nueva).
+105. **«Ver ahora» quita el aviso** al abrir el capítulo (los botones no lo quitaban solos).
+106. **En ventana flotante, terminar un video no abre Mochi Play encima** de lo que estás usando: solo se cierra la ventana.
+107. **Desde el navegador de Mochi o un video de redes**, abiertos desde algo de Inicio, al volver se llega a Inicio y no a la portada vieja.
+108. **«El capítulo que toca» no se adelanta** más allá del próximo anunciado aunque su hora ya haya pasado (vuelve la prueba).
+109. **La IA entiende series que son solo una película u OVA**: si no hay temporadas y hay una sola, es esa (prueba).
+110. **«Seguir viendo» nunca queda sin nombre**: si el video no es de un sitio conocido y no trae título, usa el sitio del enlace.

@@ -42,6 +42,7 @@ object PedidoIA {
     fun produccion(deLaSerie: List<Production>, temporada: Int?): Production? {
         val temporadas = deLaSerie.filter { it.kind == Kind.SEASON }.sortedBy { it.sortOrder }
         if (temporada != null) return temporadas.getOrNull(temporada - 1)
+        if (temporadas.isEmpty()) return deLaSerie.singleOrNull()   // solo una película u OVA: esa
         // La temporada que estás viendo; si ves dos a la vez, no se adivina: se pregunta (null)
         val viendo = temporadas.filter { it.tracking?.status == Status.WATCHING || it.tracking?.status == Status.REWATCHING }
         if (viendo.isNotEmpty()) return viendo.singleOrNull()

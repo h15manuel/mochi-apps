@@ -89,6 +89,9 @@ object Progress {
         val total = p.totalEpisodes
         if (total != null && total > 0 && e > total) return null
         if (Marcar.noSale(p, e, ahora * 1000) != null) return null
+        // Aunque la hora del próximo ya pasó (datos sin actualizar), del siguiente a ese no se sabe nada todavía
+        val sale = p.nextEpisode
+        if (sale != null && sale > 0 && e > sale) return null
         return e
     }
 

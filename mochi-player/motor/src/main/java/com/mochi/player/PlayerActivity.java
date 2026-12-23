@@ -212,6 +212,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (movil) { Movil.ventana(this); sesion = new Sesion(this); }
         limpiarFotos();
         volverAInicio = getIntent().getBooleanExtra(DESDE_INICIO, false);
+        cancelarAviso(getIntent());
         handleIntent(getIntent());
         h.post(tick);
     }
@@ -221,11 +222,14 @@ public class PlayerActivity extends Activity implements Player.Listener {
         retomar = null;   // lo nuevo que llega manda
         setIntent(i);
         volverAInicio = i.getBooleanExtra(DESDE_INICIO, false);   // lo nuevo que llega decide adónde se vuelve
+        inicioAlVolver = false;
+        cancelarAviso(i);
         handleIntent(i);
     }
 
     @Override protected void onStart() {
         super.onStart();
+        if (inicioAlVolver) { inicioAlVolver = false; if (irAInicio()) return; }
         visible = true;
         if (portadaVieja) { portadaVieja = false; if (home.getVisibility() == View.VISIBLE) fillHome(false); }
         if (redPendiente != null) { Runnable r = redPendiente; redPendiente = null; r.run(); }
@@ -286,10 +290,19 @@ public class PlayerActivity extends Activity implements Player.Listener {
         super.onDestroy();
     }
 
+    /** «Ver ahora» de un aviso: se quita ese aviso al abrir (los botones no lo quitan solos). Solo avisos de esta app. */
+    static final String CANCELAR_AVISO = "cancelar_aviso";
+    private void cancelarAviso(Intent i) {
+        int n = i.getIntExtra(CANCELAR_AVISO, 0);
+        if (n != 0) try { ((android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(n); } catch (Exception ignored) { }
+    }
+
     /** Extra de Mochi Play: al salir del video o de la ficha de cine, volver a sus pantallas. */
     static final String DESDE_INICIO = "desde_inicio";
     /** Se decide con cada intent que llega de afuera (onCreate, onNewIntent), no con los que arma esta actividad. */
     boolean volverAInicio;
+    /** Se abrió otra pantalla (navegador de Mochi, video de redes) desde algo de Inicio: al volver aquí, ir a Inicio. */
+    private boolean inicioAlVolver;
 
     /** La ficha de cine de esa película; Atrás vuelve a Inicio. */
     private void abrirPeliculaDeInicio(String clave) {
@@ -561,6 +574,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                     if (!privado) i.putExtra("aviso", avisoRed());
                     if (dormirA > 0) i.putExtra("dormir_ms", Math.max(1000, dormirA - System.currentTimeMillis()));
                     stopPlayback(false); showHome();
+                    inicioAlVolver = volverAInicio;
                     startActivity(i);
                 });
             });
@@ -1285,6 +1299,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     private void aWeb(String u, String t, Intent i) {
         webUrl = webPrivado ? null : u; webPrivado = false; webTitulo = t;
         if (dormirA > 0) i.putExtra("dormir_ms", Math.max(1000, dormirA - System.currentTimeMillis()));
+        inicioAlVolver = volverAInicio;
         startActivityForResult(i, 7);
     }
 
@@ -2863,6 +2878,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
     private boolean irAInicio() {
         if (!volverAInicio) return false;
         volverAInicio = false;
+        inicioAlVolver = false;
+        // En ventana flotante no se abre Inicio encima de lo que estás usando: solo se cierra la ventana
+        if (Movil.enVentana(this)) { finish(); return true; }
         try {
             startActivity(new Intent().setClassName(this, "com.mochi.guide.MainActivity").addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
         } catch (Exception e) { return false; }

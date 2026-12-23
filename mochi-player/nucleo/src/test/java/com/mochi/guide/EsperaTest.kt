@@ -43,4 +43,19 @@ class EsperaTest {
         assertEquals(60, Espera.leer(Espera.codificar(l)).size)
         assertEquals(80L, Espera.leer(Espera.codificar(l)).last().produccion)
     }
+
+    @Test fun loDudosoSeRecuerda() {
+        val l = listOf(Espera.Pendiente(5, 8, salio, salio + 1, dudoso = true))
+        assertEquals(l, Espera.leer(Espera.codificar(l)))
+        assertEquals(0, Espera.leer("5|8|1|2|x").size)
+    }
+
+    @Test fun anotarLoQueVaASalir() {
+        val l = Espera.anotar(emptyList(), 5, 9, salio + HORA, salio)
+        assertEquals(salio + HORA, l.single().proxima)   // se mira a la hora en que sale
+        val atrasado = Espera.anotar(l, 5, 9, salio + 2 * HORA, salio)
+        assertEquals(salio + 2 * HORA, atrasado.single().salio)
+        // si ya salió, no se toca: sigue su espera
+        assertEquals(atrasado, Espera.anotar(atrasado, 5, 9, salio + 5 * HORA, salio + 3 * HORA))
+    }
 }

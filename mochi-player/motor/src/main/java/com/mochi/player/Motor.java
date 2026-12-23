@@ -50,11 +50,19 @@ public final class Motor {
                 if (out.size() >= max) break;
                 String u = x.optString("u"), im = x.optString("im");
                 long p = x.optLong("p");
-                out.add(new Reciente(PuenteProvider.id("r", u), FuenteWeb.titulo(u, x.optString("t", "")), im.startsWith("https://") ? im : null,
+                out.add(new Reciente(PuenteProvider.id("r", u), tituloDe(u, x.optString("t", "")), im.startsWith("https://") ? im : null,
                         p, x.optLong("d"), p <= 0 && x.optBoolean("sig")));
             }
         } catch (Exception ignored) { }
         return out;
+    }
+
+    /** El nombre de la tarjeta: el de la portada si es de un sitio conocido; si no, el guardado o el sitio del enlace. */
+    private static String tituloDe(String u, String t) {
+        String s = FuenteWeb.titulo(u, t);
+        if (s != null && !s.trim().isEmpty()) return s;
+        String h = android.net.Uri.parse(u).getHost();
+        return h == null || h.isEmpty() ? "Video" : h.replaceFirst("^www\\.", "");
     }
 
     /** Abre un «Seguir viendo» donde quedó, con el reproductor de siempre (el mismo camino que usa la IA, por id). */
@@ -136,8 +144,9 @@ public final class Motor {
     }
 
     /** Abre ese capítulo en el reproductor (el enlace viene de {@link #enAnimeAv1}): para «Ver ahora» de un aviso. */
-    public static Intent verAhora(Context c, String enlace) {
-        return new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(enlace)).setClass(c, PlayerActivity.class).putExtra(PlayerActivity.DESDE_INICIO, true);
+    public static Intent verAhora(Context c, String enlace, int aviso) {
+        return new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(enlace)).setClass(c, PlayerActivity.class).putExtra(PlayerActivity.DESDE_INICIO, true)
+                .putExtra(PlayerActivity.CANCELAR_AVISO, aviso);
     }
 
     /** Un canal IPTV encontrado en tus listas, para Explorar. Solo datos para mostrar; se abre con {@link #abrirCanal}. */
