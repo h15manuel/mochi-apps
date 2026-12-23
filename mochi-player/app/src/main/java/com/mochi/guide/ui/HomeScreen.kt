@@ -152,6 +152,9 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
     val seguir by androidx.compose.runtime.produceState(emptyList<com.mochi.player.Motor.Reciente>(), vuelta) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.mochi.player.Motor.seguirViendo(context, 12) }
     }
+    // Avisos de capítulos nuevos dentro de la app (solo los guarda la tele: ahí casi no se ven las notificaciones)
+    var avisos by remember { mutableStateOf(emptyList<com.mochi.guide.domain.AvisoEnApp>()) }
+    LaunchedEffect(vuelta, store.productions) { avisos = com.mochi.guide.notif.Avisos.enApp(context) }
     // Cartelera y próximos estrenos de Muvix Talca (los mismos del reproductor): primero lo guardado, al instante, y
     // después puesto al día si pasaron 30 min. Sin internet queda lo guardado; si nunca se leyó, la fila no aparece.
     val cines by androidx.compose.runtime.produceState(emptyList<com.mochi.player.Motor.Pelicula>() to emptyList<com.mochi.player.Motor.Pelicula>(), vuelta) {
@@ -167,6 +170,7 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
         if (bajarSinCarrusel > 0 && carousel.isEmpty()) runCatching { primero.requestFocus() }
     }
     val primeroEn = when {
+        avisos.isNotEmpty() -> "aviso"
         carousel.isEmpty() && store.loaded -> "explorar"
         seguir.isNotEmpty() -> "seguir"
         else -> "cine"
@@ -206,6 +210,26 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
                             else "Busca un anime en Explorar y marca la temporada que estés viendo. Aquí vas a tener tus series para seguir con un deslizón.",
                             action = { PrimaryButton("Ir a Explorar", AppIcons.Explore, onExplore, Modifier.focusRequester(primero)) },
                         )
+                    }
+                }
+            }
+        }
+        avisos.forEachIndexed { n, av ->
+            item(key = "aviso-${av.clave}") {
+                GlassCard(Modifier.padding(horizontal = margen).fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(if (av.enlace.isNotEmpty()) "🎉 ¡Ya puedes ver el ep. ${av.episodio} de ${av.titulo}!" else "🎉 ¡Salió el ep. ${av.episodio} de ${av.titulo}!",
+                            style = MaterialTheme.typography.titleMedium)
+                        Text(av.detalle, color = Pal.Muted, fontSize = 13.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            val quitar = { com.mochi.guide.notif.Avisos.quitarEnApp(context, av.clave); avisos = avisos.filter { it.clave != av.clave } }
+                            val foco = if (primeroEn == "aviso" && n == 0) Modifier.focusRequester(primero) else Modifier
+                            if (av.enlace.isNotEmpty()) PrimaryButton("Ver ahora", AppIcons.Play, onClick = {
+                                quitar(); context.startActivity(com.mochi.player.Motor.verAhora(context, av.enlace, 0))
+                            }, modifier = foco)
+                            else PrimaryButton("Ver ficha", AppIcons.Play, onClick = { quitar(); onOpen(av.franquicia) }, modifier = foco)
+                            GhostButton("Listo", null, onClick = quitar)
+                        }
                     }
                 }
             }

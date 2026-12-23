@@ -104,6 +104,12 @@ object Avisos {
      */
     @android.annotation.SuppressLint("MissingPermission")
     fun episode(context: Context, franchiseId: Long, productionId: Long, title: String, detail: String, episode: Int, enlace: String? = null) {
+        // En la tele Android casi no muestra notificaciones: el aviso queda también arriba en Inicio
+        if (esTele(context)) intentar {
+            val g = AppGraph.get(context)
+            val nuevo = com.mochi.guide.domain.AvisoEnApp(productionId, franchiseId, episode, title, detail, enlace.orEmpty(), System.currentTimeMillis())
+            g.prefs.avisosEnApp = com.mochi.guide.domain.AvisoEnApp.codificar(com.mochi.guide.domain.AvisoEnApp.sumar(com.mochi.guide.domain.AvisoEnApp.leer(g.prefs.avisosEnApp), nuevo))
+        }
         if (!canNotify(context)) return
         val b = NotificationCompat.Builder(context, CH_EPISODES)
             .setSmallIcon(R.drawable.ic_aviso)
@@ -118,6 +124,28 @@ object Avisos {
             b.addAction(0, "Ver ahora", ver)
         }
         NotificationManagerCompat.from(context).notify("ep-$productionId-$episode".hashCode(), b.build())
+    }
+
+    fun esTele(context: Context): Boolean = context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+
+    /**
+     * Los avisos para mostrar en Inicio: sin lo que ya viste, lo de series que dejaste de seguir ni lo de hace más de
+     * 7 días. Solo lee; lo que se va se borra la próxima vez que se escribe.
+     */
+    fun enApp(context: Context): List<com.mochi.guide.domain.AvisoEnApp> {
+        val g = AppGraph.get(context)
+        return com.mochi.guide.domain.AvisoEnApp.vigentes(com.mochi.guide.domain.AvisoEnApp.leer(g.prefs.avisosEnApp), System.currentTimeMillis()) { prod, ep ->
+            val p = g.store.productions.firstOrNull { it.id == prod }
+            val st = p?.tracking?.status
+            p != null && (st == Status.WATCHING || st == Status.REWATCHING) && (p.tracking?.episode ?: 0) < ep
+        }.reversed()   // lo más nuevo arriba
+    }
+
+    /** «Listo» o «Ver ahora» en Inicio: ese aviso se quita (y su notificación, si la hay). */
+    fun quitarEnApp(context: Context, clave: String) {
+        val g = AppGraph.get(context)
+        g.prefs.avisosEnApp = com.mochi.guide.domain.AvisoEnApp.codificar(enApp(context).reversed().filter { it.clave != clave })
+        NotificationManagerCompat.from(context).cancel("ep-$clave".hashCode())
     }
 
     /** Pasaron 48 horas y el capítulo no llegó a AnimeAV1: se dice una vez, con la ficha (ahí están los demás servicios). */

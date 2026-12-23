@@ -121,3 +121,7 @@ Cada cambio dice qué cambió, por qué le sirve a Nacho y cómo se comprobó. �
 109. **La IA entiende series que son solo una película u OVA**: si no hay temporadas y hay una sola, es esa (prueba).
 110. **«Seguir viendo» nunca queda sin nombre**: si el video no es de un sitio conocido y no trae título, usa el sitio del enlace.
 111. **Arreglo grave visto en la TCL: en Inicio, ↓ desde la barra de arriba no bajaba** cuando la biblioteca está vacía (no hay carrusel que reciba el foco). El foco quedaba pegado en las pestañas y no se podía llegar a «Ir a Explorar», «Seguir viendo» ni la cartelera con el control. Ahora baja a lo primero que haya en pantalla.
+112. **En la tele, el aviso de capítulo nuevo aparece arriba en Inicio** («🎉 ¡Ya puedes ver el ep. 9 de Frieren!»), porque Android TV casi no muestra notificaciones. Antes la tele lo daba por avisado sin que se viera.
+113. **«Ver ahora» en ese aviso** abre el capítulo en el reproductor (Atrás vuelve a Inicio); si no se pudo ubicar en AnimeAV1, dice «Ver ficha». «Listo» lo quita. Con el control, ↓ desde la barra cae en «Ver ahora».
+114. **El aviso se va solo** si ya viste ese capítulo, si dejaste de seguir la serie o a los 7 días. Máximo 8, sin repetir el mismo capítulo (`domain/AvisoEnApp`, 5 pruebas). Solo enlaces de AnimeAV1.
+115. Quitarlo en Inicio también quita su notificación, si la hubo. La lista tiene un solo dueño (Avisos, `Prefs.avisosEnApp`); DuenosTest sube Store.kt a 26 escrituras, a propósito.
