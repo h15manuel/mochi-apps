@@ -177,4 +177,22 @@ public final class Motor {
         if (id == null || !id.matches("c[0-9a-f]{16}")) return;
         c.startActivity(new Intent(c, PlayerActivity.class).putExtra("puente_id", id).putExtra(PlayerActivity.DESDE_INICIO, true));
     }
+
+    /** 6.0: el enlace http(s) que hay en lo escrito o pegado en Explorar; null si no hay. Lo mismo que hace compartir. */
+    public static String enlaceEn(String texto) {
+        String u = Enlace.primero(texto);
+        if (u == null) return null;
+        int bar = u.indexOf('|');   // lo pegado nunca trae cabeceras ocultas, aunque la app sea de confianza
+        if (bar >= 0) u = u.substring(0, bar);
+        String l = u.toLowerCase(java.util.Locale.ROOT);
+        return l.startsWith("http://") || l.startsWith("https://") ? u : null;
+    }
+
+    /** Abre un enlace en el reproductor por el mismo camino que «compartir» (VIEW); Atrás vuelve a Explorar. */
+    public static void abrirEnlace(Context c, String texto) {
+        String u = enlaceEn(texto);
+        if (u == null) return;
+        c.startActivity(new Intent(c, PlayerActivity.class).setAction(Intent.ACTION_VIEW)
+                .setData(android.net.Uri.parse(u)).putExtra(PlayerActivity.DESDE_INICIO, true));
+    }
 }

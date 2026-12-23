@@ -291,8 +291,7 @@ private fun WeekTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia) -
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Chip("Todo el anime", !onlyMine, alEnfocar = true) { onlyMine = false }
                 Chip("Solo mi lista 💖", onlyMine, alEnfocar = true) { onlyMine = true }
-                Spacer(Modifier.weight(1f))
-                if (!state.loading) RoundIconButton(AppIcons.Refresh, "Actualizar", retry, background = Color(0x14FFFFFF))
+                // 6.0: sin «Actualizar»: la semana se vuelve a pedir sola si tiene más de una hora; «Reintentar» si falla
             }
         }
         when {

@@ -79,7 +79,9 @@ fun ExploreScreen(onOpen: (Long) -> Unit) {
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    val q = normalize(query.trim())
+    // 6.0: pegar un enlace aquí ofrece abrirlo (reemplaza «Abrir enlace» y «Pegar y ver»). Mismo camino que compartir.
+    val enlace = remember(query) { com.mochi.player.Motor.enlaceEn(query) }
+    val q = if (enlace != null) "" else normalize(query.trim())
     // Orden: primero lo que estás viendo, después lo que tocaste hace menos (con cientos de series, lo que buscás queda
     // arriba). Antes salían en el orden en que se guardaron.
     val orden = remember(store.productions) {
@@ -88,7 +90,7 @@ fun ExploreScreen(onOpen: (Long) -> Unit) {
         val ultima = store.productions.groupBy { it.franchiseId }.mapValues { (_, ps) -> ps.maxOfOrNull { it.tracking?.updatedAt ?: 0L } ?: 0L }
         compareByDescending<com.mochi.guide.data.Franchise> { it.id in viendo }.thenByDescending { ultima[it.id] ?: 0L }
     }
-    val local = (if (q.isEmpty()) store.franchises else {
+    val local = (if (enlace != null) emptyList() else if (q.isEmpty()) store.franchises else {
         val byProduction = store.productions.filter { normalize(it.title).contains(q) }.map { it.franchiseId }.toSet()
         store.franchises.filter { normalize(it.title).contains(q) || normalize(it.altTitles).contains(q) || it.id in byProduction }
     }).sortedWith(orden)
@@ -99,7 +101,7 @@ fun ExploreScreen(onOpen: (Long) -> Unit) {
     var canales by remember { mutableStateOf(emptyList<com.mochi.player.Motor.Canal>()) }
     LaunchedEffect(query) {
         val text = query.trim()
-        canales = if (text.length < 2) emptyList() else {
+        canales = if (text.length < 2 || com.mochi.player.Motor.enlaceEn(text) != null) emptyList() else {
             delay(300)
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.mochi.player.Motor.buscarCanales(context, text) }
         }
@@ -107,7 +109,7 @@ fun ExploreScreen(onOpen: (Long) -> Unit) {
     LaunchedEffect(query) {
         val text = query.trim()
         error = null
-        if (text.length < 2) {
+        if (text.length < 2 || com.mochi.player.Motor.enlaceEn(text) != null) {
             online = emptyList()
             loading = false
             return@LaunchedEffect
@@ -191,6 +193,9 @@ fun ExploreScreen(onOpen: (Long) -> Unit) {
             )
             }
         }
+        if (enlace != null) {
+            item(key = "enlace") { EnlaceFila(enlace) { com.mochi.player.Motor.abrirEnlace(context, enlace) } }
+        }
         val err = error
         if (err != null) {
             item { Text("$err. Lo que ya tienes guardado sigue disponible.", color = Color(0xFFFFB4B4), fontSize = 12.sp) }
@@ -203,7 +208,7 @@ fun ExploreScreen(onOpen: (Long) -> Unit) {
             }
         }
 
-        if (query.trim().length >= 2) {
+        if (query.trim().length >= 2 && enlace == null) {
             val fresh = online.filter { group -> group.none { known.containsKey(it.id) } }
             if (fresh.isNotEmpty()) {
                 item { SectionTitle("Encontré esto en AniList ✨") }
@@ -228,7 +233,7 @@ fun ExploreScreen(onOpen: (Long) -> Unit) {
             item { SectionTitle("Canales 📺") }
             items(canales, key = { "c${it.id}" }) { ch -> CanalFila(ch) { com.mochi.player.Motor.abrirCanal(context, ch.id) } }
         }
-        if (query.trim().length < 2 && season.isNotEmpty()) {
+        if (query.trim().length < 2 && enlace == null && season.isNotEmpty()) {
             item {
                 val today = LocalDate.now()
                 SectionTitle("Estrenos de " + (Franchising.seasonLabel(currentSeasonCode(today), today.year) ?: "esta temporada"))
@@ -342,6 +347,21 @@ private fun CanalFila(ch: com.mochi.player.Motor.Canal, onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text((if (ch.favorito) "★ " else "") + ch.nombre, style = androidx.compose.material3.MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(listOf(ch.grupo, ch.lista).filter { it.isNotBlank() }.joinToString(" · "), color = Pal.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Icon(AppIcons.Play, contentDescription = null, tint = Pal.Muted)
+        }
+    }
+}
+
+/** Lo pegado en el buscador es un enlace: una sola fila para abrirlo en el reproductor. */
+@Composable
+private fun EnlaceFila(enlace: String, onClick: () -> Unit) {
+    val sitio = remember(enlace) { runCatching { android.net.Uri.parse(enlace).host?.removePrefix("www.") }.getOrNull() ?: enlace }
+    GlassCard(Modifier.fillMaxWidth(), onClick = onClick) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Abrir este enlace", style = androidx.compose.material3.MaterialTheme.typography.titleMedium, maxLines = 1)
+                Text(sitio, color = Pal.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Icon(AppIcons.Play, contentDescription = null, tint = Pal.Muted)
         }

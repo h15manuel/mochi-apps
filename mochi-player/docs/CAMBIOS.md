@@ -125,3 +125,11 @@ Cada cambio dice qué cambió, por qué le sirve a Nacho y cómo se comprobó. �
 113. **«Ver ahora» en ese aviso** abre el capítulo en el reproductor (Atrás vuelve a Inicio); si no se pudo ubicar en AnimeAV1, dice «Ver ficha». «Listo» lo quita. Con el control, ↓ desde la barra cae en «Ver ahora».
 114. **El aviso se va solo** si ya viste ese capítulo, si dejaste de seguir la serie o a los 7 días. Máximo 8, sin repetir el mismo capítulo (`domain/AvisoEnApp`, 5 pruebas). Solo enlaces de AnimeAV1.
 115. Quitarlo en Inicio también quita su notificación, si la hubo. La lista tiene un solo dueño (Avisos, `Prefs.avisosEnApp`); DuenosTest sube Store.kt a 26 escrituras, a propósito.
+116. **Pegar un enlace en Explorar ofrece abrirlo**: si lo escrito tiene un enlace http(s), arriba sale «Abrir este enlace» con el nombre del sitio, y no se busca en AniList ni en los canales. Abre por el mismo camino que «compartir» (`Motor.abrirEnlace`, intent VIEW), así que pasa por las mismas revisiones (`Enlace.limpiar`, `allowedLink`). Atrás vuelve a la app.
+117. **Lo pegado nunca trae cabeceras ocultas** («enlace|Cabecera=…»): `Motor.enlaceEn` las corta aunque la llamada venga de la propia app, que es de confianza.
+118. **Se van «Abrir enlace» y «Pegar y ver»** de la portada vieja, y «Abrir un enlace» de sus Ajustes (decisión de Nacho: repiten el buscador). Compartir desde otra app sigue igual.
+119. **Se van los tres «Pegar del portapapeles»** (ventana de enlace, «+ pegar» de la lista de capítulos). En el celular se pega manteniendo apretado el campo; la tele no tiene portapapeles. El permiso de leer el portapapeles ya no se usa.
+120. **Se va «Actualizar» del calendario**: la semana se vuelve a pedir sola si tiene más de una hora. «Reintentar» sigue cuando falla.
+121. **Se va «Actualizar» de la portada vieja** (sección «Más» y fila de cartelera): la cartelera se pide sola al abrir y cada 10 minutos. Si Muvix falló, sale «Reintentar»; si está cargando, ya no hay botón.
+122. **Se va el segundo botón «Canales» del reproductor**, que estaba siempre oculto (código muerto): con un canal puesto, el primer botón ya dice «Canales».
+123. **Se va «Buscar» dentro de cada lista IPTV**: el buscador de Explorar encuentra canales en todas tus listas a la vez.

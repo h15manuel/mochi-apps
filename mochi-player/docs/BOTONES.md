@@ -66,7 +66,7 @@ Clases:
 | Semana, Temporadas, Próximamente | CalendarScreen:130 | Cambia de vista | QUEDA |
 | Semana anterior y siguiente, días | CalendarScreen:241, :252, :271 | Navega | QUEDA |
 | Todo el anime, Solo mi lista | CalendarScreen:292-293 | Filtra | QUEDA |
-| Actualizar | CalendarScreen:295 | Vuelve a pedir datos | SE VA |
+| Actualizar | CalendarScreen:295 | Vuelve a pedir datos | SE VA— **quitado (6.0)** |
 | Reintentar | CalendarScreen:301, :433, :532 | Solo tras un error | QUEDA |
 | Tarjeta de emisión | CalendarScreen:317/:333 | Abre | QUEDA |
 | + Viendo / agregar | CalendarScreen:348/:357, :563-595 | Agrega a la biblioteca | QUEDA (acción de contexto) |
@@ -169,13 +169,13 @@ Clases:
 | Seguir viendo (menú) | PlayerActivity:4033 | Abre | SOBRA?: repite tocar la tarjeta |
 | Ver desde el principio, Averiguar qué anime es, Ponerle nombre, Quitar del historial | PlayerActivity:4034-4051 | Opciones del video | QUEDA |
 | Capítulos nuevos, cartelera, Próximamente, filas TMDB | PlayerActivity:4319-4353, :4418 | Abre | QUEDA |
-| Actualizar (cartelera) | PlayerActivity:4348, :4371 | Recarga | SE VA |
+| Actualizar (cartelera) | PlayerActivity:4348, :4371 | Recarga | SE VA— **quitado (6.0)** |
 | Reintentar TMDB | PlayerActivity:4365 | Tras un error | QUEDA |
 | Airi | PlayerActivity:4372 | Guía Airi | SE VA [DOBLE] |
 | Canal (tocar y mantener) | PlayerActivity:3884-3890 | Reproduce u opciones | QUEDA |
 | Ver todos (favoritos) | PlayerActivity:4133 | Muestra favoritos | QUEDA (no comprobé si repite otro acceso) |
 | Acciones de grupo, Nuevo grupo | PlayerActivity:4144-4146 | Grupos | QUEDA |
-| Buscar (dentro de la lista) | PlayerActivity:4157 | Busca canales | SE VA |
+| Buscar (dentro de la lista) | PlayerActivity:4157 | Busca canales | SE VA— **quitado (6.0)** |
 | Todos | PlayerActivity:4158 | Abre la lista; mantener, opciones | QUEDA |
 | Favoritos (de cada lista) | PlayerActivity:4160 | Filtra favoritos | SOBRA?: repite la sección Favoritos y el filtro del navegador |
 | Categorías | PlayerActivity:4166 | Abre un grupo | QUEDA |
@@ -183,15 +183,15 @@ Clases:
 | Añadir lista, campo «Añadir a la lista» | PlayerActivity:4172, :3256-3279 | Agrega lista | QUEDA |
 | Videos | PlayerActivity:4177-4180 | Abre | QUEDA |
 | Tu lista de capítulos | PlayerActivity:4193 | La cola | SOBRA?: repite la cola del reproductor |
-| Abrir enlace | PlayerActivity:4197, :4650 | Pide un enlace | SE VA |
-| Pegar y ver | PlayerActivity:4198, :4654 | Abre lo copiado | SE VA |
+| Abrir enlace | PlayerActivity:4197, :4650 | Pide un enlace | SE VA— **quitado (6.0)** |
+| Pegar y ver | PlayerActivity:4198, :4654 | Abre lo copiado | SE VA— **quitado (6.0)** |
 | Borrar caché | PlayerActivity:4199 | Borra la caché | SE VA [DOBLE] |
 | Revisar la señal ahora | PlayerActivity:4662 | La revisión ya corre sola | SOBRA? |
 | Actualizar la lista | PlayerActivity:4667 | Vuelve a bajar la lista | SOBRA? (la tabla no la nombra) |
 | Cambiarle el nombre, Borrar la lista (con confirmación) | PlayerActivity:4668-4672 | Edita | QUEDA |
 | Grupo: cambiar nombre, borrar | PlayerActivity:4689, :4694 | Edita | QUEDA |
 | Aceptar (diálogo) | PlayerActivity:3640 | Igual que «Listo» del teclado (:3635) | QUEDA |
-| Pegar del portapapeles | PlayerActivity:3641 | Pega | SE VA |
+| Pegar del portapapeles | PlayerActivity:3641 | Pega | SE VA— **quitado (6.0)** |
 | Sí, el siguiente capítulo / No, salir | PlayerActivity:768-769 | «¿Sigues ahí?» | QUEDA |
 
 ## Navegador de canales
@@ -209,7 +209,7 @@ Clases:
 | Texto | Archivo:línea | Qué hace | Clase |
 |---|---|---|---|
 | Permitir que la IA controle esta app | :2975 | Permiso de la IA; único control, solo en celular | QUEDA (debe pasar a Ajustes de Guide; no quitar) |
-| Abrir un enlace | :2979 | Pide un enlace | SE VA |
+| Abrir un enlace | :2979 | Pide un enlace | SE VA— **quitado (6.0)** |
 | Fuente de películas y series | :2980 | Abre ajustes del catálogo | SOBRA? [DOBLE] |
 | Avisos de capítulos nuevos, Quitar «X» | :2982, :2965-2968 | Lista de avisos | SOBRA? [DOBLE]: repite los avisos de Guide |
 | Monitor de FPS y cortes | :2983 | Monitor | SOBRA? [DOBLE] |
@@ -226,7 +226,7 @@ Clases:
 | Opening | :3177 | Saltar opening; solo en video web | SOBRA? [DOBLE] con «Más» (el plan no lo pone en la barra) |
 | Más | :3178 | Panel Más | QUEDA |
 | Ir al directo | :3179 | Vuelve al vivo | QUEDA |
-| Canales (segundo botón) | :3180 | Siempre oculto (:4786), código muerto | SE VA |
+| Canales (segundo botón) | :3180 | Siempre oculto (:4786), código muerto | SE VA— **quitado (6.0)** |
 | Barra de avance | :3164, :4863 | Adelantar | QUEDA |
 
 El plan agrega «Imagen» a la barra; hoy no está.
@@ -274,7 +274,7 @@ El plan agrega «Imagen» a la barra; hoy no está.
 | Velocidades 0,5 a 2 | :1671-1678 | Velocidad (guarda distinto que ponerVelocidad :735) | QUEDA |
 | Ir al capítulo, Capítulo N | :2941-2955 | Elige capítulo | QUEDA |
 | + añadir enlace | :2578 | Agrega a la cola | SOBRA?: repite «Añadir a la lista» y el buscador |
-| + pegar del portapapeles | :2579 | Pega | SE VA |
+| + pegar del portapapeles | :2579 | Pega | SE VA— **quitado (6.0)** |
 | Entradas de la cola | :2618-2619 | Reproduce; mantener quita | QUEDA |
 | Ver la lista completa, canales | :2989-3017 | Panel de canales | QUEDA |
 

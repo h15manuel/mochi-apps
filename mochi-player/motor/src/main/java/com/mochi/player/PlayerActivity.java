@@ -1,8 +1,6 @@
 package com.mochi.player;
 
 import android.app.Activity;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -110,7 +108,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     // Listas IPTV
     View browser;
-    TextView browserTitle, bChan;
+    TextView browserTitle;
 
     String listUrl, loadedUrl;
     List<Iptv.Ch> chAll = new ArrayList<>(), chShown = new ArrayList<>(), chPlaying;
@@ -2576,13 +2574,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
     void menuQueue() {
         List<Item> it = new ArrayList<>();
         it.add(new Item("+ añadir enlace", false, this::openAdd));
-        it.add(new Item("+ pegar del portapapeles", false, () -> {
-            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-            ClipData d = cm.getPrimaryClip();
-            String s = d != null && d.getItemCount() > 0 ? String.valueOf(d.getItemAt(0).coerceToText(this)) : "";
-            int n = addLinks(s);
-            toast(n == 0 ? "No hay enlaces nuevos en el portapapeles" : n + (n == 1 ? " enlace añadido" : " enlaces añadidos"));
-        }));
         it.add(new Item("OK: ver  ·  mantener OK: quitar", false, null));
         boolean fresh = panel.getVisibility() != View.VISIBLE || !"Lista".contentEquals(panelTitle.getText());
         int keepIx = fresh ? -1 : panelList.indexOfChild(panelList.getFocusedChild());
@@ -2976,7 +2967,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
             prefs.edit().putBoolean(ProveedorIA.IA, !ia).apply();
             toast(ia ? "La IA ya no puede manejar Mochi Player" : "Listo: tus IA pueden poner capítulos, canales y pausar");
         }));
-        it.add(new Item("Abrir un enlace", false, this::askLink));
         it.add(new Item("Fuente de películas y series", false, () -> { catalog.open(false); catalog.settings(); }));
         int av = Avisos.cuantas(this);
         if (av > 0) it.add(new Item("Avisos de capítulos nuevos: " + av + (av == 1 ? " serie" : " series"), false, this::ajustesAvisos));
@@ -3177,7 +3167,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         bOpening = button(Ui.Icon.NEXT, "Opening", this::menuSaltar); addBtn(bOpening);
         addBtn(button(Ui.Icon.MORE, "Más", this::menuMas));   // lo demás: imagen, calidad, dormir, caché, enlaces, buscar e información
         bLive = button(Ui.Icon.LIVE, "Ir al directo", this::goLive); addBtn(bLive);
-        bChan = button(Ui.Icon.TV, "Canales", this::reopenBrowser); addBtn(bChan);
+        // 6.0: sin el segundo «Canales» (siempre oculto): con un canal puesto, el primer botón ya dice «Canales»
         HorizontalScrollView hs = new HorizontalScrollView(this);
         hs.setHorizontalScrollBarEnabled(false); hs.setClipChildren(false); hs.setClipToPadding(false);
         hs.addView(buttons);
@@ -3638,13 +3628,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         ub.addView(urlBox, up);
         LinearLayout r = new LinearLayout(this);
         r.addView(button(Ui.Icon.CHECK, "Aceptar", this::askDone, true));
-        TextView paste = button(Ui.Icon.PASTE, "Pegar del portapapeles", () -> {
-            String s = clip();
-            if (s == null || s.trim().isEmpty()) toast("El portapapeles está vacío"); else urlBox.setText(s.trim());
-        });
-        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-2, -2);
-        pp.leftMargin = dp(Ui.S);
-        r.addView(paste, pp);
+        // 6.0: sin «Pegar del portapapeles»: en el celular se pega manteniendo apretado el campo; la tele no tiene portapapeles
         ub.addView(r);
         askBox = ub;
         ub.setVisibility(View.GONE);
@@ -3668,12 +3652,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
         FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(dp(420), -2, Gravity.CENTER);
         sp.setMargins(0, dp(40), 0, dp(40));
         root.addView(sb, sp);
-    }
-
-    String clip() {
-        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-        ClipData d = cm.getPrimaryClip();
-        return d != null && d.getItemCount() > 0 ? String.valueOf(d.getItemAt(0).coerceToText(this)) : null;
     }
 
     /** Mientras hay una ventana abierta, la cruceta no puede escaparse a lo de atrás. */
@@ -4154,7 +4132,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 final List<Iptv.Ch> all = cachedList(u);
                 Checker.Result r = chkOf(u);
                 LinearLayout row = section("📡 " + listName(u), r.time == 0 ? all.size() + " canales · señal sin revisar" : alive(all) + " de " + all.size() + " con señal · revisada " + agoText(r.time));
-                action(row, "🔍", "Buscar", "por nombre", () -> openList(u, null, true), null, "Escribe parte del nombre\ny te lo encuentro");
+                // 6.0: sin «Buscar» en cada lista: el buscador de Explorar encuentra canales en todas tus listas
                 action(row, "☰", "Todos", alive(all) + " canales", () -> openList(u, null, false), () -> listSheet(u), "Toda la lista «" + listName(u) + "»");
                 final int nf = colList(FAV, u).size();
                 if (nf > 0) action(row, "★", "Favoritos", nf + " de esta lista", () -> openList(u, FAV, false), null, "Tus favoritos de «" + listName(u) + "»");
@@ -4193,9 +4171,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
                     card(row, dp(176), dp(98), shot(qu), null, "▶", videoName(qu, entryTitle(i)), "Capítulo " + (i + 1) + " de la cola", SUB, 0, () -> playIndex(ix), null, "Capítulo " + (ix + 1) + " de tu cola");
                 }
             }
-            LinearLayout row = section("Abrir", null);
-            action(row, "🔗", "Abrir enlace", "m3u8, mp4, mkv…", this::askLink, null, "Pega o escribe el enlace del video");
-            action(row, "📋", "Pegar y ver", "lo del portapapeles", this::pasteAndPlay, null, "Abro el enlace que tengas copiado");
+            // 6.0: «Abrir enlace» y «Pegar y ver» se van: un enlace se pega en el buscador de Explorar o se comparte
+            LinearLayout row = section("Espacio", null);
             action(row, "🧹", "Borrar caché", cacheLine().replace("\n", " "), () -> { Media.clear(); toast("Caché borrada"); fillHome(false); }, null, "Borro lo que guardé de los videos");
         }
 
@@ -4345,7 +4322,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
             }
         } else {
             row = section("Cartelera · Muvix Talca", feed.muvixError != null ? feed.muvixError : "cargando…");
-            action(row, "↻", "Actualizar", "cartelera de Talca", () -> { toast("Actualizando la cartelera…"); feed.refresh(true, onFeed); }, null, "Vuelvo a leer muvix.cl");
+            // 6.0: sin «Actualizar» (se pide sola al abrir y cada 10 min); «Reintentar» solo si hubo un error
+            if (feed.muvixError != null) action(row, "↻", "Reintentar", "cartelera de Talca", () -> { toast("Reintentando…"); feed.refresh(true, onFeed); }, null, "Vuelvo a leer muvix.cl");
         }
         if (mh != null && !feed.soonMovies.isEmpty()) {
             row = section("Próximamente en Muvix", "fecha de estreno en Chile");
@@ -4366,9 +4344,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
             }
         }
 
-        // 6. Actualizar (buscar está en la barra lateral; abrir enlaces, seguir viendo y canales, en Videos e IPTV)
+        // 6. Más (6.0: sin «Actualizar»: la cartelera y los estrenos se piden solos al abrir y cada 10 minutos)
         row = section("Más", null);
-        action(row, "↻", "Actualizar", "cartelera y estrenos", () -> { toast("Actualizando…"); feed.refresh(true, onFeed); }, null, "Vuelvo a leer Muvix y TMDB");
         action(row, "💜", "Airi", guia.modo() == AiriGuia.SIN ? "apagada" : "cuánto habla y look", () -> guia.menu(false), null, "Elige cuánto hablo\ny de qué color ando 💜");
     }
 
@@ -4647,16 +4624,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 + "\n" + (favs > 0 ? favs + " canales favoritos listos." : lists.isEmpty() ? "Añade una lista en IPTV." : "Tus canales están en IPTV.");
     }
 
-    void askLink() {
-        ask("Abrir un enlace", "Video (m3u8, mp4, rtsp…) o una lista IPTV (.m3u)", "https://…", true, u -> open(u, null, new LinkedHashMap<>(), "auto", 0, null));
-    }
-
-    void pasteAndPlay() {
-        String s = clip();
-        String u = s == null ? null : firstUrl(s);
-        if (u == null) toast("No hay un enlace en el portapapeles"); else open(u, null, new LinkedHashMap<>(), "auto", 0, null);
-    }
-
     void listSheet(final String u) {
         List<Item> it = new ArrayList<>();
         it.add(new Item("🩺  Revisar la señal ahora", false, () -> {
@@ -4783,7 +4750,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
         mState.setText(failed ? "Error" : !playing ? "En pausa" : live ? "En vivo" : "Reproduciendo");
         mState.setBackground(box(failed || (live && playing) ? RED : playing ? GREEN : PEACH, 14));
         bLive.setVisibility(live ? View.VISIBLE : View.GONE);
-        bChan.setVisibility(View.GONE);   // con un canal puesto, «Canales» es el primer botón
         bSpeed.setVisibility(live ? View.GONE : View.VISIBLE);
         bOpening.setVisibility(webVideo != null ? View.VISIBLE : View.GONE);
         bFirst.setText(chPlaying != null ? "Canales" : webVideo != null ? "Capítulos" : "Lista");

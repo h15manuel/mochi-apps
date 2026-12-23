@@ -8,7 +8,7 @@
 4. TMDB: Tendencias de la semana (con ranking), En cines de Chile, Próximos estrenos en Chile, Series en tendencia.
 5. **Buscar**: Películas y series; Actualizar (vuelve a leer Muvix y TMDB).
 
-Abrir enlace / Pegar y ver / Seguir viendo están en **Videos**; Tus canales, en **IPTV**.
+Seguir viendo está en **Videos**; Tus canales, en **IPTV**. Un enlace se pega en el buscador de **Explorar** (6.0).
 Airi camina sobre la pantalla, mira lo seleccionado y nunca lo tapa (se corre y el globo cambia de lado).
 
 Datos: se muestra al instante lo último guardado y se refresca en segundo plano (TMDB cada 6 h, Muvix cada 30 min).
