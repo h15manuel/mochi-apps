@@ -416,49 +416,79 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 8) {
         w.delete("production", "id = ?", arrayOf(id.toString()))
     }
 
-    /** Guarda (o quita, con null) el seguimiento de una producción y deja una línea en el historial. */
-    fun saveTracking(productionId: Long, t: Tracking?) {
+    // ───────────── Seguimiento: solo lo usa Biblioteca (es `internal`; DuenosTest lo vigila) ─────────────
+
+    /** Corre [block] en una sola transacción: lo que lee adentro no cambia hasta que termina. */
+    internal fun <T> enTransaccion(block: () -> T): T {
         val w = writableDatabase
         w.beginTransaction()
         try {
-            if (t == null) {
-                w.delete("tracking", "production_id = ?", arrayOf(productionId.toString()))
-            } else {
-                val before = w.rawQuery(
-                    "SELECT status, episode FROM tracking WHERE production_id = ?",
-                    arrayOf(productionId.toString()),
-                ).use { c -> if (c.moveToFirst()) c.getString(0) to c.getInt(1) else null }
-                w.insertWithOnConflict("tracking", null, ContentValues().apply {
-                    put("production_id", productionId)
-                    put("status", t.status.name)
-                    put("episode", t.episode)
-                    if (t.score == null) putNull("score") else put("score", t.score)
-                    put("notes", t.notes)
-                    put("favorite", if (t.favorite) 1 else 0)
-                    if (t.startedAt == null) putNull("started_at") else put("started_at", t.startedAt)
-                    if (t.finishedAt == null) putNull("finished_at") else put("finished_at", t.finishedAt)
-                    put("updated_at", t.updatedAt)
-                }, SQLiteDatabase.CONFLICT_REPLACE)
-                if (before == null || before.first != t.status.name || before.second != t.episode) {
-                    w.insertOrThrow("history", null, ContentValues().apply {
-                        put("production_id", productionId)
-                        put("status", t.status.name)
-                        put("episode", t.episode)
-                        put("at", t.updatedAt)
-                    })
-                }
-            }
+            val r = block()
             w.setTransactionSuccessful()
+            return r
         } finally {
             w.endTransaction()
         }
     }
 
-    /** Agrega una línea al historial (al restaurar un respaldo). */
-    fun insertHistory(productionId: Long, status: String, episode: Int, at: Long) {
-        writableDatabase.insertOrThrow("history", null, ContentValues().apply {
+    /** El seguimiento guardado de una producción, completo, o null si no está en tu biblioteca. */
+    internal fun tracking(productionId: Long): Tracking? = readTracking(writableDatabase, productionId)
+
+    /**
+     * Guarda (o quita, con null) el seguimiento de una producción y deja una línea en el historial si cambió el episodio
+     * o el estado. Devuelve el id de esa línea (para deshacer), o null si no hubo línea.
+     */
+    internal fun saveTracking(productionId: Long, t: Tracking?): Long? = enTransaccion {
+        val w = writableDatabase
+        val before = readTracking(w, productionId)
+        escribirSeguimiento(w, productionId, t)
+        if (t != null && (before == null || before.status != t.status || before.episode != t.episode)) {
+            w.insertOrThrow("history", null, ContentValues().apply {
+                put("production_id", productionId)
+                put("status", t.status.name)
+                put("episode", t.episode)
+                put("at", t.updatedAt)
+            })
+        } else null
+    }
+
+    /** Pone el seguimiento tal cual, sin historial (para deshacer). */
+    internal fun ponerSeguimiento(productionId: Long, t: Tracking?) = escribirSeguimiento(writableDatabase, productionId, t)
+
+    internal fun borrarHistorial(id: Long) {
+        writableDatabase.delete("history", "id = ?", arrayOf(id.toString()))
+    }
+
+    /** Agrega una línea al historial (al restaurar un respaldo), salvo que ya esté igual. */
+    internal fun insertHistoryUnica(productionId: Long, status: String, episode: Int, at: Long): Boolean {
+        val w = writableDatabase
+        val ya = w.rawQuery(
+            "SELECT 1 FROM history WHERE production_id = ? AND status = ? AND episode = ? AND at = ? LIMIT 1",
+            arrayOf(productionId.toString(), status, episode.toString(), at.toString()),
+        ).use { it.moveToFirst() }
+        if (ya) return false
+        w.insertOrThrow("history", null, ContentValues().apply {
             put("production_id", productionId); put("status", status); put("episode", episode); put("at", at)
         })
+        return true
+    }
+
+    private fun escribirSeguimiento(w: SQLiteDatabase, productionId: Long, t: Tracking?) {
+        if (t == null) {
+            w.delete("tracking", "production_id = ?", arrayOf(productionId.toString()))
+            return
+        }
+        w.insertWithOnConflict("tracking", null, ContentValues().apply {
+            put("production_id", productionId)
+            put("status", t.status.name)
+            put("episode", t.episode)
+            if (t.score == null) putNull("score") else put("score", t.score)
+            put("notes", t.notes)
+            put("favorite", if (t.favorite) 1 else 0)
+            if (t.startedAt == null) putNull("started_at") else put("started_at", t.startedAt)
+            if (t.finishedAt == null) putNull("finished_at") else put("finished_at", t.finishedAt)
+            put("updated_at", t.updatedAt)
+        }, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
     /** Todo el historial (para el Recap), en orden. */
@@ -628,6 +658,29 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 8) {
             w.execSQL("UPDATE production SET anilist_id = ? WHERE id = ?", arrayOf<Any>(p.anilistId, it))
             local[p.anilistId] = it
         }
+        // Tu opinión de cualquiera de las partes se conserva (antes se perdía nota, favorito y notas al unir).
+        val opiniones = rows.mapNotNull { it.second }.distinct().mapNotNull { readTracking(w, it) }
+        val nota = readTracking(w, headRow)?.score ?: opiniones.firstNotNullOfOrNull { it.score }
+        val favorito = opiniones.any { it.favorite }
+        val notas = opiniones.map { it.notes.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n")
+        // El historial (Recap) de cada parte pasa a la fila unida, con los episodios contados desde el inicio de la
+        // temporada. Antes se borraba en cascada junto con la parte. Si falta el total de una parte anterior, se mueve
+        // sin correr los números. La fila principal va primero, para no correr dos veces lo que llega a ella.
+        val desfase = LinkedHashMap<Long, Int?>()
+        var desde: Int? = 0
+        for ((part, row) in rows) {
+            if (row != null && row !in desfase) desfase[row] = desde
+            desde = part.episodes?.let { e -> desde?.plus(e) }
+        }
+        (listOf(headRow) + desfase.keys.filter { it != headRow }).forEach { row ->
+            if (row !in desfase) return@forEach
+            val off = desfase[row] ?: 0
+            if (row == headRow && off == 0) return@forEach
+            w.execSQL(
+                "UPDATE history SET production_id = ?, episode = episode + CASE WHEN episode > 0 THEN ? ELSE 0 END WHERE production_id = ?",
+                arrayOf<Any>(headRow, off, row),
+            )
+        }
         // Progreso combinado, parte por parte en orden.
         var episode = 0
         var any = false
@@ -661,8 +714,9 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 8) {
                 put("production_id", headRow)
                 put("status", (if (allDone) Status.COMPLETED else Status.WATCHING).name)
                 put("episode", episode)
-                put("notes", "")
-                put("favorite", 0)
+                if (nota == null) putNull("score") else put("score", nota)
+                put("notes", notas)
+                put("favorite", if (favorito) 1 else 0)
                 if (started == null) putNull("started_at") else put("started_at", started)
                 if (!allDone || finished == null) putNull("finished_at") else put("finished_at", finished)
                 put("updated_at", if (updated > 0) updated else System.currentTimeMillis())
@@ -672,11 +726,11 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 8) {
 
     private fun readTracking(w: SQLiteDatabase, productionId: Long): Tracking? =
         w.rawQuery(
-            "SELECT status, episode, started_at, finished_at, updated_at FROM tracking WHERE production_id = ?",
+            "SELECT status, episode, score, notes, favorite, started_at, finished_at, updated_at FROM tracking WHERE production_id = ?",
             arrayOf(productionId.toString()),
         ).use { c ->
             if (!c.moveToFirst()) null else Tracking(
-                Status.parse(c.getString(0)), c.getInt(1), null, "", false, c.long(2), c.long(3), c.getLong(4),
+                Status.parse(c.getString(0)), c.getInt(1), c.int(2), c.str(3) ?: "", c.getInt(4) != 0, c.long(5), c.long(6), c.getLong(7),
             )
         }
 

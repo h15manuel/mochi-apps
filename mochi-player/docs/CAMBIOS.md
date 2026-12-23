@@ -1,0 +1,42 @@
+# Cambios de Mochi Play 6.0, con su motivo
+
+Cada cambio dice qué cambió, por qué le sirve a Nacho y cómo se comprobó. «Revisión» = pruebas y tipos en GitHub (`que=revisar`).
+«Aparato» = falta comprobarlo en el A55 o la TCL.
+
+## Lote 1: base y núcleo
+
+### Base (etapa 1)
+1. **Un solo proyecto en tres partes** (`nucleo`, `motor`, `app`). Así se puede usar la lógica de Guide desde el reproductor sin copiarla, y cada parte solo conoce a la de abajo. Comprobado: revisión.
+2. **Mismo paquete `com.mochi.player` y misma llave.** Se instala encima de la 5.7 sin perder nada, y Hija, TV, Home y Puente siguen encontrando la app. Comprobado: lectura del representante. Falta: aparato.
+3. **`PlayerActivity` y los providers con su nombre de siempre.** Compartir de teléfono a tele no se toca, como pidió Nacho. Comprobado: lectura del representante.
+4. **El ícono abre las pantallas de Guide**, porque la base, el diseño y la lógica son los de Guide. Falta: aparato.
+5. **Entrada provisional «Reproductor» en Biblioteca.** Mientras Canales y Videos no estén en su lugar, no se pierde ninguna función de la 5.7. El representante la exigió. Se quita en la etapa 5.
+6. **`singleTop` en la pantalla principal.** Antes, al tocar el ícono con un video abierto, Android podía cerrar el video. Falta: aparato.
+7. **WorkManager con su propio rango de trabajos.** En Android 11 (la TCL) podía pisar el aviso de capítulos del reproductor. Comprobado: revisión.
+8. **Una sola clave de TMDB y MAL incluida al compilar**, en el núcleo. Antes cada app tenía la suya. Comprobado: revisión.
+9. **Media3 1.11.1 desde Maven y no desde `libs/`.** Es la misma versión, sin 9 MB de archivos en el repositorio. Comprobado: revisión.
+10. **GitHub con modo «revisar»** (pruebas y tipos en ~2 min, sin firmar ni publicar). Permite compilar poco y bien, como pidió Nacho. Comprobado: corre.
+11. **Sin emuladores de GitHub.** Nacho lo pidió: se prueba en su celular y en la TCL. Se quitaron el flujo, sus scripts y la importación de prueba.
+12. **La prueba de enlaces de redes (Facebook, TikTok, Instagram, X) corre en cada revisión.** Antes solo corría con el emulador. Comprobado: revisión.
+13. **Seis lecturas de datos arregladas para compilar entre módulos.** Mismo comportamiento.
+14. **5.7.1 de rescate** en su rama, que nunca va a `main`. Si la 6.0 sale mal, se vuelve sin desinstalar. Comprobado: compiló.
+
+### Un solo dueño del seguimiento (etapa 2)
+15. **`Biblioteca`, único dueño de tu progreso, estado, nota y notas.** Antes 7 lugares de las pantallas, Sync y Respaldo calculaban y guardaban cada uno por su cuenta. Ahora todos piden lo mismo y obtienen el mismo resultado.
+16. **Cada acción lee el dato guardado dentro de la misma transacción.** Antes «+» calculaba sobre lo que mostraba la pantalla: dos toques rápidos podían marcar uno solo, y la opinión podía devolver un progreso viejo.
+17. **Las reglas, en funciones puras (`Marcar`)** con 13 pruebas: sube, no baja, terminada no vuelve sola a Viendo, lo no estrenado no se marca, conserva la opinión. Comprobado: revisión.
+18. **Si la hora de emisión ya pasó, se puede marcar** aunque AniList no se haya actualizado. Antes «+» quedaba bloqueado hasta que la fuente se pusiera al día.
+19. **«Ver ahora» del Calendario ya no baja una serie terminada.** Antes la dejaba en «Viendo», un capítulo antes del final.
+20. **Deshacer exacto.** Vuelve todo como estaba (estado, fechas) y borra su línea del Recap, solo si nada cambió después.
+21. **Al unir las partes de una temporada (Cour 1 + 2) se conservan tu nota, favorito y notas.** Antes se borraban sin aviso.
+22. **…y el historial del Recap de cada parte pasa a la temporada unida**, con los episodios bien contados. Antes se borraba en cascada.
+23. **Importar un respaldo ya no duplica el historial del Recap.**
+24. **Editar el total de una temporada y ajustar el progreso, en una sola transacción.**
+25. **`DuenosTest`: la revisión falla** si algo escribe el seguimiento o la base fuera de su dueño, o si aparece una escritura nueva de preferencias. Es la regla «un solo dueño» de Nacho, comprobada en cada revisión.
+
+### Ver y marcar (reglas, todavía sin conectar al reproductor)
+26. **Se marca al llegar al ending (AniSkip) o al 90 %**, y solo si viste de verdad al menos la mitad. Adelantar no marca. 22 pruebas.
+27. **Se cuentan tramos distintos del video**, así repetir una parte no suma dos veces.
+28. **Un ending que empieza antes del 75 % se ignora**, porque es un dato malo.
+29. **El siguiente capítulo se marca solo; si te saltaste capítulos, se pregunta.** Lo decidió el representante: marcar el 8 yendo en el 3 diría que viste del 4 al 7.
+30. **La unión con tu biblioteca es por número de MyAnimeList, nunca por nombre.** En temporadas partidas suma las partes anteriores; si falta un dato, no marca.

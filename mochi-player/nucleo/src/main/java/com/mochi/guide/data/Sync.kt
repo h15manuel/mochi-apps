@@ -32,6 +32,7 @@ import java.time.LocalDate
  */
 class Sync(
     private val store: Store, private val covers: Covers, private val secrets: Secrets, private val prefs: Prefs,
+    private val biblioteca: Biblioteca,
 ) {
     private val lock = Mutex()
 
@@ -59,9 +60,7 @@ class Sync(
         store.refresh()
         val p = store.productions.firstOrNull { p -> p.franchiseId == fid && (p.anilistId == anilistId || p.parts.any { it.anilistId == anilistId }) }
             ?: return fid
-        if (p.tracking == null || p.tracking.status != Status.WATCHING) {
-            store.write { it.saveTracking(p.id, com.mochi.guide.domain.Progress.setStatus(p.tracking, Status.WATCHING, p.totalEpisodes, System.currentTimeMillis())) }
-        }
+        biblioteca.verViendo(p.id)
         return fid
     }
 

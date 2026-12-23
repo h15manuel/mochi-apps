@@ -12,6 +12,20 @@ object Visto {
     const val CASI_TODO = 0.90
     /** Parte que hay que haber reproducido de verdad: adelantar hasta el final no marca. */
     const val MINIMO_REAL = 0.50
+    /** Un ending que empieza antes de esto es un dato malo. */
+    const val ENDING_MINIMO = 0.75
+
+    enum class Paso { MARCAR, PREGUNTAR, NADA }
+
+    /**
+     * Qué hacer al terminar [episodio] si ibas en [actual]. El siguiente se marca solo. Si te saltaste capítulos se
+     * pregunta, porque marcar el 8 yendo en el 3 diría que viste del 4 al 7 (decisión del representante, 23/12).
+     */
+    fun paso(actual: Int, episodio: Int): Paso = when {
+        episodio <= actual -> Paso.NADA
+        episodio == actual + 1 -> Paso.MARCAR
+        else -> Paso.PREGUNTAR
+    }
 
     /** Vínculo guardado con MyAnimeList. [parteAnilist] es 0 si la temporada tiene una sola parte. */
     data class Vinculo(val productionId: Long, val parteAnilist: Int, val mal: Int)
@@ -19,13 +33,13 @@ object Visto {
     data class Donde(val productionId: Long, val episodio: Int)
 
     /**
-     * @param endingMs inicio del ending (AniSkip), o null. Uno antes de la mitad del video es un dato malo y se ignora.
+     * @param endingMs inicio del ending (AniSkip), o null. Uno antes del 75 % del video es un dato malo y se ignora.
      * @param reproducidoMs contenido reproducido de verdad (ver [Reproducido])
      */
     fun terminado(posicionMs: Long, duracionMs: Long, endingMs: Long?, reproducidoMs: Long): Boolean {
         if (duracionMs <= 0 || posicionMs < 0) return false // en vivo o sin datos
         if (reproducidoMs < duracionMs * MINIMO_REAL) return false
-        val ending = endingMs?.takeIf { it >= duracionMs / 2 && it < duracionMs }
+        val ending = endingMs?.takeIf { it >= duracionMs * ENDING_MINIMO && it < duracionMs }
         return posicionMs >= minOf(ending ?: Long.MAX_VALUE, (duracionMs * CASI_TODO).toLong())
     }
 
@@ -63,14 +77,28 @@ object Visto {
 }
 
 /**
- * Cuenta el contenido que se vio de verdad: suma lo que avanza el video mientras se reproduce y descarta los saltos.
- * [acumuladoMs] se guarda junto al minuto del capítulo, para que verlo en dos ratos también cuente.
+ * Lo que se vio de verdad, como tramos del video: los saltos no cuentan y ver dos veces lo mismo no suma.
+ * Los tramos se guardan junto al minuto del capítulo ([texto]), para que verlo en dos ratos también cuente.
+ * Al marcar el capítulo hay que empezar de cero, para que repetir la serie no herede lo visto.
  */
-class Reproducido(acumuladoMs: Long = 0L) {
-    var acumuladoMs: Long = acumuladoMs.coerceAtLeast(0L)
-        private set
+class Reproducido(guardado: String? = null) {
+    private val tramos = ArrayList<LongArray>()
     private var posicion = -1L
     private var hora = 0L
+
+    init {
+        guardado?.split(',')?.forEach { t ->
+            val ab = t.split('-')
+            val a = ab.getOrNull(0)?.toLongOrNull(); val b = ab.getOrNull(1)?.toLongOrNull()
+            if (a != null && b != null && a in 0 until b) agregar(a, b)
+        }
+    }
+
+    /** Milisegundos distintos del video que se reprodujeron. */
+    val vistoMs: Long get() = tramos.sumOf { it[1] - it[0] }
+
+    /** Para guardar: «inicio-fin,inicio-fin». */
+    fun texto(): String = tramos.joinToString(",") { "${it[0]}-${it[1]}" }
 
     /** Llamar seguido (cada segundo, más o menos). [reloj] es un reloj que no retrocede (elapsedRealtime). */
     fun avance(posicionMs: Long, reloj: Long, reproduciendo: Boolean, velocidad: Float) {
@@ -81,8 +109,25 @@ class Reproducido(acumuladoMs: Long = 0L) {
         if (!reproduciendo || antes < 0 || real <= 0) return
         val paso = posicionMs - antes
         // Más de lo que el video puede avanzar en ese rato es un salto, no algo que se vio.
-        if (paso in 1..(real * velocidad.coerceAtLeast(0.1f) + MARGEN_MS).toLong()) acumuladoMs += paso
+        if (paso in 1..(real * velocidad.coerceAtLeast(0.1f) + MARGEN_MS).toLong()) agregar(antes, posicionMs)
     }
 
-    private companion object { const val MARGEN_MS = 750 }
+    private fun agregar(a: Long, b: Long) {
+        var ini = a; var fin = b
+        val it = tramos.iterator()
+        while (it.hasNext()) {
+            val t = it.next()
+            if (t[1] < ini || t[0] > fin) continue   // no se tocan
+            ini = minOf(ini, t[0]); fin = maxOf(fin, t[1]); it.remove()
+        }
+        val i = tramos.indexOfFirst { it[0] > ini }.let { if (it < 0) tramos.size else it }
+        tramos.add(i, longArrayOf(ini, fin))
+        // Con muchos huecos chicos se juntan los dos tramos más cercanos: el texto guardado no crece sin fin.
+        while (tramos.size > MAX_TRAMOS) {
+            val k = (0 until tramos.size - 1).minBy { tramos[it + 1][0] - tramos[it][1] }
+            tramos[k] = longArrayOf(tramos[k][0], tramos[k + 1][1]); tramos.removeAt(k + 1)
+        }
+    }
+
+    private companion object { const val MARGEN_MS = 750; const val MAX_TRAMOS = 64 }
 }

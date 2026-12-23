@@ -458,13 +458,7 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
             onSave = { kind, title, total, relation, relatedTo ->
                 editingId = null
                 scope.launch {
-                    store.write { db ->
-                        db.updateProduction(p.id, kind, title, total, relation, relatedTo)
-                        val t = p.tracking
-                        if (t != null && total != null && t.episode > total) {
-                            db.saveTracking(p.id, Progress.setEpisode(t, total, total, System.currentTimeMillis()))
-                        }
-                    }
+                    g.biblioteca.editarProduccion(p.id, kind, title, total, relation, relatedTo)
                 }
             },
             onDelete = {
@@ -763,10 +757,10 @@ private fun ProductionCard(
     // Sin estrenar (y sin partes ya emitidas) no se puede sumar: antes el «+» marcaba el ep. 1 de algo que no salió.
     val sinEstrenarMas = p.airingStatus == "NOT_YET_RELEASED" && p.parts.size <= 1
     val masOk = t != null && !sinEstrenarMas && (p.kind != Kind.MOVIE || (total ?: 1) > 1) && (total == null || t.episode < total) && (salido == null || t.episode < salido)
-    val save: (Tracking?) -> Unit = { newT -> scope.launch { store.write { it.saveTracking(p.id, newT) } } }
+    val biblioteca = LocalGraph.current.biblioteca
     var opinion by remember { mutableStateOf(false) }
     if (opinion && t != null) {
-        OpinionDialog(p.title, t, onDismiss = { opinion = false }) { newT -> opinion = false; save(newT) }
+        OpinionDialog(p.title, t, onDismiss = { opinion = false }) { newT -> opinion = false; scope.launch { biblioteca.opinar(p.id, newT.score, newT.favorite, newT.notes) } }
     }
 
     // Tele: no es la tarjeta entera la que toma el foco sino su cabecera (portada y título): así ↓ llega al estado,
@@ -835,24 +829,24 @@ private fun ProductionCard(
                             if (s == t?.status) Text("✓ ${s.label}", color = Pal.Sakura, fontWeight = FontWeight.Bold) else Text(s.label)
                         }, onClick = {
                             menu = false
-                            save(Progress.setStatus(t, s, total, System.currentTimeMillis()))
+                            scope.launch { biblioteca.cambiarEstado(p.id, s) }
                         })
                     }
                     if (t != null) {
                         MenuItemFoco(text = { Text("💭 Tu opinión (nota, favorito, notas)") }, onClick = { menu = false; opinion = true })
                         MenuItemFoco(
                             text = { Text("Quitar de la biblioteca", color = Color(0xFFFFB4B4)) },
-                            onClick = { menu = false; save(null) },
+                            onClick = { menu = false; scope.launch { biblioteca.quitar(p.id) } },
                         )
                     }
                 }
             }
             Box(Modifier.weight(1f))
             if (t == null) {
-                GhostButton("Agregar", AppIcons.Plus, onClick = { save(Progress.setStatus(null, Status.PENDING, total, System.currentTimeMillis())) })
+                GhostButton("Agregar", AppIcons.Plus, onClick = { scope.launch { biblioteca.agregar(p.id) } })
             } else if (p.kind != Kind.MOVIE || (total ?: 1) > 1) {
                 Stepper(AppIcons.Minus, "Un episodio menos", enabled = t.episode > 0) {
-                    save(Progress.setEpisode(t, t.episode - 1, total, System.currentTimeMillis()))
+                    scope.launch { biblioteca.paso(p.id, -1) }
                 }
                 Text(
                     if (p.airingStatus == "NOT_YET_RELEASED" && t.episode == 0) "Pronto 🌸" else Progress.episodeLabel(t, total),
@@ -861,7 +855,7 @@ private fun ProductionCard(
                 // No se puede marcar un episodio que todavía no se estrena (el próximo según la fuente).
                 val aired = p.nextEpisode?.takeIf { p.nextAiringAt != null }?.minus(1)
                 Stepper(AppIcons.Plus, "Un episodio más", enabled = !sinEstrenarMas && (total == null || t.episode < total) && (aired == null || t.episode < aired), modifier = Modifier.focusRequester(masFoco)) {
-                    save(Progress.setEpisode(t, t.episode + 1, total, System.currentTimeMillis()))
+                    scope.launch { biblioteca.paso(p.id, +1) }
                 }
             }
         }
@@ -987,8 +981,9 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
                         if (notOut && (t?.episode ?: 0) < e.number) {
                             toast(context, "Todavía no sale 🍵 · el ep. ${p.nextEpisode} sale el ${chileTime(p.nextAiringAt!!)}")
                         } else scope.launch {
-                            val target = if ((t?.episode ?: 0) >= e.number) e.number - 1 else e.number
-                            g.store.write { it.saveTracking(p.id, Progress.setEpisode(t, target, p.totalEpisodes, System.currentTimeMillis())) }
+                            // Tocar uno ya visto lo desmarca (deja el anterior); uno nuevo marca hasta él.
+                            if ((t?.episode ?: 0) >= e.number) g.biblioteca.corregir(p.id, e.number - 1)
+                            else g.biblioteca.marcar(p.id, e.number, agregar = true)
                         }
                     }
                     val parteTitulo: @Composable (Episode) -> Unit = { e ->

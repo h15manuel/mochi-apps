@@ -25,6 +25,12 @@ android {
     testOptions { unitTests.isReturnDefaultValues = false }
 }
 
+// DuenosTest lee el código de los tres módulos: si cambia, la prueba se vuelve a correr.
+tasks.withType<Test>().configureEach {
+    inputs.dir(rootProject.file("motor/src/main")).withPropertyName("motor")
+    inputs.dir(rootProject.file("app/src/main")).withPropertyName("app")
+}
+
 dependencies {
     api(platform("androidx.compose:compose-bom:2026.09.00"))
     api("androidx.compose.runtime:runtime")

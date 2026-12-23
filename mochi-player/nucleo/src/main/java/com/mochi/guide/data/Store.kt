@@ -43,6 +43,11 @@ class Store(context: Context) {
         return result
     }
 
+    /** Escribe en una sola transacción (lo que se lee adentro no cambia a medias) y vuelve a leer. */
+    internal suspend fun <T> transaccion(block: (Db) -> T): T = write { db -> db.enTransaccion { block(db) } }
+
+    fun production(id: Long): Production? = productions.firstOrNull { it.id == id }
+
     /** Lee en segundo plano sin volver a cargar todo. */
     suspend fun <T> read(block: (Db) -> T): T = withContext(Dispatchers.IO) { block(db) }
 
@@ -498,7 +503,9 @@ class AppGraph private constructor(context: Context) {
     val prefs = Prefs(context)
     val covers = Covers(context)
     val secrets = com.mochi.guide.net.Secrets(context)
-    val sync = Sync(store, covers, secrets, prefs)
+    /** Único dueño de tu seguimiento: todo cambio de progreso, estado u opinión pasa por aquí. */
+    val biblioteca = Biblioteca(context, store)
+    val sync = Sync(store, covers, secrets, prefs, biblioteca)
     val ui = UiState()
 
     companion object {

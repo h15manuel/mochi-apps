@@ -527,7 +527,7 @@ private fun HeroPage(
                 if (hayMarcar) {
                     PrimaryButton("Marcar ep. ${ep + 1} visto", AppIcons.Check, modifier = Modifier.onFocusChanged { if (it.hasFocus) onFocoBoton(true, false) }, onClick = {
                         scope.launch {
-                            g.store.write { it.saveTracking(p.id, Progress.setEpisode(t, ep + 1, total, System.currentTimeMillis())) }
+                            g.biblioteca.marcar(p.id, ep + 1)
                         }
                     })
                 }
@@ -535,7 +535,7 @@ private fun HeroPage(
                 if (p.nextAiringAt != null && aired != null && ep > aired) {
                     GhostButton("Dejar en ep. $aired", null, modifier = Modifier.onFocusChanged { if (it.hasFocus) onFocoBoton(!hayMarcar, false) }, onClick = {
                         scope.launch {
-                            g.store.write { it.saveTracking(p.id, Progress.setEpisode(t, aired, total, System.currentTimeMillis())) }
+                            g.biblioteca.corregir(p.id, aired)
                         }
                     })
                 }

@@ -84,11 +84,22 @@ class VistoTest {
         assertEquals(Status.COMPLETED, t.status); assertEquals(99L, t.finishedAt)
     }
 
+    @Test fun endingAntesDelSetentaYCincoSeIgnora() = assertFalse(Visto.terminado(17 * min, dur, 17 * min, 17 * min))
+
+    // ── paso ──
+    @Test fun elSiguienteSeMarcaYSiSaltasSePregunta() {
+        assertEquals(Visto.Paso.MARCAR, Visto.paso(3, 4))
+        assertEquals(Visto.Paso.PREGUNTAR, Visto.paso(3, 8))
+        assertEquals(Visto.Paso.NADA, Visto.paso(3, 3))
+        assertEquals(Visto.Paso.NADA, Visto.paso(3, 1))
+        assertEquals(Visto.Paso.MARCAR, Visto.paso(0, 1))
+    }
+
     // ── Reproducido ──
     @Test fun sumaLoQueSeVe() {
         val r = Reproducido()
         for (i in 0..60) r.avance(i * 1000L, i * 1000L, true, 1f)
-        assertEquals(60_000L, r.acumuladoMs)
+        assertEquals(60_000L, r.vistoMs)
     }
     @Test fun losSaltosNoSuman() {
         val r = Reproducido()
@@ -97,24 +108,43 @@ class VistoTest {
         r.avance(20 * min + 1000, 3000, true, 1f)
         r.avance(5 * min, 4000, true, 1f)    // retrocedió
         r.avance(5 * min + 1000, 5000, true, 1f)
-        assertEquals(3000L, r.acumuladoMs)
+        assertEquals(3000L, r.vistoMs)
+    }
+    @Test fun verDosVecesLoMismoNoSuma() {
+        val r = Reproducido()
+        for (i in 0..30) r.avance(i * 1000L, i * 1000L, true, 1f)
+        r.avance(0, 31_000, true, 1f)        // volvió al principio
+        for (i in 1..30) r.avance(i * 1000L, 31_000 + i * 1000L, true, 1f)
+        assertEquals(30_000L, r.vistoMs)
     }
     @Test fun enPausaNoSumaNiCuentaElSaltoAlVolver() {
         val r = Reproducido()
         r.avance(0, 0, true, 1f); r.avance(1000, 1000, true, 1f)
         r.avance(1000, 2000, false, 1f)
         r.avance(10 * min, 700_000, true, 1f); r.avance(10 * min + 1000, 701_000, true, 1f)
-        assertEquals(2000L, r.acumuladoMs)
+        assertEquals(2000L, r.vistoMs)
     }
     @Test fun aDobleVelocidadSumaElContenido() {
         val r = Reproducido()
         for (i in 0..30) r.avance(i * 2000L, i * 1000L, true, 2f)
-        assertEquals(60_000L, r.acumuladoMs)
+        assertEquals(60_000L, r.vistoMs)
     }
     @Test fun sigueDesdeLoGuardado() {
-        val r = Reproducido(10 * min)
+        val r = Reproducido("0-600000")
         r.avance(0, 0, true, 1f); r.avance(1000, 1000, true, 1f)
-        assertEquals(10 * min + 1000, r.acumuladoMs)
-        assertEquals(0L, Reproducido(-5).acumuladoMs)
+        assertEquals(600_000L, r.vistoMs)
+        r.avance(700_000, 2000, true, 1f); r.avance(701_000, 3000, true, 1f)
+        assertEquals("0-600000,700000-701000", r.texto())
+        assertEquals(601_000L, Reproducido(r.texto()).vistoMs)
+    }
+    @Test fun loGuardadoDanadoSeIgnora() {
+        assertEquals(0L, Reproducido("x,5-2,-3-9,7").vistoMs)
+        assertEquals(10L, Reproducido("0-10,basura").vistoMs)
+    }
+    @Test fun muchosHuecosNoCrecenSinFin() {
+        val r = Reproducido()
+        for (i in 0 until 200) { r.avance(i * 10_000L, i * 3000L, true, 1f); r.avance(i * 10_000L + 1000, i * 3000L + 1000, true, 1f); r.avance(0, i * 3000L + 2000, false, 1f) }
+        assertTrue(r.texto().split(',').size <= 64)
+        assertTrue(r.vistoMs >= 200_000L)
     }
 }

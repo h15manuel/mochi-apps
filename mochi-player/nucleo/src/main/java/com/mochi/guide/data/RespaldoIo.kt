@@ -162,7 +162,7 @@ class RespaldoIo(private val g: AppGraph) {
                     Respaldo.Action.CONFLICT -> conflicts += "${b.franchise} · ${b.production}"
                     Respaldo.Action.APPLY -> {
                         val p = localProduction(b) ?: error("no encontrada")
-                        g.store.write { it.saveTracking(p.id, trackingOf(b, p.totalEpisodes)) }
+                        g.biblioteca.restaurar(p.id, trackingOf(b, p.totalEpisodes), soloSiVacio = false)
                         restoredKeys[b.key] = p.id; applied++
                     }
                     Respaldo.Action.IMPORT_REMOTE -> {
@@ -171,7 +171,7 @@ class RespaldoIo(private val g: AppGraph) {
                         val ya = localProduction(b)
                         if (ya == null) { g.sync.importById(b.anilistId!!); g.store.refresh() }
                         val p = ya ?: localProduction(b) ?: error("AniList no la devolvió")
-                        if (p.tracking == null) g.store.write { it.saveTracking(p.id, trackingOf(b, p.totalEpisodes)) }
+                        g.biblioteca.restaurar(p.id, trackingOf(b, p.totalEpisodes), soloSiVacio = true)
                         restoredKeys[b.key] = p.id; imported++
                     }
                     Respaldo.Action.CREATE_MANUAL -> {
@@ -179,7 +179,7 @@ class RespaldoIo(private val g: AppGraph) {
                             ?: g.store.write { it.addFranchise(b.franchise, "", "") }
                         val kind = runCatching { Kind.valueOf(b.kind) }.getOrDefault(Kind.SEASON)
                         val pid = g.store.write { it.addProduction(fid, kind, b.production, b.total, Relation.ORIGINAL, null) }
-                        g.store.write { it.saveTracking(pid, trackingOf(b, b.total)) }
+                        g.biblioteca.restaurar(pid, trackingOf(b, b.total), soloSiVacio = false)
                         restoredKeys[b.key] = pid; created++
                     }
                 }
@@ -189,9 +189,10 @@ class RespaldoIo(private val g: AppGraph) {
             }
         }
         // Historial (para el Recap) de lo que se restauró recién.
-        if (restoredKeys.isNotEmpty()) g.store.write { db ->
-            parsed.history.forEach { (key, se, at) -> restoredKeys[key]?.let { pid -> db.insertHistory(pid, se.first, se.second, at) } }
-        }
+        // Sin repetir: la línea que deja restaurar el seguimiento suele venir también en el respaldo.
+        g.biblioteca.restaurarHistorial(parsed.history.mapNotNull { (key, se, at) ->
+            restoredKeys[key]?.let { pid -> com.mochi.guide.domain.Recap.Row(pid, se.first, se.second, at) }
+        })
         g.store.refresh()
         return Report(applied, same, imported, created, conflicts, failed)
     }
