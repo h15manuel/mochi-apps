@@ -160,8 +160,15 @@ public final class Motor {
      * búsqueda que usa la IA ({@link PuenteProvider#canales}), no otra. Lee las listas guardadas: fuera del hilo principal.
      */
     public static java.util.List<Canal> buscarCanales(Context c, String q) {
+        if (q == null || q.trim().length() < 2) return new java.util.ArrayList<>();
+        return leerCanales(c, q);
+    }
+
+    /** 6.0: tus canales favoritos de todas las listas (hasta 20), para Explorar sin escribir. Sin red. */
+    public static java.util.List<Canal> canalesFavoritos(Context c) { return leerCanales(c, ""); }
+
+    private static java.util.List<Canal> leerCanales(Context c, String q) {
         java.util.List<Canal> out = new java.util.ArrayList<>();
-        if (q == null || q.trim().length() < 2) return out;
         try {
             org.json.JSONArray a = PuenteProvider.canales(c, q);
             for (int i = 0; i < a.length(); i++) {

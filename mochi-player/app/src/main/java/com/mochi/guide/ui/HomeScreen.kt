@@ -108,38 +108,7 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
     val inLibrary = store.productions.count { it.tracking != null }
     val pending = store.productions.count { it.tracking?.status == Status.PENDING }
 
-    // Sugerencias a partir de lo último que viste (hasta 3 franquicias).
-    val seeds = store.productions.filter { it.tracking != null }
-        .sortedByDescending { it.tracking!!.updatedAt }
-        .mapNotNull { p -> store.franchise(p.franchiseId)?.let { f -> f.anilistId?.let { it to f.title } } }
-        .distinctBy { it.first }.take(3)
-    var recs by remember { mutableStateOf<List<Pair<String, List<SourceMedia>>>>(emptyList()) }
-    LaunchedEffect(seeds.map { it.first }) {
-        if (seeds.isEmpty()) return@LaunchedEffect
-        try {
-            val map = g.sync.recommendations(seeds.map { it.first })
-            val used = HashSet<Int>()
-            recs = seeds.mapNotNull { (id, title) ->
-                val list = map[id].orEmpty().filter { used.add(it.id) }.take(10)
-                if (list.isEmpty()) null else title to list
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // Sin conexión: simplemente no aparecen sugerencias.
-        }
-    }
-    val openRec: (SourceMedia) -> Unit = { m ->
-        scope.launch {
-            try {
-                onOpen(g.sync.importGroup(listOf(m)))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                toast(context, e.message ?: "No se pudo abrir")
-            }
-        }
-    }
+    // 6.0: las sugerencias («Te puede gustar») pasaron a Explorar, como pide el plan: Inicio es «¿qué veo ahora?».
 
     // «Seguir viendo» del reproductor: se vuelve a leer al volver a la app (por ejemplo, al salir de un video).
     var vuelta by remember { mutableStateOf(0) }
@@ -265,19 +234,6 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
             item(key = "row") {
                 LazyRow(contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(watching, key = { it.id }) { p -> Box(Modifier.appear(watching.indexOf(p))) { SmallCard(p, onOpen) } }
-                }
-            }
-        }
-        recs.forEach { (title, list) ->
-            item(key = "rec-t-$title") {
-                Column(Modifier.padding(horizontal = margen)) {
-                    Text("PORQUE VISTE", color = Pal.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                    Text("$title ✦", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            item(key = "rec-$title") {
-                LazyRow(contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(list, key = { it.id }) { m -> Box(Modifier.appear(list.indexOf(m))) { RecCard(m) { openRec(m) } } }
                 }
             }
         }

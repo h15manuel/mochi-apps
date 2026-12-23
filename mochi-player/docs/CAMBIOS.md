@@ -140,3 +140,8 @@ Cada cambio dice qué cambió, por qué le sirve a Nacho y cómo se comprobó. �
 128. **El monitor de FPS y cortes tiene un solo lugar en el reproductor: Más › Información**. «Información» ahora es un panel chico con «Datos del video» y «Monitor de FPS y cortes»; en «Más» queda una sola fila en vez de dos. Lo que muestra se lee del dueño (`Preferencias.monitor`), y si no se pudo guardar lo dice.
 129. **Se va el monitor de los ajustes viejos del reproductor y de los ajustes de Películas y series** (eran 2 de los 5 controles). En los reproductores web (otro proceso) sigue en su menú, ya guardado por la misma puerta; su diseño se ordena en la etapa 4.
 130. El navegador de Mochi lo llamaba «Monitor de cortes»: ahora se llama igual en todas partes, «Monitor de FPS y cortes» (regla 5).
+131. **Explorar sin escribir, como pide el plan**: «Te puede gustar 💫» (a partir de las 3 últimas series que tocaste, «Porque viste X»), estrenos de la temporada y **«Tus canales ⭐»** (tus favoritos de todas las listas, un toque los pone). Antes, sin escribir, salía tu catálogo entero.
+132. **«Te puede gustar» ya no muestra lo que ya tienes**: se quitan las series que están en tu catálogo (antes solo se evitaban repetidas). Así es «¿qué más hay?» de verdad.
+133. **«Tu catálogo» sale de Explorar**: eso es Biblioteca («¿qué es mío?»). Buscando, sigue apareciendo «En tu catálogo» con lo que coincide.
+134. **Inicio queda con «¿qué veo ahora?»**: las filas «Porque viste» pasaron a Explorar (mismo componente `RecCard`, mismo camino para abrir), así no hay dos lugares con sugerencias.
+135. `Motor.canalesFavoritos`: la misma lectura que la búsqueda de canales y que la IA (`PuenteProvider.canales` con búsqueda vacía = favoritos), sin red y hasta 20.

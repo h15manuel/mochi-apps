@@ -90,12 +90,41 @@ fun ExploreScreen(onOpen: (Long) -> Unit) {
         val ultima = store.productions.groupBy { it.franchiseId }.mapValues { (_, ps) -> ps.maxOfOrNull { it.tracking?.updatedAt ?: 0L } ?: 0L }
         compareByDescending<com.mochi.guide.data.Franchise> { it.id in viendo }.thenByDescending { ultima[it.id] ?: 0L }
     }
-    val local = (if (enlace != null) emptyList() else if (q.isEmpty()) store.franchises else {
+    // 6.0: sin escribir ya no sale «Tu catálogo» (eso es Biblioteca); buscando, sí sale «En tu catálogo».
+    val local = (if (enlace != null || q.isEmpty()) emptyList() else {
         val byProduction = store.productions.filter { normalize(it.title).contains(q) }.map { it.franchiseId }.toSet()
         store.franchises.filter { normalize(it.title).contains(q) || normalize(it.altTitles).contains(q) || it.id in byProduction }
     }).sortedWith(orden)
     // IDs de AniList que ya están en el catálogo → franquicia local.
     val known = store.productions.mapNotNull { p -> p.anilistId?.let { it to p.franchiseId } }.toMap()
+
+    // 6.0: «Te puede gustar» (antes «Porque viste» en Inicio): a partir de lo último que tocaste (hasta 3 series),
+    // sin lo que ya está en tu catálogo. Sin conexión, no aparece.
+    val semillas = store.productions.filter { it.tracking != null }
+        .sortedByDescending { it.tracking!!.updatedAt }
+        .mapNotNull { p -> store.franchise(p.franchiseId)?.let { f -> f.anilistId?.let { it to f.title } } }
+        .distinctBy { it.first }.take(3)
+    var sugerencias by remember { mutableStateOf<List<Pair<String, List<SourceMedia>>>>(emptyList()) }
+    LaunchedEffect(semillas.map { it.first }) {
+        if (semillas.isEmpty()) { sugerencias = emptyList(); return@LaunchedEffect }
+        try {
+            val map = sync.recommendations(semillas.map { it.first })
+            val usadas = HashSet<Int>()
+            sugerencias = semillas.mapNotNull { (id, title) ->
+                val list = map[id].orEmpty().filter { !known.containsKey(it.id) && usadas.add(it.id) }.take(10)
+                if (list.isEmpty()) null else title to list
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Sin conexión: simplemente no aparecen sugerencias.
+        }
+    }
+    // 6.0: tus canales favoritos, para tenerlos a mano sin escribir (los mismos que ve la IA). Sin red.
+    var favoritos by remember { mutableStateOf(emptyList<com.mochi.player.Motor.Canal>()) }
+    LaunchedEffect(Unit) {
+        favoritos = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.mochi.player.Motor.canalesFavoritos(context) }
+    }
 
     // Canales IPTV de tus listas: la misma búsqueda que usa la IA (Motor.buscarCanales). Sin red.
     var canales by remember { mutableStateOf(emptyList<com.mochi.player.Motor.Canal>()) }
@@ -233,6 +262,20 @@ fun ExploreScreen(onOpen: (Long) -> Unit) {
             item { SectionTitle("Canales 📺") }
             items(canales, key = { "c${it.id}" }) { ch -> CanalFila(ch) { com.mochi.player.Motor.abrirCanal(context, ch.id) } }
         }
+        if (query.trim().length < 2 && enlace == null && sugerencias.isNotEmpty()) {
+            item(key = "gustar") { SectionTitle("Te puede gustar 💫") }
+            sugerencias.forEach { (title, list) ->
+                item(key = "gustar-t-$title") {
+                    Text("Porque viste $title", color = Pal.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 6.dp))
+                }
+                item(key = "gustar-$title") {
+                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(list, key = { it.id }) { m -> Box(Modifier.appear(list.indexOf(m))) { RecCard(m) { openGroup(listOf(m)) } } }
+                    }
+                }
+            }
+        }
         if (query.trim().length < 2 && enlace == null && season.isNotEmpty()) {
             item {
                 val today = LocalDate.now()
@@ -247,6 +290,10 @@ fun ExploreScreen(onOpen: (Long) -> Unit) {
             }
         }
 
+        if (query.trim().length < 2 && enlace == null && favoritos.isNotEmpty()) {
+            item(key = "favs") { SectionTitle("Tus canales ⭐") }
+            items(favoritos, key = { "f${it.id}" }) { ch -> CanalFila(ch) { com.mochi.player.Motor.abrirCanal(context, ch.id) } }
+        }
         item {
             BotonTexto(onClick = { adding = query.trim() }) {
                 Text("¿No está en AniList? Agrégalo a mano", color = Pal.Muted, fontSize = 13.sp)
