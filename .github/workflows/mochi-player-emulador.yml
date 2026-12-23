@@ -10,11 +10,6 @@ on:
         type: choice
         options: [todo, enlaces]
         default: todo
-  push:
-    branches-ignore: [main]
-    paths:
-      - "mochi-player/qa/**"
-      - ".github/workflows/mochi-player-emulador.yml"
 
 permissions:
   contents: read
