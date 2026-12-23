@@ -28,12 +28,12 @@ comprobar en un aparato), **a medias**, **falta**.
 | Canales, listas y videos dentro de Biblioteca | falta (etapa 3) |
 | Películas y series dentro de Explorar, con su ficha y sus temporadas | visto en el celular (b131); falta la tele |
 | La fuente (servidor y subtítulos) dentro de la ficha, solo en películas y series | visto en el celular (b131); falta la tele |
-| Borrar la búsqueda vieja del Reproductor | escrito |
-| Explorar sin «Agrégalo a mano» y con el texto de AniList y TMDB | escrito |
-| La búsqueda completa, sin «Ver las 20» | escrito |
-| Explorar en 3 × 3, 2 × 2 o lista, desde Personalización | escrito |
-| Fuentes y claves más compacto, con el verde verificado de verdad | escrito |
-| AnimeAV1 y BingeAPI en Fuentes y claves | escrito |
+| Borrar la búsqueda vieja del Reproductor | visto en el celular (b133); falta la tele |
+| Explorar sin «Agrégalo a mano» y con el texto de AniList y TMDB | visto en el celular (b133); falta la tele |
+| La búsqueda completa, sin «Ver las 20» | visto en el celular (b133); falta la tele |
+| Explorar en 3 × 3, 2 × 2 o lista, desde Personalización | visto en el celular (b133); falta la tele |
+| Fuentes y claves más compacto, con el verde verificado de verdad | visto en el celular (b133); falta la tele |
+| AnimeAV1 y BingeAPI en Fuentes y claves | visto en el celular (b133); falta la tele |
 | Que la app vieja desaparezca del todo | falta (etapa 5) |
 | Pasar la biblioteca de Mochi Guide | falta; necesita su respaldo |
 | Sincronizar con Google Drive | falta; necesita su proyecto de Google Cloud |

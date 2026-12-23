@@ -134,7 +134,7 @@ fun LibraryScreen(onOpen: (Long) -> Unit, onRecap: () -> Unit = {}) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Reproductor", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
-                        Text("Agregar listas IPTV, películas y series, y lo que falta mudar.", color = Pal.Muted, fontSize = 12.sp)
+                        Text("Agregar listas IPTV, videos guardados y lo que falta mudar.", color = Pal.Muted, fontSize = 12.sp)
                     }
                     Text("▶", fontSize = 22.sp, color = acento())
                 }
