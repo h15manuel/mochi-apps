@@ -64,31 +64,6 @@ class Sync(
         return fid
     }
 
-    /**
-     * 6.0: «Avisarme» del reproductor es seguir la serie en «Viendo» (un solo registro de avisos: lo que está en Viendo).
-     * Por número de MyAnimeList, nunca por nombre. Si ya está en tu biblioteca, solo pasa a Viendo (si estaba terminada
-     * no la toca); si no está y [importar], la trae de AniList. Devuelve el título, o null si no se pudo ubicar.
-     */
-    suspend fun seguirPorMal(mal: Int, importar: Boolean): String? {
-        if (mal <= 0) return null
-        val local = store.read { it.vinculosMal(mal) }.firstOrNull()?.productionId
-        if (local != null) {
-            biblioteca.verViendo(local)
-            return store.production(local)?.let { p -> store.franchise(p.franchiseId)?.title ?: p.title }
-        }
-        if (!importar) return null
-        val aid = try { AniList.idPorMal(mal) } catch (e: Exception) { throw report(e) } ?: return null
-        val fid = addWatching(aid)
-        return store.franchise(fid)?.title
-    }
-
-    /** ¿Se avisa de esta serie? Es decir, ¿alguna de sus producciones está en «Viendo» (o volviendo a ver)? */
-    suspend fun siguePorMal(mal: Int): Boolean {
-        if (mal <= 0) return false
-        val ids = store.read { it.vinculosMal(mal) }.map { it.productionId }.toSet()
-        return store.productions.any { it.id in ids && (it.tracking?.status == Status.WATCHING || it.tracking?.status == Status.REWATCHING) }
-    }
-
     /** Importa una obra por su ID de AniList (pidiendo sus datos completos, con relaciones). */
     suspend fun importById(id: Int): Long {
         val full = try { AniList.byIds(listOf(id)) } catch (e: Exception) { throw report(e) }

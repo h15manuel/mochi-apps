@@ -247,26 +247,9 @@ object Avisos {
     /** La revisión: avisa episodios que ya salieron, actualiza emisiones y programa la próxima. */
     suspend fun run(context: Context) = candado.withLock { revisar(context) }
 
-    /**
-     * 6.0, un solo sistema: las series con «Avisarme» del reproductor viejo pasan a «Viendo» (por su número de
-     * MyAnimeList, nunca por nombre) y se borran del registro viejo. Lo que no se pudo ubicar (sin red, sitio caído)
-     * queda para la próxima revisión; nada se pierde.
-     */
-    private suspend fun migrarAvisosViejos(context: Context, g: AppGraph) {
-        val viejos = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.mochi.player.Motor.avisosViejos(context) }
-        for (x in viejos) intentar {
-            val mal = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.mochi.player.Motor.malDeAvisoViejo(x[0]) }
-            if (mal > 0 && g.sync.seguirPorMal(mal.toInt(), importar = true) != null) {
-                com.mochi.player.Motor.olvidarAvisoViejo(context, x[0], x[1])
-            }
-        }
-        if (viejos.isNotEmpty()) g.store.refresh()
-    }
-
     private suspend fun revisar(context: Context) {
         val g = AppGraph.get(context)
         g.store.refresh()
-        migrarAvisosViejos(context, g)
         val now = System.currentTimeMillis()
         val watching = { g.store.productions.filter { p ->
             val st = p.tracking?.status

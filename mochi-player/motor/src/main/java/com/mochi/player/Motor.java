@@ -283,17 +283,4 @@ public final class Motor {
         } catch (Exception ignored) { }
         return out;
     }
-
-    // ---------------------------------------------------------------- 6.0: un solo sistema de avisos
-
-    /** Series que quedaron con «Avisarme» del reproductor viejo: {clave, título}. Se pasan a «Viendo» y se olvidan. */
-    public static java.util.List<String[]> avisosViejos(Context c) { return Avisos.lista(c); }
-
-    /** El número de MyAnimeList de esa serie de AnimeAV1 (usa la red; fuera del hilo principal). -1 si no se sabe. */
-    public static long malDeAvisoViejo(String clave) throws Exception {
-        return FuenteWeb.claveValida(clave) ? AnimeAv1.malDeSlug(FuenteWeb.nombreDe(clave)) : -1;
-    }
-
-    /** Ya está en «Viendo»: se borra del registro viejo (y su trabajo viejo queda cancelado). */
-    public static void olvidarAvisoViejo(Context c, String clave, String titulo) { Avisos.seguir(c, clave, titulo, 0, false); }
 }

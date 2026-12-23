@@ -56,18 +56,22 @@ public class Avisos extends JobService {
         return false;
     }
 
-    /**
-     * 6.0: un solo revisor (el de Mochi Play, que avisa lo que está en «Viendo» cuando ya está en AnimeAV1). Este
-     * trabajo viejo se cancela; las series que tenía se pasan solas a «Viendo» (Motor.avisosViejos, desde el revisor).
-     */
     static void programar(Context c) {
         JobScheduler js = (JobScheduler) c.getSystemService(JOB_SCHEDULER_SERVICE);
-        if (js != null) js.cancel(TRABAJO);
+        if (js == null) return;
+        if (cuantas(c) == 0) { js.cancel(TRABAJO); return; }
+        if (Build.VERSION.SDK_INT >= 24 && js.getPendingJob(TRABAJO) != null) return;
+        js.schedule(new JobInfo.Builder(TRABAJO, new ComponentName(c, Avisos.class)).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setPeriodic(3 * 3600_000L).setPersisted(true).build());
     }
 
     @Override public boolean onStartJob(final JobParameters q) {
-        programar(this);   // quedó programado de una versión anterior: no avisa por su cuenta
-        return false;
+        new Thread(() -> {
+            boolean mal = false;
+            try { revisar(this, FuenteWeb.nuevos()); } catch (Exception e) { Log.w("Avisos", "no pude revisar: " + e.getClass().getSimpleName()); mal = true; }
+            jobFinished(q, mal);
+        }, "avisos").start();
+        return true;
     }
     @Override public boolean onStopJob(JobParameters q) { return true; }
 
