@@ -277,7 +277,7 @@ rehace y se borra en la misma etapa.
 
 253. **Letra Quicksand**, la redondeada de su Mochy Music, en la app y en el reproductor. Material separaba las letras: eso era lo que más la hacía ver antigua.
 254. **Fondo negro con un poco del color de la portada arriba**, que baja de a poco. Antes eran tres capas en toda la pantalla y quedaba café.
-255. **El color de la portada se limpia al dibujarlo**: oscuro, sin saturar de más, y los cafés y oliva corridos a coral. El guardado no cambia, y un tono elegido a mano conserva el suyo.
+255. **El color de la portada se limpia al dibujarlo**: oscuro, sin saturar de más, y los cafés, oliva y anaranjados corridos al rosado. El guardado no cambia, y un tono elegido a mano conserva el suyo.
 256. Al bajar por la pantalla el color se apaga; al llegar arriba vuelve.
 257. **Seis tamaños de letra** en vez de 19, **cuatro formas** en vez de más de 15 y una sola lista de colores.
 258. Tarjetas y botones grises lisos, sin bordes finos.

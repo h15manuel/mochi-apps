@@ -127,8 +127,10 @@ fun CalendarScreen(onOpen: (Long) -> Unit) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             // 6.0: el filtro ya no es solo anime (también «Cine 🎬»): el subtítulo no promete «todo el anime»
-            Text("Hora de Chile · anime y estrenos de cine", color = Pal.Muted, fontSize = Letra.Detalle)
-            Text("Calendario", style = androidx.compose.material3.MaterialTheme.typography.headlineMedium)
+            Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Calendario", style = androidx.compose.material3.MaterialTheme.typography.headlineMedium)
+                Text("Hora de Chile · anime y estrenos de cine", color = Pal.Muted, fontSize = Letra.Detalle)
+            }
             Tabs(listOf("Semana", "Temporadas", "Próximamente"), tab) { tab = it }
         }
         Box(Modifier.weight(1f)) {
@@ -252,14 +254,9 @@ private fun WeekTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia) -
                     )
                     Text(weekMonths(monday), color = Pal.Muted, fontSize = Letra.Detalle)
                 }
-                Box(Modifier.clickFoco(Forma.Completa) {
+                RoundIconButton(AppIcons.Avanza, "Semana siguiente", {
                     weekStart += 7; selected = LocalDate.ofEpochDay(weekStart).toEpochDay()
-                }.background(Pal.CardStrong).padding(12.dp)) {
-                    androidx.compose.material3.Icon(
-                        AppIcons.Back, "Semana siguiente",
-                        Modifier.size(20.dp).graphicsLayer { rotationZ = 180f },
-                    )
-                }
+                }, background = Pal.CardStrong)
             }
         }
         item {

@@ -6,18 +6,20 @@ import kotlin.math.min
 
 /**
  * El color de una portada, listo para el brillo de arriba: oscuro y sin saturar de más, para que baje hasta el negro sin
- * verse sucio. Los naranjos y amarillos oscuros se ven café u oliva, así que se corren al coral; una portada casi gris deja
+ * verse sucio. Los naranjos y amarillos oscuros se ven café u oliva, así que se corren al rosado; una portada casi gris deja
  * un gris tenue. [elegido]: un tono que alguien escogió a mano conserva su color (más claro, para que no se vea café).
  * No cambia el color guardado: solo se usa al dibujar.
  */
 internal fun tonoLimpio(argb: Int, elegido: Boolean = false): Int {
     val (h, s, l) = aHsl(argb)
     if (s < 0.12f || l < 0.04f || l > 0.97f) return deHsl(0f, 0f, 0.15f)
-    val sucio = h in 18f..72f
+    val claro = l.coerceIn(0.22f, 0.32f)
     return when {
-        sucio && elegido -> deHsl(h, min(s, 0.72f), 0.40f)
-        sucio -> deHsl(10f, min(s, 0.50f), l.coerceIn(0.24f, 0.32f))
-        else -> deHsl(h, min(s, 0.60f), l.coerceIn(0.22f, 0.32f))
+        h in 18f..72f && elegido -> deHsl(h, min(s, 0.72f), 0.40f)
+        h in 18f..72f -> deHsl(350f, min(s, 0.45f), claro)
+        // Los rojos anaranjados, oscuros, también tiran a café: se acercan de a poco al rosado, sin un salto.
+        h < 18f && !elegido -> deHsl((345f + h * 5f / 18f), min(s, 0.55f), claro)
+        else -> deHsl(h, min(s, 0.60f), claro)
     }
 }
 

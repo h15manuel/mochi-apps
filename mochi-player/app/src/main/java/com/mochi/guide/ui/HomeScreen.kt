@@ -64,6 +64,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
@@ -266,7 +267,11 @@ private fun Greeting(onSettings: () -> Unit, legible: Legible) {
             val prefs = LocalGraph.current.prefs
             val now = java.time.LocalDateTime.now()
             val hello = com.mochi.guide.domain.Kawaii.greeting(prefs.userName, now.hour, now.dayOfYear)
-            Text(hello.title, style = MaterialTheme.typography.headlineMedium.copy(color = legible.text, shadow = legible.shadow), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // En una línea, con su emoji: si el nombre es largo, se achica.
+            androidx.compose.foundation.text.BasicText(
+                hello.title, style = MaterialTheme.typography.headlineMedium.copy(color = legible.text, shadow = legible.shadow), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = Letra.Seccion, maxFontSize = Letra.Pantalla),
+            )
             Text(hello.subtitle, style = letra(color = legible.muted, fontSize = Letra.Detalle, shadow = legible.shadow), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         // En la tele Ajustes está en la barra de arriba.
@@ -645,8 +650,16 @@ private fun SeguirCard(r: com.mochi.player.Motor.Reciente, modifier: Modifier = 
         modifier.width(220.dp).tarjetaClic(source, Forma.Portada, onClick),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        RemoteCover(r.imagen, null, r.titulo, Modifier.fillMaxWidth().height(124.dp).anilloPortada(source, Forma.Portada).clip(Forma.Portada))
-        if (r.durMs > 0) ProgressLine((r.posMs.toFloat() / r.durMs).coerceIn(0f, 1f), height = 3.dp)
+        Box(Modifier.anilloPortada(source, Forma.Portada).clip(Forma.Portada)) {
+            val context = LocalContext.current
+            // Sin portada: la foto de dónde quedó, la misma que se ve en Videos.
+            val foto by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, r.id, r.posMs) {
+                if (r.imagen == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.mochi.player.Motor.fotoDe(context, r.id) }?.asImageBitmap()
+            }
+            RemoteCover(r.imagen, null, r.titulo, Modifier.fillMaxWidth().height(124.dp))
+            foto?.let { androidx.compose.foundation.Image(it, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.matchParentSize()) }
+            if (r.durMs > 0 && r.posMs > 0) ProgressLine((r.posMs.toFloat() / r.durMs).coerceIn(0f, 1f), Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 10.dp), height = 4.dp)
+        }
         Text(r.titulo, fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         val falta = if (r.durMs > r.posMs) (r.durMs - r.posMs) / 60000 else 0
         Text(if (r.siguiente) "Capítulo siguiente" else if (falta > 0) "Quedan $falta min" else "Seguir", fontSize = Letra.Detalle, color = Pal.Muted)

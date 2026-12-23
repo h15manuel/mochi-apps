@@ -72,11 +72,15 @@ class DisenoTest {
     }
 
     @Test fun elColorQuedaOscuroYSinSaturarDeMas() {
-        listOf(0xFFFF0000, 0xFF00FF00, 0xFF1E90FF, 0xFFFF9EDB, 0xFF220044, 0xFF9ED8FF).map { it.toInt() }.forEach { c ->
+        listOf(0xFFFF0090, 0xFF00FF00, 0xFF1E90FF, 0xFFFF9EDB, 0xFF220044, 0xFF9ED8FF).map { it.toInt() }.forEach { c ->
             val (h, s, l) = aHsl(tonoLimpio(c))
             assertTrue("sat $s", s <= 0.61f); assertTrue("luz $l", l in 0.21f..0.33f)
             assertEquals("se conserva el matiz", aHsl(c).first, h, 2.5f)
         }
+    }
+
+    @Test fun unRojoQuedaRojoRosadoYNoCafe() {
+        listOf(0xFFFF0000, 0xFFC0392B, 0xFFFF6347).map { it.toInt() }.forEach { c -> val h = aHsl(tonoLimpio(c)).first; assertTrue("$h", h in 343f..352f) }
     }
 
     @Test fun unaPortadaGrisBlancaONegraDejaUnGrisTenue() {

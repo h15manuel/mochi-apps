@@ -262,7 +262,7 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
                             // En dos renglones: con letra grande el título no queda apretado contra el contador.
                             summary.current?.let { cur ->
                                 // Etiqueta chica arriba y el título solo: así no queda «Season / 3» partido.
-                                Text("VIENDO", color = accent, fontSize = Letra.Minimo, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                Text("Viendo", color = accent, fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold)
                                 Text(cur.title, fontWeight = FontWeight.Bold, fontSize = Letra.Texto, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             } ?: Text(
                                 if (summary.inLibrary > 0) "En tu biblioteca" else "Fuera de tu biblioteca",
@@ -419,14 +419,14 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
             exit = slideOutVertically(motion.intOffset()) { -it } + fadeOut(),
         ) {
             // Sin franja negra: un velo del color del anime que se desvanece hacia abajo.
-            val veil = androidx.compose.ui.graphics.lerp(Pal.Bg, Color(tonoLimpio(f.tint ?: 0xFFF7CFE0.toInt())), 0.55f)
+            val veil = androidx.compose.ui.graphics.lerp(Pal.Bg, Color(tonoLimpio(f.tint ?: 0xFFF7CFE0.toInt())), 0.4f)
             Box(
                 Modifier.fillMaxWidth().background(
                     Brush.verticalGradient(0f to veil, 0.72f to veil, 0.86f to veil.copy(alpha = 0.6f), 1f to Color.Transparent)
                 )
             ) {
                 Row(
-                    Modifier.statusBarsPadding().padding(start = if (wideCols) margenFicha() else 12.dp, end = margenFicha(), top = 6.dp, bottom = 22.dp),
+                    Modifier.statusBarsPadding().padding(start = margenFicha(), end = margenFicha(), top = 6.dp, bottom = 22.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -1024,7 +1024,7 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
                         partStart(p, e.number)?.let { (n, label) ->
                             Text(
                                 listOfNotNull("Parte $n", label).joinToString(" · ").uppercase(),
-                                color = accent, fontSize = Letra.Minimo, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp,
+                                color = accent, fontSize = Letra.Minimo, fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(top = if (n > 1) 6.dp else 0.dp),
                             )
                         }
@@ -1317,7 +1317,7 @@ private fun Recommendations(f: Franchise, onOpenOther: (Long) -> Unit) {
     if (list.isEmpty()) return
     Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.padding(horizontal = margenFicha())) {
-            Text("SI TE GUSTA ESTA SERIE", color = Pal.Muted, fontSize = Letra.Minimo, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("Si te gusta esta serie", color = Pal.Muted, fontSize = Letra.Detalle)
             Text("Te puede gustar", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
         }
         androidx.compose.foundation.lazy.LazyRow(

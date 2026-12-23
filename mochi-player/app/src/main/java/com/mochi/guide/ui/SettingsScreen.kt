@@ -214,7 +214,7 @@ private fun IaPage() {
 private fun BigTitle(text: String) {
     Text(
         text, fontSize = 40.sp, lineHeight = 46.sp, fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 6.dp),
+        modifier = Modifier.padding(top = 6.dp, bottom = 6.dp),
     )
 }
 

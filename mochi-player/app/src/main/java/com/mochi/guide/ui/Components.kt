@@ -574,16 +574,14 @@ fun Modifier.tecladoConOk(): Modifier {
     }
 }
 
-/** Clic de una tarjeta con portada: en el teléfono con recorte y ondita, como siempre. */
+/** Clic de una tarjeta con portada: en el teléfono se hunde un poco. Sin recorte: las esquinas cortaban el texto de abajo. */
 @Composable
 fun Modifier.tarjetaClic(
     source: androidx.compose.foundation.interaction.MutableInteractionSource,
-    shape: androidx.compose.ui.graphics.Shape,
+    @Suppress("UNUSED_PARAMETER") shape: androidx.compose.ui.graphics.Shape,
     onClick: () -> Unit,
 ): Modifier =
-    // Tele: sin recorte ni sombreado de toda la tarjeta (recortaba el aro agrandado de la portada y la última línea).
-    if (anchoTele()) this.clickable(interactionSource = source, indication = null, onClick = onClick)
-    else this.clip(shape).clickable(interactionSource = source, indication = androidx.compose.foundation.LocalIndication.current, onClick = onClick)
+    (if (anchoTele()) this else this.pressScale(source)).clickable(interactionSource = source, indication = null, onClick = onClick)
 
 /** Aro y leve agrandado de una portada cuando su tarjeta tiene el foco (tele). El texto de abajo no queda tapado. */
 @Composable

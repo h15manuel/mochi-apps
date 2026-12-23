@@ -494,7 +494,7 @@ private fun LocalCard(f: Franchise, onOpen: (Long) -> Unit) {
         Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Cover(f.coverPath, f.tint, f.title, Modifier.width(72.dp).height(102.dp).clip(Forma.Portada))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("FRANQUICIA", fontSize = Letra.Minimo, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = f.titleColorOrDefault())
+                Text("Franquicia", fontSize = Letra.Minimo, fontWeight = FontWeight.SemiBold, color = f.titleColorOrDefault())
                 TitleLogo(f, maxHeight = 40.dp, fontSize = 17)
                 val counts = Kind.entries.mapNotNull { k ->
                     val n = prods.count { it.kind == k }

@@ -222,10 +222,10 @@ internal fun PersonalizacionPage() {
                 repeat(if (vista == 1) 3 else vista) {
                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (vista == 1) {
-                            Box(Modifier.size(width = 16.dp, height = 22.dp).clip(Forma.Chica).background(tint.copy(alpha = 0.8f)))
+                            Box(Modifier.size(width = 16.dp, height = 22.dp).clip(RoundedCornerShape(percent = 18)).background(tint.copy(alpha = 0.8f)))
                             Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(Color(0x99FFFFFF)))
                         } else repeat(vista) {
-                            Box(Modifier.weight(1f).height(if (vista == 2) 44.dp else 28.dp).clip(Forma.Chica).background(tint.copy(alpha = 0.8f)))
+                            Box(Modifier.weight(1f).height(if (vista == 2) 44.dp else 28.dp).clip(RoundedCornerShape(percent = 18)).background(tint.copy(alpha = 0.8f)))
                         }
                     }
                 }

@@ -33,7 +33,9 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -213,15 +215,18 @@ fun AnimeBackground(
                 val h = size.height * hasta
                 val color = c
                 val fuerza = k
-                val pincel = Brush.verticalGradient(
-                    // Curva suave (r²·(3−2r)): baja parejo, sin un corte donde termina.
-                    *Array(17) { i -> val t = i / 16f; val r = 1f - t; t to color.copy(alpha = fuerza * r * r * (3f - 2f * r)) },
-                    startY = 0f, endY = h,
-                )
+                // Curva suave (r²·(3−2r)): baja parejo, sin un corte donde termina. Con tramado (dither): un color tan oscuro
+                // tiene pocos escalones hasta el negro y sin él se ven franjas.
+                val pasos = FloatArray(17) { it / 16f }
+                val tonos = IntArray(17) { i -> val r = 1f - pasos[i]; val a = fuerza * r * r * (3f - 2f * r); androidx.compose.ui.graphics.lerp(Color.Black, color, a).toArgb() }
+                val pincel = android.graphics.Paint().apply {
+                    isDither = true
+                    shader = android.graphics.LinearGradient(0f, 0f, 0f, h.coerceAtLeast(1f), tonos, pasos, android.graphics.Shader.TileMode.CLAMP)
+                }
                 val apaga = 280.dp.toPx()
                 onDrawBehind {
                     val a = (1f - bajado / apaga).coerceIn(0f, 1f)
-                    if (fuerza > 0.001f && a > 0.004f) drawRect(pincel, size = Size(size.width, h), alpha = a)
+                    if (fuerza > 0.001f && a > 0.004f) drawIntoCanvas { pincel.alpha = (a * 255f).toInt(); it.nativeCanvas.drawRect(0f, 0f, size.width, h, pincel) }
                 }
             }
             .nestedScroll(sigue),

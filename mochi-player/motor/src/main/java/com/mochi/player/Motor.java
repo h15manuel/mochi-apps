@@ -57,6 +57,12 @@ public final class Motor {
         return out;
     }
 
+    /** La foto de dónde quedó un «Seguir viendo» que no tiene portada (la misma de Videos), o null. Lee disco: fuera del hilo principal. */
+    public static android.graphics.Bitmap fotoDe(Context c, String id) {
+        String u = Historial.enlace(c, id);
+        return u == null ? null : Historial.imagen(c, u);
+    }
+
     /** El nombre de la tarjeta: el de la portada si es de un sitio conocido; si no, el guardado o el sitio del enlace. */
     static String tituloDe(Context c, String u, String t) {
         String s = FuenteWeb.titulo(u, Historial.nombre(PuenteProvider.prefs(c), u, t));

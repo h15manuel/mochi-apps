@@ -113,7 +113,7 @@ public final class Historial {
     /** La foto que sacó el reproductor. null = no hay (en la tele no se sacan): se usa [imagen]. Lee un archivo. */
     public static Bitmap foto(Context c, Video v) { return imagen(c, v.u); }
 
-    private static String enlace(Context c, String id) {
+    static String enlace(Context c, String id) {
         for (JSONObject x : leer(prefs(c), "recents")) if (PuenteProvider.id("r", x.optString("u")).equals(id)) return x.optString("u");
         return null;
     }

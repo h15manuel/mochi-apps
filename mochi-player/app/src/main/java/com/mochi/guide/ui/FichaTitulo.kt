@@ -308,7 +308,7 @@ private fun BotonFuente() {
 
 @Composable
 private fun Opcion(nombre: String, detalle: String, elegida: Boolean, onClick: () -> Unit) {
-    FocoSurface(onClick = onClick, shape = Forma.Chica, color = if (elegida) Pal.Alta else Pal.Card, modifier = Modifier.fillMaxWidth()) {
+    FocoSurface(onClick = onClick, shape = Forma.Chica, color = if (elegida) Pal.Elegido else Pal.CardStrong, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(nombre, fontSize = Letra.Texto, fontWeight = FontWeight.SemiBold)

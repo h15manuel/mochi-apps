@@ -163,7 +163,7 @@ private fun LazyListScope.canales(
         )
     }
     fun fila(clave: String, l: List<Canales.Canal>, detalle: (Canales.Canal) -> String) = item(key = clave) {
-        LazyRow(contentPadding = PaddingValues(horizontal = margenFicha()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyRow(contentPadding = PaddingValues(horizontal = margenFicha() - 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(l.take(20), key = { it.clave }) { k ->
                 CanalTarjeta(k, detalle(k), Modifier.width(if (anchoTele()) 150.dp else 112.dp), onLargo = { onMenu { MenuCanal(k, null, cerrar, alCambiar) } }) { Canales.ver(context, k, l) }
             }
@@ -311,8 +311,8 @@ fun CanalesScreen(id: String, onBack: () -> Unit, onOtroId: (String) -> Unit) {
                     if (texto.isNotBlank()) "No encontré «${texto.trim()}»" else "Nada por aquí", if (v.escondidos > 0) "Hay ${v.escondidos} sin señal: toca «Ver sin señal»." else "Prueba con otro grupo u otro nombre.", margen,
                 ) else LazyVerticalGrid(
                     columns = GridCells.Adaptive(if (tele) 150.dp else 104.dp), state = posicion, modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = margenFicha(), end = margenFicha(), top = 4.dp, bottom = 40.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(start = margenFicha() - 4.dp, end = margenFicha() - 4.dp, top = 4.dp, bottom = 40.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(v.canales, key = { it.clave }) { k ->
                         CanalTarjeta(
@@ -441,7 +441,7 @@ private fun FilaMenu(icono: @Composable () -> Unit, titulo: String, detalle: Str
             icono()
             Column(Modifier.weight(1f)) {
                 Text(titulo, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(detalle, color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(detalle, color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
         RoundIconButton(AppIcons.More, etiquetaMenu, onMenu, background = Color.Transparent)
@@ -460,7 +460,7 @@ private fun VideoFila(v: Historial.Video, detalle: String, onMenu: (() -> Unit)?
         val foto = withContext(Dispatchers.IO) { Historial.foto(context, v) }?.asImageBitmap()
         if (foto != null) img = foto else if (img == null) v.imagen?.let { img = covers.loadRemote(it) }
     }
-    Row(Modifier.padding(horizontal = margenFicha()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(Modifier.padding(start = margenFicha() - 4.dp, end = margenFicha() - 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
             Modifier.weight(1f).focusRing(source, forma).clip(forma)
                 .combinedClickable(interactionSource = source, indication = LocalIndication.current, onLongClickLabel = "Opciones", onLongClick = onMenu, onClick = onClick).padding(4.dp),

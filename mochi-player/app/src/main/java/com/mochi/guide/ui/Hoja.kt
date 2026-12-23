@@ -158,7 +158,7 @@ fun HojaMenu(titulo: String, acciones: List<Accion>, onCerrar: () -> Unit) = Hoj
 private fun FilaAccion(a: Accion) {
     FocoSurface(
         onClick = a.hacer, shape = Forma.Portada, modifier = Modifier.fillMaxWidth().semantics { selected = a.elegida },
-        color = if (a.peligro) Pal.PeligroFondo else if (a.elegida) Pal.Alta else Pal.Card, contentColor = if (a.peligro) Pal.Peligro else Pal.Text,
+        color = if (a.peligro) Pal.PeligroFondo else if (a.elegida) Pal.Elegido else Pal.CardStrong, contentColor = if (a.peligro) Pal.Peligro else Pal.Text,
     ) {
         Row(Modifier.heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             if (a.icono != null) Icon(a.icono, contentDescription = null, modifier = Modifier.size(20.dp))
