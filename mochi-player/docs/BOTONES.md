@@ -54,7 +54,10 @@ Clases:
 
 | Texto | Archivo:línea | Qué hace | Clase |
 |---|---|---|---|
-| Buscar anime o canales | ExploreScreen:166-191 | Busca (todavía no ofrece pegar un enlace) | QUEDA |
+| Buscar anime, películas, series o canales | ExploreScreen | Busca en todo; un enlace pegado se ofrece abrir | QUEDA |
+| Tarjetas «Películas y series» | ExploreScreen | Abre su ficha (`FichaTitulo`) | QUEDA |
+| Ver los N | ExploreScreen | Muestra el resto de un grupo largo | QUEDA |
+| Fuente: servidor y subtítulos | FichaTitulo | Con qué se ven películas y series (no en el anime) | QUEDA |
 | Tarjetas «Tu catálogo» | ExploreScreen:202/:311 | Abre lo tuyo | QUEDA (el plan lo pasa a Biblioteca) |
 | Resultados AniList, canales y temporada | ExploreScreen:211/:272, :229/:339, :239 | Abre | QUEDA |
 | ¿No está en AniList? Agrégalo a mano | ExploreScreen:246-247 | Crea la ficha a mano | QUEDA |
@@ -296,7 +299,7 @@ El plan agrega «Imagen» a la barra; hoy no está.
 
 | Texto | Archivo:línea | Qué hace | Clase |
 |---|---|---|---|
-| Campo de búsqueda, Buscar (tele) | :134-147, :515 | Busca | SOBRA?: repite el buscador de Explorar |
+| Campo de búsqueda, Buscar (tele) | :134-147, :515 | Busca | ya está en Explorar (6.0): se borra cuando Nacho apruebe el nuevo |
 | Ajustes | :151, :516 | Ajustes propios del catálogo | SOBRA?: debe haber un solo Ajustes |
 | Volver al reproductor | :155 | Atrás | SOBRA?: repite Atrás del sistema |
 | Reintentar | :177, :294 | Tras un error | QUEDA |

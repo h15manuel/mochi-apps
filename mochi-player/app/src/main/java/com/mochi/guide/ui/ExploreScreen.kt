@@ -48,11 +48,31 @@ import com.mochi.guide.data.Kind
 import com.mochi.guide.domain.Franchising
 import com.mochi.guide.domain.Progress
 import com.mochi.guide.domain.SourceMedia
+import com.mochi.player.Titulos
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.Normalizer
 import java.time.LocalDate
+
+/** Cuántos resultados muestra cada grupo antes de «Ver los N»: así uno largo no esconde a los de abajo. */
+private const val POR_GRUPO = 4
+
+/** La última búsqueda terminada: al volver de una ficha los resultados están ahí, sin esperar ni buscar de nuevo. */
+private object Ultima {
+    var texto = ""
+    var online: List<List<SourceMedia>>? = null
+    var titulos: List<Titulos.Titulo>? = null
+    var canales: List<com.mochi.player.Motor.Canal>? = null
+    fun de(t: String) { if (t != texto) { texto = t; online = null; titulos = null; canales = null } }
+}
+
+/**
+ * Lo que va en «Películas y series»: el anime japonés ya sale en «Anime», así que no se repite. Se deja si AniList no
+ * encontró nada (o falló) y si se buscó por ID. Mientras AniList responde se esconde, para que no aparezca y desaparezca.
+ */
+internal fun <T> sinAnimeRepetido(titulos: List<T>, porId: Boolean, hayAnime: Boolean, buscandoAnime: Boolean, esAnime: (T) -> Boolean): List<T> =
+    if (porId || (!hayAnime && !buscandoAnime)) titulos else titulos.filterNot(esAnime)
 
 /** Busca sin importar mayúsculas ni tildes. */
 fun normalize(s: String): String =
@@ -62,7 +82,7 @@ private fun currentSeasonCode(today: LocalDate): String =
     when (today.monthValue) { in 1..3 -> "WINTER"; in 4..6 -> "SPRING"; in 7..9 -> "SUMMER"; else -> "FALL" }
 
 @Composable
-fun ExploreScreen(onOpen: (Long) -> Unit) {
+fun ExploreScreen(onOpen: (Long) -> Unit, onTitulo: (String) -> Unit) {
     // En pantalla ancha (tele) dos tarjetas por fila; en el teléfono, una.
     val cols = if (anchoTele()) 2 else 1
     val g = LocalGraph.current
@@ -74,9 +94,15 @@ fun ExploreScreen(onOpen: (Long) -> Unit) {
     // Búsqueda pedida desde afuera (capturas automáticas).
     LaunchedEffect(g.ui.pendingSearch) { g.ui.pendingSearch?.let { query = it; g.ui.pendingSearch = null } }
     var adding by remember { mutableStateOf<String?>(null) }
-    var online by remember { mutableStateOf<List<List<SourceMedia>>>(emptyList()) }
+    val previa = remember { Ultima.takeIf { query.isNotBlank() && it.texto == query.trim() } }
+    var online by remember { mutableStateOf(previa?.online ?: emptyList()) }
     var season by remember { mutableStateOf(sync.seasonCache ?: emptyList()) }
     var loading by remember { mutableStateOf(false) }
+    var titulos by remember { mutableStateOf(previa?.titulos ?: emptyList()) }
+    var buscandoTitulos by remember { mutableStateOf(false) }
+    var errorTitulos by remember { mutableStateOf<String?>(null) }
+    var todoElAnime by rememberSaveable(query) { mutableStateOf(false) }
+    var todosLosTitulos by rememberSaveable(query) { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
     // 6.0: pegar un enlace aquí ofrece abrirlo (reemplaza «Abrir enlace» y «Pegar y ver»): video, lista IPTV (.m3u),
@@ -128,12 +154,14 @@ fun ExploreScreen(onOpen: (Long) -> Unit) {
     }
 
     // Canales IPTV de tus listas: la misma búsqueda que usa la IA (Motor.buscarCanales). Sin red.
-    var canales by remember { mutableStateOf(emptyList<com.mochi.player.Motor.Canal>()) }
+    var canales by remember { mutableStateOf(previa?.canales ?: emptyList<com.mochi.player.Motor.Canal>()) }
     LaunchedEffect(query) {
         val text = query.trim()
+        Ultima.de(text)
+        Ultima.canales?.let { canales = it; return@LaunchedEffect }
         canales = if (text.length < 2 || com.mochi.player.Motor.enlaceEn(text) != null) emptyList() else {
             delay(300)
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.mochi.player.Motor.buscarCanales(context, text) }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.mochi.player.Motor.buscarCanales(context, text) }.also { Ultima.de(text); Ultima.canales = it }
         }
     }
     LaunchedEffect(query) {
@@ -144,17 +172,40 @@ fun ExploreScreen(onOpen: (Long) -> Unit) {
             loading = false
             return@LaunchedEffect
         }
-        delay(650) // espera a que termines de escribir
+        Ultima.de(text)
+        Ultima.online?.let { online = it; loading = false; return@LaunchedEffect }
         loading = true
+        delay(650) // espera a que termines de escribir
         try {
             online = sync.search(text)
+            Ultima.de(text); Ultima.online = online
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            online = emptyList()   // lo de la búsqueda anterior no se muestra como si fuera de esta
             error = e.message
-        } finally {
-            loading = false
         }
+        loading = false   // si se siguió escribiendo, la búsqueda nueva ya está en curso: no se apaga aquí
+    }
+    // Películas y series (TMDB), a la par del anime: cada grupo aparece cuando llega.
+    LaunchedEffect(query) {
+        val text = query.trim()
+        errorTitulos = null
+        if (text.length < 2 || com.mochi.player.Motor.enlaceEn(text) != null) { titulos = emptyList(); buscandoTitulos = false; return@LaunchedEffect }
+        Ultima.de(text)
+        Ultima.titulos?.let { titulos = it; buscandoTitulos = false; return@LaunchedEffect }
+        buscandoTitulos = true
+        delay(650)
+        try {
+            titulos = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Titulos.buscar(context, text) }
+            Ultima.de(text); Ultima.titulos = titulos
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            titulos = emptyList()
+            errorTitulos = e.message
+        }
+        buscandoTitulos = false
     }
     LaunchedEffect(Unit) {
         if (season.isEmpty()) {
@@ -198,10 +249,10 @@ fun ExploreScreen(onOpen: (Long) -> Unit) {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Buscar anime o canales") },
+                placeholder = { Text("Buscar anime, películas, series o canales", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { Icon(AppIcons.Search, contentDescription = null, tint = Pal.Muted) },
                 trailingIcon = {
-                    if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    if (loading || buscandoTitulos) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                 },
                 singleLine = true,
                 // Tele: el teclado aparece con OK (no al pasar por encima con las flechas) y «Buscar» baja a los resultados.
@@ -240,24 +291,35 @@ fun ExploreScreen(onOpen: (Long) -> Unit) {
 
         if (query.trim().length >= 2 && enlace == null) {
             val fresh = online.filter { group -> group.none { known.containsKey(it.id) } }
+            val pelis = sinAnimeRepetido(titulos, Titulos.esId(query), online.isNotEmpty(), loading) { it.anime }
+            val buscando = loading || buscandoTitulos
             if (fresh.isNotEmpty()) {
-                item { SectionTitle("Encontré esto en AniList ✨") }
-                items(fresh.chunked(cols), key = { "r${it.first().first().id}" }) { row ->
+                val corto = pelis.isNotEmpty() && !todoElAnime && fresh.size > POR_GRUPO
+                item(key = "t-anime") { SectionTitle("Anime ✨", action = if (corto) "Ver los ${fresh.size}" else null, onAction = { todoElAnime = true }) }
+                items((if (corto) fresh.take(POR_GRUPO) else fresh).chunked(cols), key = { "r${it.first().first().id}" }) { row ->
                     FilaDe(cols, row) { group -> Box(Modifier.appear(fresh.indexOf(group))) { SourceCard(group, onClick = { openGroup(group) }) } }
                 }
-            } else if (!loading && err == null && local.isEmpty() && canales.isEmpty()) {
+            } else if (!buscando && err == null && errorTitulos == null && local.isEmpty() && canales.isEmpty() && pelis.isEmpty()) {
                 item {
-                    EmptyNote("Sin resultados", "No encontré «${query.trim()}» en AniList. Prueba con el nombre en japonés (romaji) o en inglés.")
+                    EmptyNote("Sin resultados", "No encontré «${query.trim()}» ni en anime, ni en películas y series, ni en tus canales. Prueba con el nombre original o en inglés.")
                 }
-            } else if (!loading && err == null && online.isNotEmpty()) {
+            } else if (!loading && err == null && online.isNotEmpty() && pelis.isEmpty()) {
                 // Hubo resultados, pero ya están todos en tu catálogo: decirlo, en vez de no mostrar nada.
                 item {
                     Text(
-                        "Todo lo que encontré en AniList ya está en tu catálogo ✓", color = Pal.Muted, fontSize = 13.sp,
+                        "Todo el anime que encontré ya está en tu catálogo ✓", color = Pal.Muted, fontSize = 13.sp,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                     )
                 }
             }
+            if (pelis.isNotEmpty()) {
+                val corto = !todosLosTitulos && pelis.size > POR_GRUPO + 2
+                item(key = "t-titulos") { SectionTitle("Películas y series 🎬", action = if (corto) "Ver las ${pelis.size}" else null, onAction = { todosLosTitulos = true }) }
+                items((if (corto) pelis.take(POR_GRUPO) else pelis).chunked(cols), key = { "p${it.first().clave}" }) { row ->
+                    FilaDe(cols, row) { t -> Box(Modifier.recordarFoco("p${t.clave}").appear(pelis.indexOf(t))) { TituloCard(t) { onTitulo(t.clave) } } }
+                }
+            }
+            errorTitulos?.let { e -> item(key = "e-titulos") { Text("Películas y series: $e", color = Color(0xFFFFB4B4), fontSize = 12.sp) } }
         }
         if (query.trim().length >= 2 && canales.isNotEmpty()) {
             item { SectionTitle("Canales 📺") }
@@ -301,7 +363,7 @@ fun ExploreScreen(onOpen: (Long) -> Unit) {
                 Text("¿No está en AniList? Agrégalo a mano", color = Pal.Muted, fontSize = 13.sp)
             }
         }
-        item { Text("Datos de anime: AniList (anilist.co).", color = Pal.Muted, fontSize = 11.sp) }
+        item { Text("Datos de anime: AniList (anilist.co). Películas y series: TMDB.", color = Pal.Muted, fontSize = 11.sp) }
     }
 
 
@@ -343,6 +405,25 @@ private fun SourceCard(group: List<SourceMedia>, inCatalog: Boolean = false, onC
                     Text("${group.size} obras de la franquicia en estos resultados", fontSize = 12.sp, color = Pal.Muted)
                 }
                 if (inCatalog) Text("En tu catálogo", fontSize = 12.sp, color = Pal.Ok)
+            }
+        }
+    }
+}
+
+/** Una película o serie: la misma tarjeta que un anime. */
+@Composable
+private fun TituloCard(t: Titulos.Titulo, onClick: () -> Unit) {
+    GlassCard(Modifier.fillMaxWidth(), radius = 24.dp, onClick = onClick) {
+        Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            RemoteCover(t.imagen, null, t.nombre, Modifier.width(72.dp).height(102.dp).clip(RoundedCornerShape(16.dp)))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(t.nombre, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val meta = listOfNotNull(
+                    if (t.serie) "Serie" else "Película", t.anio.takeIf { it > 0 }?.toString(),
+                    t.nota.takeIf { it > 0 }?.let { "★ " + String.format(java.util.Locale.ROOT, "%.1f", it) },
+                ).joinToString(" · ")
+                Text(meta, fontSize = 12.sp, color = Pal.Text.copy(alpha = 0.85f))
+                if (t.resumen.isNotBlank()) Text(t.resumen, fontSize = 12.sp, lineHeight = 16.sp, color = Pal.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }

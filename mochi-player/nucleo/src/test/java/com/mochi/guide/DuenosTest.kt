@@ -52,11 +52,13 @@ class DuenosTest {
     /** Escrituras de preferencias por archivo, contadas el 23/12. Bajan a medida que cada dueño las absorbe. */
     private val congeladas = mapOf(
         "Store.kt" to 27, "Net.kt" to 2, "MainActivity.kt" to 3,
-        "PlayerActivity.java" to 16, "CatalogScreen.java" to 7, "AiriGuia.java" to 4, "Iptv.java" to 3,
+        "PlayerActivity.java" to 16, "CatalogScreen.java" to 1, "AiriGuia.java" to 4, "Iptv.java" to 3,
         "Avisos.java" to 2, "ClaveVieja.java" to 1, "EmbedActivity.java" to 1,
         "Preferencias.java" to 2,
         // 6.0: el permiso de la IA lo escribe solo su dueño (antes lo escribía PlayerActivity, que baja a 16)
         "ProveedorIA.java" to 1,
+        // 6.0: fuente, servidor, subtítulos y último capítulo de películas y series (antes en CatalogScreen, que baja de 7 a 1)
+        "Reproducir.java" to 5,
     )
 
     /** Audio preferido y monitor: los cambian dos procesos, así que solo los escribe Preferencias (por su puerta interna). */
@@ -68,6 +70,12 @@ class DuenosTest {
         assertTrue("abren el archivo del audio sin pasar por Preferencias: $web", web.isEmpty())
         val embed = fuentes.first { it.first.endsWith("/EmbedActivity.java") }.second
         assertTrue("EmbedActivity no debe escribir en «web»", !Regex("""getSharedPreferences\(\s*"web"\s*,\s*0\s*\)\.edit""").containsMatchIn(embed))
+    }
+
+    /** Con qué se ven las películas y series y por dónde vas: solo Reproducir. */
+    @Test fun laFuenteSoloPorReproducir() {
+        val fuera = donde(Regex(""""(emb_src|emb_subs|emb_server|emb_srv_user|series_ult)"""")) - setOf("Reproducir.java")
+        assertTrue("leen o guardan la fuente sin pasar por Reproducir: $fuera", fuera.isEmpty())
     }
 
     @Test fun noAparecenEscriturasNuevasDePreferencias() {

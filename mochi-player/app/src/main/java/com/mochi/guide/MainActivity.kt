@@ -78,6 +78,7 @@ import com.mochi.guide.ui.SyncProgressDialog
 import com.mochi.guide.ui.Destinos
 import com.mochi.guide.ui.DetailScreen
 import com.mochi.guide.ui.FichaAv1
+import com.mochi.guide.ui.FichaTitulo
 import com.mochi.guide.ui.Focos
 import com.mochi.guide.ui.LocalFocos
 import com.mochi.guide.ui.rememberDestinos
@@ -351,8 +352,9 @@ fun AnimeApp(graph: AppGraph) {
                         onOtra = { abrirDestino(Destinos.AV1 + it) },
                         onBuscar = { graph.ui.pendingOpen = "buscar:$it" },
                     )
+                    s.startsWith(Destinos.TITULO) -> FichaTitulo(s.removePrefix(Destinos.TITULO), onBack = { if (destinos.cima == s) atras() })
                     s == Tab.HOME.name -> HomeScreen(onOpen = open, onExplore = { tab = Tab.EXPLORE }, onSettings = { abrirDestino(Destinos.AJUSTES) }, onLibrary = { tab = Tab.LIBRARY })
-                    s == Tab.EXPLORE.name -> ExploreScreen(onOpen = open)
+                    s == Tab.EXPLORE.name -> ExploreScreen(onOpen = open, onTitulo = { abrirDestino(Destinos.TITULO + it) })
                     s == Tab.CALENDAR.name -> CalendarScreen(onOpen = open)
                     else -> LibraryScreen(onOpen = open, onRecap = { abrirDestino(Destinos.RECAP) })
                 }

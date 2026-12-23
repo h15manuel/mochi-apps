@@ -38,6 +38,7 @@ final class Catalog {
         String backdropUrl, date;   // fondo grande (w1280) y fecha de estreno «2026-12-17», si TMDB los trae
         double rating;              // nota de TMDB (0 = no hay)
         String av1;                 // 5.1: serie de AnimeAV1 (abre su propia ficha)
+        boolean anime;              // animación japonesa: la busca AniList y se ve en AnimeAV1
         long tmdbId;                // ID numérico de TMDB (0 = no se sabe)
         Title(String id, String idSource, String name, int year, Kind kind, String imageUrl, String overview, boolean manual) {
             this.id = id; this.idSource = idSource; this.name = name; this.year = year; this.kind = kind;
@@ -185,6 +186,12 @@ final class Catalog {
                     catch (CatalogException notFound) { /* no existe con ese tipo */ }
                 }
             }
+            porNombre(q, out);
+            return out;
+        }
+
+        /** Películas y series con ese nombre, en el orden de TMDB. */
+        void porNombre(String q, List<Title> out) throws CatalogException {
             JSONObject r = get("/search/multi", "query", q, "include_adult", "false");
             JSONArray a = r.optJSONArray("results");
             if (a != null) for (int i = 0; i < a.length(); i++) {
@@ -194,7 +201,6 @@ final class Catalog {
                 Title t = mt.equals("movie") ? title(o, Kind.MOVIE, null, null) : mt.equals("tv") ? title(o, Kind.SERIES, null, null) : null;
                 if (t != null && !has(out, t)) out.add(t);
             }
-            return out;
         }
 
         private static boolean has(List<Title> l, Title t) {
@@ -224,7 +230,8 @@ final class Catalog {
         }
 
         /** Ficha completa (idioma y nombre originales, fecha de estreno). */
-        JSONObject ficha(Title t) throws CatalogException { return get((t.kind == Kind.MOVIE ? "/movie/" : "/tv/") + tmdbId(t)); }
+        JSONObject ficha(Title t) throws CatalogException { return ficha(t.kind, tmdbId(t)); }
+        JSONObject ficha(Kind k, long id) throws CatalogException { return get((k == Kind.MOVIE ? "/movie/" : "/tv/") + id); }
 
         /** Búsqueda de películas para emparejar la cartelera de Muvix (resultados tal cual vienen de TMDB). */
         List<JSONObject> searchMovie(String q, int year) throws CatalogException {
@@ -241,7 +248,7 @@ final class Catalog {
         }
 
         /** keepId: si se buscó por IMDb, se conserva ese ID externo para el embed. */
-        private static Title title(JSONObject o, Kind k, String keepId, String keepSrc) {
+        static Title title(JSONObject o, Kind k, String keepId, String keepSrc) {
             if (o == null || !o.has("id")) return null;
             String name = o.optString(k == Kind.MOVIE ? "title" : "name", "");
             if (name.isEmpty()) name = o.optString(k == Kind.MOVIE ? "original_title" : "original_name", "");
@@ -258,8 +265,18 @@ final class Catalog {
             t.date = date.isEmpty() ? null : date;
             t.rating = o.optDouble("vote_average", 0);
             t.tmdbId = o.optLong("id");
+            t.anime = esAnime(o);
             TMDB_IDS.put(t, t.tmdbId);
             return t;
+        }
+
+        /** Animación (género 16) hecha en japonés. La búsqueda trae «genre_ids»; la ficha, «genres». */
+        static boolean esAnime(JSONObject o) {
+            if (!"ja".equals(o.optString("original_language"))) return false;
+            JSONArray ids = o.optJSONArray("genre_ids"), g = o.optJSONArray("genres");
+            for (int i = 0; ids != null && i < ids.length(); i++) if (ids.optInt(i) == 16) return true;
+            for (int i = 0; g != null && i < g.length(); i++) if (g.optJSONObject(i) != null && g.optJSONObject(i).optInt("id") == 16) return true;
+            return false;
         }
 
         /** ID numérico de TMDB de cada resultado (para pedir temporadas aunque el ID externo sea de IMDb). */
@@ -273,8 +290,10 @@ final class Catalog {
             throw new CatalogException("No tengo el ID de TMDB de esta serie.");
         }
 
-        @Override public List<Season> seasons(Title s) throws CatalogException {
-            JSONObject o = get("/tv/" + tmdbId(s));
+        @Override public List<Season> seasons(Title s) throws CatalogException { return temporadas(get("/tv/" + tmdbId(s))); }
+
+        /** Las temporadas que trae la ficha de una serie. */
+        static List<Season> temporadas(JSONObject o) {
             List<Season> out = new ArrayList<>();
             JSONArray a = o.optJSONArray("seasons");
             if (a != null) for (int i = 0; i < a.length(); i++) {

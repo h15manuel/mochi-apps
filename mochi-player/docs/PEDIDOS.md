@@ -8,16 +8,16 @@ comprobar en un aparato), **a medias**, **falta**.
 | Pedido | Estado |
 |---|---|
 | Un solo ecosistema: «no una aplicación dentro de otra» | a medias: el anime ya no abre pantallas viejas; faltan cine, listas y películas (etapas 2 a 5) |
-| Un botón de reproducir en cada capítulo de la ficha | escrito |
-| Cada capítulo con imagen, número, nombre, duración y avance | escrito |
+| Un botón de reproducir en cada capítulo de la ficha | visto en el celular (b130); falta la tele |
+| Cada capítulo con imagen, número, nombre, duración y avance | visto en el celular (b130); falta la tele |
 | Si no se puede ver, decir la fecha o el motivo | escrito |
-| Reproductor translúcido, con el diseño de Mochi Guide | escrito (tele, celular y reproductores web) |
-| Capítulos del reproductor con imagen y nombre, en un panel al costado | escrito |
-| Cambiar de temporada sin salir del video | escrito |
-| Arriba: serie, temporada, número y nombre | escrito |
-| Abajo: Capítulos · Idioma · Velocidad · Imagen · Más | escrito |
-| Al salir del video, volver a la ficha ya actualizada | escrito |
-| Atrás vuelve al lugar exacto | escrito en Inicio, Explorar y Biblioteca; en el Calendario vuelve la posición, no el foco. En la búsqueda de películas y series (pantalla vieja) Atrás desde un anime no vuelve a los resultados hasta la etapa 4 |
+| Reproductor translúcido, con el diseño de Mochi Guide | visto en el celular (b130); falta la tele y los reproductores web |
+| Capítulos del reproductor con imagen y nombre, en un panel al costado | visto en el celular (b130); falta la tele |
+| Cambiar de temporada sin salir del video | visto en el celular (b130); falta la tele |
+| Arriba: serie, temporada, número y nombre | visto en el celular (b130); falta la tele |
+| Abajo: Capítulos · Idioma · Velocidad · Imagen · Más | visto en el celular (b130); falta la tele |
+| Al salir del video, volver a la ficha ya actualizada | vuelve a la ficha: visto en el celular; que el avance nuevo aparezca: escrito |
+| Atrás vuelve al lugar exacto | visto en el celular del video a la ficha; escrito en Inicio, Explorar y Biblioteca; en el Calendario vuelve la posición, no el foco. En la búsqueda de películas y series (pantalla vieja) Atrás desde un anime no vuelve a los resultados hasta la etapa 4 |
 | Que la tele tenga sonido en el reproductor | permiso corregido; falta que Nacho confirme que suena |
 
 ## Etapas siguientes
@@ -26,7 +26,9 @@ comprobar en un aparato), **a medias**, **falta**.
 |---|---|
 | Cartelera y películas de cine sin saltar a la app vieja | falta (etapa 2) |
 | Canales, listas y videos dentro de Biblioteca | falta (etapa 3) |
-| Películas y series dentro de Explorar | falta (etapa 4) |
+| Películas y series dentro de Explorar, con su ficha y sus temporadas | escrito |
+| La fuente (servidor y subtítulos) dentro de la ficha, solo en películas y series | escrito |
+| Borrar la búsqueda vieja del Reproductor | espera su visto bueno al buscador nuevo |
 | Que la app vieja desaparezca del todo | falta (etapa 5) |
 | Pasar la biblioteca de Mochi Guide | falta; necesita su respaldo |
 | Sincronizar con Google Drive | falta; necesita su proyecto de Google Cloud |

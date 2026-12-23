@@ -211,8 +211,9 @@ internal fun elQueToca(numeros: List<String>, vistos: Set<String>, aMedias: Stri
     return numeros.last().let { it to "Ver de nuevo el $it" }
 }
 
+/** La imagen grande detrás de la cabecera de una ficha. [sale]: 0 = arriba del todo, 1 = ya se deslizó. */
 @Composable
-private fun Fondo(url: String?, sale: () -> Float) {
+internal fun Fondo(url: String?, sale: () -> Float) {
     val covers = LocalGraph.current.covers
     var img by remember(url) { mutableStateOf(url?.let { covers.cached(it) }) }
     LaunchedEffect(url) { if (url != null && img == null) img = covers.loadRemote(url, 1280) }

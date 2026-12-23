@@ -475,26 +475,15 @@ final class CatalogScreen {
         seguirEp = null;
         if (seguirBtn == null) return;
         if (current == null || current.kind != Catalog.Kind.SERIES || eps.isEmpty()) { seguirBtn.setVisibility(View.GONE); return; }
-        int[] v = null;
-        try { org.json.JSONArray x = new org.json.JSONObject(a.prefs.getString("series_ult", "{}")).optJSONArray(current.id); if (x != null) v = new int[] { x.getInt(0), x.getInt(1) }; } catch (Exception ignored) { }
+        int[] v = Reproducir.ultimo(a, current.id);
         for (Catalog.Episode e : eps) if (v != null && e.season == v[0] && e.number == v[1]) seguirEp = e;
         boolean sigue = seguirEp != null;
         if (!sigue) seguirEp = eps.get(0);
         seguirBtn.setText((sigue ? "Seguir T" : "Ver T") + seguirEp.season + " E" + seguirEp.number);
         seguirBtn.setVisibility(View.VISIBLE);
     }
-    private void recordarEp(Catalog.Title t, Catalog.Episode ep) {
-        if (ep == null || t == null) return;
-        try {
-            org.json.JSONObject o = new org.json.JSONObject(a.prefs.getString("series_ult", "{}"));
-            if (o.length() > 200) o = new org.json.JSONObject();
-            o.put(t.id, new org.json.JSONArray().put(ep.season).put(ep.number));
-            a.prefs.edit().putString("series_ult", o.toString()).apply();
-        } catch (Exception ignored) { }
-    }
-    private int temporadaGuardada() {
-        try { org.json.JSONArray x = new org.json.JSONObject(a.prefs.getString("series_ult", "{}")).optJSONArray(current.id); return x == null ? -1 : x.getInt(0); } catch (Exception e) { return -1; }
-    }
+    private void recordarEp(Catalog.Title t, Catalog.Episode ep) { if (t != null && ep != null) Reproducir.recordar(a, t.id, ep.season, ep.number); }
+    private int temporadaGuardada() { int[] u = Reproducir.ultimo(a, current.id); return u == null ? -1 : u[0]; }
     private void opcionesMovil() {
         List<PlayerActivity.Item> it = new ArrayList<>();
         it.add(new PlayerActivity.Item("Fuente: " + srcName(), false, this::pickSource));
@@ -897,17 +886,10 @@ final class CatalogScreen {
 
     // ---------------------------------------------------------------- ver: embed de BingeAPI
 
-    boolean subsOn() { return a.prefs.getBoolean("emb_subs", true); }
+    boolean subsOn() { return Reproducir.subtitulos(a); }
 
     /** "" = automático (no se pide servidor). Por defecto el de la documentación. */
-    String server() {
-        // 1.6: si nunca elegiste servidor a mano (lo de antes lo puso la app), pasa al nuevo predeterminado «HD primero»
-        if (!a.prefs.getBoolean("emb_srv_mig2", false)) {
-            if (!a.prefs.getBoolean("emb_srv_user", false)) a.prefs.edit().remove("emb_server").apply();
-            a.prefs.edit().putBoolean("emb_srv_mig2", true).apply();
-        }
-        return a.prefs.getString("emb_server", BingeApi.DEFAULT_SERVER);
-    }
+    String server() { return Reproducir.servidor(a); }
 
     String serverText() { String s = server(); return "Servidor: " + BingeApi.prefName(s); }
 
@@ -923,12 +905,12 @@ final class CatalogScreen {
 
     // ---------------------------------------------------------------- fuentes: BingeAPI o AnimeAV1
 
-    static final String BINGE = "binge";
+    static final String BINGE = Reproducir.BINGE;
 
     /** Lo que no sea AnimeAV1 es BingeAPI, incluido «latin» (PlayLatin, quitada en la 4.6). */
     /** 5.0: «auto» (lo normal): el anime japonés en AnimeAV1, que se ve en nuestro reproductor; lo demás, o lo que ahí no esté, en BingeAPI. */
-    static final String AUTO = "auto";
-    String src() { return a.prefs.getString("emb_src", AUTO); }
+    static final String AUTO = Reproducir.AUTO;
+    String src() { return Reproducir.fuente(a); }
     boolean av1On() { return AnimeAv1.SRC.equals(src()); }
     boolean bingeOn() { return BINGE.equals(src()); }
     boolean autoOn() { return !av1On() && !bingeOn(); }
@@ -942,10 +924,10 @@ final class CatalogScreen {
         a.sheet("Fuente para ver", it);
     }
 
-    private void setSource(String s) { a.prefs.edit().putString("emb_src", s).apply(); refreshOpts(); detailState(null, false); }
+    private void setSource(String s) { Reproducir.ponerFuente(a, s); refreshOpts(); detailState(null, false); }
 
     private void toggleSubs() {
-        a.prefs.edit().putBoolean("emb_subs", !subsOn()).apply();
+        Reproducir.ponerSubtitulos(a, !subsOn());
         refreshOpts();
     }
 
@@ -967,7 +949,7 @@ final class CatalogScreen {
         a.sheet("Servidor preferido", it);
     }
 
-    private void setServer(String s) { a.prefs.edit().putString("emb_server", s).putBoolean("emb_srv_user", true).apply(); refreshOpts(); }
+    private void setServer(String s) { Reproducir.ponerServidor(a, s); refreshOpts(); }
 
     /** Ajustes: fuente, audio, subtítulos y servidor. La clave de TMDB viene al compilar; aquí solo se borra una propia, si hay. */
     void settings() {
@@ -1001,7 +983,7 @@ final class CatalogScreen {
 
     /** Arma el enlace público del embed (película o episodio) y lo abre en el WebView a pantalla completa. */
     private void watch(final Catalog.Title t, final Catalog.Episode ep) {
-        final String name = ep == null ? t.name : t.name + " · T" + ep.season + " E" + ep.number + (ep.name != null && !ep.name.isEmpty() ? " · " + ep.name : "");
+        final String name = Reproducir.nombre(t, ep);
         lastFocus = a.getCurrentFocus();
         hideKeyboard();
         recordarEp(t, ep); if (ep != null) botonSeguir();
@@ -1011,7 +993,7 @@ final class CatalogScreen {
 
     private void watchBinge(final Catalog.Title t, final Catalog.Episode ep, final String name) {
         gen++;   // si quedaba una búsqueda en AnimeAV1, ya no abre nada
-        String u = ep == null ? BingeApi.movie(t.id, subsOn(), server()) : BingeApi.episode(t.id, ep.season, ep.number, subsOn(), server());
+        String u = Reproducir.enlaceBinge(a, t, ep);
         if (u == null) { detailState("⚠  El ID «" + t.id + "» no es válido (IMDb tt… o TMDB numérico).", false); return; }
         cerrarVideo();
         detailState(null, false);

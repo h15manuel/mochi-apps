@@ -213,3 +213,16 @@ rehace y se borra en la misma etapa.
 197. Ficha simple de AnimeAV1: fondo nítido, fundido con la app y que se va al deslizar; antes quedaba pixelado detrás de los capítulos.
 198. Sombra bajo el título del video y hasta dos renglones de detalle: se lee sobre subtítulos, escenas claras y en vertical.
 199. En el panel, el capítulo actual muestra «viendo ahora» completo.
+200. **Explorar busca también películas y series**: un solo cuadro («Buscar anime, películas, series o canales») y grupos separados: En tu catálogo · Anime · Películas y series · Canales.
+201. El anime japonés no se repite en «Películas y series»; solo aparece ahí si AniList no lo encontró o si se buscó por ID.
+202. **`FichaTitulo`**: una película o serie abre una ficha de Mochi Play (fondo, carátula, datos, sinopsis), con temporadas y las mismas filas de capítulo que el anime. No salta a la pantalla vieja.
+203. **«Fuente: automática» vive en la ficha**: servidor de BingeAPI y subtítulos en español, guardados para la próxima vez. En el anime no aparece.
+204. Un grupo largo muestra los primeros y «Ver los N»: muchos resultados de anime no esconden las películas.
+205. El botón grande de una serie ofrece el capítulo que abriste por última vez o, si lo marcaste visto, el que sigue; al terminar una temporada la ficha abre en la siguiente.
+206. Lo que todavía no se estrena dice la fecha en vez de ofrecer ▶.
+207. Al volver de una ficha a Explorar, los resultados siguen ahí: antes se buscaban de nuevo.
+208. Si falla AniList, ya no quedan a la vista los resultados de la búsqueda anterior.
+209. **`Reproducir`**: único dueño de fuente, servidor, subtítulos y último capítulo, y único camino para abrir un título. La búsqueda vieja lo usa mientras exista.
+210. El último capítulo de cada serie ya no se borra entero al pasar de 200 series: sale una.
+211. «1917» u «86» se buscan como nombre; por ID, con «tt0903747» o «tmdb 1396».
+212. Pruebas nuevas: `ReproducirTest`, `FichaTituloTest` y `laFuenteSoloPorReproducir`.

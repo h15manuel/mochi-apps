@@ -63,6 +63,8 @@ class Destinos internal constructor(inicial: List<String>, val guardado: Saveabl
     companion object {
         const val FICHA = "ficha:"
         const val AV1 = "av1:"
+        /** Película o serie: «titulo:pelicula:299536», «titulo:serie:1396». */
+        const val TITULO = "titulo:"
         const val RECAP = "recap"
         const val AJUSTES = "ajustes"
 
