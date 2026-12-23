@@ -40,3 +40,19 @@ Sobre la decisión 7: marcar solo usa el número de MyAnimeList de la parte. Si 
 - **Respuesta:** «no» hasta arreglar «Seguir viendo» (mostraba un capítulo viejo), más 4 hallazgos medios y 5 menores, y 4 frases de CAMBIOS que prometían más que el código.
 - **Hecho:** arreglados 1 a 9 (CAMBIOS 90–98) y corregido el texto de 60, 61 y 66. Revisión en GitHub en verde.
 - **Queda para probar en aparato:** Atrás desde «Seguir viendo» y desde una película, en el celular y en la TCL; memoria de la TCL cuando Inicio lee Muvix (abre un WebView). Ese es el hallazgo 10.
+
+## Ronda 3 (lote 113–146, ~06:15)
+
+**Pregunta:** ¿se puede compilar el lote de botones quitados, Explorar sin escribir, Calendario › Cine, Biblioteca Canales y Videos?
+**Respuesta del representante:** no todavía. Pidió corregir primero Calendario › Cine, que mostraba «ningún estreno» mientras cargaba.
+**Corregido (147–154):**
+- Cine muestra «cargando» y tiene «Reintentar».
+- «Sin estado» en Biblioteca, porque las series sin seguimiento habían quedado sin lugar.
+- Atrás desde una lista con un video debajo.
+- Conteo de canales sin leer la lista entera.
+- Explorar no lee listas si no hay favoritos.
+- Se acepta `www.`.
+- Una lista .m3u que falla vuelve a Mochi Play.
+- LEEME.
+**Queda para la etapa 4:** Más › Información › Atrás cierra todo el panel en vez de volver a «Más».
+**Duda para Nacho:** la tabla decía «Actualizar (cartelera y estrenos)», y también se quitó el «Actualizar» del calendario de anime. La función sigue: se renueva sola pasada una hora y hay «Reintentar» si falla.
