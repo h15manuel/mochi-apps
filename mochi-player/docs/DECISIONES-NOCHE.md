@@ -35,3 +35,8 @@ Sobre la decisión 7: marcar solo usa el número de MyAnimeList de la parte. Si 
 
 - Si una compilación o prueba pasa de una hora, un vigilante la corta y un agente ECC revisa si estaba trabada.
 - Sin emuladores de GitHub: se prueba en su celular y en la TCL. Se quitaron el flujo y sus scripts.
+
+## Revisión del lote 60–81 (Inicio, IA por biblioteca, cartelera)
+- **Respuesta:** «no» hasta arreglar «Seguir viendo» (mostraba un capítulo viejo), más 4 hallazgos medios y 5 menores, y 4 frases de CAMBIOS que prometían más que el código.
+- **Hecho:** arreglados 1 a 9 (CAMBIOS 90–98) y corregido el texto de 60, 61 y 66. Revisión en GitHub en verde.
+- **Queda para probar en aparato:** Atrás desde «Seguir viendo» y desde una película, en el celular y en la TCL; memoria de la TCL cuando Inicio lee Muvix (abre un WebView). Ese es el hallazgo 10.
