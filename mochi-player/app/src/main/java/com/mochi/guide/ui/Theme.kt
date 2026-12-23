@@ -78,7 +78,7 @@ object Pal {
     val PeligroFondo = Color(0x33FF453A)
     val Track = Color(0x33FFFFFF)
     /** Barra de abajo (teléfono) y de arriba (tele). */
-    val Bar = Color(0xF2161618)
+    val Bar = Color(0xFF161618)
     /** Botones y etiquetas sobre una imagen. */
     val SobreImagen = Color(0x8C000000)
     val Velo = Color(0xB3000000)

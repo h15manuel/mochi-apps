@@ -317,7 +317,7 @@ internal fun PersonalizacionPage() {
             escribe = true, onDismissRequest = { editingName = false },
             title = { Text("¿Cómo te llamo?", fontWeight = FontWeight.Bold) },
             text = {
-                androidx.compose.material3.OutlinedTextField(
+                androidx.compose.material3.TextField(
                     value = text, onValueChange = { text = it.take(24) }, singleLine = true,
                     placeholder = { Text("Por ejemplo: Nacho") }, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().tecladoConOk(), colors = coloresCampo(), shape = Forma.Portada
                 )

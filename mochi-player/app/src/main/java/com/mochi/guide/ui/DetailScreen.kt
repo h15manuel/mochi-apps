@@ -1381,7 +1381,7 @@ private fun OpinionDialog(title: String, t: Tracking, onDismiss: () -> Unit, onS
                     Text("Favorito", Modifier.weight(1f), fontSize = Letra.Texto)
                     MochiSwitch(fav) { fav = it }
                 }
-                androidx.compose.material3.OutlinedTextField(
+                androidx.compose.material3.TextField(
                     value = notes, onValueChange = { notes = it.take(300) },
                     label = { Text("Notas") }, placeholder = { Text("Lo que quieras recordar…") },
                     minLines = 2, maxLines = 4, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().tecladoConOk(), colors = coloresCampo(), shape = Forma.Portada

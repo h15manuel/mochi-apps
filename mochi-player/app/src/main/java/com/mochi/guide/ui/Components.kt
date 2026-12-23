@@ -439,6 +439,14 @@ fun TitleLogo(f: Franchise, maxHeight: Dp, fontSize: Int, modifier: Modifier = M
 }
 
 /** Texto de botón en un renglón: con letra grande se achica (hasta 10 sp) en vez de cortarse con «…». */
+/** Un texto de una línea que con la letra grande de Android se achica en vez de cortarse. */
+@Composable
+fun TextoJusto(text: String, estilo: androidx.compose.ui.text.TextStyle, maximo: androidx.compose.ui.unit.TextUnit, modifier: Modifier = Modifier) =
+    androidx.compose.foundation.text.BasicText(
+        text, modifier = modifier, maxLines = 1, softWrap = false, style = estilo.copy(lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified),
+        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = maximo),
+    )
+
 @Composable
 private fun FitText(text: String, weight: FontWeight, color: Color) {
     androidx.compose.foundation.text.BasicText(
@@ -556,11 +564,11 @@ fun abrirSelector(context: Context, abrir: () -> Unit) {
     }
 }
 
-/** Campo para escribir: gris y redondeado, con borde solo al usarlo. Todos los de la app. */
+/** Campo para escribir: gris y redondeado, con la etiqueta adentro. Al usarlo se aclara. Todos los de la app. */
 @Composable
-fun coloresCampo() = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-    focusedContainerColor = Pal.CardStrong, unfocusedContainerColor = Pal.CardStrong, errorContainerColor = Pal.CardStrong,
-    focusedBorderColor = Pal.Muted, unfocusedBorderColor = Color.Transparent, errorBorderColor = Pal.Peligro,
+fun coloresCampo() = androidx.compose.material3.TextFieldDefaults.colors(
+    focusedContainerColor = Pal.Alta, unfocusedContainerColor = Pal.CardStrong, errorContainerColor = Pal.PeligroFondo, disabledContainerColor = Pal.Card,
+    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, errorIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent,
     focusedLabelColor = Pal.Muted, unfocusedLabelColor = Pal.Muted, cursorColor = Pal.Text,
 )
 

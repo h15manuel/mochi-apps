@@ -95,6 +95,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.zIndex
 import com.mochi.guide.ui.Letra
+import com.mochi.guide.ui.TextoJusto
 import com.mochi.guide.ui.Forma
 import com.mochi.guide.ui.AvisoCorto
 import com.mochi.guide.ui.tonoLimpio
@@ -569,7 +570,7 @@ private fun BottomBar(current: Tab, onSelect: (Tab) -> Unit, modifier: Modifier 
                 ) {
                     val color = if (selected) Pal.Text else Pal.Muted
                     Icon(t.icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
-                    Text(t.label, fontSize = Letra.Minimo, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+                    TextoJusto(t.label, androidx.compose.material3.MaterialTheme.typography.labelSmall.copy(color = color, fontWeight = FontWeight.SemiBold), Letra.Minimo, Modifier.padding(start = 4.dp, end = 4.dp, top = 2.dp))
                 }
             }
         }

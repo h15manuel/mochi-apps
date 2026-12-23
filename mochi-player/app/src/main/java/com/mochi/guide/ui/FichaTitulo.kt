@@ -20,7 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -291,7 +291,7 @@ private fun BotonFuente() {
                 items(servidores, key = { "s" + it.valor }) { s -> Opcion(s.nombre, s.detalle, !varios && s.valor == servidor) { if (elegir(s.valor)) varios = false } }
                 item { Opcion("Varios, en orden…", "Los prueba en el orden que escribas", varios) { varios = true } }
                 if (varios) item {
-                    OutlinedTextField(
+                    TextField(
                         value = orden, onValueChange = { orden = it.filter { c -> c.isDigit() || c == ',' }.take(60) },
                         placeholder = { Text("94,88,80") }, singleLine = true, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().tecladoConOk(), colors = coloresCampo(), shape = Forma.Portada
                     )

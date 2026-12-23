@@ -39,8 +39,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.TextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -342,7 +341,7 @@ private fun BuscarCanal(texto: String, modifier: Modifier, onTexto: (String) -> 
     val focos = LocalFocusManager.current
     Box(modifier) {
         CampoTele(Forma.Tarjeta) { m ->
-            OutlinedTextField(
+            TextField(
                 value = texto, onValueChange = onTexto, singleLine = true, shape = Forma.Tarjeta,
                 placeholder = { Text("Buscar en estos canales", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { Icon(AppIcons.Search, contentDescription = null, tint = Pal.Muted) },
@@ -498,7 +497,7 @@ private fun PedirNombre(titulo: String, inicial: String, ejemplo: String, onCerr
 }
 
 @Composable
-private fun Campo(texto: String, ejemplo: String, error: String?, onTexto: (String) -> Unit) = OutlinedTextField(
+private fun Campo(texto: String, ejemplo: String, error: String?, onTexto: (String) -> Unit) = TextField(
     value = texto, onValueChange = onTexto, singleLine = true, isError = error != null,
     placeholder = { Text(ejemplo, maxLines = 1, overflow = TextOverflow.Ellipsis) }, supportingText = error?.let { { Text(it) } },
     keyboardOptions = tecladoOpciones(ImeAction.Done), modifier = Modifier.fillMaxWidth().tecladoConOk(), colors = coloresCampo(), shape = Forma.Portada

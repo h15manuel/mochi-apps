@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -186,7 +186,7 @@ private fun Acceso(titulo: String, numero: String?, modifier: Modifier, onClick:
                 muestra(i, Modifier.align(Alignment.BottomEnd).offset(x = x, y = 16.dp).size(width = 46.dp, height = 60.dp).graphicsLayer { rotationZ = giro }.clip(Forma.Chica))
             }
             Column(Modifier.fillMaxHeight().padding(start = 16.dp, top = 14.dp, end = 12.dp, bottom = 10.dp)) {
-                Text(titulo, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                TextoJusto(titulo, MaterialTheme.typography.labelLarge.copy(color = Pal.Text), Letra.Texto)
                 Box(Modifier.weight(1f))
                 if (numero != null) Text(numero, style = MaterialTheme.typography.headlineMedium, color = Pal.Muted, maxLines = 1)
             }
