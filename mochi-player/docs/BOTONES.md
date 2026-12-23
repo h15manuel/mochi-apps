@@ -212,7 +212,7 @@ Clases:
 | Abrir un enlace | :2979 | Pide un enlace | SE VA— **quitado (6.0)** |
 | Fuente de películas y series | :2980 | Abre ajustes del catálogo | SOBRA? [DOBLE] |
 | Avisos de capítulos nuevos, Quitar «X» | :2982, :2965-2968 | Lista de avisos | SOBRA? [DOBLE]: repite los avisos de Guide |
-| Monitor de FPS y cortes | :2983 | Monitor | SOBRA? [DOBLE] |
+| Monitor de FPS y cortes | :2983 | Monitor | **quitado (6.0)**: lo decide la tabla «Lo que hoy se contradice» del plan |
 | Airi | :2984 | Guía | SE VA aquí (queda una sola en Ajustes) |
 | Borrar la caché de videos | :2985 | Borra la caché | SE VA aquí — **quitado (6.0)** |
 
@@ -267,7 +267,7 @@ El plan agrega «Imagen» a la barra; hoy no está.
 | Buscar películas y series (tele) | :3028 | Abre el catálogo | QUEDA (el plan: panel sobre el video) |
 | Deshacer | :3029 | Deshace un salto | QUEDA |
 | Información del video | :3030 | Datos | QUEDA (ahí entra el monitor) |
-| Monitor de FPS y cortes | :3032 | Monitor | SOBRA? [DOBLE] como botón suelto |
+| Monitor de FPS y cortes | :3032 | Monitor | **movido (6.0) dentro de Más › Información** |
 | Ver en el navegador de Mochi | :3033 | Abre la página | QUEDA |
 | Airi | :3034 | Guía | SE VA aquí |
 | Audio, pistas, subtítulos | :1620-1669 | Idioma | QUEDA (subtítulos solo si hay) |
@@ -283,13 +283,13 @@ El plan agrega «Imagen» a la barra; hoy no está.
 | Texto | Archivo:línea | Qué hace | Clase |
 |---|---|---|---|
 | Opciones de audio | WebVideoActivity:245-260 (:254), abre :624 | Idioma | QUEDA (mismo dato que «Idioma») |
-| Monitor de FPS y cortes | WebVideoActivity:255 | Monitor | SOBRA? [DOBLE] |
+| Monitor de FPS y cortes | WebVideoActivity:255 | Monitor | QUEDA hasta la etapa 4 |
 | VideoRed: toque pausa, doble toque salta, barra | VideoRed:370-395 | Control de videos de redes | QUEDA |
 | VideoRed: Reintentar, Abrir la página, Volver (solo si falla) | VideoRed:442-447 | Salida de un error | QUEDA |
 | VideoRed: tecla MENU, puntero | VideoRed:516 | Manejar la página con el control (tele) | QUEDA |
 | Embed: Reintentar, Otro servidor, Ver la página, Volver (solo si falla) | EmbedActivity:210-213 | Salida de un error | QUEDA |
 | Subtítulos en español | EmbedActivity:458 | Subtítulos | QUEDA como atajo del mismo dato [DOBLE] |
-| Monitor de cortes | EmbedActivity:459/481 | Monitor | SOBRA? [DOBLE] |
+| Monitor de cortes | EmbedActivity:459/481 | Monitor | QUEDA hasta la etapa 4; renombrado «Monitor de FPS y cortes» |
 | HD primero, 4K primero, Orden del sitio, servidores | EmbedActivity:460-464 | Elige servidor | QUEDA como atajo del mismo dato [DOBLE] |
 
 ## Catálogo de películas y series (CatalogScreen)
@@ -306,7 +306,7 @@ El plan agrega «Imagen» a la barra; hoy no está.
 | Temporadas, capítulos | :319, :335, :348 | Elige | QUEDA |
 | Elegir fuente y servidor («Varios, en orden») | :937-967 | Listas | QUEDA |
 | Ajustes: Fuente, Subtítulos, Servidor | :976-978 | Preferencias | QUEDA (pasar al Ajustes único) [DOBLE] |
-| Monitor de FPS | :980 | Monitor | SOBRA? [DOBLE] |
+| Monitor de FPS | :980 | Monitor | **quitado (6.0)** |
 | Páginas web en Mochi Player: siempre, nunca, según la red | :986 | Cómo abrir páginas | QUEDA |
 | Borrar la clave propia de esta tele | :991 | Borra la clave TMDB | SOBRA? [DOBLE] con Ajustes de Guide |
 
