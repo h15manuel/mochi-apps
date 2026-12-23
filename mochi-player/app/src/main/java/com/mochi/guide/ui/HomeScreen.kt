@@ -142,7 +142,6 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
     }
 
     // «Seguir viendo» del reproductor: se vuelve a leer al volver a la app (por ejemplo, al salir de un video).
-    val context = androidx.compose.ui.platform.LocalContext.current
     var vuelta by remember { mutableStateOf(0) }
     val ciclo = (context as? androidx.activity.ComponentActivity)?.lifecycle
     DisposableEffect(ciclo) {
