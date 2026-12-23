@@ -26,8 +26,8 @@ comprobar en un aparato), **a medias**, **falta**.
 |---|---|
 | Cartelera y películas de cine sin saltar a la app vieja | falta (etapa 2) |
 | Canales, listas y videos dentro de Biblioteca | falta (etapa 3) |
-| Películas y series dentro de Explorar, con su ficha y sus temporadas | escrito |
-| La fuente (servidor y subtítulos) dentro de la ficha, solo en películas y series | escrito |
+| Películas y series dentro de Explorar, con su ficha y sus temporadas | visto en el celular (b131); falta la tele |
+| La fuente (servidor y subtítulos) dentro de la ficha, solo en películas y series | visto en el celular (b131); falta la tele |
 | Borrar la búsqueda vieja del Reproductor | espera su visto bueno al buscador nuevo |
 | Que la app vieja desaparezca del todo | falta (etapa 5) |
 | Pasar la biblioteca de Mochi Guide | falta; necesita su respaldo |
