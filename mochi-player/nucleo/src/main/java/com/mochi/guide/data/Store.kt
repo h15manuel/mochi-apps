@@ -476,7 +476,7 @@ class Covers(private val context: Context) {
         const val MAX_PORTADA = 760
         /** Tope de la caché de miniaturas en disco (fotos de episodios y resultados de búsqueda). */
         const val MAX_MINIATURAS = 40L * 1024 * 1024
-        private val BG = 0xFF0D0E13.toInt()
+        private val BG = 0xFF000000.toInt()
 
         /**
          * Lleva un color hacia el blanco hasta que se lea bien sobre el fondo oscuro (contraste ≥ 7:1),

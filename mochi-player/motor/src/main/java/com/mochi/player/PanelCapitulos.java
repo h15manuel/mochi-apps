@@ -417,7 +417,7 @@ final class PanelCapitulos {
         ImageView iv = new ImageView(a); iv.setScaleType(ImageView.ScaleType.CENTER_CROP); iv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         if (!sePuede || f.actual) pic.addView(num, new FrameLayout.LayoutParams(-1, -1));   // con ▶ encima no se leería: el número va al lado
         pic.addView(iv, new FrameLayout.LayoutParams(-1, -1));
-        if (f.visto && !f.actual) { View s = new View(a); s.setBackgroundColor(0x660D0E13); pic.addView(s, new FrameLayout.LayoutParams(-1, -1)); }
+        if (f.visto && !f.actual) { View s = new View(a); s.setBackgroundColor(0x66000000); pic.addView(s, new FrameLayout.LayoutParams(-1, -1)); }
         if (sePuede && !f.actual) {
             View p = Ui.icon(a, Ui.Icon.PLAY, PlayerActivity.TEXT, 16); p.setBackground(Ui.box(Ui.GLASS, Ui.R_FULL));
             pic.addView(p, new FrameLayout.LayoutParams(a.dp(34), a.dp(34), Gravity.CENTER));
