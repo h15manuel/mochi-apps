@@ -81,18 +81,14 @@ object Progress {
 
     /**
      * El capítulo que toca ver: el que sigue al último visto (el 1 si no empezaste). null si ya viste todos o si todavía
-     * no sale (nextEpisode es el próximo en salir; si su hora [ahora] ya pasó, ese ya salió). Lo usan «Reproducir» de la
-     * ficha y la IA: una sola regla.
+     * no sale, con la misma regla que marcar ([Marcar.noSale]; [ahora] en segundos). Lo usan «Reproducir» de la ficha y
+     * la IA: una sola regla.
      */
     fun siguiente(p: Production, ahora: Long): Int? {
         val e = (p.tracking?.episode ?: 0) + 1
         val total = p.totalEpisodes
         if (total != null && total > 0 && e > total) return null
-        val sale = p.nextEpisode
-        if (sale != null && sale > 0) {
-            val yaSalio = p.nextAiringAt != null && p.nextAiringAt > 0 && p.nextAiringAt <= ahora
-            if (e > (if (yaSalio) sale else sale - 1)) return null
-        }
+        if (Marcar.noSale(p, e, ahora * 1000) != null) return null
         return e
     }
 

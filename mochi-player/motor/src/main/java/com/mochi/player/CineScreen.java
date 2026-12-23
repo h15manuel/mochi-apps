@@ -436,5 +436,5 @@ final class CineScreen {
         if (r != null) r.run(); else a.showHome();
     }
 
-    void hide() { gen++; root.setVisibility(View.GONE); qrBox.setVisibility(View.GONE); content.setDescendantFocusability(android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS); }
+    void hide() { gen++; alCerrar = null; root.setVisibility(View.GONE); qrBox.setVisibility(View.GONE); content.setDescendantFocusability(android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS); }
 }

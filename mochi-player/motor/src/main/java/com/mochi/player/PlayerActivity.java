@@ -211,6 +211,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         buildUi();
         if (movil) { Movil.ventana(this); sesion = new Sesion(this); }
         limpiarFotos();
+        volverAInicio = getIntent().getBooleanExtra(DESDE_INICIO, false);
         handleIntent(getIntent());
         h.post(tick);
     }
@@ -219,6 +220,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         super.onNewIntent(i);
         retomar = null;   // lo nuevo que llega manda
         setIntent(i);
+        volverAInicio = i.getBooleanExtra(DESDE_INICIO, false);   // lo nuevo que llega decide adónde se vuelve
         handleIntent(i);
     }
 
@@ -284,15 +286,23 @@ public class PlayerActivity extends Activity implements Player.Listener {
         super.onDestroy();
     }
 
-    /** La ficha de cine de esa película; Atrás vuelve a Inicio si no hay nada sonando aquí. */
+    /** Extra de Mochi Play: al salir del video o de la ficha de cine, volver a sus pantallas. */
+    static final String DESDE_INICIO = "desde_inicio";
+    /** Se decide con cada intent que llega de afuera (onCreate, onNewIntent), no con los que arma esta actividad. */
+    boolean volverAInicio;
+
+    /** La ficha de cine de esa película; Atrás vuelve a Inicio. */
     private void abrirPeliculaDeInicio(String clave) {
         MuvixParse.Movie m = null;
         if (clave.length() <= 300 && feed != null) {
+            // Inicio pudo leer una cartelera más nueva que la de esta pantalla (ya abierta): se usa la misma, compartida
+            Muvix.Home h = Muvix.cached();
+            if (h != null && h != feed.muvix) { feed.muvix = h; MuvixTmdb.apply(this, h); feed.regroup(); }
             for (MuvixParse.Movie x : feed.nowMovies) if (clave.equals(x.key)) { m = x; break; }
             if (m == null) for (MuvixParse.Movie x : feed.soonMovies) if (clave.equals(x.key)) { m = x; break; }
         }
-        if (m == null) { toast("Esa película ya no está en la cartelera"); if (url == null) finish(); return; }
-        cine.alCerrar = () -> { if (url == null) finish(); else showHome(); };
+        if (m == null) { toast("Esa película ya no está en la cartelera"); if (url == null) showHome(); return; }
+        cine.alCerrar = () -> { if (!irAInicio()) showHome(); };
         cine.open(m, feed.merged.get(m.key));
     }
 
@@ -1080,7 +1090,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (live || kind == RTSP) recover("terminó el directo");
             else if (qi + 1 < queue.size() && !saltos.ocultas.contains("sig")) { toast("Siguiente: " + entryTitle(qi + 1)); playIndex(qi + 1); }
             else if (webVideo != null && webVideo.siguiente != null && !saltos.ocultas.contains("sig")) sigueSolo();
-            else { String t = guia.alTerminar(); if (t == null || movil) toast(t == null ? "Fin del video" : t.replace('\n', ' ')); else airiCharla(Airi.JUMP, t, 9000); h.postDelayed(() -> { if (player != null && player.getPlaybackState() == Player.STATE_ENDED) { boolean cat = volverACatalogo; stopPlayback(); if (cat) { volverACatalogo = false; if (movil) Movil.modoVideo(this, false); volverAFicha(); } else showHome(); } }, 2500); }
+            else { String t = guia.alTerminar(); if (t == null || movil) toast(t == null ? "Fin del video" : t.replace('\n', ' ')); else airiCharla(Airi.JUMP, t, 9000); h.postDelayed(() -> { if (player != null && player.getPlaybackState() == Player.STATE_ENDED) { boolean cat = volverACatalogo; stopPlayback(); if (cat) { volverACatalogo = false; if (movil) Movil.modoVideo(this, false); volverAFicha(); } else if (!irAInicio()) showHome(); } }, 2500); }
         }
         pantalla();
         refreshButtons();
@@ -2841,9 +2851,23 @@ public class PlayerActivity extends Activity implements Player.Listener {
         grabShot();
         stopPlayback();
         if (cat) { volverACatalogo = false; if (movil) Movil.modoVideo(this, false); volverAFicha(); }
-        else if (external && !movil) finish();
+        else if (external && !movil) { if (!irAInicio()) finish(); }
         else if (ch && fromBrowser) { if (movil) Movil.modoVideo(this, false); reopenBrowser(); }
-        else showHome();
+        else if (!irAInicio()) showHome();
+    }
+
+    /**
+     * Mochi Play: si esto se abrió desde sus pantallas (Inicio, la ficha, un aviso), salir vuelve allá y no a la portada
+     * vieja. Se abre MainActivity a propósito: puede haber quedado cerrada (esta actividad es singleTask).
+     */
+    private boolean irAInicio() {
+        if (!volverAInicio) return false;
+        volverAInicio = false;
+        try {
+            startActivity(new Intent().setClassName(this, "com.mochi.guide.MainActivity").addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        } catch (Exception e) { return false; }
+        finish();
+        return true;
     }
 
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {

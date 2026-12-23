@@ -69,8 +69,8 @@ Cada cambio dice qué cambió, por qué le sirve a Nacho y cómo se comprobó. �
 57. **Lo que ves en privado no se marca en tu biblioteca** ni guarda su número de MyAnimeList (hallazgo del representante).
 58. **Una parte sin empezar no inventa capítulos vistos al unir**: parte 1 en el 5 y parte 2 «pendiente» queda en 5, no en 12.
 59. **Después de marcar solo, lo visto del capítulo se reinicia**: al reabrirlo cerca del final, o tras «Deshacer», no se vuelve a marcar solo.
-60. **La app se llama Mochi Play en todas partes**: cabecera, Ajustes, avisos y respaldos. Importar sigue aceptando los respaldos de Mochi Guide. (Visto en la tele.)
-61. **Todos los textos hablan de «tú»**, como Nacho: 79 cambios de «vos» (Buscá → Busca, tenés → tienes, Acá → Aquí…), solo dentro de los textos.
+60. **La app se llama Mochi Play en las pantallas de Guide**: cabecera, Ajustes, avisos y respaldos. La portada vieja del reproductor y algunos mensajes de la IA todavía dicen «Mochi Player»: se retiran en la etapa 5. Importar sigue aceptando los respaldos de Mochi Guide. (Visto en la tele.)
+61. **Todos los textos hablan de «tú»**, como Nacho: 79 cambios de «vos» (Buscá → Busca, tenés → tienes, Acá → Aquí…), solo dentro de los textos; el representante encontró 4 más en el Recap («Sos de mañana…»), corregidos en el 94.
 62. **«1 estrenos» pasa a «Un estreno»**: el aviso de estrenos ya no dice plural con uno.
 63. **La IA puede decirte qué estás viendo** (`player_viendo`): en qué capítulo vas, cuántos tiene y cuándo sale el siguiente.
 64. **La IA puede decirte qué sale esta semana** de lo que sigues (`player_proximos`, de 1 a 14 días).
@@ -99,3 +99,12 @@ Cada cambio dice qué cambió, por qué le sirve a Nacho y cómo se comprobó. �
 87. **Si la serie no se puede ubicar en AnimeAV1** (falta su número de MyAnimeList), queda el aviso de siempre a la hora de Japón: nunca se pierde un aviso.
 88. La lista de espera se guarda en un solo lugar (`Prefs.esperaAv1`, máximo 60, los más viejos salen primero) y solo la escribe Avisos. DuenosTest sube Store.kt de 24 a 25 escrituras, a propósito.
 89. `AnimeAv1` distingue «la serie está pero el capítulo todavía no» (`Todavia`) de «no se pudo saber». En el reproductor el mensaje es el mismo de antes.
+90. **Arreglo grave (representante): «Seguir viendo» de Inicio usaba otra regla que la portada** y, al terminar un capítulo, mostraba uno viejo a medias o hacía desaparecer la serie. Ahora usa la misma (`FuenteWeb.porSerie`: lo último de cada serie) y recién después filtra: al terminar el 8 aparece el 9 con «Capítulo siguiente» (`Motor.paraSeguir`, 3 pruebas en `SeguirTest`).
+91. **Títulos de «Seguir viendo»** con el nombre normal (`FuenteWeb.titulo`), no con el filtro de la IA, que cambiaba a «Sin título» los que tenían `&`, `?` o palabras largas.
+92. **Atrás vuelve a Mochi Play desde todo lo que abre**: «Seguir viendo», películas, «Reproducir» de la ficha y «Ver ahora» de un aviso llevan `desde_inicio`. Al salir del video (Atrás, fin del video o en la tele) o de la ficha de cine, se abre Inicio a propósito, aunque el reproductor la hubiera cerrado (es `singleTask`). Lo que llega de afuera (Mochi Hija, enlaces) sigue igual que en la 5.7.
+93. **La ficha de cine ya no queda «pegada» a Inicio**: cerrarla por otro camino borra a dónde volver (`CineScreen.hide`). Y busca la película en la cartelera compartida más nueva, no en la que tenía la pantalla al abrirse.
+94. **Recap en «tú» y sin género**: «Eres de mañana / tarde / noche / madrugada».
+95. **La IA avisa si pide doblado y el capítulo no lo trae** también al ubicar por la biblioteca, sin cambiar la preferencia (igual que antes ya hacía con un nombre).
+96. **Una sola regla de «todavía no sale»**: «el capítulo que toca» usa `Marcar.noSale`, la misma de marcar; ya no ofrece el 1 de algo sin estrenar (prueba nueva).
+97. **Si ves dos temporadas a la vez, la IA pregunta cuál** en vez de tomar la más reciente, y las películas en «Viendo» no cuentan como temporada (2 pruebas). Corrige lo que decía el 66.
+98. **La cartelera de Inicio se pone al día también al volver a la app**, no solo al abrirla (Muvix sigue respetando sus 30 minutos).

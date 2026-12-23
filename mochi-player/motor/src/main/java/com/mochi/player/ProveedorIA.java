@@ -232,11 +232,15 @@ public class ProveedorIA extends ContentProvider {
         } catch (Catalog.CatalogException e) {
             throw new IllegalArgumentException(e.getMessage() == null ? "No está en AnimeAV1" : e.getMessage());
         }
+        // El audio, igual que en verAnime: si pide doblado y el capítulo no lo trae, se avisa y no se cambia la preferencia
         String audio = a.optString("audio");
-        if (audio.equals("doblado") || audio.equals("subtitulado")) Preferencias.ponerAudio(c, "av1_audio", audio.equals("doblado") ? Preferencias.DUB : Preferencias.SUB);
+        FuenteWeb fw = FuenteWeb.de(u);
+        boolean faltaDoblado = audio.equals("doblado") && (fw == null || !fw.leer(u).audios.containsKey("DUB"));
+        if (!faltaDoblado && (audio.equals("doblado") || audio.equals("subtitulado")))
+            Preferencias.ponerAudio(c, fw == null ? "av1_audio" : fw.prefAudio(), audio.equals("doblado") ? Preferencias.DUB : Preferencias.SUB);
         String t = donde.getString("titulo") + " · " + donde.getInt("capitulo"), id = PuenteProvider.id("a", u);
         synchronized (PREPARADO) { PREPARADO.put(id, new JSONObject().put("url", u).put("title", t).put("arte", "")); }
-        return new JSONObject().put("abrir", id).put("titulo", t).put("sin_doblaje", false);
+        return new JSONObject().put("abrir", id).put("titulo", t).put("sin_doblaje", faltaDoblado);
     }
 
     /** Activa o quita el aviso de capítulos nuevos de una serie. */

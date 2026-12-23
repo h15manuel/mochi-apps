@@ -154,7 +154,7 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
     }
     // Cartelera y próximos estrenos de Muvix Talca (los mismos del reproductor): primero lo guardado, al instante, y
     // después puesto al día si pasaron 30 min. Sin internet queda lo guardado; si nunca se leyó, la fila no aparece.
-    val cines by androidx.compose.runtime.produceState(emptyList<com.mochi.player.Motor.Pelicula>() to emptyList<com.mochi.player.Motor.Pelicula>()) {
+    val cines by androidx.compose.runtime.produceState(emptyList<com.mochi.player.Motor.Pelicula>() to emptyList<com.mochi.player.Motor.Pelicula>(), vuelta) {
         val io = kotlinx.coroutines.Dispatchers.IO
         value = kotlinx.coroutines.withContext(io) { com.mochi.player.Motor.cartelera(context, false, false) to com.mochi.player.Motor.cartelera(context, true, false) }
         value = kotlinx.coroutines.withContext(io) { com.mochi.player.Motor.cartelera(context, false, true) to com.mochi.player.Motor.cartelera(context, true, false) }
@@ -663,7 +663,7 @@ private fun SeguirCard(r: com.mochi.player.Motor.Reciente, onClick: () -> Unit) 
         if (r.durMs > 0) ProgressLine((r.posMs.toFloat() / r.durMs).coerceIn(0f, 1f), height = 3.dp)
         Text(r.titulo, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         val falta = if (r.durMs > r.posMs) (r.durMs - r.posMs) / 60000 else 0
-        Text(if (falta > 0) "Quedan $falta min" else "Seguir", fontSize = 12.sp, color = Pal.Muted)
+        Text(if (r.siguiente) "Capítulo siguiente" else if (falta > 0) "Quedan $falta min" else "Seguir", fontSize = 12.sp, color = Pal.Muted)
     }
 }
 

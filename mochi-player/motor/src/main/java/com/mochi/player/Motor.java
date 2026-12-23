@@ -16,7 +16,24 @@ public final class Motor {
     /** Algo que quedó a medias en el reproductor, para «Seguir viendo» de Inicio. Solo datos para mostrar. */
     public static final class Reciente {
         public final String id, titulo, imagen; public final long posMs, durMs;
-        Reciente(String id, String titulo, String imagen, long posMs, long durMs) { this.id = id; this.titulo = titulo; this.imagen = imagen; this.posMs = posMs; this.durMs = durMs; }
+        /** El capítulo que sigue al que terminaste (todavía sin empezar). */
+        public final boolean siguiente;
+        Reciente(String id, String titulo, String imagen, long posMs, long durMs, boolean siguiente) { this.id = id; this.titulo = titulo; this.imagen = imagen; this.posMs = posMs; this.durMs = durMs; this.siguiente = siguiente; }
+    }
+
+    /**
+     * La regla de «Seguir viendo», la misma de la portada: lo último de cada serie ({@link FuenteWeb#porSerie}) y recién
+     * después se filtra. Fuera lo terminado («fin») y lo no empezado, salvo el capítulo siguiente que dejó listo el
+     * reproductor al terminar el anterior («sig»). Así, al terminar el 8 aparece el 9, nunca un capítulo viejo.
+     */
+    static java.util.List<org.json.JSONObject> paraSeguir(java.util.List<org.json.JSONObject> recientes) {
+        java.util.List<org.json.JSONObject> out = new java.util.ArrayList<>();
+        for (org.json.JSONObject x : FuenteWeb.porSerie(recientes)) {
+            if (x.optString("u").isEmpty() || x.optBoolean("fin")) continue;
+            if (x.optLong("p") <= 0 && !x.optBoolean("sig")) continue;
+            out.add(x);
+        }
+        return out;
     }
 
     /**
@@ -27,15 +44,14 @@ public final class Motor {
         java.util.List<Reciente> out = new java.util.ArrayList<>();
         try {
             org.json.JSONArray a = new org.json.JSONArray(c.getSharedPreferences("p", 0).getString("recents", "[]"));
-            java.util.Set<String> series = new java.util.HashSet<>();
-            for (int i = 0; i < a.length() && out.size() < max; i++) {
-                org.json.JSONObject x = a.optJSONObject(i);
-                if (x == null) continue;
-                String u = x.optString("u");
-                long p = x.optLong("p"), d = x.optLong("d");
-                if (u.isEmpty() || x.optBoolean("fin") || p <= 0 || !series.add(FuenteWeb.serieDe(u))) continue;   // terminado o sin empezar
-                String im = x.optString("im");
-                out.add(new Reciente(PuenteProvider.id("r", u), PuenteProvider.tituloSeguro(x.optString("t", "")), im.startsWith("https://") ? im : null, p, d));
+            java.util.List<org.json.JSONObject> todos = new java.util.ArrayList<>();
+            for (int i = 0; i < a.length(); i++) { org.json.JSONObject x = a.optJSONObject(i); if (x != null) todos.add(x); }
+            for (org.json.JSONObject x : paraSeguir(todos)) {
+                if (out.size() >= max) break;
+                String u = x.optString("u"), im = x.optString("im");
+                long p = x.optLong("p");
+                out.add(new Reciente(PuenteProvider.id("r", u), FuenteWeb.titulo(u, x.optString("t", "")), im.startsWith("https://") ? im : null,
+                        p, x.optLong("d"), p <= 0 && x.optBoolean("sig")));
             }
         } catch (Exception ignored) { }
         return out;
@@ -44,7 +60,7 @@ public final class Motor {
     /** Abre un «Seguir viendo» donde quedó, con el reproductor de siempre (el mismo camino que usa la IA, por id). */
     public static void abrirReciente(Context c, String id) {
         if (id == null || !id.matches("r[0-9a-f]{16}")) return;
-        c.startActivity(new Intent(c, PlayerActivity.class).putExtra("puente_id", id));
+        c.startActivity(new Intent(c, PlayerActivity.class).putExtra("puente_id", id).putExtra(PlayerActivity.DESDE_INICIO, true));
     }
 
     /** Respuesta de {@link #reproducirAnime}, siempre en el hilo principal. */
@@ -62,7 +78,7 @@ public final class Motor {
             try {
                 String u = AnimeAv1.enlacePorMal(mal, numero, () -> { });
                 h.post(() -> {
-                    app.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u)).setClass(app, PlayerActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    app.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u)).setClass(app, PlayerActivity.class).putExtra(PlayerActivity.DESDE_INICIO, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                     r.listo(true, null);
                 });
             } catch (Catalog.CatalogException e) {
@@ -100,7 +116,7 @@ public final class Motor {
 
     /** Abre la ficha de esa película (horarios y salas) en el reproductor. Atrás vuelve a donde estabas. */
     public static void abrirPelicula(Context c, String clave) {
-        c.startActivity(new Intent(c, PlayerActivity.class).putExtra("cine_clave", clave));
+        c.startActivity(new Intent(c, PlayerActivity.class).putExtra("cine_clave", clave).putExtra(PlayerActivity.DESDE_INICIO, true));
     }
 
     /** Ese capítulo todavía no llega a AnimeAV1 (la serie sí está). */
@@ -121,6 +137,6 @@ public final class Motor {
 
     /** Abre ese capítulo en el reproductor (el enlace viene de {@link #enAnimeAv1}): para «Ver ahora» de un aviso. */
     public static Intent verAhora(Context c, String enlace) {
-        return new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(enlace)).setClass(c, PlayerActivity.class);
+        return new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(enlace)).setClass(c, PlayerActivity.class).putExtra(PlayerActivity.DESDE_INICIO, true);
     }
 }

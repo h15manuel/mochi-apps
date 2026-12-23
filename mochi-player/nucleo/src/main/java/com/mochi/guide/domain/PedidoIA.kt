@@ -42,9 +42,9 @@ object PedidoIA {
     fun produccion(deLaSerie: List<Production>, temporada: Int?): Production? {
         val temporadas = deLaSerie.filter { it.kind == Kind.SEASON }.sortedBy { it.sortOrder }
         if (temporada != null) return temporadas.getOrNull(temporada - 1)
-        val viendo = deLaSerie.filter { it.tracking?.status == Status.WATCHING || it.tracking?.status == Status.REWATCHING }
-        if (viendo.size == 1) return viendo[0]
-        if (viendo.size > 1) return viendo.maxBy { it.tracking!!.updatedAt }
+        // La temporada que estás viendo; si ves dos a la vez, no se adivina: se pregunta (null)
+        val viendo = temporadas.filter { it.tracking?.status == Status.WATCHING || it.tracking?.status == Status.REWATCHING }
+        if (viendo.isNotEmpty()) return viendo.singleOrNull()
         return temporadas.singleOrNull()
     }
 }

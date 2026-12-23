@@ -134,9 +134,9 @@ object Recap {
     /** «Sos de noche», etc. */
     fun hourLabel(hour: Int?): String = when (hour) {
         null -> "Sin horario favorito todavía"
-        in 5..11 -> "Sos de mañana ☀️"
-        in 12..18 -> "Sos de tarde 🍙"
-        in 19..23 -> "Sos de noche 🌙"
-        else -> "Sos trasnochador 🦉"
+        in 5..11 -> "Eres de mañana ☀️"
+        in 12..18 -> "Eres de tarde 🍙"
+        in 19..23 -> "Eres de noche 🌙"
+        else -> "Eres de madrugada 🦉"
     }
 }
