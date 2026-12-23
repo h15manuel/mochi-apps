@@ -53,6 +53,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -188,10 +190,8 @@ private fun Acceso(titulo: String, numero: String?, unidad: String?, modifier: M
             Column(Modifier.fillMaxHeight().padding(start = 16.dp, top = 14.dp, end = 12.dp, bottom = 10.dp)) {
                 TextoJusto(titulo, MaterialTheme.typography.labelLarge.copy(color = Pal.Text), Letra.Texto)
                 Box(Modifier.weight(1f))
-                if (numero != null) Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(numero, style = MaterialTheme.typography.headlineMedium, color = Pal.Muted, maxLines = 1, modifier = Modifier.alignByBaseline())
-                    if (unidad != null) Text(unidad, color = Pal.Muted, fontSize = Letra.Minimo, maxLines = 1, modifier = Modifier.alignByBaseline())
-                }
+                if (numero != null) Text(numero, style = MaterialTheme.typography.headlineMedium, color = Pal.Muted, maxLines = 1,
+                    modifier = Modifier.semantics { if (unidad != null) contentDescription = "$numero $unidad" })
             }
         }
     }
