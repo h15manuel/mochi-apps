@@ -418,7 +418,7 @@ private fun BackupBlock() {
                 report = com.mochi.guide.data.Importar.mensajeInicio(com.mochi.guide.data.Importar.empezar(context, bytes))
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                report = "No pude leer ese archivo Tiene que ser un respaldo de Mochi Play o Mochi Guide (ZIP o JSON) o una planilla CSV."
+                report = "No pude leer ese archivo. Tiene que ser un respaldo de Mochi Play o Mochi Guide (ZIP o JSON) o una planilla CSV."
             } finally { busy = null }
         }
     }

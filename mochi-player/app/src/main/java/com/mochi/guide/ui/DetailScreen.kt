@@ -989,12 +989,12 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
             when {
                 loading -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Text("Buscando los episodios… ⏳ un toquecito", color = Pal.Muted, fontSize = Letra.Detalle)
+                    Text("Buscando los episodios…", color = Pal.Muted, fontSize = Letra.Detalle)
                 }
                 error != null -> Text("$error.", color = Pal.Peligro, fontSize = Letra.Detalle)
                 list.isNullOrEmpty() -> Text(
                     // Texto simple, sin nombres de fuentes ni claves.
-                    "Todavía no hay episodios publicados de esta temporada Apenas salgan, aparecen aquí.",
+                    "Todavía no hay episodios publicados de esta temporada. Apenas salgan, aparecen aquí.",
                     color = Pal.Muted, fontSize = Letra.Detalle, lineHeight = 17.sp,
                 )
                 else -> {
@@ -1080,7 +1080,7 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
         // La última búsqueda quedó a medias (falló la conexión con alguna fuente): se avisa y se puede reintentar.
         if (wantsEpisodes && g.sync.episodiosConFallo[p.id] == true && !refreshing && !loading) {
             Text(
-                "Algunas fuentes no respondieron Se mantuvo lo que ya tenías guardado. Puedes reintentar con «Recargar episodios».",
+                "Algunas fuentes no respondieron. Se mantuvo lo que ya tenías guardado. Puedes reintentar con «Recargar episodios».",
                 color = Pal.Muted, fontSize = Letra.Minimo, lineHeight = 15.sp,
             )
         }
@@ -1355,7 +1355,7 @@ private fun OpinionDialog(title: String, t: Tracking, onDismiss: () -> Unit, onS
     var fav by remember { mutableStateOf(t.favorite) }
     var notes by remember { mutableStateOf(t.notes) }
     Hoja(
-        onDismissRequest = onDismiss,
+        escribe = true, onDismissRequest = onDismiss,
         title = { Text("¿Qué te pareció?", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -1378,7 +1378,7 @@ private fun OpinionDialog(title: String, t: Tracking, onDismiss: () -> Unit, onS
                     modifier = Modifier.deslizadorConControl((score ?: 0).toFloat(), 0f..10f, { v -> score = v.toInt().takeIf { it > 0 } }, pasoFijo = 1f),
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(" Favorito", Modifier.weight(1f), fontSize = Letra.Texto)
+                    Text("Favorito", Modifier.weight(1f), fontSize = Letra.Texto)
                     MochiSwitch(fav) { fav = it }
                 }
                 androidx.compose.material3.OutlinedTextField(

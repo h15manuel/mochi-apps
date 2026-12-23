@@ -56,10 +56,17 @@ fun AvisoCorto(modifier: Modifier = Modifier) {
         ciclo?.addObserver(o)
         onDispose { ciclo?.removeObserver(o); Avisador.aLaVista = false }
     }
-    val t = Avisador.texto
     LaunchedEffect(Avisador.numero) {
+        val t = Avisador.texto
         if (t != null) { kotlinx.coroutines.delay((2200L + t.length * 35L).coerceAtMost(6000L)); Avisador.texto = null }
     }
+    AvisoVisible(modifier)
+}
+
+/** El aviso dibujado: en la pantalla y también dentro de una hoja abierta, que es otra ventana. */
+@Composable
+internal fun AvisoVisible(modifier: Modifier = Modifier) {
+    val t = Avisador.texto
     var ultimo by remember { mutableStateOf("") }
     if (t != null) ultimo = t
     val m = LocalMotion.current

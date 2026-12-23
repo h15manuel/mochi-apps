@@ -310,7 +310,7 @@ private fun WeekTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia) -
                     items(pelisDelDia, key = { it.clave }) { m -> PeliculaCard(m) { com.mochi.player.Motor.abrirPelicula(ctx, m.clave) } }
                 }
             }
-            state.loading && state.data == null -> item { Loading("Buscando qué sale esta semana… ⏳") }
+            state.loading && state.data == null -> item { Loading("Buscando qué sale esta semana…") }
             state.error != null && state.data == null -> item {
                 EmptyNote("Uy, no pude cargar el calendario", "Puede ser la conexión. Prueba de nuevo en un ratito.", action = { PrimaryButton("Reintentar", AppIcons.Refresh, retry) })
             }
@@ -442,7 +442,7 @@ private fun SeasonsTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia
             )
         }
         when {
-            state.loading && state.data == null -> item { Loading("Buscando el anime de ${Franchising.seasonLabel(season, year)}… ⏳") }
+            state.loading && state.data == null -> item { Loading("Buscando el anime de ${Franchising.seasonLabel(season, year)}…") }
             state.error != null && state.data == null -> item {
                 EmptyNote("Uy, no pude cargar el calendario", "Puede ser la conexión. Prueba de nuevo en un ratito.", action = { PrimaryButton("Reintentar", AppIcons.Refresh, retry) })
             }
@@ -545,7 +545,7 @@ private fun UpcomingTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedi
             }
             else -> {
                 if (ending.isNotEmpty()) {
-                    item { SectionTitle("Terminan pronto ⏳") }
+                    item { SectionTitle("Terminan pronto") }
                     item { Text("Les quedan uno o dos episodios. Después, ¡a esperar la próxima temporada!", color = Pal.Muted, fontSize = Letra.Detalle) }
                     items(ending.chunked(cols), key = { "end-${it.first().id}" }) { fila -> FilaDe(cols, fila) { m ->
                         val end = Calendario.estimatedEnd(m)?.let { Instant.ofEpochSecond(it).atZone(CHILE).toLocalDate() }

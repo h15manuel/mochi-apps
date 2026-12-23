@@ -41,10 +41,16 @@ class DisenoTest {
 
     @Test fun losEmojisSoloEnFrasesConCarino() {
         val f = ui.filter { it.name != "RecapScreen.kt" }.flatMap { a ->
-            a.readLines().withIndex().filter { (_, t) -> !t.trim().let { it.startsWith("*") || it.startsWith("//") || it.startsWith("/*") } && t.codePoints().anyMatch { it in 0x1F000..0x1FAFF || it == 0x2728 || it == 0x2B50 } }
+            a.readLines().withIndex().filter { (_, t) -> !t.trim().let { it.startsWith("*") || it.startsWith("//") || it.startsWith("/*") } && t.codePoints().anyMatch { it in 0x1F000..0x1FAFF || it == 0x2728 || it == 0x2B50 || it in 0x23E9..0x23FF } }
                 .map { (i, t) -> "${a.name}:${i + 1} ${t.trim().take(110)}" }
         }
         assertTrue("Usa un ícono de AppIcons:\n" + f.joinToString("\n"), f.isEmpty())
+    }
+
+    @Test fun ningunTextoEmpiezaConUnEspacioSobrante() {
+        // Al quitar un emoji del comienzo queda « Favorito»: se nota corrido.
+        val f = faltas(ui, emptyMap(), Regex("""Text\((if \([^"]*\) )?" \S"""))
+        assertTrue(f.joinToString("\n"), f.isEmpty())
     }
 
     @Test fun elReproductorUsaLosMismosColores() {

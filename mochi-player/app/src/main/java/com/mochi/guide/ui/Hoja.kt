@@ -49,11 +49,11 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
@@ -70,6 +70,8 @@ internal val LocalPrincipal = compositionLocalOf { false }
 @Composable
 fun Hoja(
     onDismissRequest: () -> Unit,
+    /** Hay algo que escribir: ni tocar afuera ni arrastrar la cierran (se perdería). Se sale con Cancelar o con Atrás. */
+    escribe: Boolean = false,
     title: @Composable () -> Unit,
     text: @Composable () -> Unit,
     confirmButton: @Composable () -> Unit = {},
@@ -96,10 +98,12 @@ fun Hoja(
         Box(
             Modifier.fillMaxSize()
                 // Tocar afuera cierra. No es una parada del control ni del lector de pantalla: para eso está Atrás.
-                .clickable(interactionSource = afuera, indication = null, enabled = !tele) { cerrar() }
+                .clickable(interactionSource = afuera, indication = null, enabled = !tele && !escribe) { cerrar() }
                 .statusBarsPadding().imePadding(),
             contentAlignment = if (centrada) Alignment.Center else Alignment.BottomCenter,
         ) {
+            // Un aviso con la hoja abierta tiene que verse por encima de ella.
+            AvisoVisible(Modifier.align(Alignment.TopCenter).zIndex(1f))
             val forma = if (centrada) Forma.Tarjeta else RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
             Column(
                 Modifier
@@ -110,10 +114,9 @@ fun Hoja(
                     .clip(forma).background(Pal.HojaFondo)
                     // Lo de adentro no cierra la hoja al tocarlo.
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = !tele) {}
-                    .semantics { paneTitle = "Opciones" }
                     .then(
                         if (centrada) Modifier else Modifier.draggable(
-                            arrastre, Orientation.Vertical,
+                            arrastre, Orientation.Vertical, enabled = !escribe,
                             onDragStopped = { v ->
                                 if (v > 1200f || bajada > alto * 0.3f) cerrar()
                                 bajada = 0f
@@ -123,7 +126,7 @@ fun Hoja(
                     .focusRequester(foco).focusGroup()
                     .padding(start = 20.dp, end = 20.dp, top = if (centrada) 24.dp else 10.dp, bottom = 20.dp),
             ) {
-                if (!centrada) Box(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 16.dp).size(width = 36.dp, height = 4.dp).clip(Forma.Completa).background(Pal.Alta).clearAndSetSemantics {})
+                if (!centrada && !escribe) Box(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 16.dp).size(width = 36.dp, height = 4.dp).clip(Forma.Completa).background(Pal.Alta).clearAndSetSemantics {})
                 CompositionLocalProvider(LocalContentColor provides Pal.Text, LocalTextStyle provides MaterialTheme.typography.titleLarge, content = title)
                 CompositionLocalProvider(LocalContentColor provides Pal.Text, LocalTextStyle provides MaterialTheme.typography.bodyLarge) {
                     Box(Modifier.weight(1f, fill = false).padding(top = 14.dp)) { text() }

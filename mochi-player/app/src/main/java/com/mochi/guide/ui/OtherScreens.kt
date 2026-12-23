@@ -181,7 +181,7 @@ private val ORDENES = listOf("Recientes" to AppIcons.Reloj, "Mi nota" to AppIcon
 @Composable
 private fun Acceso(titulo: String, numero: String?, modifier: Modifier, onClick: () -> Unit, muestra: @Composable (Int, Modifier) -> Unit) {
     GlassCard(modifier, onClick = onClick) {
-        Box(Modifier.fillMaxWidth().height(96.dp)) {
+        Box(Modifier.fillMaxWidth().height(104.dp)) {
             listOf(Triple(1, (-26).dp, -8f), Triple(0, 10.dp, 7f)).forEach { (i, x, giro) ->
                 muestra(i, Modifier.align(Alignment.BottomEnd).offset(x = x, y = 16.dp).size(width = 46.dp, height = 60.dp).graphicsLayer { rotationZ = giro }.clip(Forma.Chica))
             }
@@ -226,8 +226,8 @@ private fun LibraryCard(p: Production, onOpen: (Long) -> Unit) {
                 if (anchoTele() && f.logoPath != null) Box(Modifier.weight(1f, fill = false).padding(vertical = 2.dp)) { TitleLogo(f, maxHeight = 48.dp, fontSize = 14, maxLines = 1) }
                 else Text(f.title, fontWeight = FontWeight.Bold, fontSize = Letra.Texto, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 p.tracking?.let { t ->
-                    if (t.favorite) Icon(AppIcons.EstrellaLlena, contentDescription = "Favorito", tint = acento(), modifier = Modifier.padding(start = 6.dp).size(13.dp))
-                    t.score?.let { Text("$it", color = acento(), fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 6.dp)) }
+                    if (t.favorite) Icon(AppIcons.Corazon, contentDescription = "Favorito", tint = acento(), modifier = Modifier.padding(start = 6.dp).size(13.dp))
+                    t.score?.let { Text("★ $it", color = acento(), fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 6.dp)) }
                 }
             }
             Text(p.title, color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis)

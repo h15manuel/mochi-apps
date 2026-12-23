@@ -272,7 +272,7 @@ private fun BotonFuente() {
     var orden by remember { mutableStateOf(if (conocido) "" else servidor) }
     fun elegir(v: String): Boolean = Titulos.ponerServidor(context, v).also { if (it) servidor = v }
     Hoja(
-        onDismissRequest = { abierto = false },
+        escribe = varios, onDismissRequest = { abierto = false },
         title = { Text("Fuente para ver", fontWeight = FontWeight.Bold) },
         text = {
             LazyColumn(Modifier.heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

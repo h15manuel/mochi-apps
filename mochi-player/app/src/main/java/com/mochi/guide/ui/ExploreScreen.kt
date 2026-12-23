@@ -522,6 +522,7 @@ internal fun CanalFila(ch: com.mochi.player.Motor.Canal, onClick: () -> Unit) {
                 Text(ch.nombre, style = androidx.compose.material3.MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(listOf(ch.grupo, ch.lista).filter { it.isNotBlank() }.joinToString(" · "), color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            if (ch.favorito) Icon(AppIcons.EstrellaLlena, contentDescription = "Favorito", tint = acento(), modifier = Modifier.padding(end = 12.dp).size(16.dp))
             Icon(AppIcons.Play, contentDescription = null, tint = Pal.Muted)
         }
     }

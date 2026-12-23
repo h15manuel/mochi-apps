@@ -187,7 +187,7 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
             item(key = "aviso-${av.clave}") {
                 GlassCard(Modifier.padding(horizontal = margen).fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(if (av.enlace.isNotEmpty()) " ¡Ya puedes ver el ep. ${av.episodio} de ${av.titulo}!" else " ¡Salió el ep. ${av.episodio} de ${av.titulo}!",
+                        Text(if (av.enlace.isNotEmpty()) "¡Ya puedes ver el ep. ${av.episodio} de ${av.titulo}!" else "¡Salió el ep. ${av.episodio} de ${av.titulo}!",
                             style = MaterialTheme.typography.titleMedium)
                         Text(av.detalle, color = Pal.Muted, fontSize = Letra.Detalle)
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -525,7 +525,7 @@ private fun HeroPage(
                 }
         }
         // Sombra suave solo arriba (barra de estado y saludo); abajo no hay franja: el texto se adapta a la imagen.
-        Box(Modifier.fillMaxWidth().height(200.dp).background(Brush.verticalGradient(0f to Pal.Velo, 0.5f to Pal.SobreImagen, 1f to Color.Transparent)))
+        Box(Modifier.fillMaxWidth().height(if (wide) 300.dp else 220.dp).background(Brush.verticalGradient(0f to Pal.Velo, 0.6f to Pal.SobreImagen, 1f to Color.Transparent)))
         Column(
             Modifier
                 .align(Alignment.BottomStart)

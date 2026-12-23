@@ -357,8 +357,8 @@ private fun PeriodChips(labels: List<String>, selected: Int, onSelect: (Int) -> 
                         onClick = { onSelect(i) }, shape = Forma.Completa,
                         // Tele: pasar por un período ya lo elige (sin OK).
                         modifier = Modifier.elegirAlEnfocar(i == selected) { onSelect(i) },
-                        color = if (i == selected) Color.White else Pal.Cristal,
-                        contentColor = if (i == selected) Pal.Bg else Color.White,
+                        color = if (i == selected) Pal.Velo else Pal.Cristal,
+                        contentColor = Color.White,
                     ) { Text(n, Modifier.padding(horizontal = 14.dp, vertical = 8.dp), fontSize = Letra.Texto, fontWeight = FontWeight.SemiBold) }
                 }
             }

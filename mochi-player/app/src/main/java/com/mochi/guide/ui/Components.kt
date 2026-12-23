@@ -247,7 +247,7 @@ fun Modifier.volverAlElegido(elegido: androidx.compose.ui.focus.FocusRequester):
     }
 }
 
-/** Filtro o pestaña: gris; lo elegido, claro con letra oscura. [alEnfocar]: en la tele se elige con solo pasar el foco. */
+/** Filtro o pestaña: gris oscuro; lo elegido, gris claro. [alEnfocar]: en la tele se elige con solo pasar el foco. */
 @Composable
 fun Pill(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, count: Int? = null, icono: ImageVector? = null, abre: Boolean = false, alEnfocar: Boolean = false) {
     val fondo by androidx.compose.animation.animateColorAsState(if (selected) elegidoFondo() else Pal.CardStrong, androidx.compose.animation.core.tween(LocalMotion.current.ms(180)), label = "filtro")
@@ -742,10 +742,10 @@ fun FondoPanoramico(anilistId: Int?, modifier: Modifier = Modifier) {
     )
 }
 
-/** Lo elegido (filtros, pestañas, días): claro con letra oscura, igual en toda la app. */
-fun elegidoFondo(): Color = Pal.Text
+/** Lo elegido (filtros, pestañas, días): gris claro con letra blanca, igual en toda la app. */
+fun elegidoFondo(): Color = Pal.Elegido
 
-fun elegidoTexto(): Color = Pal.Bg
+fun elegidoTexto(): Color = Color.White
 
 /** Color de los detalles (fechas, enlaces, puntitos): rosa sakura (antes, lila en el teléfono). */
 @Composable

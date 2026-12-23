@@ -63,14 +63,14 @@ final class Ui {
 
     // ---------------------------------------------------------------- tipografía (sp)
 
-    static final float DISPLAY = 36, HEADLINE = 26, TITLE_L = 20, TITLE = 16, BODY = 14, LABEL = 13, CAPTION = 11;
+    static final float DISPLAY = 36, HEADLINE = 26, TITLE_L = 20, TITLE = 16, BODY = 14, LABEL = 13, CAPTION = 12;
     /** Celular: título de pantalla y título de fila (los de Mochy Music); en la tele son HEADLINE y TITLE. */
     static final float PAGINA_MOVIL = 30, FILA_MOVIL = 21;
 
     /** Título de una pantalla (Buscar, canales): una línea. */
     static void pagina(TextView t, boolean movil) {
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, movil ? PAGINA_MOVIL : HEADLINE);
-        t.setTypeface(medium); t.setIncludeFontPadding(false); t.setLetterSpacing(-0.04f);
+        t.setTypeface(medium); t.setIncludeFontPadding(false); t.setLetterSpacing(-0.03f);
         t.setSingleLine(true); t.setEllipsize(android.text.TextUtils.TruncateAt.END);
     }
 
@@ -136,14 +136,14 @@ final class Ui {
         density = c.getResources().getDisplayMetrics().density;
         if (ready) return;
         ready = true;
-        regular = inter(c, 400, Typeface.DEFAULT);
-        medium = inter(c, 600, Typeface.DEFAULT_BOLD);
+        regular = redonda(c, 500, Typeface.DEFAULT);
+        medium = redonda(c, 700, Typeface.DEFAULT_BOLD);
     }
 
-    /** Inter, la misma letra que las pantallas de la app (assets/fuentes). Si el aparato no la abre, la del sistema. */
-    private static Typeface inter(Context c, int peso, Typeface si) {
+    /** Quicksand, la misma letra que las pantallas de la app (assets/fuentes). Si el aparato no la abre, la del sistema. */
+    private static Typeface redonda(Context c, int peso, Typeface si) {
         try {
-            Typeface t = new Typeface.Builder(c.getAssets(), "fuentes/Inter.ttf").setFontVariationSettings("'wght' " + peso).setWeight(peso).build();
+            Typeface t = new Typeface.Builder(c.getAssets(), "fuentes/Quicksand.ttf").setFontVariationSettings("'wght' " + peso).setWeight(peso).build();
             return t == null ? si : t;
         } catch (RuntimeException e) { return si; }
     }

@@ -489,7 +489,7 @@ private fun PedirNombre(titulo: String, inicial: String, ejemplo: String, onCerr
     var texto by remember { mutableStateOf(inicial) }
     var error by remember { mutableStateOf<String?>(null) }
     Hoja(
-        onDismissRequest = onCerrar,
+        escribe = true, onDismissRequest = onCerrar,
         title = { Text(titulo, fontWeight = FontWeight.Bold) },
         text = { Campo(texto, ejemplo, error) { texto = it.take(60); error = null } },
         confirmButton = { BotonTexto(onClick = { val e = if (texto.isBlank()) "Escribe un nombre" else onListo(texto.trim()); if (e == null) onCerrar() else error = e }) { Text("Guardar") } },
@@ -513,7 +513,7 @@ private fun AgregarLista(onCerrar: () -> Unit, onLista: (String) -> Unit) {
     var bajandoLista by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     Hoja(
-        onDismissRequest = { if (!bajandoLista) onCerrar() },
+        escribe = true, onDismissRequest = { if (!bajandoLista) onCerrar() },
         title = { Text("Añadir lista", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

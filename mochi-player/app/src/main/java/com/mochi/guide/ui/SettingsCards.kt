@@ -179,10 +179,10 @@ internal fun PillChoice(options: List<String>, selected: Int, onSelect: (Int) ->
         options.forEachIndexed { i, o ->
             val on = i == selected
             Box(
-                Modifier.weight(1f).clip(CircleShape).background(if (on) Pal.Text else Color.Transparent)
+                Modifier.weight(1f).clip(CircleShape).background(if (on) elegidoFondo() else Color.Transparent)
                     .clickFoco(CircleShape) { onSelect(i) }.padding(vertical = 9.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(o, color = if (on) Pal.Bg else Pal.Text, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto) }
+            ) { Text(o, color = if (on) elegidoTexto() else Pal.Text, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto) }
         }
     }
 }
@@ -314,7 +314,7 @@ internal fun PersonalizacionPage() {
     if (editingName) {
         var text by remember { mutableStateOf(prefs.userName) }
         Hoja(
-            onDismissRequest = { editingName = false },
+            escribe = true, onDismissRequest = { editingName = false },
             title = { Text("¿Cómo te llamo?", fontWeight = FontWeight.Bold) },
             text = {
                 androidx.compose.material3.OutlinedTextField(
@@ -474,12 +474,12 @@ internal fun AvisosPage() {
         PreviewCard(
             "Episodios nuevos", if (prefs.notifyEpisodes) "Activado" else "Apagado",
             checked = prefs.notifyEpisodes, onCheck = prefs::updateNotifyEpisodes, dim = !prefs.notifyEpisodes,
-        ) { MiniAviso(" ¡Salió el ep. 10!", "La Boticaria", prefs.notifyEpisodes) }
+        ) { MiniAviso("¡Salió el ep. 10!", "La Boticaria", prefs.notifyEpisodes) }
         Hint("Cuando sale un capítulo de algo que tienes en «Viendo»")
         PreviewCard(
             "Estrenos de la semana", if (prefs.notifyPremieres) "Activado" else "Apagado",
             checked = prefs.notifyPremieres, onCheck = prefs::updateNotifyPremieres, dim = !prefs.notifyPremieres,
-        ) { MiniAviso(" Estrenos", "5 animes nuevos", prefs.notifyPremieres) }
+        ) { MiniAviso("Estrenos", "5 animes nuevos", prefs.notifyPremieres) }
         Hint("Una vez por semana, los animes nuevos que empiezan esos días")
         Hairline()
         val canNotify = com.mochi.guide.notif.Avisos.canNotify(context)
@@ -639,7 +639,7 @@ internal fun NubeCard() {
     Hint(
         if (on) "Se actualiza sola una vez al día y un minuto después de que sales de la app (solo si cambió algo). Nunca lleva tus claves."
         else if (anchoTele()) "Actívala y elige dónde guardarla en Drive. Si este aparato no tiene selector de archivos, actívala desde el teléfono. Nunca lleva tus claves."
-        else "Actívala y elige dónde guardarla: en el selector toca → Drive y una carpeta. Nunca lleva tus claves.",
+        else "Actívala y elige dónde guardarla: en el selector abre el menú (las tres rayas), elige Drive y una carpeta. Nunca lleva tus claves.",
     )
     if (on) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -57,6 +57,8 @@ object Pal {
     val CardStrong = Color(0xFF1F1F23)
     /** Lo que va encima de una tarjeta. */
     val Alta = Color(0xFF2C2C31)
+    /** Lo elegido (filtros, días, pestañas). El blanco lleno es solo del botón principal y del foco. */
+    val Elegido = Color(0xFF4A4A52)
     /** Hojas que suben desde abajo. */
     val HojaFondo = Color(0xFF111113)
     /** Línea fina: solo donde un borde hace falta (una imagen oscura sobre negro). */
@@ -101,10 +103,10 @@ object Letra {
     val Titulo = 17.sp
     val Texto = 15.sp
     val Detalle: TextUnit @Composable @ReadOnlyComposable get() = if (LocalConfiguration.current.screenWidthDp >= 840) 14.sp else 13.sp
-    val Minimo: TextUnit @Composable @ReadOnlyComposable get() = if (LocalConfiguration.current.screenWidthDp >= 840) 14.sp else 11.sp
+    val Minimo: TextUnit @Composable @ReadOnlyComposable get() = if (LocalConfiguration.current.screenWidthDp >= 840) 14.sp else 12.sp
 }
 
-/** El estilo del lugar con lo que se le cambie: conserva Inter (un `TextStyle` suelto vuelve a la letra del sistema). */
+/** El estilo del lugar con lo que se le cambie: conserva la letra de la app (un `TextStyle` suelto vuelve a la letra del sistema). */
 @Composable
 fun letra(
     color: Color = Color.Unspecified, fontSize: TextUnit = TextUnit.Unspecified, fontWeight: FontWeight? = null, shadow: androidx.compose.ui.graphics.Shadow? = null,
@@ -113,14 +115,15 @@ fun letra(
     TextStyle(color = color, fontSize = fontSize, fontWeight = fontWeight, shadow = shadow, lineHeight = lineHeight, letterSpacing = letterSpacing, textAlign = textAlign),
 )
 
-/** Inter (OFL, assets/fuentes): un solo archivo variable, el mismo que usa el reproductor. */
+/** Quicksand (OFL, assets/fuentes): la letra redondeada de su Mochy Music, en un solo archivo variable que también usa el
+ * reproductor. Lo que no trae (cirílico, japonés) lo pone la letra del sistema. */
 @Composable
-private fun inter(): FontFamily {
+private fun redonda(): FontFamily {
     val assets = LocalContext.current.applicationContext.assets
     return remember(assets) {
         FontFamily(listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold, FontWeight.ExtraBold).map { w ->
-            // Más de 700 se ve tosco con letras juntas: ExtraBold usa 740.
-            Font("fuentes/Inter.ttf", assets, w, variationSettings = FontVariation.Settings(FontVariation.weight(minOf(w.weight, 740))))
+            // La normal parte en 500: más fina no se lee desde lejos. La fuente llega a 700.
+            Font("fuentes/Quicksand.ttf", assets, w, variationSettings = FontVariation.Settings(FontVariation.weight((w.weight + (700 - w.weight) / 3).coerceIn(500, 700))))
         })
     }
 }
@@ -129,17 +132,17 @@ val LocalGraph = staticCompositionLocalOf<AppGraph> { error("Falta AppGraph") }
 
 @Composable
 fun AppTheme(content: @Composable () -> Unit) {
-    val familia = inter()
+    val familia = redonda()
     // Material separa las letras (+0,5 en el texto común): eso es lo que más hacía ver antigua la app.
     fun estilo(tam: Int, alto: Int, peso: FontWeight, junta: Float) =
         TextStyle(fontFamily = familia, fontSize = tam.sp, lineHeight = alto.sp, fontWeight = peso, letterSpacing = junta.em)
-    val pantalla = estilo(32, 37, FontWeight.Bold, -0.04f)
-    val seccion = estilo(20, 25, FontWeight.Bold, -0.03f)
-    val titulo = estilo(17, 22, FontWeight.SemiBold, -0.022f)
+    val pantalla = estilo(32, 38, FontWeight.Bold, -0.03f)
+    val seccion = estilo(20, 25, FontWeight.Bold, -0.015f)
+    val titulo = estilo(17, 22, FontWeight.SemiBold, 0f)
     // El alto de línea va en proporción: así también queda bien en los textos que piden otro tamaño.
-    val texto = estilo(15, 21, FontWeight.Normal, -0.012f).copy(lineHeight = 1.4.em)
-    val detalle = estilo(13, 18, FontWeight.Normal, -0.005f)
-    val minimo = estilo(11, 15, FontWeight.Medium, 0f)
+    val texto = estilo(15, 21, FontWeight.Normal, 0f).copy(lineHeight = 1.4.em)
+    val detalle = estilo(13, 18, FontWeight.Normal, 0f)
+    val minimo = estilo(12, 16, FontWeight.Medium, 0f)
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = Pal.Vidrio,
@@ -184,13 +187,13 @@ fun AnimeBackground(
     reduceMotion: Boolean,
     /** Duración del cambio de color (el tono dinámico usa uno lento, como un fundido). */
     transicionMs: Int = 700,
-    alto: Float = 0.6f,
+    alto: Float = 0.45f,
     /** Qué pantalla es: al cambiar, el color vuelve. */
     pantalla: String = "",
     content: @Composable BoxScope.() -> Unit,
 ) {
     val c by animateColorAsState(tint, tween(if (reduceMotion) 0 else transicionMs), label = "tint")
-    val k by animateFloatAsState(if (intensity <= 0f) 0f else (0.3f + 1.1f * intensity).coerceAtMost(1f), tween(if (reduceMotion) 0 else 400), label = "intensity")
+    val k by animateFloatAsState(if (intensity <= 0f) 0f else (0.25f + 1.07f * intensity).coerceAtMost(1f), tween(if (reduceMotion) 0 else 400), label = "intensity")
     val hasta by animateFloatAsState(alto, tween(if (reduceMotion) 0 else 500), label = "alto")
     var bajado by remember(pantalla) { mutableFloatStateOf(0f) }
     val sigue = remember(pantalla) {

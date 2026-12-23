@@ -40,18 +40,12 @@ fun FranchiseDialog(
     var confirmDelete by remember { mutableStateOf(false) }
 
     if (confirmDelete && onDelete != null) {
-        Hoja(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("¿Borrar «${existing?.title}»?") },
-            text = { Text("Se borran la ficha, todas sus producciones y tu progreso en ellas. No se puede deshacer.") },
-            confirmButton = { BotonTexto(onClick = onDelete) { Text("Borrar", color = Pal.Peligro) } },
-            dismissButton = { BotonTexto(onClick = { confirmDelete = false }) { Text("Cancelar") } },
-        )
+        HojaConfirmar("¿Borrar «${existing?.title}»?", "Se borran la ficha, todas sus producciones y tu progreso en ellas. No se puede deshacer.", "Sí, borrar", { confirmDelete = false }, onSi = onDelete)
         return
     }
 
     Hoja(
-        onDismissRequest = onDismiss,
+        escribe = true, onDismissRequest = onDismiss,
         title = { Text(if (existing == null) "Agregar anime" else "Editar ficha") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -59,7 +53,7 @@ fun FranchiseDialog(
                 CampoTele(Forma.Chica) { campo -> OutlinedTextField(alt, { alt = it }, label = { Text("Otros títulos (separados por coma)") }, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().then(campo).tecladoConOk()) }
                 CampoTele(Forma.Chica) { campo -> OutlinedTextField(synopsis, { synopsis = it }, label = { Text("Sinopsis (opcional)") }, minLines = 3, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().then(campo).tecladoConOk()) }
                 if (onDelete != null) {
-                    BotonTexto(onClick = { confirmDelete = true }) { Text("Borrar ficha", color = Pal.Peligro) }
+                    BotonTexto(onClick = { confirmDelete = true }, peligro = true) { Text("Borrar ficha") }
                 }
             }
         },
@@ -93,13 +87,7 @@ fun ProductionDialog(
     var confirmDelete by remember { mutableStateOf(false) }
 
     if (confirmDelete && onDelete != null) {
-        Hoja(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("¿Borrar «${existing?.title}»?") },
-            text = { Text("Se borra esta producción y tu progreso en ella. El resto de la franquicia no cambia.") },
-            confirmButton = { BotonTexto(onClick = onDelete) { Text("Borrar", color = Pal.Peligro) } },
-            dismissButton = { BotonTexto(onClick = { confirmDelete = false }) { Text("Cancelar") } },
-        )
+        HojaConfirmar("¿Borrar «${existing?.title}»?", "Se borra esta producción y tu progreso en ella. El resto de la franquicia no cambia.", "Sí, borrar", { confirmDelete = false }, onSi = onDelete)
         return
     }
 
@@ -107,7 +95,7 @@ fun ProductionDialog(
     val totalValid = total.isBlank() || (totalNumber != null && totalNumber in 1..9999)
 
     Hoja(
-        onDismissRequest = onDismiss,
+        escribe = true, onDismissRequest = onDismiss,
         title = { Text(if (existing == null) "Agregar producción" else "Editar producción") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -150,7 +138,7 @@ fun ProductionDialog(
                     }
                 }
                 if (onDelete != null) {
-                    BotonTexto(onClick = { confirmDelete = true }) { Text("Borrar producción", color = Pal.Peligro) }
+                    BotonTexto(onClick = { confirmDelete = true }, peligro = true) { Text("Borrar producción") }
                 }
             }
         },
