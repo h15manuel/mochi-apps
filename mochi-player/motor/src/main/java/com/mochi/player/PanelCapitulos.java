@@ -44,7 +44,8 @@ final class PanelCapitulos {
     private final Map<Integer, Map<Integer, Motor.Avance>> avances = new HashMap<>();
     private FuenteWeb.Serie sitio, mirada;    // la serie en AnimeAV1 y la temporada que se mira (si no está en tu catálogo)
     private final Map<Integer, Capitulos.Capitulo> sueltos = new HashMap<>();
-    private boolean cargando, ubicar;         // ubicar: cambió la temporada, la lista parte donde corresponde
+    private boolean cargando, ubicar, porCentrar;   // porCentrar: se abrió y todavía no se ha ido al capítulo actual; ubicar: cambió la temporada, la lista parte donde corresponde
+    private int pintadas, pendientes, bajada;             // solo la última vez que se pinta mueve la lista
     private int inicio = -1;                  // primera fila de la ventana; -1 = donde esté lo que se ve
     private List<Fila> filas = new ArrayList<>();
     private final List<Object[]> imagenes = new ArrayList<>();   // { fila, ImageView, dirección }: se piden al acercarse
@@ -63,7 +64,7 @@ final class PanelCapitulos {
     /** Partió otro video: se olvida lo anterior. */
     void limpiar() {
         vuelta++;
-        mal = 0; serie = null; temporada = 0; sitio = null; mirada = null; cargando = false; inicio = -1;
+        porCentrar = false; mal = 0; serie = null; temporada = 0; sitio = null; mirada = null; cargando = false; inicio = -1;
         deTemporada.clear(); publicados.clear(); avances.clear(); sueltos.clear(); filas = new ArrayList<>(); imagenes.clear();
     }
 
@@ -257,7 +258,9 @@ final class PanelCapitulos {
     private void pintar(boolean nuevo) {
         final Object foco = nuevo ? null : marca(a.panelList.getFocusedChild() != null ? a.panelList.getFocusedChild() : a.panelCabeza.findFocus());
         final ScrollView sv = (ScrollView) a.panelList.getParent();
-        final int y = sv.getScrollY();
+        if (!porCentrar && pendientes == 0) bajada = sv.getScrollY();   // si aún no se movió, sigue valiendo lo de antes
+        if (nuevo) porCentrar = true;
+        final int y = bajada, esta = ++pintadas; pendientes++;
         filas = armar(); imagenes.clear();
         a.vaciarPanel(TITULO);
         View temp = temporadas(foco);
@@ -279,14 +282,15 @@ final class PanelCapitulos {
         if (hasta < filas.size()) { final int h = hasta; View v = accion("Ver los que siguen", "despues", () -> mover(h - 5)); if ("despues".equals(foco)) enfocada = v; }
 
         final View va = enfocada != null ? enfocada : elegida != null ? elegida : primera;
-        final boolean parte = ubicar && !filas.isEmpty(), centrar = nuevo || parte || foco == null && !a.movil;
-        if (parte) ubicar = false;
-        final View aqui = parte ? elegida != null ? elegida : primera : va;
+        final boolean parte = ubicar && !filas.isEmpty(), centrar = porCentrar || parte || foco == null && !a.movil;
+        if (parte) { ubicar = false; porCentrar = true; }
+        final View aqui = porCentrar ? elegida != null ? elegida : primera : va;
         a.verPanel(va);
         sv.setOnScrollChangeListener((v, x, ny, ox, oy) -> pedirImagenes());
         sv.post(() -> {
-            if (!aLaVista()) return;
-            if (centrar && aqui != null && aqui.getParent() == a.panelList) sv.scrollTo(0, Math.max(0, aqui.getTop() - a.dp(90)));
+            pendientes--;
+            if (esta != pintadas || !aLaVista()) return;
+            if (centrar && aqui != null && aqui.getParent() == a.panelList) { porCentrar = false; sv.scrollTo(0, Math.max(0, aqui.getTop() - a.dp(90))); }
             else if (!centrar) sv.scrollTo(0, y);
             pedirImagenes();
         });
@@ -428,7 +432,7 @@ final class PanelCapitulos {
         LinearLayout col = new LinearLayout(a); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(a.dp(12), 0, 0, 0);
         boolean sinNombre = f.nombre == null || f.nombre.trim().isEmpty();
         String cap = "Capítulo " + f.numero, estado = f.actual ? "viendo ahora" : medias ? "vas en " + PlayerActivity.time(f.pos) : f.visto ? "visto" : "";
-        String arriba = unir(sinNombre ? "" : cap, f.minutos == null ? "" : f.minutos + " min", estado);
+        String arriba = unir(sinNombre ? "" : cap, f.actual || f.minutos == null ? "" : f.minutos + " min", estado);
         int c1 = f.actual || medias || f.visto ? PlayerActivity.ACCENT : PlayerActivity.SUB, c2 = sePuede ? PlayerActivity.TEXT : PlayerActivity.SUB;
         TextView t1 = a.label(arriba, 12, c1); t1.setTypeface(a.monoB); t1.setSingleLine(true); t1.setEllipsize(TextUtils.TruncateAt.END);
         TextView t2 = a.label(sinNombre ? cap : f.nombre.trim(), Ui.BODY, c2); t2.setTypeface(a.monoB); t2.setMaxLines(2); t2.setEllipsize(TextUtils.TruncateAt.END);

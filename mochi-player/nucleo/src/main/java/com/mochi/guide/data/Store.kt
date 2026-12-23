@@ -326,18 +326,18 @@ class Covers(private val context: Context) {
         }.getOrNull()?.also { lum[key] = it }
     }
 
-    /** Portada de un resultado de búsqueda (sin guardar en disco): baja una vez y queda en la caché. */
-    suspend fun loadRemote(url: String): ImageBitmap? = withContext(Dispatchers.IO) {
+    /** Portada de un resultado de búsqueda (sin guardar en disco): baja una vez y queda en la caché. [lado]: tamaño máximo; el normal es de miniatura, un fondo pide más. */
+    suspend fun loadRemote(url: String, lado: Int = 360): ImageBitmap? = withContext(Dispatchers.IO) {
         cache.get(url) ?: runCatching {
             // Caché chica en disco (fotos de episodios, resultados de búsqueda): no se vuelven a bajar cada vez que abrís
             // algo (gasta datos). Va en cacheDir, que Android puede vaciar, y nunca pasa de [MAX_MINIATURAS].
             val dir = File(context.cacheDir, "miniaturas").apply { mkdirs() }
-            val f = File(dir, Integer.toHexString(url.hashCode()) + "-" + url.length + ".webp")
+            val f = File(dir, Integer.toHexString(url.hashCode()) + "-" + url.length + (if (lado == 360) "" else "-$lado") + ".webp")
             if (f.isFile) {
                 f.setLastModified(System.currentTimeMillis())
                 BitmapFactory.decodeFile(f.path)?.asImageBitmap()
             } else {
-                val bmp = decodeBytes(com.mochi.guide.net.Http.download(url), 240)?.let { reducir(it, 360) }
+                val bmp = decodeBytes(com.mochi.guide.net.Http.download(url), lado * 2 / 3)?.let { reducir(it, lado) }
                 bmp?.let { b -> FileOutputStream(f).use { b.compress(webp(), 75, it) }; recortarMiniaturas(dir) }
                 bmp?.asImageBitmap()
             }

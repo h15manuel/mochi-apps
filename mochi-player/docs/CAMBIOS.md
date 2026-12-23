@@ -207,3 +207,9 @@ rehace y se borra en la misma etapa.
 191. En privado, el capítulo siguiente y los elegidos en el panel también quedan fuera del historial.
 192. Al volver de otra temporada en la ficha de AnimeAV1, la lista aparece completa y en su lugar.
 193. Airi sigue aprendiendo si una serie está en emisión también cuando está en tu catálogo.
+194. El panel Capítulos se abre en el capítulo que se ve: si los nombres llegaban antes del primer dibujo, quedaba en el 1.
+195. Celular: «Reproducir ep. N» ocupa su propio renglón en la ficha (compartido con TMPlayer y Producción se cortaba en «Repr»).
+196. Filas de capítulo más compactas: «visto» no se repite (lo dice el ✓) y sin nombre se muestra el número, no «Título por confirmar».
+197. Ficha simple de AnimeAV1: fondo nítido, fundido con la app y que se va al deslizar; antes quedaba pixelado detrás de los capítulos.
+198. Sombra bajo el título del video y hasta dos renglones de detalle: se lee sobre subtítulos, escenas claras y en vertical.
+199. En el panel, el capítulo actual muestra «viendo ahora» completo.

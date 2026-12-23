@@ -75,6 +75,8 @@ final class Tactil {
         controles.addView(v1, new FrameLayout.LayoutParams(-1, -1));
         View v2 = new View(a); v2.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[] { 0xB3000000, 0 }));
         controles.addView(v2, new FrameLayout.LayoutParams(-1, a.dp(190), Gravity.BOTTOM));
+        View v3 = new View(a); v3.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] { 0xCC000000, 0x99000000, 0 }));
+        controles.addView(v3, new FrameLayout.LayoutParams(-1, a.dp(130), Gravity.TOP));
 
         arriba = fila();
         arriba.addView(redondo(Ui.Icon.BACK, "Volver", 48, 24, 0, a::atrasVideo));
@@ -82,7 +84,7 @@ final class Tactil {
         tt.setPadding(a.dp(6), 0, a.dp(8), 0);
         titulo = Ui.label(a, "", 17, Ui.ON_SURFACE); titulo.setTypeface(Ui.medium); titulo.setIncludeFontPadding(false);
         titulo.setSingleLine(true); titulo.setEllipsize(TextUtils.TruncateAt.END);
-        detalle = Ui.label(a, "", 13, Ui.ON_IMAGE); detalle.setSingleLine(true); detalle.setEllipsize(TextUtils.TruncateAt.END);
+        detalle = Ui.label(a, "", 13, Ui.ON_IMAGE); detalle.setMaxLines(2); detalle.setEllipsize(TextUtils.TruncateAt.END);
         detalle.setPadding(0, a.dp(3), 0, 0);
         tt.addView(titulo); tt.addView(detalle);
         arriba.addView(tt, new LinearLayout.LayoutParams(0, -2, 1));

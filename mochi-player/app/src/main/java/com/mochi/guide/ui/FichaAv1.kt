@@ -1,7 +1,6 @@
 package com.mochi.guide.ui
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,8 +31,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -105,7 +108,9 @@ fun FichaAv1(clave: String, onBack: () -> Unit, onFicha: (franquicia: Long, prod
     val margen = Modifier.padding(horizontal = margenFicha())
 
     Box(Modifier.fillMaxSize()) {
-        Fondo(serie?.fondo ?: serie?.imagen)
+        Fondo(serie?.fondo ?: serie?.imagen) {
+            if (lista.firstVisibleItemIndex > 0) 1f else (lista.firstVisibleItemScrollOffset / (lista.layoutInfo.viewportSize.height * 0.4f).coerceAtLeast(1f)).coerceAtMost(1f)
+        }
         LazyColumn(state = lista, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item(key = "cabecera") {
                 Column(margen.statusBarsPadding().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -207,12 +212,20 @@ internal fun elQueToca(numeros: List<String>, vistos: Set<String>, aMedias: Stri
 }
 
 @Composable
-private fun Fondo(url: String?) {
+private fun Fondo(url: String?, sale: () -> Float) {
     val covers = LocalGraph.current.covers
     var img by remember(url) { mutableStateOf(url?.let { covers.cached(it) }) }
-    LaunchedEffect(url) { if (url != null && img == null) img = covers.loadRemote(url) }
-    Box(Modifier.fillMaxWidth().height(if (anchoTele()) 420.dp else 320.dp)) {
+    LaunchedEffect(url) { if (url != null && img == null) img = covers.loadRemote(url, 1280) }
+    // Se va con la lista (los capítulos no quedan escritos sobre la imagen) y se funde con el fondo de la app, sin corte.
+    Box(Modifier.fillMaxWidth().height(if (anchoTele()) 420.dp else 340.dp).graphicsLayer {
+        val p = sale()
+        alpha = 1f - p; translationY = -p * size.height * 0.4f
+        compositingStrategy = CompositingStrategy.Offscreen
+    }.drawWithContent {
+        drawContent()
+        drawRect(Color(0x660D0E13), blendMode = BlendMode.SrcAtop)
+        drawRect(Brush.verticalGradient(0f to Color.Black, 0.5f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+    }) {
         img?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x660D0E13), Color(0x990D0E13), Pal.Bg))))
     }
 }

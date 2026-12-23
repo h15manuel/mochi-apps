@@ -278,24 +278,29 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
                     }
                     // En la tele los botones no se estiran a todo el ancho.
                     val anchoBotones = anchoTele()
+                    // Mochi Play: «Reproducir» el capítulo que te toca, directo en AnimeAV1. Solo aparece si se sabe con
+                    // certeza dónde está (número de MyAnimeList de la parte); si no, queda lo de antes.
+                    val aVer = summary.current
+                    val epAVer = aVer?.let { com.mochi.guide.domain.Progress.siguiente(it, System.currentTimeMillis() / 1000) }
+                    val enSitio by produceState<com.mochi.guide.domain.Visto.EnSitio?>(null, aVer?.id, epAVer) {
+                        value = if (aVer != null && epAVer != null) g.biblioteca.dondeVer(aVer.id, epAVer) else null
+                    }
+                    val abrir = rememberAbrirCapitulo()
+                    val reproducir: @Composable (Modifier) -> Unit = { m ->
+                        enSitio?.let { sitio ->
+                            PrimaryButton(
+                                if (abrir.abriendo != null) "Buscando…" else "Reproducir ep. $epAVer", AppIcons.Play,
+                                onClick = { abrir.ver(sitio) }, modifier = m,
+                            )
+                        }
+                    }
+                    // Celular: en su propio renglón; junto a los otros botones no cabía el texto.
+                    if (!anchoBotones && enSitio != null) reproducir(Modifier.fillMaxWidth())
                     // Tele: la fila lleva también los servicios; si no entran, se desliza con ← →.
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = if (anchoBotones) Modifier.horizontalScroll(rememberScrollState()) else Modifier) {
                         // En el teléfono el botón principal ocupa lo que sobra; en la tele, su ancho natural.
                         val principal = if (anchoBotones) Modifier.widthIn(min = 220.dp).focusRequester(primerFoco) else Modifier.weight(1f)
-                        // Mochi Play: «Reproducir» el capítulo que te toca, directo en AnimeAV1. Solo aparece si se sabe con
-                        // certeza dónde está (número de MyAnimeList de la parte); si no, queda lo de antes.
-                        val aVer = summary.current
-                        val epAVer = aVer?.let { com.mochi.guide.domain.Progress.siguiente(it, System.currentTimeMillis() / 1000) }
-                        val enSitio by produceState<com.mochi.guide.domain.Visto.EnSitio?>(null, aVer?.id, epAVer) {
-                            value = if (aVer != null && epAVer != null) g.biblioteca.dondeVer(aVer.id, epAVer) else null
-                        }
-                        val abrir = rememberAbrirCapitulo()
-                        enSitio?.let { sitio ->
-                            PrimaryButton(
-                                if (abrir.abriendo != null) "Buscando…" else "Reproducir ep. $epAVer", AppIcons.Play,
-                                onClick = { abrir.ver(sitio) }, modifier = principal,
-                            )
-                        }
+                        if (anchoBotones && enSitio != null) reproducir(principal)
                         // TMPlayer: copia el título y abre TMPlayer directo en su buscador (tú pegas).
                         val tm = remember { com.mochi.guide.integration.TmPlayer.installed(context) }
                         if (enSitio != null) {

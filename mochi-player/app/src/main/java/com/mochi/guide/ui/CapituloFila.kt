@@ -187,17 +187,18 @@ fun CapituloFila(
     }
     val texto: @Composable (Modifier) -> Unit = { m ->
         Column(m, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                listOfNotNull(
-                    "Episodio $numero", e.minutes?.let { "$it min" },
-                    if (aMedias) "vas en ${minutos(avance!!.posMs)}" else if (watched) "visto" else null,
-                ).joinToString(" · "),
-                color = if (watched || aMedias) accent else Pal.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+            val linea = listOfNotNull(
+                    if (e.title.isBlank()) null else "Episodio $numero", e.minutes?.let { "$it min" },
+                    if (aMedias) "vas en ${minutos(avance!!.posMs)}" else null,   // lo visto ya lo dice el ✓
+                ).joinToString(" · ")
+            if (linea.isNotEmpty()) Text(
+                linea,
+                color = if (watched || aMedias) accent else Pal.Muted, fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold,
             )
             Text(
-                e.title.ifBlank { "Título por confirmar" },
-                fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = if (open) 4 else 2, overflow = TextOverflow.Ellipsis,
-                color = if (e.title.isBlank() || ver is SePuedeVer.NoSale) Pal.Muted else Pal.Text,
+                e.title.ifBlank { "Episodio $numero" },
+                fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 19.sp, maxLines = if (open) 4 else 2, overflow = TextOverflow.Ellipsis,
+                color = if (ver is SePuedeVer.NoSale) Pal.Muted else Pal.Text,
             )
             if (motivo != null && (!callarMotivo || ver is SePuedeVer.NoSale)) {
                 Text(motivo, color = if (ver is SePuedeVer.NoSale) accent else Pal.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
