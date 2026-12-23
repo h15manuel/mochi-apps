@@ -201,3 +201,9 @@ rehace y se borra en la misma etapa.
 185. **Se borra `AnimeScreen`.** Una serie de AnimeAV1 abre su ficha de siempre si está en el catálogo (por número de MyAnimeList) y, si no, `FichaAv1`, con las mismas filas de capítulo.
 186. **Una sola pila de pantallas (`Destinos`)**: Atrás es igual en todas partes, de ficha en ficha vuelve a la anterior, y cada sección conserva su posición. En la tele el foco vuelve a la tarjeta que se tocó.
 187. Pruebas nuevas: `UnaSolaAppTest`, `FichaAv1Test`, `PanelCapitulosTest`, y casos en `SePuedeVerTest`.
+188. **Capítulos en la tele usa todo el alto**: con la barra a la vista cabían menos de dos filas. La barra queda debajo, sin verse ni recibir el foco.
+189. Series de cientos de capítulos: lo visto y lo reciente se leen una vez por lista, no una vez por capítulo.
+190. Si al partir no hubo red, el panel Capítulos vuelve a intentar al abrirlo; si falla otra temporada, queda la que estaba.
+191. En privado, el capítulo siguiente y los elegidos en el panel también quedan fuera del historial.
+192. Al volver de otra temporada en la ficha de AnimeAV1, la lista aparece completa y en su lugar.
+193. Airi sigue aprendiendo si una serie está en emisión también cuando está en tu catálogo.

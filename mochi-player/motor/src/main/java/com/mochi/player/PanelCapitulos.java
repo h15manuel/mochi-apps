@@ -89,6 +89,10 @@ final class PanelCapitulos {
                 for (Capitulos.Temporada t : s.getTemporadas()) if (t.getActual()) temporada = t.getProductionId();
                 cargarTemporada(temporada);
                 a.ponerTitulo();
+                new Thread(() -> {   // Airi aprende si sigue en emisión, como con las que no están en tu catálogo
+                    try { final FuenteWeb.Serie x = FuenteWeb.serie(v.id); if (x != null) a.h.post(() -> { if (yo == vuelta) a.guia.vioFicha(x); }); }
+                    catch (Exception ignored) { }
+                }, "emision").start();
             }));
         }, "capitulos").start();
     }
@@ -175,6 +179,7 @@ final class PanelCapitulos {
         final long suya = actual();
         if (serie != null) { temporada = suya; cargarTemporada(suya); }   // lo visto y el avance, al día
         else if (mirada != sitio) { sueltos.clear(); mirada = sitio; cargarSitio(a.webVideo.id, true); }
+        else if (sitio == null && !cargando && a.webVideo != null && a.webVideo.id != null && !a.privateNow) cargarSitio(a.webVideo.id, true);   // al partir no hubo red
         pintar(true);
     }
     private long actual() {
@@ -188,7 +193,9 @@ final class PanelCapitulos {
         List<Fila> out = new ArrayList<>();
         final FuenteWeb.Video v = a.webVideo;
         if (v == null) return out;
+        final Map<String, JSONObject> recientes = a.recientes();   // una sola lectura: hay series de más de mil capítulos
         if (serie != null) {
+            final Set<String> vistos = a.vistos(v.id);
             List<Capitulos.Capitulo> l = deTemporada.get(temporada);
             if (l == null) l = new ArrayList<>();
             boolean esta = temporada == actual();
@@ -211,16 +218,17 @@ final class PanelCapitulos {
             if (esta) for (final double n : v.capitulos) {
                 double orden = serie.getEpisodio() + n - v.numero;
                 if (enSitio.contains(n) || !puestos.add(orden)) continue;
-                Fila f = delSitio(v.id, n, captura(v, n)); f.orden = orden; f.numero = FuenteWeb.numero(orden); f.actual = n == v.numero;
+                Fila f = delSitio(v.id, n, captura(v, n), vistos, recientes); f.orden = orden; f.numero = FuenteWeb.numero(orden); f.actual = n == v.numero;
                 f.abrir = () -> a.irACapitulo(n);
                 out.add(f);
             }
         } else {
             final FuenteWeb.Serie s = mirada;
             boolean esta = s == null || s.id.equals(v.id);
+            final String clave = esta ? v.id : s.id;
+            final Set<String> vistos = a.vistos(clave);
             for (final double n : esta && !v.capitulos.isEmpty() ? v.capitulos : s == null ? new ArrayList<Double>() : s.capitulos) {
-                final String clave = esta ? v.id : s.id;
-                Fila f = delSitio(clave, n, esta ? captura(v, n) : FuenteWeb.deClave(clave).imagenDe(s, n));
+                Fila f = delSitio(clave, n, esta ? captura(v, n) : FuenteWeb.deClave(clave).imagenDe(s, n), vistos, recientes);
                 Capitulos.Capitulo c = n == Math.rint(n) ? sueltos.get((int) n) : null;
                 if (c != null) { f.nombre = c.getTitulo(); if (c.getImagen() != null) f.imagen = c.getImagen(); }
                 f.actual = esta && n == v.numero;
@@ -232,11 +240,11 @@ final class PanelCapitulos {
         return out;
     }
 
-    private Fila delSitio(String clave, double n, String imagen) {
+    private static Fila delSitio(String clave, double n, String imagen, Set<String> vistos, Map<String, JSONObject> recientes) {
         Fila f = new Fila();
         f.orden = n; f.numero = FuenteWeb.numero(n); f.imagen = imagen;
-        JSONObject r = a.recent(FuenteWeb.enlace(clave, n));
-        f.visto = a.vistos(clave).contains(FuenteWeb.numero(n)) || r != null && r.optBoolean("fin");
+        JSONObject r = recientes.get(FuenteWeb.enlace(clave, n));
+        f.visto = vistos.contains(FuenteWeb.numero(n)) || r != null && r.optBoolean("fin");
         if (r != null && !r.optBoolean("fin")) { f.pos = r.optLong("p"); f.dur = r.optLong("d"); }
         return f;
     }

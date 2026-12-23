@@ -47,6 +47,11 @@ import com.mochi.player.Motor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** Las últimas fichas leídas: al volver de otra temporada, la lista está completa desde el principio y queda donde estaba. */
+private val leidas = object : LinkedHashMap<String, Pair<Motor.SerieAv1, Map<Int, Capitulos.Capitulo>>>() {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Motor.SerieAv1, Map<Int, Capitulos.Capitulo>>>?) = size > 8
+}
+
 /**
  * Una serie de AnimeAV1. Si está en tu catálogo (por su número de MyAnimeList, nunca por el nombre) abre su ficha de
  * siempre con [onFicha]; si no, muestra esta: lo que publica AnimeAV1, con los mismos capítulos y botones.
@@ -56,10 +61,10 @@ fun FichaAv1(clave: String, onBack: () -> Unit, onFicha: (franquicia: Long, prod
     val g = LocalGraph.current
     val context = LocalContext.current
     val tele = anchoTele()
-    var serie by remember(clave) { mutableStateOf<Motor.SerieAv1?>(null) }
+    var serie by remember(clave) { mutableStateOf<Motor.SerieAv1?>(leidas[clave]?.first) }
     var error by remember(clave) { mutableStateOf<String?>(null) }
     var intento by remember(clave) { mutableIntStateOf(0) }
-    var nombres by remember(clave) { mutableStateOf<Map<Int, Capitulos.Capitulo>>(emptyMap()) }
+    var nombres by remember(clave) { mutableStateOf<Map<Int, Capitulos.Capitulo>>(leidas[clave]?.second.orEmpty()) }
     var cambio by remember(clave) { mutableIntStateOf(0) }
     val vuelta = vueltas()
 
@@ -77,7 +82,9 @@ fun FichaAv1(clave: String, onBack: () -> Unit, onFicha: (franquicia: Long, prod
         if (s == null) { error = if (r.isSuccess) "Esta serie ya no está en AnimeAV1." else "No pude leer la serie. Revisa la conexión."; return@LaunchedEffect }
         if (s.mal > 0 && s.mal != sabido && enCatalogo(s.mal)) return@LaunchedEffect
         serie = s
-        nombres = g.capitulos.sueltos(s.mal.toInt()).associateBy { it.numero }
+        val leidos = g.capitulos.sueltos(s.mal.toInt()).associateBy { it.numero }
+        if (leidos.isNotEmpty()) nombres = leidos
+        leidas[clave] = s to nombres
     }
 
     // Lo visto y por dónde vas: se vuelve a leer al volver del video y al marcar.
@@ -92,7 +99,8 @@ fun FichaAv1(clave: String, onBack: () -> Unit, onFicha: (franquicia: Long, prod
     }
 
     val foco = remember { FocusRequester() }
-    LaunchedEffect(serie, error) { if (tele && (serie != null || error != null)) { kotlinx.coroutines.delay(200); runCatching { foco.requestFocus() } } }
+    val hayFicha = serie != null   // al ponerse al día no se vuelve a pedir el foco
+    LaunchedEffect(hayFicha, error != null && !hayFicha) { if (tele && (hayFicha || error != null)) { kotlinx.coroutines.delay(200); runCatching { foco.requestFocus() } } }
     val lista = rememberLazyListState()
     val margen = Modifier.padding(horizontal = margenFicha())
 

@@ -17,7 +17,7 @@ comprobar en un aparato), **a medias**, **falta**.
 | Arriba: serie, temporada, número y nombre | escrito |
 | Abajo: Capítulos · Idioma · Velocidad · Imagen · Más | escrito |
 | Al salir del video, volver a la ficha ya actualizada | escrito |
-| Atrás vuelve al lugar exacto | escrito en Inicio, Explorar y Biblioteca; en el Calendario vuelve la posición, no el foco |
+| Atrás vuelve al lugar exacto | escrito en Inicio, Explorar y Biblioteca; en el Calendario vuelve la posición, no el foco. En la búsqueda de películas y series (pantalla vieja) Atrás desde un anime no vuelve a los resultados hasta la etapa 4 |
 | Que la tele tenga sonido en el reproductor | permiso corregido; falta que Nacho confirme que suena |
 
 ## Etapas siguientes

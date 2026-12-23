@@ -792,7 +792,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     void otroCapitulo(int d) {
         String p = webVideo == null ? null : d > 0 ? webVideo.siguiente : webVideo.anterior;
         if (p == null) { toast(d > 0 ? "No hay un capítulo después de este" : "Este es el primero"); return; }
-        boolean cat = volverACatalogo; arteProximo = arte;
+        boolean cat = volverACatalogo; arteProximo = arte; nextPrivate = privateNow;   // en privado, el que sigue también
         conservarCache = proximo != null && p.equals(proximo.pagina);
         open(p, null, new LinkedHashMap<>(), "auto", 0, null);
         volverACatalogo = cat;
@@ -1074,6 +1074,15 @@ public class PlayerActivity extends Activity implements Player.Listener {
         } catch (Exception e) { Log.w(TAG, "recents", e); }
     }
 
+    /** Todo lo reciente por enlace, leído una vez: para listas largas. */
+    java.util.Map<String, JSONObject> recientes() {
+        java.util.Map<String, JSONObject> m = new java.util.HashMap<>();
+        try {
+            JSONArray a = new JSONArray(prefs.getString("recents", "[]"));
+            for (int i = 0; i < a.length(); i++) { JSONObject x = a.getJSONObject(i); m.putIfAbsent(x.optString("u"), x); }
+        } catch (Exception ignored) {}
+        return m;
+    }
     JSONObject recent(String u) {
         try {
             JSONArray a = new JSONArray(prefs.getString("recents", "[]"));
@@ -2962,7 +2971,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     }
     /** Pasa a la página de otro capítulo sin perder a dónde se vuelve al salir. */
     void abrirPagina(String p, String imagen) {
-        boolean cat = volverACatalogo; arteProximo = imagen;
+        boolean cat = volverACatalogo; arteProximo = imagen; nextPrivate = privateNow;
         conservarCache = proximo != null && p.equals(proximo.pagina);
         open(p, null, new LinkedHashMap<>(), "auto", 0, null);
         volverACatalogo = cat;
@@ -3219,7 +3228,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
         // Panel lateral de opciones
         LinearLayout pn = new LinearLayout(this) {
-            @Override public void setVisibility(int v) { super.setVisibility(v); panelSombra.setVisibility(v); }
+            @Override public void setVisibility(int v) { super.setVisibility(v); panelSombra.setVisibility(v); if (v != View.VISIBLE) taparBarra(false); }
         };
         pn.setOrientation(LinearLayout.VERTICAL);
         pn.setBackground(surface(Ui.R_XL));
@@ -4866,10 +4875,24 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (movil && sel != null) { final View s0 = sel; panelList.post(() -> ((ScrollView) panelList.getParent()).scrollTo(0, Math.max(0, s0.getTop() - dp(90)))); }
     }
 
+    /** Tele: Capítulos usa todo el alto (si no, cabrían menos de dos filas); la barra queda debajo, sin verse ni recibir el foco. */
+    private void taparBarra(boolean si) {
+        if (movil || overlay == null) return;
+        overlay.animate().cancel(); overlay.setAlpha(si ? 0f : 1f);
+        ((ViewGroup) overlay).setDescendantFocusability(si ? ViewGroup.FOCUS_BLOCK_DESCENDANTS : ViewGroup.FOCUS_BEFORE_DESCENDANTS);
+    }
+
     void verPanel(View foco) {
+        boolean alto = !movil && PanelCapitulos.TITULO.contentEquals(panelTitle.getText());
+        if (!movil) {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) panel.getLayoutParams();
+            int arriba = dp(alto ? 20 : 96), abajo = dp(alto ? 20 : 168);
+            if (lp.topMargin != arriba || lp.bottomMargin != abajo) { lp.topMargin = arriba; lp.bottomMargin = abajo; panel.setLayoutParams(lp); }
+        }
         panel.setVisibility(View.VISIBLE); panel.bringToFront();
         if (movil) overlay.setAlpha(0f);   // nada se transparenta detrás del panel
         if (foco != null) foco.requestFocus();
+        taparBarra(alto);
         bump();
     }
 
