@@ -317,10 +317,23 @@ public class PlayerActivity extends Activity implements Player.Listener {
         cine.open(m, feed.merged.get(m.key));
     }
 
+    /** Biblioteca › Canales: abre esa lista (o los favoritos) en el navegador de canales; Atrás vuelve a Mochi Play. */
+    private void abrirListaDeInicio(Intent i, String id) {
+        if (!trustedCaller(i)) { if (url == null) showHome(); return; }
+        if ("fav".equals(id)) { openCol(FAV); return; }
+        String u = null;
+        if (id.matches("l[0-9a-f]{16}")) for (String l : PuenteProvider.listas(this)) if (id.equals(PuenteProvider.id("l", l))) { u = l; break; }
+        if (u == null) { toast("Ya no encuentro esa lista"); if (url == null && !irAInicio()) showHome(); return; }
+        openList(u, null, false);
+    }
+
     void handleIntent(Intent i) {
         // Mochi Play: una película de la cartelera tocada en Inicio. Solo una clave de la cartelera guardada: nada se abre con ella.
         final String cineClave = i.getStringExtra("cine_clave");
         if (cineClave != null) { abrirPeliculaDeInicio(cineClave); return; }
+        // 6.0: una lista IPTV (o tus favoritos) tocada en Biblioteca › Canales. Solo un id opaco de una lista guardada.
+        final String listaId = i.getStringExtra("lista_id");
+        if (listaId != null) { abrirListaDeInicio(i, listaId); return; }
         // 4.3: la IA (Mochi Hija por shell) pide un canal o un «seguir viendo» por id opaco: nunca manda enlaces
         final String pid = i.getStringExtra("puente_id");
         if (pid != null) {
@@ -2284,7 +2297,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     void closeBrowser() {
         ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(searchBox.getWindowToken(), 0);
         browser.setVisibility(View.GONE);
-        if (url == null) showHome(); else { if (movil) { Movil.modoVideo(this, true); tactil.taparse(false); } updateAiri(); }
+        if (url == null) { if (!irAInicio()) showHome(); } else { if (movil) { Movil.modoVideo(this, true); tactil.taparse(false); } updateAiri(); }
     }
 
     void playChannel(int i) {

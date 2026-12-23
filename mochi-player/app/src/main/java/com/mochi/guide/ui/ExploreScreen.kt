@@ -388,7 +388,7 @@ private fun LocalCard(f: Franchise, onOpen: (Long) -> Unit) {
 
 /** Un canal de tus listas: tocar lo pone en el reproductor. */
 @Composable
-private fun CanalFila(ch: com.mochi.player.Motor.Canal, onClick: () -> Unit) {
+internal fun CanalFila(ch: com.mochi.player.Motor.Canal, onClick: () -> Unit) {
     GlassCard(Modifier.fillMaxWidth(), onClick = onClick) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

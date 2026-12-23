@@ -89,14 +89,14 @@ public class PuenteProvider extends ContentProvider {
         return s;
     }
 
-    private static List<String> listas(Context c) {
+    static List<String> listas(Context c) {
         List<String> l = new ArrayList<>();
         JSONArray a = Iptv.saved(prefs(c));
         for (int i = 0; i < a.length(); i++) { JSONObject x = a.optJSONObject(i); if (x != null && !x.optString("u").isEmpty()) l.add(x.optString("u")); }
         return l;
     }
 
-    private static String nombreLista(Context c, String u) {
+    static String nombreLista(Context c, String u) {
         JSONArray a = Iptv.saved(prefs(c));
         for (int i = 0; i < a.length(); i++) { JSONObject x = a.optJSONObject(i); if (x != null && u.equals(x.optString("u"))) return x.optString("n"); }
         return "";

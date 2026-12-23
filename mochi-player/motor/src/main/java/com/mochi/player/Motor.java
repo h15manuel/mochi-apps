@@ -219,4 +219,55 @@ public final class Motor {
         ProveedorIA.poner(c, si);
         return ProveedorIA.permitida(c);
     }
+
+    // ---------------------------------------------------------------- 6.0: Biblioteca › Canales y Videos
+
+    /** Una lista IPTV guardada: id opaco (nunca la dirección, que puede traer usuario y clave), nombre y cuántos canales. */
+    public static final class Lista {
+        public final String id, nombre; public final int canales;
+        Lista(String id, String nombre, int canales) { this.id = id; this.nombre = nombre; this.canales = canales; }
+    }
+
+    /** Tus listas IPTV, en el orden en que las guardaste. Lee las copias en el aparato: fuera del hilo de la pantalla. */
+    public static java.util.List<Lista> listas(Context c) {
+        java.util.List<Lista> out = new java.util.ArrayList<>();
+        for (String u : PuenteProvider.listas(c)) {
+            String n = PuenteProvider.nombreLista(c, u);
+            int k = 0;
+            try { k = Iptv.load(c, u).size(); } catch (Exception ignored) { }
+            out.add(new Lista(PuenteProvider.id("l", u), n == null || n.trim().isEmpty() ? "Lista sin nombre" : n, k));
+        }
+        return out;
+    }
+
+    /** Abre esa lista (o «fav»: tus favoritos de todas) en el navegador de canales de siempre. Atrás vuelve a Mochi Play. */
+    public static void abrirLista(Context c, String id) {
+        if (id == null || !(id.equals("fav") || id.matches("l[0-9a-f]{16}"))) return;
+        c.startActivity(new Intent(c, PlayerActivity.class).putExtra("lista_id", id).putExtra(PlayerActivity.DESDE_INICIO, true));
+    }
+
+    /** Un video del historial: el mismo id que «Seguir viendo»; terminado = lo viste completo. */
+    public static final class Visto {
+        public final String id, titulo, imagen; public final long posMs, durMs; public final boolean terminado;
+        Visto(String id, String titulo, String imagen, long posMs, long durMs, boolean terminado) { this.id = id; this.titulo = titulo; this.imagen = imagen; this.posMs = posMs; this.durMs = durMs; this.terminado = terminado; }
+    }
+
+    /** Tu historial de videos (no canales), lo último primero, sin repetir. Solo lee. Fuera del hilo de la pantalla. */
+    public static java.util.List<Visto> historial(Context c, int max) {
+        java.util.List<Visto> out = new java.util.ArrayList<>();
+        java.util.Set<String> vistos = new java.util.HashSet<>();
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(c.getSharedPreferences("p", 0).getString("recents", "[]"));
+            for (int i = 0; i < a.length() && out.size() < max; i++) {
+                org.json.JSONObject x = a.optJSONObject(i);
+                if (x == null) continue;
+                String u = x.optString("u");
+                if (u.isEmpty() || !vistos.add(u)) continue;
+                String im = x.optString("im");
+                out.add(new Visto(PuenteProvider.id("r", u), tituloDe(u, x.optString("t", "")), im.startsWith("https://") ? im : null,
+                        x.optLong("p"), x.optLong("d"), x.optBoolean("fin")));
+            }
+        } catch (Exception ignored) { }
+        return out;
+    }
 }
