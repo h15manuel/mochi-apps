@@ -71,9 +71,9 @@ final class Tactil {
         margenDedo = ViewConfiguration.get(a).getScaledTouchSlop();
 
         controles = new FrameLayout(a);
-        View v1 = new View(a); v1.setBackgroundColor(0x59000000);
+        View v1 = new View(a); v1.setBackgroundColor(0x40000000);
         controles.addView(v1, new FrameLayout.LayoutParams(-1, -1));
-        View v2 = new View(a); v2.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[] { 0xCC000000, 0 }));
+        View v2 = new View(a); v2.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[] { 0xB3000000, 0 }));
         controles.addView(v2, new FrameLayout.LayoutParams(-1, a.dp(190), Gravity.BOTTOM));
 
         arriba = fila();
@@ -82,7 +82,7 @@ final class Tactil {
         tt.setPadding(a.dp(6), 0, a.dp(8), 0);
         titulo = Ui.label(a, "", 17, Ui.ON_SURFACE); titulo.setTypeface(Ui.medium); titulo.setIncludeFontPadding(false);
         titulo.setSingleLine(true); titulo.setEllipsize(TextUtils.TruncateAt.END);
-        detalle = Ui.label(a, "", 12, 0xCCFFFFFF); detalle.setSingleLine(true); detalle.setEllipsize(TextUtils.TruncateAt.END);
+        detalle = Ui.label(a, "", 13, Ui.ON_IMAGE); detalle.setSingleLine(true); detalle.setEllipsize(TextUtils.TruncateAt.END);
         detalle.setPadding(0, a.dp(3), 0, 0);
         tt.addView(titulo); tt.addView(detalle);
         arriba.addView(tt, new LinearLayout.LayoutParams(0, -2, 1));
@@ -93,9 +93,9 @@ final class Tactil {
         controles.addView(arriba, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
 
         centro = fila(); centro.setGravity(Gravity.CENTER);
-        prev = redondo(Ui.Icon.PREV, "Capítulo anterior", 52, 24, 0x33000000, () -> a.saltoLista(-1));
-        next = redondo(Ui.Icon.NEXT, "Capítulo siguiente", 52, 24, 0x33000000, () -> a.saltoLista(1));
-        play = redondo(Ui.Icon.PAUSE, "Pausar", 76, 34, 0x40FFFFFF, a::togglePlay);
+        prev = redondo(Ui.Icon.PREV, "Capítulo anterior", 52, 24, Ui.GLASS, () -> a.saltoLista(-1));
+        next = redondo(Ui.Icon.NEXT, "Capítulo siguiente", 52, 24, Ui.GLASS, () -> a.saltoLista(1));
+        play = redondo(Ui.Icon.PAUSE, "Pausar", 76, 34, Ui.GLASS, a::togglePlay);
         centro.addView(prev, sep(52, 0)); centro.addView(diez(-1), sep(56, 14)); centro.addView(play, sep(76, 22)); centro.addView(diez(1), sep(56, 22)); centro.addView(next, sep(52, 14));
         controles.addView(centro, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
 
@@ -111,9 +111,10 @@ final class Tactil {
         chips = fila();
         directo = chip(Ui.Icon.LIVE, "Ir al directo", a::goLive);
         canales = chip(Ui.Icon.TV, "Canales", a::panelCanales);
-        idioma = chip(Ui.Icon.SUBS, "Audio", a::menuLang);
         capitulos = chip(Ui.Icon.LIST, "Capítulos", a::menuCapitulos);
+        idioma = chip(Ui.Icon.SUBS, "Idioma", a::menuLang);
         velocidad = chip(Ui.Icon.SPEED, "Velocidad", a::menuSpeed);
+        chip(Ui.Icon.FIT, "Imagen", a::menuFit);
         chip(Ui.Icon.MORE, "Más", a::menuMas);
         HorizontalScrollView hs = new HorizontalScrollView(a);
         hs.setHorizontalScrollBarEnabled(false); hs.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -129,7 +130,7 @@ final class Tactil {
         aviso.setBackground(Ui.panel(Ui.R_FULL)); aviso.setPadding(a.dp(18), a.dp(11), a.dp(18), a.dp(11)); aviso.setVisibility(View.GONE);
         avisos.addView(aviso, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
         salto = Ui.label(a, "", 20, Ui.ON_SURFACE); salto.setTypeface(Ui.medium); salto.setGravity(Gravity.CENTER);
-        salto.setBackground(Ui.box(0x66000000, 44)); salto.setVisibility(View.GONE);
+        salto.setBackground(Ui.box(Ui.GLASS, 44)); salto.setVisibility(View.GONE);
         avisos.addView(salto, new FrameLayout.LayoutParams(a.dp(110), a.dp(88), Gravity.CENTER_VERTICAL));
         burbuja = Ui.label(a, "", 15, Ui.INVERSE_ON); burbuja.setTypeface(Ui.medium); burbuja.setIncludeFontPadding(false);
         burbuja.setBackground(Ui.box(Ui.INVERSE_SURFACE, 14)); burbuja.setPadding(a.dp(12), a.dp(7), a.dp(12), a.dp(7)); burbuja.setVisibility(View.GONE);
@@ -142,16 +143,16 @@ final class Tactil {
         proximo.setOnClickListener(v -> { if (oferta != null) a.usarOferta(oferta); });
         cajaOferta = fila();
         cajaOferta.addView(proximo, new LinearLayout.LayoutParams(-2, a.dp(48)));
-        cajaOferta.addView(redondo(Ui.Icon.CLOSE, "Ocultar", 48, 18, 0x99151515, () -> { if (oferta != null) a.ocultarOferta(oferta); }), sep(48, 8));
+        cajaOferta.addView(redondo(Ui.Icon.CLOSE, "Ocultar", 48, 18, Ui.GLASS, () -> { if (oferta != null) a.ocultarOferta(oferta); }), sep(48, 8));
         cajaOferta.setVisibility(View.GONE);
         avisos.addView(cajaOferta, new FrameLayout.LayoutParams(-2, a.dp(48), Gravity.BOTTOM | Gravity.END));
         deshacer = Ui.label(a, "", 15, Ui.ON_SURFACE); deshacer.setTypeface(Ui.medium); deshacer.setIncludeFontPadding(false);
         deshacer.setGravity(Gravity.CENTER_VERTICAL); deshacer.setPadding(a.dp(16), 0, a.dp(20), 0);
-        Ui.lead(deshacer, Ui.Icon.BACK, 18); Ui.presion(deshacer, 0xCC262626, 24);
+        Ui.lead(deshacer, Ui.Icon.BACK, 18); Ui.presion(deshacer, Ui.GLASS, 24);
         deshacer.setOnClickListener(v -> { Saltos.Oferta d = a.saltos.deshacer(SystemClock.uptimeMillis()); if (d != null) a.usarOferta(d); });
         deshacer.setVisibility(View.GONE);
         avisos.addView(deshacer, new FrameLayout.LayoutParams(-2, a.dp(48), Gravity.BOTTOM | Gravity.START));
-        candado = redondo(Ui.Icon.LOCK, "Desbloquear los toques", 56, 24, 0x99151515, () -> bloquear(false)); candado.setVisibility(View.GONE);
+        candado = redondo(Ui.Icon.LOCK, "Desbloquear los toques", 56, 24, Ui.GLASS, () -> bloquear(false)); candado.setVisibility(View.GONE);
         FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(a.dp(56), a.dp(56), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL); cl.bottomMargin = a.dp(36);
         avisos.addView(candado, cl);
 
@@ -176,7 +177,7 @@ final class Tactil {
         cargaRueda.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Ui.PRIMARY));
         cx.addView(cargaRueda, new LinearLayout.LayoutParams(-1, a.dp(6)));
         carga.addView(cx, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
-        carga.addView(redondo(Ui.Icon.BACK, "Volver", 48, 24, 0x59000000, a::atrasVideo), new FrameLayout.LayoutParams(a.dp(48), a.dp(48), Gravity.TOP | Gravity.START));
+        carga.addView(redondo(Ui.Icon.BACK, "Volver", 48, 24, Ui.GLASS, a::atrasVideo), new FrameLayout.LayoutParams(a.dp(48), a.dp(48), Gravity.TOP | Gravity.START));
         carga.setVisibility(View.GONE);
 
         gestos = new GestureDetector(a, new Dedos());
@@ -251,7 +252,7 @@ final class Tactil {
         t.setGravity(Gravity.CENTER_VERTICAL); t.setSingleLine(true);
         t.setPadding(a.dp(14), 0, a.dp(16), 0); t.setMinHeight(a.dp(48));
         Ui.lead(t, icono, 20);
-        Ui.presion(t, Ui.SECONDARY_CONTAINER, 24);
+        Ui.presion(t, Ui.GLASS, 24);
         t.setOnClickListener(v -> { a.bump(); r.run(); });
         LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, a.dp(48)); l.rightMargin = a.dp(8);
         chips.addView(t, l);
@@ -288,13 +289,10 @@ final class Tactil {
         boolean toca = a.player.getPlayWhenReady() && a.player.getPlaybackState() != Player.STATE_ENDED && !a.failed;
         String ic = toca ? Ui.Icon.PAUSE : Ui.Icon.PLAY;
         if (!ic.equals(iconoPlay)) { iconoPlay = ic; Ui.cambiarIcono(play, ic); play.setContentDescription(toca ? "Pausar" : "Reproducir"); }
-        String tx = a.title == null ? "" : a.title;
-        int p = tx.indexOf(" · ");
-        titulo.setText(p > 0 ? tx.substring(0, p) : tx);
-        String d = p > 0 ? tx.substring(p + 3) : "";
-        if (d.matches("\\d+(\\.\\d+)?")) d = "Capítulo " + d;
-        if (a.webVideo != null) d = (d.isEmpty() ? "" : d + "  ·  ") + a.fuente.nombre() + "  ·  " + a.fuente.nombreAudio(a.webAudio);
-        else if (a.live) d = "En vivo" + (a.playingCh != null && a.playingCh.group != null ? "  ·  " + a.playingCh.group : "");
+        String[] x = a.panelCaps.cabecera();
+        titulo.setText(x[0]);
+        String d = x[1];   // el audio ya lo dice el botón «Subtitulado» o «Doblado»
+        if (a.webVideo == null && a.live) d = "En vivo" + (a.playingCh != null && a.playingCh.group != null ? "  ·  " + a.playingCh.group : "");
         detalle.setText(d); detalle.setVisibility(d.isEmpty() ? View.GONE : View.VISIBLE);
         boolean ant = a.hayEnLista(-1), sig = a.hayEnLista(1);
         prev.setVisibility(ant || sig ? View.VISIBLE : View.INVISIBLE); next.setVisibility(prev.getVisibility());
@@ -306,7 +304,7 @@ final class Tactil {
         capitulos.setVisibility(a.chPlaying != null ? View.GONE : View.VISIBLE);
         float sp = a.player.getPlaybackParameters().speed;
         velocidad.setText(Math.abs(sp - 1f) < 0.01f || rapido ? "Velocidad" : (sp + "×").replace(".0×", "×"));
-        idioma.setText(a.webVideo != null && a.webVideo.audios.size() > 1 ? ("DUB".equals(a.webAudio) ? "Doblado" : "Subtitulado") : "Audio y subtítulos");
+        idioma.setText(a.webVideo != null && a.webVideo.audios.size() > 1 ? ("DUB".equals(a.webAudio) ? "Doblado" : "Subtitulado") : "Idioma");
         boolean pipOk = android.os.Build.VERSION.SDK_INT >= 26 && a.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE);
         pip.setVisibility(pipOk ? View.VISIBLE : View.GONE);
         avance();

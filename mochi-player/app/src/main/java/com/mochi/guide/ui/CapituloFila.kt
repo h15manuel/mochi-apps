@@ -163,12 +163,7 @@ fun CapituloFila(
     val tele = anchoTele()
     val sePuede = ver == SePuedeVer.Si
     val aMedias = avance != null && !avance.terminado && avance.posMs > 0 && avance.durMs > 0
-    val motivo = when (ver) {
-        SePuedeVer.Si -> null
-        is SePuedeVer.NoSale -> ver.fecha?.let { "Se estrena el ${shortDate(it)}" } ?: "Todavía no sale"
-        SePuedeVer.NoLlega -> "Todavía no llega a AnimeAV1"
-        SePuedeVer.SinDato -> "No sé dónde está en AnimeAV1"
-    }
+    val motivo = ver.motivo
     val nombre = "Capítulo ${e.number}" + if (e.title.isNotBlank()) ", ${e.title}" else ""
 
     val imagen: @Composable (Modifier) -> Unit = { m ->

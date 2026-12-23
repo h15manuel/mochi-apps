@@ -16,7 +16,21 @@ sealed interface SePuedeVer {
     /** Falta el número de MyAnimeList (o el total de una parte): no se adivina. */
     data object SinDato : SePuedeVer
 
+    /** Por qué no se puede, con las mismas palabras en la ficha y en el reproductor. null = se puede. */
+    val motivo: String?
+        get() = when (this) {
+            Si -> null
+            is NoSale -> fecha?.let { "Se estrena el ${fechaCorta(it)}" } ?: "Todavía no sale"
+            NoLlega -> "Todavía no llega a AnimeAV1"
+            SinDato -> "No sé dónde está en AnimeAV1"
+        }
+
     companion object {
+        /** «aaaa-mm-dd» → «vie 11 dic». */
+        fun fechaCorta(iso: String): String = runCatching {
+            java.time.LocalDate.parse(iso.take(10)).format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.forLanguageTag("es-CL")))
+        }.getOrDefault(iso)
+
         /**
          * @param sitio dónde va en AnimeAV1 ([Visto.enSitio]), o null
          * @param publicados capítulos que AnimeAV1 tiene de esa serie; null = todavía no se sabe (se ofrece igual: al

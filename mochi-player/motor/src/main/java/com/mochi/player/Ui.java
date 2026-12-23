@@ -32,25 +32,29 @@ import java.util.Map;
 final class Ui {
     private Ui() { }
 
-    // ---------------------------------------------------------------- color (negro y grises neutros, foco blanco)
+    // ---------------------------------------------------------------- color (los de Theme.kt de la app: vidrio y sakura)
 
-    /** Principal: blanco (acciones, puntos, foco). ACCENT: el celeste de «lo actual» (progreso, horarios, elegido). */
-    static final int PRIMARY = 0xFFF5F5F5, ON_PRIMARY = 0xFF000000, ACCENT = 0xFF9AD0FF;
+    /** Principal: blanco lechoso (acciones, puntos). ACCENT: el sakura de «lo actual» (progreso, horarios, elegido): Pal.Sakura. */
+    static final int PRIMARY = 0xFFF2F1F7, ON_PRIMARY = 0xFF0D0E13, ACCENT = 0xFFF7CFE0;
     static final int PRIMARY_CONTAINER = 0xFF3A3A3A, ON_PRIMARY_CONTAINER = 0xFFFFFFFF;
     /** Píldora tonal: blanco al 14 % (sobre el fondo o una imagen se ve como vidrio). */
     static final int SECONDARY_CONTAINER = 0x24FFFFFF, ON_SECONDARY_CONTAINER = 0xFFFFFFFF;
     /** Botón principal en reposo: blanco al 30 %; con foco pasa a blanco lleno. */
     static final int BRIGHT = 0x4DFFFFFF;
     static final int TERTIARY = 0xFFEFB8C8;
-    /** Superficies de menor a mayor elevación: negro y casi negros. */
-    static final int BG = 0xFF000000, SURFACE_LOW = 0xFF0E0E0E, SURFACE = 0xFF151515, SURFACE_HIGH = 0xFF1B1B1B, SURFACE_HIGHEST = 0xFF262626;
-    static final int ON_SURFACE = 0xFFFFFFFF, ON_SURFACE_VARIANT = 0xFFA8A8A8, OUTLINE = 0xFF6E6E6E, OUTLINE_VARIANT = 0xFF2A2A2A;
+    /** Superficies opacas de menor a mayor elevación (Pal.Bg y las de AppTheme). */
+    static final int BG = 0xFF0D0E13, SURFACE_LOW = 0xFF12131A, SURFACE = 0xFF15161D, SURFACE_HIGH = 0xFF1A1B22, SURFACE_HIGHEST = 0xFF24252E;
+    /** Fila de un panel o una ventana: blanco al 9 %, para que el vidrio de atrás se siga notando (Pal.CardStrong). */
+    static final int FILA = 0x17FFFFFF;
+    static final int ON_SURFACE = 0xFFF2F1F7, ON_SURFACE_VARIANT = 0xFFB9B5CC, OUTLINE = 0xFF757385, OUTLINE_VARIANT = 0xFF2C2D38;
     /** Texto secundario sobre una imagen de fondo (destacado, fichas) y títulos de fila: más claro, para que se lea. */
-    static final int ON_IMAGE = 0xFFD0D0D0;
-    /** Vidrio de las píldoras y paneles flotantes (barra, ventanas): casi negro translúcido con borde fino. */
-    static final int GLASS = 0xE6151515, GLASS_EDGE = 0xFF2A2A2A;
-    /** Foco: blanco con texto negro; se ve desde el sillón. */
-    static final int INVERSE_SURFACE = 0xFFFFFFFF, INVERSE_ON = 0xFF000000;
+    static final int ON_IMAGE = 0xFFD9D6E4;
+    /** Vidrio de la barra y los paneles: el de Guide (Pal.Bar). Se nota el video y el texto se lee; sin desenfoque en vivo. */
+    static final int GLASS = 0xC81E1E2A, GLASS_EDGE = 0x24FFFFFF;
+    /** Foco: vidrio claro con aro (elegidoFondo y focusRing de la app); se ve desde el sillón. */
+    static final int FOCO = 0x4DFFFFFF;
+    /** Avisos breves y la oferta de saltar: claros con letra oscura, para que se vean sobre cualquier escena. */
+    static final int INVERSE_SURFACE = 0xFFF2F1F7, INVERSE_ON = 0xFF0D0E13;
     static final int SCRIM = 0xB3000000;
     /** Estados (en vivo, aviso, error, información, preventa). */
     static final int GREEN = 0xFFB7E4C0, PEACH = 0xFFFFD9B8, RED = 0xFFF2B8B5, BLUE = 0xFFB4CCFA, PINK = TERTIARY;
@@ -151,7 +155,7 @@ final class Ui {
         return g;
     }
 
-    /** Contenedor flotante (paneles, ventanas, barra): vidrio casi negro con borde fino. */
+    /** Contenedor flotante (paneles, ventanas, barra): el vidrio de Guide con borde fino. */
     static GradientDrawable panel(float radius) {
         GradientDrawable g = box(GLASS, radius);
         g.setStroke(dp(1), GLASS_EDGE);
@@ -171,8 +175,8 @@ final class Ui {
     }
 
     /**
-     * Foco expresivo: crece con muelle, el fondo pasa a superficie inversa, la forma se cierra (r1 → r2) y los textos
-     * (y sus íconos) se invierten. Es la única forma de foco de la app: igual en botones, tarjetas, chips y filas.
+     * Foco expresivo: crece con muelle, el fondo pasa a vidrio claro con aro, la forma se cierra (r1 → r2) y los textos
+     * (y sus íconos) quedan en el claro de lectura. Es la única forma de foco de la app: botones, tarjetas, chips y filas.
      */
     static void focus(final View v, final GradientDrawable bg, final int normal, final float r1, final float r2, final float scale,
                       final TextView[] texts, final int[] colors) {
@@ -185,7 +189,8 @@ final class Ui {
             view.animate().scaleX(has ? scale : 1f).scaleY(has ? scale : 1f)
                     .setDuration(has ? LONG : MEDIUM).setInterpolator(has ? SPRING : EASE).start();
             if (an[0] != null) an[0].cancel();
-            final int from = cur[0], to = has ? INVERSE_SURFACE : normal;
+            bg.setStroke(has ? dp(2.5f) : 0, ON_SURFACE);
+            final int from = cur[0], to = has ? FOCO : normal;
             final float fr = curR[0], tr = has ? dp(r2) : dp(r1);
             an[0] = ValueAnimator.ofFloat(0, 1);
             an[0].setDuration(MEDIUM - 20); an[0].setInterpolator(EMPHASIZED);
@@ -195,7 +200,7 @@ final class Ui {
                 curR[0] = fr + (tr - fr) * f;
                 bg.setColor(cur[0]); bg.setCornerRadius(curR[0]);
                 if (texts != null) for (int i = 0; i < texts.length; i++) {
-                    int c = (int) ev.evaluate(f, has ? colors[i] : INVERSE_ON, has ? INVERSE_ON : colors[i]);
+                    int c = (int) ev.evaluate(f, has ? colors[i] : ON_SURFACE, has ? ON_SURFACE : colors[i]);
                     texts[i].setTextColor(c);
                     for (Drawable d : texts[i].getCompoundDrawables()) if (d instanceof Icon) ((Icon) d).setColor(c);
                 }

@@ -53,6 +53,31 @@ class Capitulos internal constructor(private val store: Store, private val sync:
         }
     }
 
+    /** Cómo se llama una temporada junto al nombre de la serie: sin repetirlo («2nd Season»). Vacío si es la misma. */
+    fun temporadaCorta(serie: String, temporada: String): String {
+        val t = temporada.trim()
+        if (!t.startsWith(serie.trim(), ignoreCase = true)) return t
+        val resto = t.substring(serie.trim().length)
+        // «Kimi no Na wa» y «Kimi no Nawa…» no son lo mismo: solo se corta en el borde de una palabra
+        if (resto.isNotEmpty() && resto.first().isLetterOrDigit()) return t
+        return resto.trim { !it.isLetterOrDigit() && it != '(' && it != ')' }
+    }
+
+    /**
+     * Por qué no se puede ver cada capítulo de [lista] (los que se pueden, no vienen). [publicados]: lo que AnimeAV1 tiene
+     * de cada serie; sin entrada = todavía no se sabe. La regla es la de la ficha: [com.mochi.guide.domain.SePuedeVer].
+     */
+    fun motivos(productionId: Long, lista: List<Capitulo>, publicados: Map<Int, Set<Int>>): Map<Int, String> {
+        val p = store.production(productionId) ?: return emptyMap()
+        val hoy = java.time.LocalDate.now().toString()
+        val ahora = System.currentTimeMillis()
+        return lista.mapNotNull { c ->
+            val sitio = if (c.mal > 0) Visto.EnSitio(c.mal, c.numero) else null
+            com.mochi.guide.domain.SePuedeVer.de(p, Episode(c.episodio, c.titulo, "", null, c.fecha), sitio, sitio?.let { publicados[it.mal] }, hoy, ahora)
+                .motivo?.let { c.episodio to it }
+        }.toMap()
+    }
+
     /** Dónde está cada episodio en AnimeAV1. Los que no se saben con certeza no vienen. */
     suspend fun enSitio(productionId: Long, episodios: List<Int>): Map<Int, Visto.EnSitio> {
         val p = store.production(productionId) ?: return emptyMap()

@@ -59,6 +59,7 @@ public class WebVideoActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Ui.init(this);   // corre en su propio proceso: sin esto, el panel salía sin la letra ni la escala de la app
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         video = getIntent().getStringExtra("url");
         titulo = getIntent().getStringExtra("title");
@@ -259,14 +260,16 @@ public class WebVideoActivity extends Activity {
         opciones.getChildAt(1).requestFocus();
     }
     private void opcion(String s, final Runnable r) {
-        final android.widget.TextView b = new android.widget.TextView(this);
-        b.setText(s); b.setTextSize(16); b.setTextColor(Ui.ON_SURFACE);
-        b.setPadding(dp(18), dp(12), dp(18), dp(12));
-        b.setFocusable(true); b.setClickable(true);
-        final android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-        g.setCornerRadius(dp(22)); g.setColor(Ui.SURFACE_HIGHEST);
+        final boolean on = s.startsWith("✓  ");
+        final int color = on ? Ui.ACCENT : Ui.ON_SURFACE;
+        final android.widget.TextView b = Ui.label(this, on ? s.substring(3) : s, Ui.BODY, color);
+        b.setTypeface(Ui.medium); b.setIncludeFontPadding(false);
+        b.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        b.setPadding(dp(16), dp(13), dp(16), dp(13));
+        if (on) Ui.lead(b, Ui.Icon.CHECK, 18);
+        final android.graphics.drawable.GradientDrawable g = Ui.box(Ui.FILA, 18);
         b.setBackground(g);
-        b.setOnFocusChangeListener((v, f) -> { g.setColor(f ? Ui.PRIMARY : Ui.SURFACE_HIGHEST); b.setTextColor(f ? Ui.ON_PRIMARY : Ui.ON_SURFACE); });
+        Ui.focus(b, g, Ui.FILA, 18, 12, Ui.SCALE_ROW, new android.widget.TextView[] { b }, new int[] { color });
         b.setOnClickListener(v -> { cerrarOpciones(); r.run(); });
         android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(-1, -2);
         lp.setMargins(0, dp(3), 0, dp(3));

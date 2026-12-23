@@ -355,7 +355,7 @@ public class VideoRed extends Activity {
         l.setOrientation(LinearLayout.VERTICAL);
         int m = Ui.dp(movil ? 20 : Ui.SAFE_H);
         l.setPadding(m, Ui.dp(56), m, Ui.dp(movil ? 28 : Ui.SAFE_V));
-        l.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[] { 0xCC000000, 0x00000000 }));
+        l.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[] { 0xB3000000, 0x00000000 }));
         nombre = Ui.title(this, titulo, Ui.TITLE); nombre.setMaxLines(2); nombre.setEllipsize(android.text.TextUtils.TruncateAt.END);
         l.addView(nombre);
         LinearLayout f = new LinearLayout(this); f.setGravity(Gravity.CENTER_VERTICAL); f.setPadding(0, Ui.dp(12), 0, 0);
@@ -394,7 +394,7 @@ public class VideoRed extends Activity {
             });
         }
         raiz.addView(toques, new FrameLayout.LayoutParams(-1, -1));
-        pausa = Ui.icon(this, Ui.Icon.PLAY, Color.WHITE, 34); pausa.setBackground(Ui.box(0x99000000, Ui.R_FULL)); pausa.setVisibility(View.GONE);
+        pausa = Ui.icon(this, Ui.Icon.PLAY, Color.WHITE, 34); pausa.setBackground(Ui.panel(Ui.R_FULL)); pausa.setVisibility(View.GONE);
         raiz.addView(pausa, new FrameLayout.LayoutParams(Ui.dp(76), Ui.dp(76), Gravity.CENTER));
         raiz.addView(barra, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
     }

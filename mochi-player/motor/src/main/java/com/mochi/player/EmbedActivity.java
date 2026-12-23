@@ -171,7 +171,7 @@ public final class EmbedActivity extends Activity {
         loadingBox = new LinearLayout(this);
         loadingBox.setGravity(Gravity.CENTER_VERTICAL);
         loadingBox.setPadding(dp(18), dp(10), dp(22), dp(10));
-        GradientDrawable lb = new GradientDrawable(); lb.setColor(Ui.alpha(Ui.SURFACE_HIGH, 0xE6)); lb.setCornerRadius(dp(24));
+        GradientDrawable lb = Ui.panel(24);
         loadingBox.setBackground(lb);
         ProgressBar pb = new ProgressBar(this);
         pb.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Ui.PRIMARY));
@@ -185,7 +185,7 @@ public final class EmbedActivity extends Activity {
 
         titleChip = label(title == null ? "" : title, 14, PlayerActivity.TEXT);
         titleChip.setPadding(dp(16), dp(8), dp(16), dp(8));
-        GradientDrawable tb = new GradientDrawable(); tb.setColor(Ui.alpha(Ui.BG, 0xCC)); tb.setCornerRadius(dp(20));
+        GradientDrawable tb = Ui.panel(20);
         titleChip.setBackground(tb);
         titleChip.setSingleLine(true);
         FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
@@ -207,9 +207,9 @@ public final class EmbedActivity extends Activity {
         errorText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         errorBox.addView(errorText);
         LinearLayout er = new LinearLayout(this);
-        er.addView(button(Ui.Icon.REFRESH, "Reintentar", () -> { errorBox.setVisibility(View.GONE); loadHost(); }, Ui.PRIMARY, Ui.ON_PRIMARY));
-        er.addView(button(null, "Otro servidor", this::otroServidor, Ui.SURFACE_HIGHEST, Ui.ON_SURFACE), conMargen());
-        er.addView(button(null, "Ver la página", () -> { if (!playerReady) avisa(false); errorBox.setVisibility(View.GONE); web.requestFocus(); }, Ui.SURFACE_HIGHEST, Ui.ON_SURFACE), conMargen());
+        er.addView(button(Ui.Icon.REFRESH, "Reintentar", () -> { errorBox.setVisibility(View.GONE); loadHost(); }, Ui.BRIGHT, Ui.ON_SURFACE));
+        er.addView(button(null, "Otro servidor", this::otroServidor, Ui.FILA, Ui.ON_SURFACE), conMargen());
+        er.addView(button(null, "Ver la página", () -> { if (!playerReady) avisa(false); errorBox.setVisibility(View.GONE); web.requestFocus(); }, Ui.FILA, Ui.ON_SURFACE), conMargen());
         TextView back = button(Ui.Icon.BACK, "Volver", this::finish, Ui.SECONDARY_CONTAINER, Ui.ON_SECONDARY_CONTAINER);
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2); bp.leftMargin = dp(12);
         er.addView(back, bp);
@@ -220,7 +220,7 @@ public final class EmbedActivity extends Activity {
         // ayuda breve y puntero
         hint = label("Cruceta: mover el puntero · OK: clic · mantén OK: modo control (↓ opciones) · Atrás: volver", 12, PlayerActivity.SUB);
         hint.setPadding(dp(16), dp(8), dp(16), dp(8));
-        GradientDrawable hb = new GradientDrawable(); hb.setColor(Ui.alpha(Ui.BG, 0xCC)); hb.setCornerRadius(dp(18));
+        GradientDrawable hb = Ui.panel(18);
         hint.setBackground(hb);
         FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         hlp.bottomMargin = dp(20);
@@ -468,11 +468,11 @@ public final class EmbedActivity extends Activity {
         optsList.getChildAt(0).requestFocus();
     }
 
-    /** Fila de opción; la elegida (prefijo «✓ ») lleva el ícono de marca y el color primario. */
+    /** Fila de opción; la elegida (prefijo «✓ ») lleva el ícono de marca y el color de «lo actual». */
     void addOpt(String text, final Runnable r) {
         boolean on = text.startsWith("✓ ");
         TextView b = button(on ? Ui.Icon.CHECK : null, on ? text.substring(2) : text, () -> { closeOptions(); r.run(); },
-                Ui.SURFACE_HIGHEST, on ? Ui.PRIMARY : Ui.ON_SURFACE);
+                Ui.FILA, on ? Ui.ACCENT : Ui.ON_SURFACE);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.setMargins(0, dp(3), 0, dp(3));
         optsList.addView(b, lp);

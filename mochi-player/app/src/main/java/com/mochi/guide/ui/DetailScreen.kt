@@ -1358,9 +1358,7 @@ private fun Recommendations(f: Franchise, onOpenOther: (Long) -> Unit) {
 }
 
 /** «aaaa-mm-dd» → «vie 11 dic». */
-internal fun shortDate(iso: String): String = runCatching {
-    java.time.LocalDate.parse(iso.take(10)).format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", ES))
-}.getOrDefault(iso)
+internal fun shortDate(iso: String): String = com.mochi.guide.domain.SePuedeVer.fechaCorta(iso)
 
 
 /** Tu opinión de una producción: nota del 1 al 10 (o sin nota), favorito y notas. No cambia el progreso. */
