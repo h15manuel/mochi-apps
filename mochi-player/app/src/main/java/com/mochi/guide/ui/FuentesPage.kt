@@ -145,13 +145,13 @@ private fun TarjetaFuentes(titulo: String, fuentes: List<Fuente>, abierta: Strin
             val e = Conexiones.estados[f.id] ?: Estado(Luz.REVISANDO, "Revisando…")
             val color = when (e.luz) { Luz.BIEN -> Pal.Ok; Luz.MAL -> Color(0xFFFFB4B4); else -> Pal.Muted }
             Row(
-                Modifier.fillMaxWidth().clickFoco(RoundedCornerShape(16.dp)) { abrir(if (abierta == f.id) null else f.id) }.padding(horizontal = 10.dp, vertical = 9.dp),
+                Modifier.fillMaxWidth().clickFoco(RoundedCornerShape(16.dp)) { abrir(if (abierta == f.id) null else f.id) }.padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Box(Modifier.size(9.dp).clip(CircleShape).background(color))
                 Column(Modifier.weight(1f)) {
-                    Text(f.nombre, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1)
-                    Text(f.uso, color = Pal.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(f.nombre, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1)
+                    Text(f.uso, color = Pal.Muted, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Text(e.texto, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }

@@ -356,7 +356,10 @@ fun AnimeApp(graph: AppGraph) {
                     )
                     s.startsWith(Destinos.TITULO) -> FichaTitulo(s.removePrefix(Destinos.TITULO), onBack = { if (destinos.cima == s) atras() })
                     s == Tab.HOME.name -> HomeScreen(onOpen = open, onExplore = { tab = Tab.EXPLORE }, onSettings = { abrirDestino(Destinos.AJUSTES) }, onLibrary = { tab = Tab.LIBRARY })
-                    s == Tab.EXPLORE.name -> ExploreScreen(onOpen = open, onTitulo = { abrirDestino(Destinos.TITULO + it) })
+                    s == Tab.EXPLORE.name -> ExploreScreen(
+                        // Dos toques casi juntos: el segundo cae mientras se abre la primera ficha y no debe abrir otra encima.
+                        onOpen = { if (destinos.cima == null) open(it) }, onTitulo = { if (destinos.cima == null) abrirDestino(Destinos.TITULO + it) },
+                    )
                     s == Tab.CALENDAR.name -> CalendarScreen(onOpen = open)
                     else -> LibraryScreen(onOpen = open, onRecap = { abrirDestino(Destinos.RECAP) })
                 }

@@ -108,7 +108,7 @@ fun ExploreScreen(onOpen: (Long) -> Unit, onTitulo: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
     // Búsqueda pedida desde afuera (capturas automáticas).
-    LaunchedEffect(g.ui.pendingSearch) { g.ui.pendingSearch?.let { query = it; g.ui.pendingSearch = null } }
+    LaunchedEffect(g.ui.pendingSearch) { g.ui.pendingSearch?.let { query = it; g.ui.pendingSearch = null; lista.scrollToItem(0) } }
     val previa = remember { Ultima.takeIf { query.isNotBlank() && it.texto == query.trim() } }
     var online by remember { mutableStateOf(previa?.online ?: emptyList()) }
     var season by remember { mutableStateOf(sync.seasonCache ?: emptyList()) }
@@ -409,7 +409,7 @@ private fun PortadaCard(nombre: String, detalle: String, onClick: () -> Unit, pr
     Column(Modifier.fillMaxWidth().tarjetaClic(source, forma, onClick), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         portada(Modifier.fillMaxWidth().aspectRatio(2f / 3f).anilloPortada(source, forma).clip(forma))
         Text(nombre, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
-        if (detalle.isNotEmpty()) Text(detalle, fontSize = 11.sp, color = if (propio) Pal.Ok else Pal.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
+        if (detalle.isNotEmpty()) Text(detalle, fontSize = 11.sp, lineHeight = 14.sp, color = if (propio) Pal.Ok else Pal.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
     }
 }
 

@@ -245,3 +245,6 @@ rehace y se borra en la misma etapa.
 226. El anime siempre se busca primero en AnimeAV1: la elección guardada de antes ya no se puede cambiar en ninguna parte, así que no manda.
 227. Se borra la lista de proveedores con sus capacidades, que ya nadie usaba.
 228. Pruebas nuevas: tandas sin repetir, columnas de Explorar, motivos cortos sin claves y valores de «Videos de páginas web».
+229. Una búsqueda pedida desde otra pantalla parte arriba, no donde había quedado la lista anterior.
+230. Dos toques casi juntos en Explorar ya no abren dos fichas, una encima de la otra.
+231. Filas de Fuentes y claves más bajas: caben más en la pantalla.
