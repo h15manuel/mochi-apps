@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -213,11 +214,10 @@ fun AnimeBackground(
             }
         }
     }
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Pal.Bg)
-            .drawWithCache {
+    val apaga = with(androidx.compose.ui.platform.LocalDensity.current) { 280.dp.toPx() }
+    Box(Modifier.fillMaxSize().background(Pal.Bg).nestedScroll(sigue)) {
+        // Capa aparte: al bajar solo cambia su transparencia, sin volver a dibujar nada.
+        Box(Modifier.matchParentSize().graphicsLayer { alpha = (1f - bajado / apaga).coerceIn(0f, 1f) }.drawWithCache {
                 val h = size.height * hasta
                 val color = c
                 val fuerza = k
@@ -229,15 +229,10 @@ fun AnimeBackground(
                     isDither = true
                     shader = android.graphics.LinearGradient(0f, 0f, 0f, h.coerceAtLeast(1f), tonos, pasos, android.graphics.Shader.TileMode.CLAMP)
                 }
-                val apaga = 280.dp.toPx()
-                onDrawBehind {
-                    val a = (1f - bajado / apaga).coerceIn(0f, 1f)
-                    if (fuerza > 0.001f && a > 0.004f) drawIntoCanvas { pincel.alpha = (a * 255f).toInt(); it.nativeCanvas.drawRect(0f, 0f, size.width, h, pincel) }
-                }
-            }
-            .nestedScroll(sigue),
-        content = content,
-    )
+                onDrawBehind { if (fuerza > 0.001f) drawIntoCanvas { it.nativeCanvas.drawRect(0f, 0f, size.width, h, pincel) } }
+        })
+        content()
+    }
 }
 
 /** Íconos de trazo propios (sin depender de la librería de íconos). */

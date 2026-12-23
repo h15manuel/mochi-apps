@@ -158,7 +158,7 @@ fun FichaTitulo(clave: String, onBack: () -> Unit) {
                                     titulo.nombre, style = MaterialTheme.typography.headlineMedium.copy(color = Pal.Text, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified), maxLines = 3, overflow = TextOverflow.Ellipsis,
                                     autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = Letra.Seccion, maxFontSize = Letra.Pantalla),
                                 )
-                                Text(datos(titulo, ficha), color = Pal.Muted, fontSize = Letra.Detalle, lineHeight = 18.sp)
+                                Text(datos(titulo, ficha), color = Pal.Muted, fontSize = Letra.Detalle)
                             }
                         }
                         Botones(titulo, ficha, temporada, capitulos, ultimo, vistos, hoy, foco, abriendo != null) { ver(titulo, it) }
@@ -218,7 +218,7 @@ private fun datos(t: Titulos.Titulo, f: Titulos.Ficha?): String = listOfNotNull(
     t.anio.takeIf { it > 0 }?.toString(),
     f?.minutos?.takeIf { it > 0 && !t.serie }?.let { if (it >= 60) "${it / 60} h ${it % 60} min" else "$it min" },
     f?.temporadas?.size?.takeIf { it > 0 }?.let { if (it == 1) "1 temporada" else "$it temporadas" },
-    t.nota.takeIf { it > 0 }?.let { String.format(Locale.ROOT, "%.1f", it) },
+    t.nota.takeIf { it > 0 }?.let { "★ " + String.format(Locale.ROOT, "%.1f", it) },
     f?.generos?.takeIf { it.isNotEmpty() },
 ).joinToString(" · ")
 
@@ -280,7 +280,7 @@ private fun BotonFuente() {
         title = { Text("Fuente para ver", fontWeight = FontWeight.Bold) },
         text = {
             LazyColumn(Modifier.heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                item { Text("Las películas y series se ven con BingeAPI. Si una no parte o se traba, prueba otro servidor.", color = Pal.Muted, fontSize = Letra.Detalle, lineHeight = 18.sp) }
+                item { Text("Las películas y series se ven con BingeAPI. Si una no parte o se traba, prueba otro servidor.", color = Pal.Muted, fontSize = Letra.Detalle) }
                 item {
                     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Subtítulos en español", Modifier.weight(1f), fontSize = Letra.Texto)

@@ -193,7 +193,7 @@ fun CapituloFila(
                 ).joinToString(" · ")
             if (linea.isNotEmpty()) Text(
                 linea,
-                color = if (watched || aMedias) accent else Pal.Muted, fontSize = Letra.Minimo, lineHeight = 15.sp, fontWeight = FontWeight.Bold,
+                color = if (watched || aMedias) accent else Pal.Muted, fontSize = Letra.Minimo, fontWeight = FontWeight.Bold,
             )
             Text(
                 e.title.ifBlank { "Episodio $numero" },
@@ -205,7 +205,7 @@ fun CapituloFila(
             }
             if (ver !is SePuedeVer.NoSale && e.synopsis.isNotBlank()) {
                 Text(
-                    e.synopsis, color = Pal.Muted, fontSize = Letra.Detalle, lineHeight = 17.sp,
+                    e.synopsis, color = Pal.Muted, fontSize = Letra.Detalle,
                     maxLines = if (!open) 2 else if (tele) 6 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis,
                 )
             }

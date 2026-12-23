@@ -401,8 +401,8 @@ private fun PortadaCard(nombre: String, detalle: String, onClick: () -> Unit, pr
     val forma = Forma.Portada
     Column(Modifier.fillMaxWidth().tarjetaClic(source, forma, onClick), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         portada(Modifier.fillMaxWidth().aspectRatio(2f / 3f).anilloPortada(source, forma).clip(forma))
-        Text(nombre, fontSize = Letra.Detalle, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
-        if (detalle.isNotEmpty()) Text(detalle, fontSize = Letra.Minimo, lineHeight = 14.sp, color = if (propio) Pal.Ok else Pal.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
+        Text(nombre, fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
+        if (detalle.isNotEmpty()) Text(detalle, fontSize = Letra.Minimo, color = if (propio) Pal.Ok else Pal.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
     }
 }
 
@@ -461,7 +461,7 @@ private fun TituloCard(t: Titulos.Titulo, enCuadricula: Boolean, onClick: () -> 
                     t.nota.takeIf { it > 0 }?.let { "★ " + String.format(java.util.Locale.ROOT, "%.1f", it) },
                 ).joinToString(" · ")
                 Text(meta, fontSize = Letra.Detalle, color = Pal.Text.copy(alpha = 0.85f))
-                if (t.resumen.isNotBlank()) Text(t.resumen, fontSize = Letra.Detalle, lineHeight = 16.sp, color = Pal.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (t.resumen.isNotBlank()) Text(t.resumen, fontSize = Letra.Detalle, color = Pal.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }

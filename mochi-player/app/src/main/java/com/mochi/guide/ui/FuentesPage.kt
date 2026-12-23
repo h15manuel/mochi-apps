@@ -150,14 +150,14 @@ private fun TarjetaFuentes(titulo: String, fuentes: List<Fuente>, abierta: Strin
             ) {
                 Box(Modifier.size(9.dp).clip(CircleShape).background(color))
                 Column(Modifier.weight(1f)) {
-                    Text(f.nombre, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto, lineHeight = 18.sp, maxLines = 1)
-                    Text(f.uso, color = Pal.Muted, fontSize = Letra.Detalle, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(f.nombre, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto, maxLines = 1)
+                    Text(f.uso, color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Text(e.texto, color = color, fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
             Expand(abierta == f.id) {
                 Column(Modifier.fillMaxWidth().padding(start = 31.dp, end = 10.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(f.nota, color = Pal.Muted, fontSize = Letra.Detalle, lineHeight = 18.sp)
+                    Text(f.nota, color = Pal.Muted, fontSize = Letra.Detalle)
                     controles(f.id)
                 }
             }
@@ -226,7 +226,7 @@ private fun PaginasWeb(context: Context) {
                 "no" -> "Siempre en el navegador de Mochi."
                 else -> "En el reproductor de Mochi Play; con datos medidos, en el navegador."
             },
-            color = Pal.Muted, fontSize = Letra.Detalle, lineHeight = 17.sp,
+            color = Pal.Muted, fontSize = Letra.Detalle,
         )
     }
 }

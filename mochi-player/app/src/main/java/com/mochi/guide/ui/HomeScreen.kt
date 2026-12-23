@@ -267,9 +267,9 @@ private fun Greeting(onSettings: () -> Unit, legible: Legible) {
             val prefs = LocalGraph.current.prefs
             val now = java.time.LocalDateTime.now()
             val hello = com.mochi.guide.domain.Kawaii.greeting(prefs.userName, now.hour, now.dayOfYear)
-            // En una línea, con su emoji: si el nombre es largo, se achica.
+            // Con su emoji en la misma línea: si el nombre es largo se achica y, si aún no cabe, pasa a dos.
             androidx.compose.foundation.text.BasicText(
-                hello.title, style = MaterialTheme.typography.headlineMedium.copy(color = legible.text, shadow = legible.shadow), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                hello.title, style = MaterialTheme.typography.headlineMedium.copy(color = legible.text, shadow = legible.shadow), maxLines = if (hello.title.length > 26) 2 else 1, overflow = TextOverflow.Ellipsis,
                 autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = Letra.Seccion, maxFontSize = Letra.Pantalla),
             )
             Text(hello.subtitle, style = letra(color = legible.muted, fontSize = Letra.Detalle, shadow = legible.shadow), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -642,6 +642,9 @@ fun RecCard(m: SourceMedia, onClick: () -> Unit) {
     }
 }
 
+/** Las últimas fotos leídas: al deslizar la fila no se vuelve al disco. */
+private val FOTOS = android.util.LruCache<String, androidx.compose.ui.graphics.ImageBitmap>(8)
+
 /** Una tarjeta de «Seguir viendo»: imagen del capítulo, nombre y cuánto falta. Misma forma que las demás de Inicio. */
 @Composable
 private fun SeguirCard(r: com.mochi.player.Motor.Reciente, modifier: Modifier = Modifier, onClick: () -> Unit) {
@@ -653,8 +656,8 @@ private fun SeguirCard(r: com.mochi.player.Motor.Reciente, modifier: Modifier = 
         Box(Modifier.anilloPortada(source, Forma.Portada).clip(Forma.Portada)) {
             val context = LocalContext.current
             // Sin portada: la foto de dónde quedó, la misma que se ve en Videos.
-            val foto by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, r.id, r.posMs) {
-                if (r.imagen == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.mochi.player.Motor.fotoDe(context, r.id) }?.asImageBitmap()
+            val foto by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(FOTOS[r.id + r.posMs], r.id, r.posMs) {
+                if (r.imagen == null && value == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.mochi.player.Motor.fotoDe(context, r.id) }?.asImageBitmap()?.also { FOTOS.put(r.id + r.posMs, it) }
             }
             RemoteCover(r.imagen, null, r.titulo, Modifier.fillMaxWidth().height(124.dp))
             foto?.let { androidx.compose.foundation.Image(it, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.matchParentSize()) }

@@ -300,3 +300,4 @@ rehace y se borra en la misma etapa.
 275. Campos de texto grises y redondeados, los mismos en toda la app.
 276. «Seguir viendo» de Inicio muestra la foto de dónde quedaste cuando el video no tiene portada, igual que en Videos.
 277. Corregido un cierre al abrir «Tu opinión» y al editar una ficha (de este mismo cambio, no llegó a entregarse), con su prueba.
+278. El aviso «Copié el título: toca Pegar» se ve encima de TMPlayer o del servicio que se abre.

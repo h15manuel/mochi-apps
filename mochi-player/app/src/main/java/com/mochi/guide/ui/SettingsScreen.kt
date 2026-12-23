@@ -175,7 +175,7 @@ private fun Pagina(g: Grupo, onBack: () -> Unit) {
                 item {
                     Text(
                         if (anchoTele()) "Tus datos quedan en este aparato y tus claves van cifradas" else "Tus datos quedan en este teléfono y tus claves van cifradas",
-                        color = Pal.Muted, fontSize = Letra.Detalle, lineHeight = 18.sp, modifier = Modifier.padding(horizontal = 6.dp),
+                        color = Pal.Muted, fontSize = Letra.Detalle, modifier = Modifier.padding(horizontal = 6.dp),
                     )
                 }
                 item { FuentesPage() }
@@ -263,7 +263,7 @@ private fun GroupCard(g: Grupo, onClick: () -> Unit) {
         }
         Column(Modifier.weight(1f)) {
             Text(g.titulo, fontWeight = FontWeight.SemiBold, fontSize = Letra.Titulo)
-            Text(g.resumen, color = Pal.Muted, fontSize = Letra.Detalle, lineHeight = 17.sp)
+            Text(g.resumen, color = Pal.Muted, fontSize = Letra.Detalle)
         }
         androidx.compose.material3.Icon(AppIcons.Chevron, contentDescription = null, tint = Pal.Muted, modifier = Modifier.size(20.dp).rotate(-90f))
     }
@@ -306,7 +306,7 @@ internal fun ToggleRow(title: String, body: String?, checked: Boolean, onChange:
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickFoco(Forma.Chica) { onChange(!checked) }) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto)
-            if (body != null) Text(body, color = Pal.Muted, fontSize = Letra.Detalle, lineHeight = 17.sp)
+            if (body != null) Text(body, color = Pal.Muted, fontSize = Letra.Detalle)
         }
         Switch(
             checked = checked, onCheckedChange = onChange,
@@ -425,7 +425,7 @@ private fun BackupBlock() {
 
     SettingBlock {
         Text("Tu biblioteca en un archivo: seguimiento, notas, favoritos e historial. Nunca incluye tus claves.",
-            color = Pal.Muted, fontSize = Letra.Detalle, lineHeight = 16.sp)
+            color = Pal.Muted, fontSize = Letra.Detalle)
         ToggleRow("Incluir portadas en el ZIP", "Más pesado, pero queda todo igual al restaurar.", covers) { covers = it }
         PrimaryButton("Exportar ZIP completo", null, onClick = { abrirSelector(context) { zipOut.launch("mochi-guide-$today.zip") } }, modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -435,7 +435,7 @@ private fun BackupBlock() {
         Divider()
         GhostButton("Importar (ZIP, JSON o CSV)", AppIcons.Bajar, onClick = { abrirSelector(context) { importIn.launch(arrayOf("*/*")) } }, modifier = Modifier.fillMaxWidth())
         Text("Importar combina con lo que ya tienes: agrega lo que falta y, si algo tiene otro progreso aquí, te avisa y deja el tuyo.",
-            color = Pal.Muted, fontSize = Letra.Minimo, lineHeight = 15.sp)
+            color = Pal.Muted, fontSize = Letra.Minimo)
         busy?.let { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Text(it, fontSize = Letra.Detalle, color = Pal.Muted)
         } }

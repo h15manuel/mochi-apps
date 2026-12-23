@@ -563,7 +563,8 @@ private fun BottomBar(current: Tab, onSelect: (Tab) -> Unit, modifier: Modifier 
                 val selected = t == current
                 Column(
                     Modifier.weight(1f).fillMaxHeight().clip(Forma.Completa)
-                        .selectable(selected, role = androidx.compose.ui.semantics.Role.Tab) { if (!selected) toque(); onSelect(t) },
+                        .selectable(selected, role = androidx.compose.ui.semantics.Role.Tab) { if (!selected) toque(); onSelect(t) }
+                        .semantics { contentDescription = t.label },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
                     val color = if (selected) Pal.Text else Pal.Muted

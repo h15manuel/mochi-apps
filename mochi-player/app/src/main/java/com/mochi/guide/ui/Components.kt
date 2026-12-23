@@ -373,11 +373,15 @@ fun EmptyNote(title: String, body: String, modifier: Modifier = Modifier, action
     }
 }
 
-fun copyText(context: Context, text: String) {
+/** [avisar] = false si enseguida se abre otra app y el aviso lo da ella. */
+fun copyText(context: Context, text: String, avisar: Boolean = true) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     cm.setPrimaryClip(ClipData.newPlainText("Título", text))
-    toast(context, "Copiado: $text")
+    if (avisar) toast(context, "Copiado: $text")
 }
+
+/** Aviso para cuando se está abriendo otra app: el propio quedaría tapado por ella. */
+fun toastEnOtraApp(context: Context, text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
 
 /** Aviso corto. Con Mochi Play a la vista es el de la app; si encima hay un video u otra app, el de Android. */
 fun toast(context: Context, text: String) {
@@ -681,10 +685,10 @@ fun AvanceImportacion(soloEnCurso: Boolean = false) {
             )
         }
         androidx.work.WorkInfo.State.SUCCEEDED -> if (!soloEnCurso) i.outputData.getString(com.mochi.guide.data.Importar.RESUMEN)?.let {
-            Text("Última importación: $it", fontSize = Letra.Detalle, color = Pal.Muted, lineHeight = 16.sp)
+            Text("Última importación: $it", fontSize = Letra.Detalle, color = Pal.Muted)
         }
         androidx.work.WorkInfo.State.FAILED -> if (!soloEnCurso) i.outputData.getString(com.mochi.guide.data.Importar.ERROR)?.let {
-            Text(it, fontSize = Letra.Detalle, color = Pal.Peligro, lineHeight = 16.sp)
+            Text(it, fontSize = Letra.Detalle, color = Pal.Peligro)
         }
         else -> {}
     }

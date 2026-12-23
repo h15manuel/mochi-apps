@@ -306,17 +306,17 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
                         if (enSitio != null) {
                             // Ya hay botón principal: TMPlayer queda al lado, como un servicio más.
                             if (tm && g.prefs.showTmPlayer) GhostButton("TMPlayer", AppIcons.Play, onClick = {
-                                copyText(context, f.title)
+                                copyText(context, f.title, avisar = false)
                                 if (!com.mochi.guide.integration.TmPlayer.openSearch(context)) toast(context, "No pude abrir TMPlayer")
-                                else toast(context, "Copié «${f.title}»: mantén apretado el buscador y toca Pegar")
+                                else toastEnOtraApp(context, "Copié «${f.title}»: mantén apretado el buscador y toca Pegar")
                             })
                         } else if (tm && !g.prefs.showTmPlayer) {
                             if (!anchoBotones) Box(Modifier.weight(1f))
                         } else if (tm) {
                             PrimaryButton("TMPlayer", AppIcons.Play, onClick = {
-                                copyText(context, f.title)
+                                copyText(context, f.title, avisar = false)
                                 if (com.mochi.guide.integration.TmPlayer.openSearch(context)) {
-                                    toast(context, "Copié «${f.title}»: mantén apretado el buscador y toca Pegar")
+                                    toastEnOtraApp(context, "Copié «${f.title}»: mantén apretado el buscador y toca Pegar")
                                 } else toast(context, "No pude abrir TMPlayer")
                             }, modifier = principal)
                         } else {
@@ -995,11 +995,11 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
                 list.isNullOrEmpty() -> Text(
                     // Texto simple, sin nombres de fuentes ni claves.
                     "Todavía no hay episodios publicados de esta temporada. Apenas salgan, aparecen aquí.",
-                    color = Pal.Muted, fontSize = Letra.Detalle, lineHeight = 17.sp,
+                    color = Pal.Muted, fontSize = Letra.Detalle,
                 )
                 else -> {
                     // Si ningún capítulo se puede ver por la misma razón, se dice una vez y no en cada fila.
-                    ver.motivoGeneral?.let { Text(it, color = Pal.Muted, fontSize = Letra.Detalle, lineHeight = 17.sp) }
+                    ver.motivoGeneral?.let { Text(it, color = Pal.Muted, fontSize = Letra.Detalle) }
                     val alternar: (Episode) -> Unit = { e ->
                         val t = p.tracking
                         val notOut = p.nextAiringAt != null && p.nextEpisode?.let { e.number >= it } == true
@@ -1075,13 +1075,13 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
         val today = java.time.LocalDate.now().toString()
         val missing = episodes.orEmpty().any { it.title.isBlank() && (it.airDate?.let { d -> d <= today } ?: true) }
         g.sync.episodeReport[p.id]?.takeIf { missing && !refreshing && it.isNotBlank() }?.let {
-            Text("Fuentes: $it", color = Pal.Muted, fontSize = Letra.Minimo, lineHeight = 15.sp)
+            Text("Fuentes: $it", color = Pal.Muted, fontSize = Letra.Minimo)
         }
         // La última búsqueda quedó a medias (falló la conexión con alguna fuente): se avisa y se puede reintentar.
         if (wantsEpisodes && g.sync.episodiosConFallo[p.id] == true && !refreshing && !loading) {
             Text(
                 "Algunas fuentes no respondieron. Se mantuvo lo que ya tenías guardado. Puedes reintentar con «Recargar episodios».",
-                color = Pal.Muted, fontSize = Letra.Minimo, lineHeight = 15.sp,
+                color = Pal.Muted, fontSize = Letra.Minimo,
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1186,7 +1186,7 @@ private fun ServiciosEnFila(franchiseId: Long, title: String) {
     val provs = where?.providers.orEmpty()
     com.mochi.guide.domain.Servicios.disponibles(provs.map { it.name to it.type }, g.prefs.hiddenServices).forEach { s ->
         val logo = provs.firstOrNull { s.es(it.name) }?.logoUrl
-        ServiceButton(s.nombre, logo, compacto = true) { com.mochi.guide.integration.AbrirServicio.abrir(context, s, title)?.let { toast(context, it) } }
+        ServiceButton(s.nombre, logo, compacto = true) { com.mochi.guide.integration.AbrirServicio.abrir(context, s, title)?.let { toastEnOtraApp(context, it) } }
     }
 }
 
@@ -1208,7 +1208,7 @@ private fun ServiceButtons(where: com.mochi.guide.net.Tmdb.WhereToWatch?, title:
         list.forEach { s ->
             val logo = provs.firstOrNull { s.es(it.name) }?.logoUrl
             ServiceButton(s.nombre, logo) {
-                com.mochi.guide.integration.AbrirServicio.abrir(context, s, title)?.let { toast(context, it) }
+                com.mochi.guide.integration.AbrirServicio.abrir(context, s, title)?.let { toastEnOtraApp(context, it) }
             }
         }
     }
@@ -1358,7 +1358,7 @@ private fun OpinionDialog(title: String, t: Tracking, onDismiss: () -> Unit, onS
         escribe = true, onDismissRequest = onDismiss,
         title = { Text("¿Qué te pareció?", fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(title, color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
                     when (score) {

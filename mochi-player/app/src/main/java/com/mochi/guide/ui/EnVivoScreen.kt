@@ -195,7 +195,7 @@ private fun LazyListScope.canales(
                 GhostButton("Nuevo grupo", AppIcons.Plus, onClick = { onMenu { NuevoGrupo(null, cerrar, alCambiar) } })
                 Text(
                     if (anchoTele()) "Mantén OK sobre un canal para hacerlo favorito o ponerlo en un grupo." else "Mantén apretado un canal para hacerlo favorito o ponerlo en un grupo.",
-                    color = Pal.Muted, fontSize = Letra.Detalle, lineHeight = 17.sp,
+                    color = Pal.Muted, fontSize = Letra.Detalle,
                 )
             }
         }
@@ -420,9 +420,9 @@ private fun CanalTarjeta(k: Canales.Canal, detalle: String, modifier: Modifier =
         }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             if (k.favorito) Icon(AppIcons.EstrellaLlena, contentDescription = "Favorito", tint = acento(), modifier = Modifier.padding(end = 4.dp).size(11.dp))
-            Text(k.nombre, fontSize = Letra.Detalle, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(k.nombre, fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(detalle, color = Pal.Muted, fontSize = Letra.Minimo, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        Text(detalle, color = Pal.Muted, fontSize = Letra.Minimo, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -517,7 +517,7 @@ private fun AgregarLista(onCerrar: () -> Unit, onLista: (String) -> Unit) {
         title = { Text("Añadir lista", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Pega el enlace de la lista (.m3u). Puedes tener varias.", color = Pal.Muted, fontSize = Letra.Detalle, lineHeight = 18.sp)
+                Text("Pega el enlace de la lista (.m3u). Puedes tener varias.", color = Pal.Muted, fontSize = Letra.Detalle)
                 Campo(enlace, "https://…", error) { enlace = it; error = null }
                 Campo(nombre, "Nombre (si quieres): Chile, Deportes…", null) { nombre = it.take(60) }
             }

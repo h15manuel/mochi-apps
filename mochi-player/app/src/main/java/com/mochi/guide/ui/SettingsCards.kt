@@ -75,7 +75,7 @@ internal fun Hairline() {
 /** Texto chiquito de ayuda debajo de una tarjeta («tocá para cambiarlo»). */
 @Composable
 internal fun Hint(text: String) {
-    Text(text, color = Pal.Muted, fontSize = Letra.Detalle, lineHeight = 16.sp, modifier = Modifier.padding(start = 8.dp, top = 2.dp))
+    Text(text, color = Pal.Muted, fontSize = Letra.Detalle, modifier = Modifier.padding(start = 8.dp, top = 2.dp))
 }
 
 @Composable
@@ -167,7 +167,7 @@ private fun InnerToggle(title: String, checked: Boolean, onChange: (Boolean) -> 
             .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto, lineHeight = 18.sp, modifier = Modifier.weight(1f))
+        Text(title, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto, modifier = Modifier.weight(1f))
         MochiSwitch(checked, onChange)
     }
 }
@@ -205,7 +205,7 @@ internal fun PersonalizacionPage() {
                 }
                 Text(hoy, color = Pal.Muted, fontSize = Letra.Minimo, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    "¡Hola, ${prefs.userName.ifBlank { "otaku" }}!", fontWeight = FontWeight.Bold, fontSize = Letra.Texto, lineHeight = 18.sp,
+                    "¡Hola, ${prefs.userName.ifBlank { "otaku" }}!", fontWeight = FontWeight.Bold, fontSize = Letra.Texto,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
                 Text("¿Un capítulo más?", color = Pal.Muted, fontSize = Letra.Minimo)
@@ -267,7 +267,7 @@ internal fun PersonalizacionPage() {
                         Modifier.fillMaxWidth().clip(InnerShape).background(InnerCard).padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text("Calidad", fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto, lineHeight = 18.sp)
+                        Text("Calidad", fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto)
                         PillChoice(listOf("Bajo", "Alto"), if (prefs.blurHigh) 1 else 0) { prefs.updateBlurHigh(it == 1) }
                     }
                 }
@@ -485,7 +485,7 @@ internal fun AvisosPage() {
         val canNotify = com.mochi.guide.notif.Avisos.canNotify(context)
         if (!canNotify) Text(
             "Los avisos están bloqueados para Mochi Play: actívalos en Ajustes de Android → Apps → Mochi Play → Notificaciones.",
-            color = Pal.Peligro, fontSize = Letra.Detalle, lineHeight = 16.sp, modifier = Modifier.padding(horizontal = 8.dp),
+            color = Pal.Peligro, fontSize = Letra.Detalle, modifier = Modifier.padding(horizontal = 8.dp),
         )
         Row(
             Modifier.fillMaxWidth().heightIn(min = 64.dp).glass().clickFoco(CardShape) {
@@ -517,8 +517,8 @@ private fun BoxScope.MiniAviso(title: String, body: String, on: Boolean) {
         // Puntito chico y texto en hasta dos renglones: con letra grande ya no queda «¡Ep. …» / «La».
         Box(Modifier.size(14.dp).clip(CircleShape).background(if (on) Pal.Sakura else Pal.Alta))
         Column {
-            Text(title, fontSize = Letra.Minimo, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 13.sp, color = if (on) Pal.Text else Pal.Muted)
-            Text(body, fontSize = Letra.Minimo, color = Pal.Muted, maxLines = 2, lineHeight = 12.sp)
+            Text(title, fontSize = Letra.Minimo, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (on) Pal.Text else Pal.Muted)
+            Text(body, fontSize = Letra.Minimo, color = Pal.Muted, maxLines = 2)
         }
     }
 }
@@ -634,7 +634,7 @@ internal fun NubeCard() {
         }
     }
     prefs.cloudError?.let {
-        Text(it, color = Pal.Peligro, fontSize = Letra.Detalle, lineHeight = 16.sp, modifier = Modifier.padding(horizontal = 8.dp))
+        Text(it, color = Pal.Peligro, fontSize = Letra.Detalle, modifier = Modifier.padding(horizontal = 8.dp))
     }
     Hint(
         if (on) "Se actualiza sola una vez al día y un minuto después de que sales de la app (solo si cambió algo). Nunca lleva tus claves."

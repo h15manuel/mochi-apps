@@ -1,12 +1,11 @@
 package com.mochi.guide.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +44,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
@@ -94,11 +94,10 @@ fun Hoja(
         var bajada by remember { mutableFloatStateOf(0f) }
         var alto by remember { mutableFloatStateOf(1f) }
         val arrastre = rememberDraggableState { d -> bajada = (bajada + d).coerceAtLeast(0f) }
-        val afuera = remember { MutableInteractionSource() }
         Box(
             Modifier.fillMaxSize()
                 // Tocar afuera cierra. No es una parada del control ni del lector de pantalla: para eso está Atrás.
-                .clickable(interactionSource = afuera, indication = null, enabled = !tele && !escribe) { cerrar() }
+                .then(if (escribe) Modifier else Modifier.pointerInput(Unit) { detectTapGestures { cerrar() } })
                 .statusBarsPadding().imePadding(),
             contentAlignment = if (centrada) Alignment.Center else Alignment.BottomCenter,
         ) {
@@ -113,13 +112,12 @@ fun Hoja(
                     .graphicsLayer { translationY = bajada }
                     .clip(forma).background(Pal.HojaFondo)
                     // Lo de adentro no cierra la hoja al tocarlo.
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = !tele) {}
+                    .pointerInput(Unit) { detectTapGestures { } }
                     .then(
                         if (centrada) Modifier else Modifier.draggable(
                             arrastre, Orientation.Vertical, enabled = !escribe,
                             onDragStopped = { v ->
-                                if (v > 1200f || bajada > alto * 0.3f) cerrar()
-                                bajada = 0f
+                                if (v > 1200f || bajada > alto * 0.3f) cerrar() else bajada = 0f
                             },
                         ).navigationBarsPadding(),
                     )

@@ -196,16 +196,20 @@ private fun Acceso(titulo: String, numero: String?, modifier: Modifier, onClick:
 
 private class Vivo(val canales: Int, val logos: List<androidx.compose.ui.graphics.ImageBitmap>)
 
+/** Lo último leído: al volver a la cabecera no parpadea desde vacío. */
+private var vivoLeido = Vivo(0, emptyList())
+
 /** Cuántos canales tienes y los logos de los últimos que viste. Se lee de nuevo al volver a la pantalla. */
 @Composable
 private fun rememberVivo(): Vivo {
     val context = LocalContext.current
-    val v by androidx.compose.runtime.produceState(Vivo(0, emptyList())) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    val v by androidx.compose.runtime.produceState(vivoLeido) {
+        // Si algo falla al leer las listas, la tarjeta queda sin número: Biblioteca se abre igual.
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching {
             val r = com.mochi.player.Canales.resumen(context)
             val ks = (r.favoritos + r.recientes).distinctBy { it.clave }.take(4)
             Vivo(r.listas.sumOf { it.canales }, ks.mapNotNull { k -> (com.mochi.player.Canales.logoListo(k) ?: com.mochi.player.Canales.logo(context, k))?.asImageBitmap() }.take(2))
-        }
+        }.getOrDefault(vivoLeido) }.also { vivoLeido = it }
     }
     return v
 }

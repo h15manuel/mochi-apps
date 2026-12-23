@@ -376,7 +376,7 @@ private fun SourceNote() {
         "Datos de AniList. Horario de emisión en Japón convertido a hora de Chile; en Crunchyroll o Netflix puede " +
             "aparecer un rato después. Incluye todo el anime japonés y la animación china o coreana popular o que " +
             "transmiten Crunchyroll o Netflix.",
-        color = Pal.Muted, fontSize = Letra.Minimo, lineHeight = 16.sp,
+        color = Pal.Muted, fontSize = Letra.Minimo,
     )
 }
 
@@ -489,7 +489,7 @@ private fun MediaCard(m: SourceMedia, mine: Boolean, extra: String? = null, onCl
                 androidx.compose.material3.Icon(AppIcons.Corazon, contentDescription = "En tu lista", tint = Pal.Sakura, modifier = Modifier.size(14.dp))
             }
         }
-        Text(m.displayTitle, fontWeight = FontWeight.SemiBold, fontSize = Letra.Detalle, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp)
+        Text(m.displayTitle, fontWeight = FontWeight.SemiBold, fontSize = Letra.Detalle, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(
             listOfNotNull(
                 Calendario.formatLabel(m.format),
