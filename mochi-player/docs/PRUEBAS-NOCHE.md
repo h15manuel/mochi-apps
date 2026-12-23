@@ -28,4 +28,4 @@
 ### `canales` vacío en la tele (revisado)
 - `PuenteProvider.java` e `Iptv.java` son **idénticos** a los de la 5.7 (`diff` contra `main` sin diferencias).
 - Sin búsqueda, `canales` solo devuelve los **favoritos**; vacío quiere decir que la tele no tiene canales marcados como favoritos.
-  No es un error de la 6.0. Falta probarlo con una búsqueda (por ejemplo «TVN») cuando la tele esté libre.
+  No es un error de la 6.0. Con búsqueda «tvn» responde TVN, TVN3 y TVN 24 Horas de la lista «CL»: las listas IPTV sobrevivieron a la actualización.
