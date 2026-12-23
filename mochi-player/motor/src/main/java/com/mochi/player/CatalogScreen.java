@@ -978,7 +978,7 @@ final class CatalogScreen {
         it.add(new PlayerActivity.Item("🖥  BingeAPI · " + serverText(), false, this::pickServer));
         // 6.0: sin el monitor de FPS aquí: se cambia en el video, Más › Información
         final String ex = a.prefs.getString("extraer", "auto");
-        it.add(new PlayerActivity.Item("🎞  Páginas web · video en Mochi Player: " + ("si".equals(ex) ? "siempre" : "no".equals(ex) ? "nunca" : "según la red"), false, () -> {
+        it.add(new PlayerActivity.Item("🎞  Páginas web · video en Mochi Play: " + ("si".equals(ex) ? "siempre" : "no".equals(ex) ? "nunca" : "según la red"), false, () -> {
             String n = "auto".equals(ex) ? "si" : "si".equals(ex) ? "no" : "auto";
             a.prefs.edit().putString("extraer", n).apply();
             a.toast("si".equals(n) ? "Siempre: saca el video de la página" : "no".equals(n) ? "Nunca: se ve en el navegador de Mochi" : "Según la red: no lo saca con datos medidos");

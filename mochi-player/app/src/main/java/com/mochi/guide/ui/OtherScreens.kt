@@ -215,7 +215,8 @@ fun LibraryScreen(onOpen: (Long) -> Unit, onRecap: () -> Unit = {}) {
                 if (sueltas.isNotEmpty() || sinEstado) Pill("🗂 Sin estado", sinEstado, onClick = { favOnly = false; sinEstado = true }, count = sueltas.size, alEnfocar = true, modifier = Modifier.focusRequester(focoSueltas))
             }
         }
-        item(span = { GridItemSpan(maxLineSpan) }) {
+        // «Sin estado» va siempre por nombre: los botones de orden ahí no harían nada, así que no salen (regla 3)
+        if (!sinEstado) item(span = { GridItemSpan(maxLineSpan) }) {
             val focosOrden = remember { List(4) { androidx.compose.ui.focus.FocusRequester() } }
             PillRow(modifier = Modifier.volverAlElegido(focosOrden[sort.coerceIn(0, 3)])) {
                 listOf("🕒 Recientes", "★ Mi nota", "A–Z", "📈 Progreso").forEachIndexed { i, label ->
@@ -227,7 +228,8 @@ fun LibraryScreen(onOpen: (Long) -> Unit, onRecap: () -> Unit = {}) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 EmptyNote(
                     if (sinEstado) "Todo tu catálogo tiene estado ✨" else if (favOnly) "Todavía no tienes favoritos ⭐" else "Nada en «${status.label}» 🍵",
-                    if (tracked.isEmpty()) "Agrega producciones desde la ficha de cada anime para empezar tu biblioteca."
+                    if (sinEstado) "Lo que abras en Explorar sin ponerle estado aparece aquí."
+                    else if (tracked.isEmpty()) "Agrega producciones desde la ficha de cada anime para empezar tu biblioteca."
                     else "Cuando cambies el estado de una producción a «${status.label}», aparece aquí.",
                 )
             }

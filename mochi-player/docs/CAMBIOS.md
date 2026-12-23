@@ -168,3 +168,12 @@ Cada cambio dice qué cambió, por qué le sirve a Nacho y cómo se comprobó. �
 162. **En el video, Atrás en un submenú de «Más» vuelve a «Más»** (Información, Calidad, Caché y descarga, Temporizador, Imagen, Lista, Airi…) en vez de cerrar todo. Atrás en «Más» lo cierra. Deshace un paso, nunca más (regla 4; hallazgo del representante). Los paneles que se abren directo desde la barra (Idioma, Velocidad, Opening) se cierran como antes.
 163. **Corrección del representante: Biblioteca › lista › canal › «Canales» › Atrás vuelve al canal**, no cierra el reproductor (al poner un canal se olvida que la lista vino de Biblioteca).
 164. Corrección del 162: si los controles se esconden con un submenú abierto, el próximo panel (Idioma, Velocidad) ya no cree que vino de «Más».
+165. **Dentro de la app se llama Mochi Play en todas partes (regla 5)**:
+   - la marca de la portada vieja;
+   - el ajuste «Páginas web · video en Mochi Play»;
+   - las respuestas de la IA del celular («No hay nada puesto en Mochi Play», «Mochi Play está atrás…»).
+   El contrato con Mochi Hija y Mochi TV (`PuenteProvider`) no se toca; ellas siguen diciendo «Mochi Player», como dice el plan.
+166. **Pegar «www.algo» abre con `http`**, igual que «Abrir enlace» (los servidores de la casa no siempre tienen https; hallazgo del representante). La prueba se ajustó.
+167. **Calendario › Cine: «Reintentar» muestra «Buscando…» mientras trabaja**, en vez de quedar quieto.
+168. **Biblioteca › «Sin estado» no muestra los botones de orden**: ahí siempre va por nombre y no harían nada (regla 3: un control solo aparece si sirve).
+169. «Sin estado» vacío explica qué aparece ahí («Lo que abras en Explorar sin ponerle estado»), en vez del texto de los estados.

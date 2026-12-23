@@ -3428,7 +3428,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         clockView = label("", Ui.LABEL, SUB);
         clockView.setPadding(0, 0, dp(Ui.M), 0);
         head.addView(clockView);
-        TextView brand = label("Mochi Player", Ui.LABEL, TEXT);
+        TextView brand = label("Mochi Play", Ui.LABEL, TEXT);
         brand.setTypeface(monoB);
         head.addView(brand);
         FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);

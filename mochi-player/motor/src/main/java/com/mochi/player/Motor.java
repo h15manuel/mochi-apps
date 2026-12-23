@@ -195,7 +195,7 @@ public final class Motor {
         String u = Enlace.primero(texto);
         if (u == null && texto != null) {   // «www.algo.cl/video»: «Abrir enlace» también lo aceptaba
             java.util.regex.Matcher w = java.util.regex.Pattern.compile("(?i)(?:^|\\s)(www\\.[^\\s]+\\.[^\\s]+)").matcher(texto);
-            if (w.find()) u = "https://" + w.group(1);
+            if (w.find()) u = "http://" + w.group(1);   // como «Abrir enlace»: los servidores de la casa no siempre tienen https
         }
         if (u == null) return null;
         int bar = u.indexOf('|');   // lo pegado nunca trae cabeceras ocultas, aunque la app sea de confianza

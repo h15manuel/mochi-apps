@@ -62,7 +62,7 @@ public class ProveedorIA extends ContentProvider {
             out.putString("error", "Sin conexión con el sitio de anime");
         } catch (Exception e) {   // mensaje fijo: el de una excepción podría traer un enlace
             android.util.Log.w("ProveedorIA", metodo, e);
-            out.putString("error", "Mochi Player no pudo hacerlo");
+            out.putString("error", "Mochi Play no pudo hacerlo");
         }
         return out;
     }
@@ -272,7 +272,7 @@ public class ProveedorIA extends ContentProvider {
         if (s == null) throw new IllegalArgumentException("No lo encontré. Prueba con el nombre japonés en letras latinas");
         if (!s.emision && !s.capitulos.isEmpty()) throw new IllegalArgumentException("«" + s.titulo + "» ya terminó y no veo una temporada nueva anunciada");
         if (android.os.Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
-            throw new IllegalStateException("Falta el permiso de notificaciones: en Mochi Player abre la ficha de un anime en emisión y toca «Avisarme» una vez");
+            throw new IllegalStateException("Falta el permiso de notificaciones: en Mochi Play abre la ficha de un anime en emisión y toca «Avisarme» una vez");
         Avisos.seguir(c, s.id, s.titulo, s.ultimo(), true);
         return new JSONObject().put("titulo", s.titulo).put("activo", true);
     }
@@ -290,7 +290,7 @@ public class ProveedorIA extends ContentProvider {
             catch (Exception e) { err[0] = e; }
             l.countDown();
         });
-        if (!l.await(4, TimeUnit.SECONDS)) throw new IllegalStateException("Mochi Player no responde");
+        if (!l.await(4, TimeUnit.SECONDS)) throw new IllegalStateException("Mochi Play no responde");
         if (err[0] != null) throw err[0];
         return r[0];
     }
@@ -313,16 +313,16 @@ public class ProveedorIA extends ContentProvider {
         final String q = a.optString("accion");
         final long seg = Math.max(1, Math.min(3 * 3600, a.optLong("segundos", 10)));
         return enPantalla(p -> {
-            if (p == null || p.player == null || p.url == null) throw new IllegalStateException("No hay nada puesto en Mochi Player");
+            if (p == null || p.player == null || p.url == null) throw new IllegalStateException("No hay nada puesto en Mochi Play");
             switch (q) {
                 case "pausa": p.player.setPlayWhenReady(false); break;
                 case "seguir":
-                    if (!p.visible) throw new IllegalStateException("Mochi Player está atrás: pídeme «sigue viendo» para abrirlo");
+                    if (!p.visible) throw new IllegalStateException("Mochi Play está atrás: pídeme «sigue viendo» para abrirlo");
                     if (p.failed) p.retryNow(); else p.player.setPlayWhenReady(true);
                     break;
                 case "siguiente": case "anterior": {
                     int d = q.equals("siguiente") ? 1 : -1;
-                    if (!p.visible) throw new IllegalStateException("Mochi Player está atrás: pídeme «sigue viendo» para abrirlo");
+                    if (!p.visible) throw new IllegalStateException("Mochi Play está atrás: pídeme «sigue viendo» para abrirlo");
                     if (!p.hayEnLista(d)) throw new IllegalStateException(d > 0 ? "No hay otro después de este" : "No hay otro antes de este");
                     p.saltoLista(d);
                     return new JSONObject().put("ok", true).put("titulo", p.privateNow ? "" : PuenteProvider.tituloSeguro(p.title == null ? "" : p.title));

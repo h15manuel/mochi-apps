@@ -230,6 +230,7 @@ private fun WeekTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia) -
     // null = todavía leyendo. Primero lo guardado (al instante) y después, si hace falta, puesto al día por la red.
     var cineIntento by remember { mutableIntStateOf(0) }
     val estrenosLeidos by androidx.compose.runtime.produceState<List<com.mochi.player.Motor.Pelicula>?>(null, cineIntento) {
+        value = null   // al reintentar, vuelve a decir «Buscando…» mientras trabaja
         val io = kotlinx.coroutines.Dispatchers.IO
         val guardado = kotlinx.coroutines.withContext(io) { com.mochi.player.Motor.cartelera(ctx, true, false) }
         if (guardado.isNotEmpty()) value = guardado
