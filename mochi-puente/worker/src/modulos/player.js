@@ -100,6 +100,15 @@ export const herramientas = [
   { name: "player_avisarme", title: "Avisar capítulos nuevos de un anime",
     description: "Activa (o quita, con activar=false) el aviso en el celular cuando salga un capítulo nuevo de un anime en emisión: «avísame cuando salga X».",
     inputSchema: { type: "object", properties: { nombres: NOMBRES, serie: { type: "string", maxLength: 120 }, activar: { type: "boolean" } } } },
+  { name: "player_viendo", title: "Qué está viendo Nacho (Mochi Play)",
+    description: "Las series que Nacho tiene en «Viendo» en su biblioteca de Mochi Play (celular): en qué capítulo va, cuántos tiene y cuándo sale el siguiente. Para «¿qué estoy viendo?» o «¿en qué voy de X?».",
+    inputSchema: { type: "object", properties: {} } },
+  { name: "player_proximos", title: "Qué sale pronto de lo que sigue Nacho",
+    description: "Capítulos que salen en los próximos días (1 a 14, por defecto 7) de las series de la biblioteca de Mochi Play: «¿qué sale esta semana?».",
+    inputSchema: { type: "object", properties: { dias: { type: "integer", minimum: 1, maximum: 14 } } } },
+  { name: "player_marcar", title: "Marcar un capítulo como visto (Mochi Play)",
+    description: "Marca hasta un capítulo como visto en la biblioteca de Mochi Play: «marca el 8 de X». Solo sube: nunca baja ni borra. La serie tiene que estar en su biblioteca. Pasa en nombres los títulos reales (español, inglés y japonés en letras latinas); temporada solo si la dijo (1 = la primera).",
+    inputSchema: { type: "object", required: ["capitulo"], properties: { nombres: NOMBRES, temporada: { type: "integer", minimum: 1, maximum: 50 }, capitulo: { type: "integer", minimum: 1, maximum: 3000 } } } },
   { name: "player_cartelera", title: "Cartelera del cine (Muvix Talca)",
     description: "Qué películas hay en cartelera en Muvix Talca, con sus funciones, las preventas y los próximos estrenos.",
     inputSchema: { type: "object", properties: {} } },
@@ -159,6 +168,27 @@ export async function usar(nombre, a, ctx) {
       const r = await pedir(ctx, "avisarme", args);
       if (r.elegir) return "Hay más de una posible; no activé nada. Vuelve a llamar con su serie:\n" + r.elegir.map(linea).join("\n");
       return r.activo ? `Listo: te aviso en el celular cuando salga un capítulo de ${r.titulo}.` : `Ya no te aviso de ${r.titulo}.`;
+    }
+    case "player_viendo": {
+      const l = (await pedir(ctx, "guia_viendo")).viendo || [];
+      if (!l.length) return "No tienes nada en «Viendo» en Mochi Play.";
+      return "En Mochi Play estás viendo:\n" + l.map((x) => `- ${x.titulo}: vas en el ${x.vas_en}${x.total ? " de " + x.total : ""}`
+        + (x.siguiente_sale ? ` (el ${x.siguiente_numero ?? "siguiente"} sale ${new Date(x.siguiente_sale).toLocaleString("es-CL", { timeZone: "America/Santiago", weekday: "long", day: "numeric", hour: "2-digit", minute: "2-digit" })})` : "")).join("\n");
+    }
+    case "player_proximos": {
+      const dias = Number.isInteger(a.dias) ? Math.max(1, Math.min(14, a.dias)) : 7;
+      const l = (await pedir(ctx, "guia_proximos", { dias })).proximos || [];
+      if (!l.length) return `No sale nada de tu biblioteca en los próximos ${dias} días.`;
+      return l.map((x) => `- ${x.titulo}${x.capitulo ? " · capítulo " + x.capitulo : ""}: ${new Date(x.sale).toLocaleString("es-CL", { timeZone: "America/Santiago", weekday: "long", day: "numeric", hour: "2-digit", minute: "2-digit" })}`).join("\n");
+    }
+    case "player_marcar": {
+      const n = nombresDe(a);
+      if (!n.length) throw new Error("Dime de qué anime.");
+      if (!Number.isInteger(a.capitulo) || a.capitulo < 1 || a.capitulo > 3000) throw new Error("Falta el capítulo.");
+      const args = { nombres: n, capitulo: a.capitulo };
+      if (a.temporada !== undefined) { if (!Number.isInteger(a.temporada) || a.temporada < 1 || a.temporada > 50) throw new Error("Temporada no válida."); args.temporada = a.temporada; }
+      const r = await pedir(ctx, "guia_marcar", args);
+      return r.ya_estaba ? `${r.titulo} ya estaba en el ${r.vas_en} o más: no cambié nada.` : `Listo: ${r.titulo} quedó en el capítulo ${r.vas_en}.`;
     }
     case "player_cartelera": {
       const r = await pedir(ctx, "cartelera"), l = r.cartelera || [], p = r.proximamente || [];

@@ -72,3 +72,8 @@ Cada cambio dice qué cambió, por qué le sirve a Nacho y cómo se comprobó. �
 60. **La app se llama Mochi Play en todas partes**: cabecera, Ajustes, avisos y respaldos. Importar sigue aceptando los respaldos de Mochi Guide. (Visto en la tele.)
 61. **Todos los textos hablan de «tú»**, como Nacho: 79 cambios de «vos» (Buscá → Busca, tenés → tienes, Acá → Aquí…), solo dentro de los textos.
 62. **«1 estrenos» pasa a «Un estreno»**: el aviso de estrenos ya no dice plural con uno.
+63. **La IA puede decirte qué estás viendo** (`player_viendo`): en qué capítulo vas, cuántos tiene y cuándo sale el siguiente.
+64. **La IA puede decirte qué sale esta semana** de lo que sigues (`player_proximos`, de 1 a 14 días).
+65. **La IA puede marcar «el 8 de X»** (`player_marcar`). Solo sube, pasa por Biblioteca como todo, y respeta tu interruptor de la IA.
+66. **La IA no adivina la serie:** el nombre tiene que ser uno de sus títulos (sin importar tildes ni mayúsculas). Si dos series calzan, pregunta cuál; si hay varias temporadas y no dijiste cuál, pregunta. Con pruebas.
+67. **Estas tres solo van en el celular.** La tele no cambia: Mochi Hija y Mochi TV no se tocan.

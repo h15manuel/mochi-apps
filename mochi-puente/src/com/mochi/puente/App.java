@@ -25,9 +25,11 @@ final class App {
             "estado", "alarmas", "reglas", "avisar", "detener", "pausar"),
         // 1.10: Mochi Player en el celular. «abrir» en su respuesta es un id de la propia app, nunca un enlace
         "player", new Destino("Mochi Player", PLAYER, "content://com.mochi.player.ia",
-            "estado", "buscar_anime", "ver_anime", "anime_nuevo", "canales", "recientes", "ver", "control", "cartelera", "avisarme"));
+            "estado", "buscar_anime", "ver_anime", "anime_nuevo", "canales", "recientes", "ver", "control", "cartelera", "avisarme",
+            "guia_viendo", "guia_proximos", "guia_marcar"));   // Mochi Play 6.0: tu biblioteca
     /** Solo miran: no se anotan en el registro. */
-    private static final java.util.Set<String> LECTURA = java.util.Set.of("estado", "alarmas", "reglas", "buscar_anime", "anime_nuevo", "canales", "recientes", "cartelera");
+    private static final java.util.Set<String> LECTURA = java.util.Set.of("estado", "alarmas", "reglas", "buscar_anime", "anime_nuevo", "canales", "recientes", "cartelera",
+        "guia_viendo", "guia_proximos");
 
     private App() {}
 

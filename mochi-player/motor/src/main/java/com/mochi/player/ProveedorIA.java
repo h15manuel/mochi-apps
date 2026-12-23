@@ -29,7 +29,8 @@ import org.json.JSONObject;
  */
 public class ProveedorIA extends ContentProvider {
     static final String PERMISO = "com.mochi.player.permission.PUENTE", IA = "ia";
-    private static final Set<String> METODOS = new HashSet<>(Arrays.asList("estado", "buscar_anime", "ver_anime", "anime_nuevo", "canales", "recientes", "ver", "control", "cartelera", "avisarme"));
+    private static final Set<String> METODOS = new HashSet<>(Arrays.asList("estado", "buscar_anime", "ver_anime", "anime_nuevo", "canales", "recientes", "ver", "control", "cartelera", "avisarme",
+        "guia_viendo", "guia_proximos", "guia_marcar"));   // Mochi Play: tu biblioteca (solo leer y marcar hacia arriba)
     /** Lo que se preparó para abrir (id → datos). Solo en memoria: vale por un rato. */
     private static final Map<String, JSONObject> PREPARADO = new LinkedHashMap<String, JSONObject>() {
         @Override protected boolean removeEldestEntry(Map.Entry<String, JSONObject> e) { return size() > 40; }
@@ -89,6 +90,16 @@ public class ProveedorIA extends ContentProvider {
             case "control": return control(a);
             case "avisarme": return avisarme(c, a);
             case "cartelera": return cartelera(c);
+            case "guia_viendo": return com.mochi.guide.data.GuiaIA.viendo(c);
+            case "guia_proximos": return com.mochi.guide.data.GuiaIA.proximos(c, (int) Math.max(1, Math.min(14, a.optLong("dias", 7))));
+            case "guia_marcar": {
+                List<String> n = nombres(a);
+                long ep = a.optLong("capitulo", 0), temp = a.optLong("temporada", 0);
+                if (n.isEmpty()) throw new IllegalArgumentException("Falta el nombre del anime");
+                if (ep < 1 || ep > 3000) throw new IllegalArgumentException("Falta el capítulo");
+                if (temp < 0 || temp > 50) throw new IllegalArgumentException("Temporada no válida");
+                return com.mochi.guide.data.GuiaIA.marcar(c, n, temp == 0 ? null : (int) temp, (int) ep);
+            }
             default: throw new SecurityException("Acción no permitida");
         }
     }

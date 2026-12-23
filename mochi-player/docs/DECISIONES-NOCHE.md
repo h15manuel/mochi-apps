@@ -28,6 +28,10 @@ Veredicto: **no**, hasta arreglar la prueba mal nombrada; después, «falta prob
 
 Sobre la decisión 7: marcar solo usa el número de MyAnimeList de la parte. Si AnimeAV1 numera la parte 2 desde 1, suma las anteriores. Si sigue la cuenta (13, 14…), el número no cabe en la parte y **no marca**. Nunca marca mal; en el peor caso no marca.
 
-## Reglas nuevas de Nacho
+## Herramientas de IA nuevas (etapa 7, adelantada)
+- `player_viendo`, `player_proximos` y `player_marcar` quedan listas en la rama, en tres lugares: Mochi Play (`ProveedorIA` + `GuiaIA`), la app Mochi Puente (lista de acciones permitidas) y el worker (`modulos/player.js`, 80 pruebas en verde).
+- **No están activas:** el worker solo se publica desde `main`, y la app Mochi Puente necesita su propia versión nueva. Queda para cuando Nacho apruebe pasar a `main`.
+- Se llaman `player_*` (y no `guia_*` como decía el plan) porque el puente exige ese prefijo en cada herramienta del módulo.
+
 - Si una compilación o prueba pasa de una hora, un vigilante la corta y un agente ECC revisa si estaba trabada.
 - Sin emuladores de GitHub: se prueba en su celular y en la TCL. Se quitaron el flujo y sus scripts.
