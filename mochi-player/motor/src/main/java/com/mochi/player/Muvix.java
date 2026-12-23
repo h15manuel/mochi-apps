@@ -166,6 +166,24 @@ final class Muvix {
     }
 
     /** Fechas de próximos estrenos como texto corto: «jueves, 03 de diciembre de 2026» → «jue 3 dic». */
+    private static final String[] MESES = { "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre" };
+
+    /** 6.0: «jueves, 03 de diciembre de 2026» → día (epochDay), para el calendario; -1 si no se entiende. */
+    static long dia(String s) {
+        if (s == null) return -1;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{1,2}) de (\\p{L}+)(?: de (\\d{4}))?").matcher(s.toLowerCase(java.util.Locale.ROOT));
+        if (!m.find()) return -1;
+        int mes = -1;
+        for (int i = 0; i < MESES.length; i++) if (MESES[i].equals(m.group(2)) || ("setiembre".equals(m.group(2)) && i == 8)) mes = i + 1;
+        if (mes < 0) return -1;
+        try {
+            int d = Integer.parseInt(m.group(1));
+            java.time.LocalDate hoy = java.time.LocalDate.now();
+            int y = m.group(3) != null ? Integer.parseInt(m.group(3)) : (mes < hoy.getMonthValue() - 6 ? hoy.getYear() + 1 : hoy.getYear());
+            return java.time.LocalDate.of(y, mes, d).toEpochDay();
+        } catch (Exception e) { return -1; }
+    }
+
     static String shortDate(String s) {
         if (s == null) return "";
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\w+), (\\d+) de (\\w+)").matcher(s);

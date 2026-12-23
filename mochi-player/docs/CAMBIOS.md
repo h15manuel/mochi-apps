@@ -145,3 +145,6 @@ Cada cambio dice qué cambió, por qué le sirve a Nacho y cómo se comprobó. �
 133. **«Tu catálogo» sale de Explorar**: eso es Biblioteca («¿qué es mío?»). Buscando, sigue apareciendo «En tu catálogo» con lo que coincide.
 134. **Inicio queda con «¿qué veo ahora?»**: las filas «Porque viste» pasaron a Explorar (mismo componente `RecCard`, mismo camino para abrir), así no hay dos lugares con sugerencias.
 135. `Motor.canalesFavoritos`: la misma lectura que la búsqueda de canales y que la IA (`PuenteProvider.canales` con búsqueda vacía = favoritos), sin red y hasta 20.
+136. **Calendario › Semana: «Cine 🎬» es un tipo más del filtro** («Todo el anime · Solo mi lista · Cine»), como pide el plan. Muestra los próximos estrenos de Muvix Talca en el día de su estreno, con la misma tarjeta de Inicio, y los números de cada día cuentan estrenos. Tocar abre la ficha con horarios.
+137. **La fecha de estreno se entiende**: `Muvix.dia` lee «jueves, 03 de diciembre de 2026» (y sin año, el más cercano). Lo que no entiende no va al calendario, en vez de caer en un día equivocado (`MuvixDiaTest`, 4 pruebas, también para los enlaces pegados del 116–117).
+138. En el filtro Cine, un día sin estrenos lo dice y recuerda que la cartelera de hoy está en Inicio (no se repite en dos lugares).

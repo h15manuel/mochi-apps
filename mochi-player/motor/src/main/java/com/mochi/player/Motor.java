@@ -100,7 +100,9 @@ public final class Motor {
     /** Una película de Muvix Talca para Inicio. Solo datos para mostrar; se abre con {@link #abrirPelicula}. */
     public static final class Pelicula {
         public final String clave, titulo, imagen, fecha; public final boolean preventa;
-        Pelicula(String clave, String titulo, String imagen, String fecha, boolean preventa) { this.clave = clave; this.titulo = titulo; this.imagen = imagen; this.fecha = fecha; this.preventa = preventa; }
+        /** 6.0: día del estreno (epochDay) para el calendario; -1 si no tiene o no se entiende. */
+        public final long dia;
+        Pelicula(String clave, String titulo, String imagen, String fecha, boolean preventa, long dia) { this.clave = clave; this.titulo = titulo; this.imagen = imagen; this.fecha = fecha; this.preventa = preventa; this.dia = dia; }
     }
 
     /**
@@ -116,7 +118,7 @@ public final class Motor {
         MuvixTmdb.apply(c, h);
         for (MuvixParse.Movie m : MuvixParse.group(estrenos ? h.soon : h.now)) {
             if (m.key == null || m.title == null) continue;
-            out.add(new Pelicula(m.key, m.title, m.poster(), m.date == null ? null : Muvix.shortDate(m.date), m.presale));
+            out.add(new Pelicula(m.key, m.title, m.poster(), m.date == null ? null : Muvix.shortDate(m.date), m.presale, Muvix.dia(m.date)));
             if (out.size() >= 20) break;
         }
         return out;

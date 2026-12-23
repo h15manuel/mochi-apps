@@ -661,7 +661,7 @@ private fun SeguirCard(r: com.mochi.player.Motor.Reciente, modifier: Modifier = 
 
 /** Una película de la cartelera: misma forma que las sugerencias. Tocar abre sus horarios. */
 @Composable
-private fun PeliculaCard(m: com.mochi.player.Motor.Pelicula, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun PeliculaCard(m: com.mochi.player.Motor.Pelicula, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
         modifier.width(126.dp).tarjetaClic(source, RoundedCornerShape(20.dp), onClick),

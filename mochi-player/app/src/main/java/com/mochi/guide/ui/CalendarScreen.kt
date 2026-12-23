@@ -222,14 +222,24 @@ private fun WeekTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia) -
     val today = LocalDate.now(CHILE)
     var weekStart by rememberSaveable { mutableStateOf(today.with(DayOfWeek.MONDAY).toEpochDay()) }
     var selected by rememberSaveable { mutableStateOf(today.toEpochDay()) }
-    var onlyMine by rememberSaveable { mutableStateOf(false) }
+    // Filtro: 0 todo el anime, 1 solo tu lista, 2 estrenos de cine (6.0: Muvix Talca, un tipo más del mismo filtro)
+    var filtro by rememberSaveable { mutableIntStateOf(0) }
+    val onlyMine = filtro == 1
+    val cine = filtro == 2
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val estrenos by androidx.compose.runtime.produceState(emptyList<com.mochi.player.Motor.Pelicula>()) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.mochi.player.Motor.cartelera(ctx, true, true).filter { it.dia >= 0 }
+        }
+    }
     val monday = LocalDate.ofEpochDay(weekStart)
     val from = monday.atStartOfDay(CHILE).toEpochSecond()
     val g = LocalGraph.current
     val (state, retry) = rememberLoad(from) { force -> g.sync.calendarWeek(from, force) }
     val all = state.data.orEmpty().filter { !onlyMine || following(it.media) }
     fun dayOf(a: AniList.Airing) = Instant.ofEpochSecond(a.airingAt).atZone(CHILE).toLocalDate()
-    val counts = all.groupingBy { dayOf(it).toEpochDay() }.eachCount()
+    val counts = if (cine) estrenos.groupingBy { it.dia }.eachCount() else all.groupingBy { dayOf(it).toEpochDay() }.eachCount()
+    val pelisDelDia = estrenos.filter { it.dia == selected }
     val ofDay = all.filter { dayOf(it).toEpochDay() == selected }.sortedBy { it.airingAt }
 
     LazyColumn(
@@ -289,12 +299,21 @@ private fun WeekTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia) -
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Chip("Todo el anime", !onlyMine, alEnfocar = true) { onlyMine = false }
-                Chip("Solo mi lista 💖", onlyMine, alEnfocar = true) { onlyMine = true }
+                Chip("Todo el anime", filtro == 0, alEnfocar = true) { filtro = 0 }
+                Chip("Solo mi lista 💖", onlyMine, alEnfocar = true) { filtro = 1 }
+                Chip("Cine 🎬", cine, alEnfocar = true) { filtro = 2 }
                 // 6.0: sin «Actualizar»: la semana se vuelve a pedir sola si tiene más de una hora; «Reintentar» si falla
             }
         }
         when {
+            cine && pelisDelDia.isEmpty() -> item {
+                EmptyNote("Ningún estreno de cine este día 🎬", "Son los próximos estrenos de Muvix Talca. La cartelera de hoy está en Inicio.")
+            }
+            cine -> item {
+                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(pelisDelDia, key = { it.clave }) { m -> PeliculaCard(m) { com.mochi.player.Motor.abrirPelicula(ctx, m.clave) } }
+                }
+            }
             state.loading && state.data == null -> item { Loading("Buscando qué sale esta semana… ⏳") }
             state.error != null && state.data == null -> item {
                 EmptyNote("Uy, no pude cargar el calendario 😵", "Puede ser la conexión. Prueba de nuevo en un ratito.", action = { PrimaryButton("Reintentar", AppIcons.Refresh, retry) })
