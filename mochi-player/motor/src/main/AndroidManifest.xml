@@ -87,6 +87,8 @@
         <receiver android:name=".SetupReceiver" android:exported="true" android:permission="android.permission.DUMP"/>
         <!-- Listas IPTV para Mochi Home: solo apps con la llave «mochi» (permiso de firma) -->
         <!-- 4.3: la IA vía Mochi Hija (shell): solo nombres e ids, nunca enlaces -->
+        <!-- Puerta interna (no exportada): el navegador de Mochi (:web) pide aquí el audio y el monitor, sin escribir el archivo -->
+        <provider android:name=".Preferencias" android:authorities="com.mochi.player.interno" android:exported="false"/>
         <provider android:name=".PuenteProvider" android:authorities="com.mochi.player.puente" android:exported="true"
             android:permission="android.permission.DUMP"/>
         <provider android:name=".ProveedorIA" android:authorities="com.mochi.player.ia" android:exported="true"

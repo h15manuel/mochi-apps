@@ -32,6 +32,22 @@ public final class App extends Application implements Configuration.Provider {
         return new Configuration.Builder().setJobSchedulerJobIdRange(10_000, Integer.MAX_VALUE).build();
     }
 
+    @Override public void onCreate() {
+        super.onCreate();
+        // Solo en el proceso principal: «:web» (navegador de Mochi) no toca datos.
+        if (!principal()) return;
+        try { ClaveVieja.migrar(this); } catch (Throwable t) { Log.w(TAG, "Clave: " + t.getClass().getSimpleName()); }
+    }
+
+    /** ¿Es el proceso principal? (getProcessName es de Android 9; la TCL y minSdk 26 necesitan leerlo así). */
+    static boolean principal() {
+        try (java.io.FileInputStream in = new java.io.FileInputStream("/proc/self/cmdline")) {
+            byte[] b = new byte[256]; int n = in.read(b), k = 0;
+            while (k < n && b[k] != 0) k++;
+            return !new String(b, 0, Math.max(k, 0), "UTF-8").contains(":");
+        } catch (Exception e) { return true; }
+    }
+
     @Override protected void attachBaseContext(Context base) {
         super.attachBaseContext(base);
         try { importar(base); } catch (Throwable t) { Log.w(TAG, "No se pudo importar: " + t); }

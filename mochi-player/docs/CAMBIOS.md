@@ -40,3 +40,14 @@ Cada cambio dice qué cambió, por qué le sirve a Nacho y cómo se comprobó. �
 28. **Un ending que empieza antes del 75 % se ignora**, porque es un dato malo.
 29. **El siguiente capítulo se marca solo; si te saltaste capítulos, se pregunta.** Lo decidió el representante: marcar el 8 yendo en el 3 diría que viste del 4 al 7.
 30. **La unión con tu biblioteca es por número de MyAnimeList, nunca por nombre.** En temporadas partidas suma las partes anteriores; si falta un dato, no marca.
+31. **Biblioteca es la única que escribe tu seguimiento.** Antes lo guardaban 7 pantallas, la sincronización y el respaldo, cada una con su propio cálculo. Ahora todas llaman a la misma acción, y una prueba hace fallar la compilación si otra lo intenta.
+32. **Marcar lee el dato actual en la misma transacción**, así dos toques seguidos no se pisan.
+33. **Unir las partes de una temporada ya no pierde la nota, el favorito ni las notas**, y el historial pasa a la serie que queda, con los números corridos.
+34. **Restaurar un respaldo dos veces no duplica el historial del Recap.**
+35. **«Ya avisé» guarda el orden y borra los más viejos**, no al azar. Antes podía volver a avisar un capítulo reciente.
+36. **Una sola clave de TMDB para toda la app.** Player y Guide tenían cada uno su copia cifrada. La tuya se pasa una vez al almacén único; el original se conserva por si hay que volver a la 5.7.
+37. **Doblado o subtitulado tiene un solo dueño.** Lo cambiaban el reproductor, la IA y el navegador de Mochi (otro proceso), y uno podía pisar al otro. Ahora todos piden a `Preferencias`.
+38. **El navegador de Mochi pide por una puerta interna no exportada**: ninguna otra app puede usarla, y solo acepta claves y valores conocidos (SUB o DUB). Tiene sus pruebas.
+39. **El monitor de FPS ahora se guarda también desde el navegador de Mochi.** Antes se activaba solo mientras la pantalla estaba abierta, y en otra pantalla se veía apagado.
+40. **El aviso de maratón del navegador va en su propio archivo**: al guardarlo ya no puede borrar el audio que elegiste.
+41. **La prueba de dueños encuentra el código esté donde esté Gradle.** Antes, en GitHub, leía 0 archivos y sus otras reglas pasaban sin revisar nada.

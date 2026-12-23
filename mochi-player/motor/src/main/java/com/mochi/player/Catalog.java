@@ -97,8 +97,8 @@ final class Catalog {
 
     /** TMDB con la clave del aparato (Ajustes/ADB) o, si no hay, la que vino al compilar; si ninguna, búsqueda manual por ID. */
     static CatalogProvider current(Context c) {
-        String key = Secrets.get(c, Secrets.TMDB);
-        if (key == null || key.isEmpty()) key = BuildKeys.TMDB;   // 4.4: clave incluida al compilar (secreto de GitHub)
+        // La caja única de claves: la propia del aparato o, si no hay, la incluida al compilar.
+        String key = com.mochi.guide.net.Secrets.de(c).get(com.mochi.guide.net.Secrets.TMDB);
         return key == null || key.isEmpty() ? new Manual() : new Tmdb(key);
     }
 

@@ -459,7 +459,7 @@ object Tmdb {
 }
 
 /** Claves de servicios, guardadas SOLO en el teléfono y cifradas con una llave del almacén de Android. */
-class Secrets(context: Context) {
+class Secrets private constructor(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("secretos", Context.MODE_PRIVATE)
 
     private fun key(): SecretKey {
@@ -516,6 +516,12 @@ class Secrets(context: Context) {
         const val TMDB = "tmdb_key"
         const val MAL = "mal_client_id"
         private const val ALIAS = "anime_tracker_secrets"
+
+        @Volatile private var unica: Secrets? = null
+        /** La caja única de claves de la app (una sola instancia: @Synchronized protege por instancia). */
+        @JvmStatic fun de(context: Context): Secrets = unica ?: synchronized(this) {
+            unica ?: Secrets(context.applicationContext).also { unica = it }
+        }
     }
 }
 

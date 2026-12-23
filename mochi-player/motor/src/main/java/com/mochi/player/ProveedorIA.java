@@ -192,7 +192,7 @@ public class ProveedorIA extends ContentProvider {
         String audio = a.optString("audio");
         boolean faltaDoblado = false;
         if (audio.equals("doblado")) faltaDoblado = !FuenteWeb.deClave(s.id).leer(FuenteWeb.enlace(s.id, cap)).audios.containsKey("DUB");   // se avisa antes de abrir
-        if (!faltaDoblado && (audio.equals("doblado") || audio.equals("subtitulado"))) c.getSharedPreferences("web", 0).edit().putString(FuenteWeb.deClave(s.id).prefAudio(), audio.equals("doblado") ? "DUB" : "SUB").apply();
+        if (!faltaDoblado && (audio.equals("doblado") || audio.equals("subtitulado"))) Preferencias.ponerAudio(c, FuenteWeb.deClave(s.id).prefAudio(), audio.equals("doblado") ? Preferencias.DUB : Preferencias.SUB);
         String u = FuenteWeb.enlace(s.id, cap), t = s.titulo + " · " + FuenteWeb.numero(cap), id = PuenteProvider.id("a", u);
         synchronized (PREPARADO) { PREPARADO.put(id, new JSONObject().put("url", u).put("title", t).put("arte", s.fondo != null ? s.fondo : s.imagen == null ? "" : s.imagen)); }
         return new JSONObject().put("abrir", id).put("titulo", t).put("sin_doblaje", faltaDoblado);

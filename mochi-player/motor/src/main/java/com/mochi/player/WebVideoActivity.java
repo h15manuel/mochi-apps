@@ -165,7 +165,7 @@ public class WebVideoActivity extends Activity {
         puntero = new EmbedActivity.Pointer(this);
         raiz.addView(puntero, new android.widget.FrameLayout.LayoutParams(dp(26), dp(26)));
         puntero.setVisibility(pagina ? View.VISIBLE : View.GONE);
-        monitor = getIntent().getBooleanExtra("monitor", false);
+        monitor = Preferencias.monitor(this);
         ponerTapa();
         setContentView(raiz);
         raiz.post(() -> { px = raiz.getWidth() / 2f; py = raiz.getHeight() / 2f; moverPuntero(0, 0, 0); });
@@ -205,7 +205,7 @@ public class WebVideoActivity extends Activity {
                 }
             } catch (Exception ignored) { }
             if (audio == null) audios.clear();   // la página ya va en otro capítulo: esos enlaces no son de este
-            String quiero = getSharedPreferences("web", 0).getString("av1_audio", "SUB");
+            String quiero = Preferencias.audio(this, "av1_audio"); if (quiero.isEmpty()) quiero = Preferencias.SUB;
             if (audio != null && audios.containsKey(quiero)) { audio = quiero; video = audios.get(quiero); }
             mostrarVideo();
             if (audios.size() > 1) aviso(nombreAudio(audio) + " · ↓ para cambiar");
@@ -234,7 +234,7 @@ public class WebVideoActivity extends Activity {
             double t = 0;
             try { t = Double.parseDouble(r); } catch (Exception ignored) { }
             inicio = Math.max(0, avanzo && t > 1 ? t : ultima);   // aún cargando: vale el punto de antes
-            getSharedPreferences("web", 0).edit().putString("av1_audio", a).apply();
+            Preferencias.ponerAudio(this, "av1_audio", a);
             audio = a; video = u;
             ponerTapa();
             mostrarVideo();
@@ -252,7 +252,7 @@ public class WebVideoActivity extends Activity {
         t.setPadding(dp(10), 0, 0, dp(10));
         opciones.addView(t);
         for (final String a : audios.keySet()) opcion((a.equals(audio) ? "✓  " : "") + nombreAudio(a), () -> cambiarAudio(a));
-        opcion("Monitor de FPS y cortes: " + (monitor ? "activado" : "apagado"), () -> monitor = !monitor);
+        opcion("Monitor de FPS y cortes: " + (monitor ? "activado" : "apagado"), () -> { if (Preferencias.ponerMonitor(this, !monitor)) monitor = Preferencias.monitor(this); });
         android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(dp(400), -2, android.view.Gravity.END | android.view.Gravity.CENTER_VERTICAL);
         lp.rightMargin = dp(28);
         raiz.addView(opciones, lp);

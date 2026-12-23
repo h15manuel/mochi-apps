@@ -971,14 +971,14 @@ final class CatalogScreen {
 
     /** Ajustes: fuente, audio, subtítulos y servidor. La clave de TMDB viene al compilar; aquí solo se borra una propia, si hay. */
     void settings() {
-        final boolean hasKey = Secrets.has(a, Secrets.TMDB);
+        final boolean hasKey = com.mochi.guide.net.Secrets.de(a).propia(com.mochi.guide.net.Secrets.TMDB);
         List<PlayerActivity.Item> it = new ArrayList<>();
         it.add(new PlayerActivity.Item("📺  Fuente: " + srcName(), false, this::pickSource));
         it.add(new PlayerActivity.Item("💬  BingeAPI · subtítulos en español: " + (subsOn() ? "activado" : "desactivado"), subsOn(), this::toggleSubs));
         it.add(new PlayerActivity.Item("🖥  BingeAPI · " + serverText(), false, this::pickServer));
         final boolean mon = a.prefs.getBoolean("monitor", false);
         it.add(new PlayerActivity.Item("📊  Monitor de FPS y cortes: " + (mon ? "activado" : "apagado"), mon, () -> {
-            a.prefs.edit().putBoolean("monitor", !mon).apply();
+            Preferencias.ponerMonitor(a, !mon);
             a.h.post(a.fpsTick);
             a.toast(mon ? "Monitor de FPS apagado" : "Verás FPS, cuadros perdidos, buffer y cortes sobre el video");
         }));
@@ -988,7 +988,7 @@ final class CatalogScreen {
             a.prefs.edit().putString("extraer", n).apply();
             a.toast("si".equals(n) ? "Siempre: saca el video de la página" : "no".equals(n) ? "Nunca: se ve en el navegador de Mochi" : "Según la red: no lo saca con datos medidos");
         }));
-        if (hasKey) it.add(new PlayerActivity.Item("🗑  Borrar la clave propia de esta tele (usar la incluida)", false, () -> { Secrets.put(a, Secrets.TMDB, ""); a.toast("Clave de TMDB borrada"); reload(); }));
+        if (hasKey) it.add(new PlayerActivity.Item("🗑  Borrar la clave propia de esta tele (usar la incluida)", false, () -> { com.mochi.guide.net.Secrets.de(a).put(com.mochi.guide.net.Secrets.TMDB, ""); a.toast("Clave de TMDB borrada"); reload(); }));
         a.sheet("Ajustes de Películas y series", it);
     }
 

@@ -89,7 +89,7 @@ final class HomeFeed {
     List<Catalog.Title> list(String key) { List<Catalog.Title> l = lists.get(key); return l == null ? new ArrayList<>() : l; }
 
     /** ¿Hay clave de TMDB, propia de la tele o incluida al compilar? */
-    boolean hasTmdb() { return !BuildKeys.TMDB.isEmpty() || Secrets.has(c, Secrets.TMDB); }
+    boolean hasTmdb() { return com.mochi.guide.net.Secrets.de(c).has(com.mochi.guide.net.Secrets.TMDB); }
 
     /** Refresca lo que esté vencido (o todo, con force). */
     void refresh(final boolean force, final Listener l) {

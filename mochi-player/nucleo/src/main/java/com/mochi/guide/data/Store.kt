@@ -165,13 +165,13 @@ class Prefs(context: Context) {
     fun updateNotifyPremieres(v: Boolean) { notifyPremieres = v; sp.edit().putBoolean("notify_premieres", v).apply() }
 
     /** Episodios ya avisados («producción-episodio»), para no repetir. */
-    fun notified(key: String) = sp.getStringSet("notified", emptySet())!!.contains(key)
+    // Lista con orden: al recortar a 300 salen los más viejos. Antes era un conjunto sin orden y el recorte quitaba
+    // avisos al azar, que podían volver a llegar. El conjunto viejo («notified») se sigue leyendo, ya no se escribe.
+    private fun avisados(): List<String> = sp.getString("notified_orden", "")!!.split('\n').filter { it.isNotEmpty() }
+    fun notified(key: String) = key in avisados() || sp.getStringSet("notified", emptySet())!!.contains(key)
     fun markNotified(key: String) {
-        val set = sp.getStringSet("notified", emptySet())!!.toMutableSet()
-        set += key
-        // Solo los últimos 300.
-        val trimmed = if (set.size > 300) set.toList().takeLast(300).toSet() else set
-        sp.edit().putStringSet("notified", trimmed).apply()
+        val lista = (avisados() - key + key).takeLast(300)
+        sp.edit().putString("notified_orden", lista.joinToString("\n")).apply()
     }
     /** Temporadas sin estrenar de las que querés aviso cuando salgan (ids de producción). */
     var premiereWatch by mutableStateOf(sp.getStringSet("premiere_watch", emptySet())!!.mapNotNull { it.toLongOrNull() }.toSet())
@@ -502,7 +502,7 @@ class AppGraph private constructor(context: Context) {
     val store = Store(context)
     val prefs = Prefs(context)
     val covers = Covers(context)
-    val secrets = com.mochi.guide.net.Secrets(context)
+    val secrets = com.mochi.guide.net.Secrets.de(context)
     /** Único dueño de tu seguimiento: todo cambio de progreso, estado u opinión pasa por aquí. */
     val biblioteca = Biblioteca(context, store)
     val sync = Sync(store, covers, secrets, prefs, biblioteca)

@@ -74,8 +74,7 @@ public final class EmbedActivity extends Activity {
     static final String HOST_PAGE = "https://mochi-player.casita/";
 
     static void start(Context c, String url, String title) {
-        c.startActivity(new Intent(c, EmbedActivity.class).putExtra("url", url).putExtra("title", title)
-                .putExtra("monitor", c.getSharedPreferences("p", 0).getBoolean("monitor", false)));   // se lee en el proceso de la app: este no debe tocar el archivo «p»
+        c.startActivity(new Intent(c, EmbedActivity.class).putExtra("url", url).putExtra("title", title));
     }
 
     final Handler h = new Handler(Looper.getMainLooper());
@@ -107,7 +106,7 @@ public final class EmbedActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_FULLSCREEN);
         url = getIntent().getStringExtra("url");
         title = getIntent().getStringExtra("title");
-        monitor = getIntent().getBooleanExtra("monitor", false);
+        monitor = Preferencias.monitor(this);
         if (url == null || !BingeApi.isOwn(Uri.parse(url))) { Log.w(TAG, "URL no permitido"); finish(); return; }
         buildUi();
         immersive();
@@ -410,8 +409,12 @@ public final class EmbedActivity extends Activity {
     }
 
     /** El sitio manda eventos en esta tele (se vio al menos una vez). Archivo propio de este proceso. */
-    boolean avisa() { return getSharedPreferences("web", 0).getBoolean("binge_ev", false); }
-    void avisa(boolean si) { if (avisa() != si) getSharedPreferences("web", 0).edit().putBoolean("binge_ev", si).apply(); }
+    // Archivo propio de este proceso: en «web» podía pisar el audio que guarda el proceso principal. El valor viejo se lee hasta el primer cambio.
+    boolean avisa() {
+        android.content.SharedPreferences e = getSharedPreferences("web_embed", 0);
+        return e.contains("binge_ev") ? e.getBoolean("binge_ev", false) : getSharedPreferences("web", 0).getBoolean("binge_ev", false);
+    }
+    void avisa(boolean si) { if (avisa() != si) getSharedPreferences("web_embed", 0).edit().putBoolean("binge_ev", si).apply(); }
 
     /** El video avanza: si estaba el aviso de «no partió», sobra. */
     void avanza() {
@@ -475,7 +478,7 @@ public final class EmbedActivity extends Activity {
         optsList.addView(b, lp);
     }
 
-    void optMonitor() { addOpt((monitor ? "✓ " : "") + "Monitor de cortes: " + (monitor ? "activado" : "apagado"), () -> monitor = !monitor); }
+    void optMonitor() { addOpt((monitor ? "✓ " : "") + "Monitor de cortes: " + (monitor ? "activado" : "apagado"), () -> { if (Preferencias.ponerMonitor(this, !monitor)) monitor = Preferencias.monitor(this); }); }
 
     /** Las opciones se abrieron desde el aviso de error: si se cierran sin recargar, el aviso vuelve. */
     boolean desdeError;

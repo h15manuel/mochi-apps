@@ -564,7 +564,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 if (s != session) return;
             }
             // el audio que prefieres en este sitio, y qué tipo de video es (puede preguntar a la red: aquí, no en la pantalla)
-            @SuppressWarnings("deprecation") final String quiero = getSharedPreferences("web", MODE_MULTI_PROCESS).getString(fw.prefAudio(), "");   // también la cambia el navegador (:web)
+            final String quiero = Preferencias.audio(this, fw.prefAudio());   // también la cambia el navegador (:web)
             final String fAudio = v == null || v.audios.isEmpty() ? null : v.audios.containsKey(quiero) ? quiero : v.audios.keySet().iterator().next();
             final int fKind = fAudio == null ? HLS : detect(v.audios.get(fAudio), v.mime, v.headers);
             final FuenteWeb.Video fv = v; final Exception fe = err;
@@ -603,7 +603,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     void cambiarAudioWeb(String k, boolean recordar) {
         if (webVideo == null || player == null || !webVideo.audios.containsKey(k) || k.equals(webAudio)) return;
         long pos = resumePos > 0 ? resumePos : player.getCurrentPosition();   // aún cargando: vale el punto de antes
-        if (recordar) getSharedPreferences("web", 0).edit().putString(fuente.prefAudio(), k).apply();
+        if (recordar) Preferencias.ponerAudio(this, fuente.prefAudio(), k);
         webAudio = k; medio = webVideo.audios.get(k);
         if (pf != null) { pf.shutdown(); pf = null; }
         h.removeCallbacks(recoverRun); recovering = false; failed = false; attempts = 0; bufSecs = 0; stuckSecs = 0; stableSecs = 0;
@@ -627,7 +627,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         stopPlayback(false);
         if (cat) { volverACatalogo = false; if (movil) Movil.modoVideo(this, false); volverAFicha(); } else showHome();
         aWeb(p, t0, new Intent(this, WebVideoActivity.class).putExtra("url", p).putExtra("title", t0).putExtra("pagina", true)
-                .putExtra("sin_nativo", true).putExtra("pos", pos).putExtra("extraer", extraerOn()).putExtra("monitor", prefs.getBoolean("monitor", false)));
+                .putExtra("sin_nativo", true).putExtra("pos", pos).putExtra("extraer", extraerOn()));
     }
 
     // ---- 5.2: saltar opening y ending, siguiente con cuenta, deshacer un salto, velocidad por serie
@@ -1202,7 +1202,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     void abrirEnNavegador(boolean pagina) {
         final String u0 = url, t0 = title;
         stopPlayback(false); showHome();
-        startActivity(new Intent(this, WebVideoActivity.class).putExtra("url", u0).putExtra("title", t0).putExtra("pagina", pagina).putExtra("extraer", extraerOn()).putExtra("monitor", prefs.getBoolean("monitor", false)));
+        startActivity(new Intent(this, WebVideoActivity.class).putExtra("url", u0).putExtra("title", t0).putExtra("pagina", pagina).putExtra("extraer", extraerOn()));
     }
 
     /** Abre una página en el navegador de Mochi. sinNativo: no volver a probar el reproductor nativo (ya falló con Cloudflare). */
@@ -1215,7 +1215,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     void verPagina(String pag, String t0, boolean sinNativo) {
         JSONObject r = recent(pag);
         aWeb(pag, t0, new Intent(this, WebVideoActivity.class).putExtra("no_history", webPrivado).putExtra("url", pag).putExtra("title", t0).putExtra("pos", r == null ? 0 : r.optLong("p"))
-                .putExtra("pagina", true).putExtra("sin_nativo", sinNativo).putExtra("extraer", extraerOn()).putExtra("monitor", prefs.getBoolean("monitor", false)));
+                .putExtra("pagina", true).putExtra("sin_nativo", sinNativo).putExtra("extraer", extraerOn()));
     }
 
     private String webUrl, webTitulo;
@@ -2885,7 +2885,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         it.add(new Item("Fuente de películas y series", false, () -> { catalog.open(false); catalog.settings(); }));
         int av = Avisos.cuantas(this);
         if (av > 0) it.add(new Item("Avisos de capítulos nuevos: " + av + (av == 1 ? " serie" : " series"), false, this::ajustesAvisos));
-        it.add(new Item("Monitor de FPS y cortes: " + (mon ? "activado" : "apagado"), mon, () -> { prefs.edit().putBoolean("monitor", !mon).apply(); h.post(fpsTick); }));
+        it.add(new Item("Monitor de FPS y cortes: " + (mon ? "activado" : "apagado"), mon, () -> { Preferencias.ponerMonitor(this, !mon); h.post(fpsTick); }));
         it.add(new Item(guia.resumenAjuste(), false, () -> guia.menu(false)));
         it.add(new Item("Borrar la caché de videos (" + size(Media.used()) + ")", false, () -> { Media.clear(); toast("Caché borrada"); }));
         sheet("Ajustes", it);
@@ -2933,7 +2933,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (!movil) it.add(new Item("Buscar películas y series", false, () -> { closePanel(); catalog.open(true); }));
         it.add(new Item("Información del video", infoOn, () -> { closePanel(); toggleInfo(); }));
         final boolean mon = prefs.getBoolean("monitor", false);
-        it.add(new Item("Monitor de FPS y cortes", mon, () -> { prefs.edit().putBoolean("monitor", !mon).apply(); h.post(fpsTick); closePanel(); }));
+        it.add(new Item("Monitor de FPS y cortes", mon, () -> { Preferencias.ponerMonitor(this, !mon); h.post(fpsTick); closePanel(); }));
         if (webVideo != null) it.add(new Item("Ver en el navegador de Mochi", false, this::alNavegador));
         it.add(new Item(guia.resumenAjuste(), false, () -> guia.menu(true)));
         showPanel("Más", it);

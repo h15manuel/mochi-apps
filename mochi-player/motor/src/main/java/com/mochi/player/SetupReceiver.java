@@ -18,7 +18,7 @@ public final class SetupReceiver extends BroadcastReceiver {
         if ("com.mochi.player.DESPIERTA".equals(i.getAction())) { setResultData("Despierta"); return; }
         if (!i.hasExtra("tmdb_key")) { setResultData("Falta --es tmdb_key"); return; }
         String v = i.getStringExtra("tmdb_key");
-        boolean ok = Secrets.put(c, Secrets.TMDB, v);
+        boolean ok = com.mochi.guide.net.Secrets.de(c).put(com.mochi.guide.net.Secrets.TMDB, v);
         String msg = !ok ? "No se pudo guardar la clave" : v == null || v.trim().isEmpty() ? "Clave de TMDB borrada" : "Clave de TMDB guardada";
         Log.i(PlayerActivity.TAG, msg);
         setResultData(msg);

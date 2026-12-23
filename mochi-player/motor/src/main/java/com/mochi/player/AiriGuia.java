@@ -99,7 +99,7 @@ final class AiriGuia {
                 JSONObject n = new JSONObject(notas); JSONArray r = new JSONArray(rec); List<JSONObject> todo = new ArrayList<>();
                 for (int i = 0; i < r.length(); i++) todo.add(r.getJSONObject(i));
                 for (JSONObject o : FuenteWeb.porSerie(todo)) { if (o.optLong("p") > 0) medias++; if (l.size() < 8) { AiriSabe.Serie s = serie(o, n, nuevos); if (s != null) l.add(s); } }
-                dob = "DUB".equals(a.getSharedPreferences("web", 0).getString("av1_audio", ""));
+                dob = Preferencias.DUB.equals(Preferencias.audio(a, "av1_audio"));
             } catch (Exception e) { android.util.Log.w("MochiPlayer", "airi: historial " + e.getClass().getSimpleName()); }
             final int m = medias; final boolean d = dob;
             a.h.post(() -> { series = l; aMedias = m; veAnime = !l.isEmpty(); prefiereDoblado = d; leidoA = System.currentTimeMillis(); if (listo != null) listo.run(); });

@@ -10,7 +10,9 @@ import java.io.File
  * el número, nunca subirlo. Al crear cada dueño, su fila pasa a «solo en».
  */
 class DuenosTest {
-    private val raiz = File("..").canonicalFile
+    /** La carpeta mochi-player: se busca hacia arriba la que tiene settings.gradle.kts (Gradle no siempre corre en el módulo). */
+    private val raiz: File = generateSequence(File(System.getProperty("user.dir")).canonicalFile) { it.parentFile }
+        .firstOrNull { File(it, "settings.gradle.kts").isFile && File(it, "motor").isDirectory } ?: File("..").canonicalFile
     private val fuentes: List<Pair<String, String>> by lazy {
         listOf("nucleo/src/main", "motor/src/main", "app/src/main").flatMap { d ->
             File(raiz, d).walkTopDown().filter { it.isFile && (it.name.endsWith(".kt") || it.name.endsWith(".java")) }
@@ -23,7 +25,7 @@ class DuenosTest {
 
     private fun donde(re: Regex) = fuentes.filter { re.containsMatchIn(it.second) }.map { it.first.substringAfterLast('/') }.toSet()
 
-    @Test fun seLeyoElCodigo() = assertTrue("no encontré el código (${fuentes.size} archivos)", fuentes.size > 100)
+    @Test fun seLeyoElCodigo() = assertTrue("no encontré el código en $raiz (${fuentes.size} archivos)", fuentes.size > 100)
 
     @Test fun elSeguimientoSoloLoEscribeBiblioteca() {
         val fuera = donde(Regex("""\b(saveTracking|ponerSeguimiento|insertHistoryUnica|borrarHistorial)\s*\(""")) - setOf("Db.kt", "Biblioteca.kt")
@@ -38,10 +40,21 @@ class DuenosTest {
     /** Escrituras de preferencias por archivo, contadas el 23/12. Bajan a medida que cada dueño las absorbe. */
     private val congeladas = mapOf(
         "Store.kt" to 24, "Net.kt" to 2, "MainActivity.kt" to 3,
-        "PlayerActivity.java" to 21, "CatalogScreen.java" to 8, "AiriGuia.java" to 4, "Iptv.java" to 3,
-        "Avisos.java" to 2, "Secrets.java" to 2, "AnimeScreen.java" to 1, "EmbedActivity.java" to 1,
-        "ProveedorIA.java" to 1, "WebVideoActivity.java" to 1,
+        "PlayerActivity.java" to 18, "CatalogScreen.java" to 7, "AiriGuia.java" to 4, "Iptv.java" to 3,
+        "Avisos.java" to 2, "ClaveVieja.java" to 1, "AnimeScreen.java" to 1, "EmbedActivity.java" to 1,
+        "Preferencias.java" to 2,
     )
+
+    /** Audio preferido y monitor: los cambian dos procesos, así que solo los escribe Preferencias (por su puerta interna). */
+    @Test fun audioYMonitorSoloPorPreferencias() {
+        val monitor = donde(Regex("""putBoolean\(\s*"monitor"""")) - setOf("Preferencias.java")
+        assertTrue("guardan el monitor sin pasar por Preferencias: $monitor", monitor.isEmpty())
+        // «web» guarda el audio de cada sitio. EmbedActivity solo lee ahí el aviso viejo de maratón (ahora en «web_embed»).
+        val web = donde(Regex("""getSharedPreferences\(\s*"web"\s*,""")) - setOf("Preferencias.java", "EmbedActivity.java")
+        assertTrue("abren el archivo del audio sin pasar por Preferencias: $web", web.isEmpty())
+        val embed = fuentes.first { it.first.endsWith("/EmbedActivity.java") }.second
+        assertTrue("EmbedActivity no debe escribir en «web»", !Regex("""getSharedPreferences\(\s*"web"\s*,\s*0\s*\)\.edit""").containsMatchIn(embed))
+    }
 
     @Test fun noAparecenEscriturasNuevasDePreferencias() {
         val re = Regex("""\.edit\(\)""")
