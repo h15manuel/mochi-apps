@@ -135,6 +135,9 @@ class Biblioteca internal constructor(private val context: Context, private val 
         escritor.execute { intentar { store.directo { it.recordarMal(serie, mal, System.currentTimeMillis()) } } }
     }
 
+    /** El número de MyAnimeList que se anotó para esa serie de un sitio; 0 si no se sabe. Bloquea. */
+    fun malDeSitio(serie: String): Long = intentar { store.directo { it.malDeSerie(serie) } }.getOrNull() ?: 0L
+
     // ───────────── Marcar solo al terminar un capítulo (etapa 3) ─────────────
 
     /** Qué pasó con un capítulo que terminaste de ver en un sitio. */

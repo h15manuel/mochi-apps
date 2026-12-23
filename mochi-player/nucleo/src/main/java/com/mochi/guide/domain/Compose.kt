@@ -11,6 +11,7 @@ data class EpSource(
     val synopsis: String,
     val image: String?,
     val airDate: String?,
+    val minutes: Int? = null,
 )
 
 /** Episodio final con la procedencia de sus datos. */
@@ -21,6 +22,7 @@ data class ComposedEpisode(
     val image: String?,
     val airDate: String?,
     val source: String,
+    val minutes: Int? = null,
 )
 
 /** Cómo se empareja una capa con la base. */
@@ -97,6 +99,7 @@ object EpisodeComposer {
                 image = image.second,
                 airDate = b.airDate ?: hits.firstNotNullOfOrNull { it.second.airDate },
                 source = (listOf(baseName) + used.filter { it != baseName }).joinToString(" + "),
+                minutes = pick({ it.minutes }, { it > 0 }).second,
             )
         }
     }

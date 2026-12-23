@@ -84,6 +84,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mochi.guide.domain.SePuedeVer
 import com.mochi.guide.data.Episode
 import com.mochi.guide.data.Franchise
 import com.mochi.guide.data.Kind
@@ -288,19 +289,14 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
                         val enSitio by produceState<com.mochi.guide.domain.Visto.EnSitio?>(null, aVer?.id, epAVer) {
                             value = if (aVer != null && epAVer != null) g.biblioteca.dondeVer(aVer.id, epAVer) else null
                         }
-                        var abriendo by remember { mutableStateOf(false) }
+                        val abrir = rememberAbrirCapitulo()
                         enSitio?.let { sitio ->
-                            PrimaryButton(if (abriendo) "Buscando…" else "Reproducir ep. $epAVer", AppIcons.Play, onClick = {
-                                if (!abriendo) {
-                                    abriendo = true
-                                    com.mochi.player.Motor.reproducirAnime(context, sitio.mal.toLong(), sitio.numero) { abierto, motivo ->
-                                        abriendo = false
-                                        if (!abierto) toast(context, motivo ?: "No pude abrirlo en AnimeAV1")
-                                    }
-                                }
-                            }, modifier = principal)
+                            PrimaryButton(
+                                if (abrir.abriendo != null) "Buscando…" else "Reproducir ep. $epAVer", AppIcons.Play,
+                                onClick = { abrir.ver(sitio) }, modifier = principal,
+                            )
                         }
-                        // TMPlayer: copia el título y abre TMPlayer directo en su buscador (vos pegás).
+                        // TMPlayer: copia el título y abre TMPlayer directo en su buscador (tú pegas).
                         val tm = remember { com.mochi.guide.integration.TmPlayer.installed(context) }
                         if (enSitio != null) {
                             // Ya hay botón principal: TMPlayer queda al lado, como un servicio más.
@@ -937,9 +933,8 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
         episodes = cached
         // Se vuelve a buscar si no hay nada o si quedaron episodios «por confirmar» (otra fuente puede tenerlos ya).
         val today = java.time.LocalDate.now().toString()
-        // Sin fecha no cuenta como faltante (si no, una parte sin estrenar haría buscar todo cada vez que abrís).
-        val missing = cached.any { it.title.isBlank() && it.airDate?.let { d -> d <= today } == true } ||
-            cached.none { it.title.isNotBlank() } ||
+        // La misma regla que el panel «Capítulos» del reproductor (sin nombre, o guardados sin duración).
+        val missing = g.capitulos.leFalta(p, cached) ||
             // Quedaron guardados episodios de una parte que todavía no empieza (versiones anteriores): se rehace.
             (p.parts.size > 1 && cached.size > p.parts.filter { (it.startDate ?: "9999").let { d -> (if (d.length == 7) "$d-01" else d) <= today } }.sumOf { it.episodes ?: 0 } &&
                 p.parts.none { it.episodes == null })
@@ -962,6 +957,10 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
         // Sinopsis siempre en español: lo que quedó en inglés se traduce en el teléfono y se guarda.
         if (g.sync.sinopsisEnEspanol(p)) episodes = g.sync.cachedEpisodes(p)
     }
+
+    // Qué se puede reproducir, y por dónde vas en cada capítulo. Se pone al día al volver del video.
+    val abrir = rememberAbrirCapitulo()
+    val ver = rememberVerCapitulos(p, if (p.kind == Kind.MOVIE) listOf(1) else episodes.orEmpty().map { it.number })
 
     Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (p.parts.size > 1) {
@@ -988,6 +987,14 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
             Text("Pasando la sinopsis al español… 🌸", color = Pal.Muted, fontSize = 13.sp)
         } else if (p.synopsis.isNotBlank()) ExpandableText(p.synopsis, collapsedLines = 4, fontSize = 13)
         if (unreleased) PremiereCard(p, accent)
+        // Una película es un solo video: su botón va aquí (sin lista de capítulos).
+        if (p.kind == Kind.MOVIE && !unreleased) ver.sitios[1]?.let { sitio ->
+            when (ver.de(p, Episode(1, p.title, "", null, p.startDate))) {
+                SePuedeVer.Si -> PrimaryButton(if (abrir.abriendo != null) "Buscando…" else "Reproducir", AppIcons.Play, onClick = { abrir.ver(sitio) })
+                SePuedeVer.NoLlega -> Text("Todavía no está en AnimeAV1.", color = Pal.Muted, fontSize = 12.sp)
+                else -> {}
+            }
+        }
         if (wantsEpisodes) {
             val list = episodes
             when {
@@ -1002,6 +1009,8 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
                     color = Pal.Muted, fontSize = 12.sp, lineHeight = 17.sp,
                 )
                 else -> {
+                    // Si ningún capítulo se puede ver por la misma razón, se dice una vez y no en cada fila.
+                    ver.motivoGeneral?.let { Text(it, color = Pal.Muted, fontSize = 12.sp, lineHeight = 17.sp) }
                     val alternar: (Episode) -> Unit = { e ->
                         val t = p.tracking
                         val notOut = p.nextAiringAt != null && p.nextEpisode?.let { e.number >= it } == true
@@ -1012,6 +1021,15 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
                             if ((t?.episode ?: 0) >= e.number) g.biblioteca.corregir(p.id, e.number - 1)
                             else g.biblioteca.marcar(p.id, e.number, agregar = true)
                         }
+                    }
+                    val fila: @Composable (Episode, Modifier) -> Unit = { e, m ->
+                        val sitio = ver.sitios[e.number]
+                        CapituloFila(
+                            e, watched = (p.tracking?.episode ?: 0) >= e.number, accent = accent,
+                            ver = ver.de(p, e), callarMotivo = ver.motivoGeneral != null, avance = ver.avance(e.number),
+                            abriendo = sitio != null && abrir.abriendo == sitio, modifier = m,
+                            onVer = { sitio?.let(abrir::ver) }, onToggleWatched = { alternar(e) },
+                        )
                     }
                     val parteTitulo: @Composable (Episode) -> Unit = { e ->
                         partStart(p, e.number)?.let { (n, label) ->
@@ -1040,7 +1058,7 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     fila.forEach { e ->
                                         val m = Modifier.weight(1f).appear(i++)
-                                        EpisodeRow(e, watched = (p.tracking?.episode ?: 0) >= e.number, accent = accent, modifier = if (e.number == objetivo) m.focusRequester(proximo) else m) { alternar(e) }
+                                        fila(e, if (e.number == objetivo) m.focusRequester(proximo) else m)
                                     }
                                     if (fila.size == 1) Box(Modifier.weight(1f))
                                 }
@@ -1049,7 +1067,7 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
                         }
                     } else list.forEachIndexed { i, e ->
                         parteTitulo(e)
-                        EpisodeRow(e, watched = (p.tracking?.episode ?: 0) >= e.number, accent = accent, modifier = Modifier.appear(i)) { alternar(e) }
+                        fila(e, Modifier.appear(i))
                     }
                 }
             }
@@ -1096,48 +1114,6 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
                     }
                 })
             }
-        }
-    }
-}
-
-@Composable
-private fun EpisodeRow(e: Episode, watched: Boolean, accent: Color, modifier: Modifier, onToggleWatched: () -> Unit) {
-    val covers = LocalGraph.current.covers
-    var img by remember(e.imageUrl) { mutableStateOf(e.imageUrl?.let { covers.cached(it) }) }
-    LaunchedEffect(e.imageUrl) { val u = e.imageUrl; if (u != null && img == null) img = covers.loadRemote(u) }
-    var open by remember { mutableStateOf(false) }
-    Row(
-        modifier.fillMaxWidth().clickFoco(RoundedCornerShape(16.dp)) { open = !open }.padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(Modifier.width(124.dp).height(70.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x14FFFFFF)), contentAlignment = Alignment.Center) {
-            val b = img
-            if (b != null) Image(b, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            else Text("${e.number}", color = Pal.Muted, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
-            if (watched) Box(Modifier.fillMaxSize().background(Color(0x660D0E13)))
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            val upcoming = e.airDate?.let { it > java.time.LocalDate.now().toString() } == true
-            Text("Episodio ${e.number}", color = if (watched) accent else Pal.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Text(
-                e.title.ifBlank { "Título por confirmar" },
-                fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = if (open) 4 else 2, overflow = TextOverflow.Ellipsis,
-                color = if (e.title.isBlank() || upcoming) Pal.Muted else Pal.Text,
-            )
-            if (upcoming) {
-                Text("Se estrena el ${shortDate(e.airDate!!)}", color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            } else if (e.synopsis.isNotBlank()) {
-                Text(e.synopsis, color = Pal.Muted, fontSize = 12.sp, lineHeight = 17.sp, maxLines = if (open) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        FocoSurface(
-            onClick = onToggleWatched,
-            shape = CircleShape,
-            color = if (watched) accent else Color(0x14FFFFFF),
-            contentColor = if (watched) Pal.OnAccent else Pal.Muted,
-            modifier = Modifier.size(36.dp).semantics { contentDescription = if (watched) "Visto (toca para desmarcar)" else "Marcar como visto" },
-        ) {
-            Box(contentAlignment = Alignment.Center) { Icon(AppIcons.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
         }
     }
 }
@@ -1382,7 +1358,7 @@ private fun Recommendations(f: Franchise, onOpenOther: (Long) -> Unit) {
 }
 
 /** «aaaa-mm-dd» → «vie 11 dic». */
-private fun shortDate(iso: String): String = runCatching {
+internal fun shortDate(iso: String): String = runCatching {
     java.time.LocalDate.parse(iso.take(10)).format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", ES))
 }.getOrDefault(iso)
 
@@ -1437,7 +1413,7 @@ private fun OpinionDialog(title: String, t: Tracking, onDismiss: () -> Unit, onS
 }
 
 
-/** Temporada (o película) que todavía no se estrena: cuándo sale y «Avisame cuando salga». */
+/** Temporada (o película) que todavía no se estrena: cuándo sale y «Avísame cuando salga». */
 @Composable
 private fun PremiereCard(p: Production, accent: Color) {
     val g = LocalGraph.current
@@ -1463,7 +1439,7 @@ private fun PremiereCard(p: Production, accent: Color) {
                 color = Pal.Muted, fontSize = 12.sp,
             )
             if (on) GhostButton("🔕 Ya no avisar", null, onClick = { g.prefs.setPremiereWatch(p.id, false) })
-            else PrimaryButton("🔔 Avisame cuando salga", null, onClick = {
+            else PrimaryButton("🔔 Avísame cuando salga", null, onClick = {
                 g.prefs.setPremiereWatch(p.id, true)
                 com.mochi.guide.notif.Avisos.schedule(context)
                 p.nextAiringAt?.let { com.mochi.guide.notif.Avisos.scheduleAt(context, it * 1000 + 90_000) }

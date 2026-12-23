@@ -97,6 +97,68 @@ public final class Motor {
         }, "reproducir-anime").start();
     }
 
+    /** Qué capítulos de una serie tiene AnimeAV1. [motivo] no es null si no la tiene. */
+    public static final class EnSitio {
+        public final java.util.Set<Integer> capitulos; public final String motivo;
+        EnSitio(java.util.Set<Integer> capitulos, String motivo) { this.capitulos = capitulos; this.motivo = motivo; }
+    }
+    private static final java.util.Map<Long, Object[]> PUBLICADOS = new java.util.concurrent.ConcurrentHashMap<>();   // mal → {EnSitio, hora}
+
+    /**
+     * Para la ficha y el panel «Capítulos»: cuáles se pueden reproducir. null = no se pudo preguntar (sin red): se ofrecen
+     * igual y al tocar se comprueba. Recuerda la respuesta 10 minutos. Usa la red: nunca en el hilo principal.
+     */
+    public static EnSitio publicados(long mal) {
+        if (mal <= 0) return null;
+        long t = android.os.SystemClock.elapsedRealtime();
+        Object[] ya = PUBLICADOS.get(mal);
+        if (ya != null && t - (Long) ya[1] < 10 * 60_000L) return (EnSitio) ya[0];
+        EnSitio r;
+        try {
+            java.util.Set<Integer> s = new java.util.HashSet<>();
+            for (double d : AnimeAv1.seriePorMal(mal, () -> { }).capitulos) if (d == Math.rint(d)) s.add((int) d);
+            if (s.isEmpty()) return null;   // la página cambió de forma: no se afirma que no hay
+            r = new EnSitio(s, null);
+        } catch (AnimeAv1.NoEsta e) {
+            r = new EnSitio(new java.util.HashSet<>(), "AnimeAV1 no tiene esta serie");
+        } catch (Exception e) { return null; }
+        PUBLICADOS.put(mal, new Object[] { r, t });
+        return r;
+    }
+
+    /** Hasta dónde llegaste en un capítulo (para su barra de avance). */
+    public static final class Avance {
+        public final long posMs, durMs; public final boolean terminado;
+        Avance(long posMs, long durMs, boolean terminado) { this.posMs = posMs; this.durMs = durMs; this.terminado = terminado; }
+    }
+
+    /**
+     * Lo empezado de la serie [mal] en AnimeAV1, por número de capítulo del sitio. Sale del mismo historial que «Seguir
+     * viendo»; la serie se une por el número de MyAnimeList que el reproductor anotó. Fuera del hilo principal.
+     */
+    public static java.util.Map<Integer, Avance> avances(Context c, long mal) {
+        java.util.Map<Integer, Avance> out = new java.util.HashMap<>();
+        if (mal <= 0) return out;
+        com.mochi.guide.data.Biblioteca b = com.mochi.guide.data.AppGraph.Companion.get(c).getBiblioteca();
+        java.util.Map<String, Long> series = new java.util.HashMap<>();
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(c.getSharedPreferences("p", 0).getString("recents", "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                org.json.JSONObject x = a.optJSONObject(i);
+                String u = x == null ? "" : x.optString("u");
+                FuenteWeb f = FuenteWeb.de(u);
+                if (f == null) continue;
+                String s = FuenteWeb.serieDe(u);
+                Long m = series.get(s);
+                if (m == null) { m = b.malDeSitio(s); series.put(s, m); }
+                double n = f.capituloDelEnlace(u);
+                if (m != mal || n != Math.rint(n) || out.containsKey((int) n)) continue;   // lo más reciente va primero
+                if (x.optLong("p") > 0 || x.optBoolean("fin")) out.put((int) n, new Avance(x.optLong("p"), x.optLong("d"), x.optBoolean("fin")));
+            }
+        } catch (Exception ignored) { }
+        return out;
+    }
+
     /** Una película de Muvix Talca para Inicio. Solo datos para mostrar; se abre con {@link #abrirPelicula}. */
     public static final class Pelicula {
         public final String clave, titulo, imagen, fecha; public final boolean preventa;

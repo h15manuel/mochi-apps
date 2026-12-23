@@ -48,6 +48,9 @@ final class AnimeAv1 {
     /** La serie está en AnimeAV1, pero ese capítulo todavía no llega (los avisos esperan y vuelven a mirar). */
     static final class Todavia extends Catalog.CatalogException { Todavia(String m) { super(m); } }
 
+    /** Se buscó bien y AnimeAV1 no tiene esa serie (distinto de «no pude preguntar»). */
+    static final class NoEsta extends Catalog.CatalogException { NoEsta(String m) { super(m); } }
+
     /** Enlace del capítulo (o de la película) en AnimeAV1. Si no hay certeza, CatalogException con el motivo. */
     static String enlace(Catalog.Tmdb tmdb, Catalog.Title t, Catalog.Episode ep, Sigue sigue) throws Catalog.CatalogException {
         boolean peli = ep == null;
@@ -78,12 +81,36 @@ final class AnimeAv1 {
      */
     static String enlacePorMal(long mal, int numero, Sigue sigue) throws Catalog.CatalogException {
         if (mal <= 0 || numero < 1) throw error("Falta el número de MyAnimeList o del capítulo.");
+        String sabido = SLUGS.get(mal);
+        if (sabido != null) {   // la ficha ya la ubicó: sin volver a preguntarle a AniList, parte antes
+            String[] x = verificar(java.util.Collections.singleton(sabido), mal, sigue);
+            if (x != null) return capitulo(x, numero, sabido.replace('-', ' '));
+        }
+        Ficha f = fichaPorMal(mal);
+        if (f.capitulos > 0 && numero > f.capitulos) throw error("Esta temporada tiene " + f.capitulos + " capítulos en AnimeAV1.");
+        return pagina(f, numero, sigue);
+    }
+
+    /**
+     * 6.0: la serie [mal] tal como está publicada en AnimeAV1 (sus capítulos y su clave), para saber cuáles llevan ▶ en la
+     * ficha. {@link NoEsta} si el sitio no la tiene; otra CatalogException si no se pudo preguntar. La misma verificación
+     * que {@link #enlacePorMal}: la página tiene que publicar ese número de MyAnimeList.
+     */
+    static FuenteWeb.Serie seriePorMal(long mal, Sigue sigue) throws Catalog.CatalogException {
+        if (mal <= 0) throw error("Falta el número de MyAnimeList.");
+        String sabido = SLUGS.get(mal);
+        String[] x = null;
+        if (sabido != null) x = verificar(java.util.Collections.singleton(sabido), mal, sigue);   // sin volver a preguntarle a AniList
+        if (x == null) x = ubicarPagina(fichaPorMal(mal), sigue);
+        return FuenteAv1.serie(x[1], x[0]);
+    }
+
+    private static Ficha fichaPorMal(long mal) throws Catalog.CatalogException {
         Map<Long, Ficha> todas = new HashMap<>();
         List<Ficha> l = anilist("query($m:Int){Page(perPage:1){media(idMal:$m,type:ANIME){" + CAMPOS + " relations{edges{relationType(version:2) node{type " + CAMPOS + "}}}}}}", "m", mal, todas);
         Ficha f = l.isEmpty() ? null : l.get(0);
         if (f == null || f.mal != mal) throw error("No lo encontré en AniList, así que no puedo ubicarlo en AnimeAV1.");
-        if (f.capitulos > 0 && numero > f.capitulos) throw error("Esta temporada tiene " + f.capitulos + " capítulos en AnimeAV1.");
-        return pagina(f, numero, sigue);
+        return f;
     }
 
     // ---------------------------------------------------------------- qué ficha es (AniList)
@@ -245,6 +272,19 @@ final class AnimeAv1 {
     private static final Pattern EN_LISTA = Pattern.compile("href=\"/media/([a-z0-9-]+)\"");
 
     private static String pagina(Ficha f, int numero, Sigue sigue) throws Catalog.CatalogException {
+        return capitulo(ubicarPagina(f, sigue), numero, f.romaji);
+    }
+
+    /** El enlace del capítulo si la página {clave, html} lo publica; si no, {@link Todavia}. */
+    private static String capitulo(String[] x, int numero, String nombre) throws Catalog.CatalogException {
+        String s = x[0], html = x[1];
+        if (!html.contains("href=\"/media/" + s + "/" + numero + "\"") && !Pattern.compile("[{,]number:" + numero + "[},]").matcher(html).find())
+            throw new Todavia("AnimeAV1 todavía no tiene el capítulo " + numero + " de «" + nombre + "».");
+        return WEB + "/media/" + s + "/" + numero;
+    }
+
+    /** {clave, página} de esa ficha en AnimeAV1. */
+    private static String[] ubicarPagina(Ficha f, Sigue sigue) throws Catalog.CatalogException {
         Set<String> posibles = new LinkedHashSet<>();
         String sabido = SLUGS.get(f.mal);
         if (sabido != null) posibles.add(sabido);
@@ -252,28 +292,27 @@ final class AnimeAv1 {
             String s = slug(f.romaji);
             if (!s.isEmpty()) posibles.add(s);
         }
-        String r = revisar(posibles, f, numero, sigue);
+        String[] r = verificar(posibles, f.mal, sigue);
         if (r != null) return r;
         Set<String> lista = new LinkedHashSet<>();
         String html = bajar("/catalogo?search=" + enc(f.romaji));
         Matcher m = EN_LISTA.matcher(html == null ? "" : html);
         while (m.find() && lista.size() < MAX_PAGINAS) if (!posibles.contains(m.group(1))) lista.add(m.group(1));
-        r = revisar(lista, f, numero, sigue);
+        r = verificar(lista, f.mal, sigue);
         if (r != null) return r;
-        throw error("No encontré «" + f.romaji + "» en AnimeAV1. Prueba con otra fuente.");
+        throw new NoEsta("No encontré «" + f.romaji + "» en AnimeAV1. Prueba con otra fuente.");
     }
 
-    private static String revisar(Set<String> slugs, Ficha f, int numero, Sigue sigue) throws Catalog.CatalogException {
+    /** La primera página que publica ese número de MyAnimeList; null si ninguna. */
+    private static String[] verificar(Set<String> slugs, long mal, Sigue sigue) throws Catalog.CatalogException {
         for (String s : slugs) {
             sigue.revisar();
             String html = bajar("/media/" + s);
             if (html == null) continue;
             Matcher m = Pattern.compile("slug:\"" + Pattern.quote(s) + "\",malId:(\\d+)").matcher(html);
-            if (!m.find() || !m.group(1).equals(String.valueOf(f.mal))) continue;
-            SLUGS.put(f.mal, s);
-            if (!html.contains("href=\"/media/" + s + "/" + numero + "\"") && !Pattern.compile("[{,]number:" + numero + "[},]").matcher(html).find())
-                throw new Todavia("AnimeAV1 todavía no tiene el capítulo " + numero + " de «" + f.romaji + "».");
-            return WEB + "/media/" + s + "/" + numero;
+            if (!m.find() || !m.group(1).equals(String.valueOf(mal))) continue;
+            SLUGS.put(mal, s);
+            return new String[] { s, html };
         }
         return null;
     }

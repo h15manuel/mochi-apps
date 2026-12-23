@@ -515,7 +515,7 @@ fun abrirSelector(context: Context, abrir: () -> Unit) {
     try {
         abrir()
     } catch (e: android.content.ActivityNotFoundException) {
-        toast(context, "Este aparato no tiene selector de archivos 😿 Hacelo desde el teléfono 📱")
+        toast(context, "Este aparato no tiene selector de archivos 😿 Hazlo desde el teléfono 📱")
     }
 }
 

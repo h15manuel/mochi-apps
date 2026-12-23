@@ -65,4 +65,12 @@ class ComposeTest {
         val out = EpisodeComposer.compose(base, "Kitsu", listOf(Layer("MyAnimeList", EpisodeComposer.alignNumbers(mal, base), MatchBy.NUMBER)))
         assertEquals(listOf("A", "B"), out.map { it.title })
     }
+
+    /** 6.0: la duración sale de la fuente que la tenga; sin ninguna queda vacía. */
+    @Test
+    fun laDuracionSeCompletaYNoSeInventa() {
+        val base = listOf(EpSource(1, "A", "", null, "2026-01-01"), EpSource(2, "B", "", null, "2026-01-08"))
+        val tmdb = listOf(EpSource(1, "Uno", "", null, "2026-01-01", 24), EpSource(2, "Dos", "", null, "2026-01-08"))
+        assertEquals(listOf(24, null), EpisodeComposer.compose(base, "Kitsu", tmdb, "TMDB").map { it.minutes })
+    }
 }

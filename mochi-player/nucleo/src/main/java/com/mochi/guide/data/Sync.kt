@@ -364,7 +364,7 @@ class Sync(
                     if (key == null || tv == null) return@async emptyList<EpSource>()
                     intentar {
                         val (_, all) = showCache[tv] ?: Tmdb.allEpisodes(key, tv).also { showCache[tv] = it }
-                        all.map { EpSource(it.number, it.title, it.overview, it.still, it.airDate) }
+                        all.map { EpSource(it.number, it.title, it.overview, it.still, it.airDate, it.minutes) }
                     }.getOrElse { fallo.set(true); notes += "TMDB: ${why(it)}"; emptyList() }
                 }
                 parts.map { part -> async { partEpisodes(p, part, parts.size > 1, key, tv, tmdbAll, notes, fallo) } }.map { it.await() }
@@ -434,7 +434,7 @@ class Sync(
             if (key == null || tvId == null) return@async emptyList<EpSource>()
             tmdbAllD.await()
             intentar {
-                byAirDate(key, tvId, listOf(part), p).map { EpSource(it.number, it.title, it.synopsis, it.imageUrl, it.airDate) }
+                byAirDate(key, tvId, listOf(part), p).map { EpSource(it.number, it.title, it.synopsis, it.imageUrl, it.airDate, it.minutes) }
             }.getOrElse { fallo.set(true); emptyList() }.also { took("TMDB", it.size) }
         }
 
@@ -486,7 +486,7 @@ class Sync(
                 val ov = season?.let { cache?.first?.get(it) }
                 if (ov != null) store.write { it.setProductionSynopsis(p.id, ov) }
             }
-            return@coroutineScope composed.map { Episode(it.number, it.title, it.synopsis, it.image, it.airDate, it.source) }
+            return@coroutineScope composed.map { Episode(it.number, it.title, it.synopsis, it.image, it.airDate, it.source, it.minutes) }
         }
         // Último recurso: AniList (títulos de las plataformas).
         if (part.anilistId != 0) {
@@ -542,7 +542,7 @@ class Sync(
                 chosen += e
             }
             if (firstSeason == null) firstSeason = chosen.firstOrNull()?.season
-            chosen.forEach { e -> out += Episode(out.size + 1, e.title, e.overview, e.still, e.airDate) }
+            chosen.forEach { e -> out += Episode(out.size + 1, e.title, e.overview, e.still, e.airDate, minutes = e.minutes) }
         }
         // Sinopsis en español de la temporada de TMDB, si la de esta producción está en inglés.
         val ov = firstSeason?.let { overviews[it] }
@@ -627,6 +627,7 @@ class Sync(
                 imageUrl = e.imageUrl ?: o.imageUrl,
                 airDate = e.airDate ?: o.airDate,
                 source = e.source.ifBlank { o.source },
+                minutes = e.minutes ?: o.minutes,
             )
         }
     }

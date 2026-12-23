@@ -1,0 +1,108 @@
+package com.mochi.guide.data
+
+import com.mochi.guide.domain.Visto
+import com.mochi.guide.domain.intentar
+import kotlinx.coroutines.launch
+
+/**
+ * Temporadas y capítulos (imagen, nombre, duración, visto) para quien los muestre: la ficha y el panel «Capítulos» del
+ * reproductor leen aquí, así los dos dicen siempre lo mismo. No guarda nada propio: los datos son de [Sync] y lo visto
+ * de [Biblioteca]. La serie se ubica por su número de MyAnimeList, nunca por el nombre.
+ */
+class Capitulos internal constructor(private val store: Store, private val sync: Sync, private val prefs: Prefs) {
+    /** [mal] y [numero]: dónde está en AnimeAV1; mal = 0 si no se sabe con certeza. */
+    data class Capitulo(
+        val episodio: Int, val titulo: String, val imagen: String?, val minutos: Int?, val fecha: String?,
+        val visto: Boolean, val mal: Int, val numero: Int,
+    )
+
+    data class Temporada(val productionId: Long, val titulo: String, val actual: Boolean)
+
+    /** [episodio]: el que se está viendo, contado desde el inicio de su temporada. */
+    data class Serie(val franchiseId: Long, val titulo: String, val episodio: Int, val temporadas: List<Temporada>)
+
+    /** La serie de tu catálogo a la que pertenece el capítulo [numero] de [mal]. null si no está o no hay certeza. */
+    suspend fun serie(mal: Int, numero: Double): Serie? {
+        if (mal <= 0) return null
+        if (!store.loaded) store.refresh()
+        val donde = Visto.ubicar(store.productions, store.read { it.vinculosMal(mal) }, mal, numero) ?: return null
+        val p = store.production(donde.productionId) ?: return null
+        val f = store.franchise(p.franchiseId) ?: return null
+        // Solo las que se pueden ver: con número de MyAnimeList y ya estrenadas.
+        val otras = store.productionsOf(f.id).filter { q ->
+            q.id == p.id || (q.airingStatus != "NOT_YET_RELEASED" && Visto.enSitio(q, store.read { it.vinculosDe(q.id) }, 1) != null)
+        }
+        return Serie(f.id, f.title, donde.episodio, otras.map { Temporada(it.id, it.title, it.id == p.id) })
+    }
+
+    /** Capítulos de una temporada. Sin [red], solo lo guardado (al instante). Con red, completa lo que falte. */
+    suspend fun de(productionId: Long, red: Boolean): List<Capitulo> {
+        val p = store.production(productionId) ?: return emptyList()
+        val sitios = store.read { it.vinculosDe(productionId) }
+        val guardados = sync.cachedEpisodes(p)
+        val eps = when {
+            // Una película es un solo capítulo: se llama como ella.
+            p.kind == Kind.MOVIE -> guardados.ifEmpty { listOf(Episode(1, p.title, p.synopsis, null, p.startDate)) }
+            red && leFalta(p, guardados) -> intentar { sync.loadEpisodes(p) }.getOrNull()?.ifEmpty { null } ?: guardados
+            else -> guardados
+        }
+        val visto = store.production(productionId)?.tracking?.episode ?: 0
+        return eps.map { e ->
+            val s = Visto.enSitio(p, sitios, e.number)
+            Capitulo(e.number, e.title, e.imageUrl, e.minutes, e.airDate, e.number <= visto, s?.mal ?: 0, s?.numero ?: 0)
+        }
+    }
+
+    /** Dónde está cada episodio en AnimeAV1. Los que no se saben con certeza no vienen. */
+    suspend fun enSitio(productionId: Long, episodios: List<Int>): Map<Int, Visto.EnSitio> {
+        val p = store.production(productionId) ?: return emptyMap()
+        val v = store.read { it.vinculosDe(productionId) }
+        return episodios.mapNotNull { n -> Visto.enSitio(p, v, n)?.let { n to it } }.toMap()
+    }
+
+    private val sinDuracion = java.util.Collections.synchronizedSet(HashSet<Long>())
+
+    /**
+     * ¿Conviene volver a pedir los capítulos? Si no hay, si alguno ya emitido quedó sin nombre, o si no traen duración
+     * (guardados antes de la 6.0). Lo último se intenta una sola vez por sesión: hay series que ninguna fuente la da.
+     */
+    fun leFalta(p: Production, eps: List<Episode>): Boolean {
+        val hoy = java.time.LocalDate.now().toString()
+        if (eps.isEmpty() || eps.none { it.title.isNotBlank() }) return true
+        if (eps.any { it.title.isBlank() && it.airDate?.let { d -> d <= hoy } == true }) return true
+        return eps.none { it.minutes != null } && sinDuracion.add(p.id)
+    }
+
+    /**
+     * Nombres e imágenes de una serie que no está en tu catálogo, según MyAnimeList (respeta el interruptor de Ajustes).
+     * Vacía si no hay: el reproductor muestra entonces el número y la captura de AnimeAV1.
+     */
+    suspend fun sueltos(mal: Int): List<Capitulo> {
+        if (mal <= 0 || !prefs.jikanEnabled) return emptyList()
+        return intentar { com.mochi.guide.net.Jikan.episodes(mal) }.getOrNull().orEmpty()
+            .map { Capitulo(it.number, it.title, it.image, null, it.airDate, false, mal, it.number) }
+    }
+
+    // ───────────── para el reproductor (Java): en segundo plano; la respuesta llega en ese hilo ─────────────
+
+    private val alcance = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+
+    /** [serie] null = no está en tu catálogo. */
+    fun serieLuego(mal: Int, numero: Double, listo: java.util.function.Consumer<Serie?>) {
+        alcance.launch { listo.accept(intentar { serie(mal, numero) }.getOrNull()) }
+    }
+
+    /** Llama primero con lo guardado y, si faltaba algo, otra vez con lo completo. */
+    fun deLuego(productionId: Long, listo: java.util.function.Consumer<List<Capitulo>>) {
+        alcance.launch {
+            val ya = intentar { de(productionId, false) }.getOrNull().orEmpty()
+            if (ya.isNotEmpty()) listo.accept(ya)
+            val todo = intentar { de(productionId, true) }.getOrNull().orEmpty()
+            if (todo != ya || ya.isEmpty()) listo.accept(todo)
+        }
+    }
+
+    fun sueltosLuego(mal: Int, listo: java.util.function.Consumer<List<Capitulo>>) {
+        alcance.launch { listo.accept(sueltos(mal)) }
+    }
+}

@@ -12,7 +12,7 @@ import com.mochi.guide.domain.RemoteProduction
  * Base local (fuente principal de datos, «local-first»).
  * Fase 1: SQLite directo, sin generación de código. Ver docs/DECISIONES.md.
  */
-class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 9) {
+class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 10) {
 
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
@@ -140,6 +140,8 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 9) {
             db.execSQL("UPDATE franchise SET synced_at = 0 WHERE anilist_id IS NOT NULL")
         }
         if (oldVersion < 9) createVistosSitio(db)
+        // 6.0: duración de cada capítulo. Lo guardado queda; se completa la próxima vez que se pidan los capítulos.
+        if (oldVersion < 10) runCatching { db.execSQL("ALTER TABLE episode ADD COLUMN minutes INTEGER") }
     }
 
     /**
@@ -240,6 +242,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 9) {
                 image_url TEXT,
                 air_date TEXT,
                 source TEXT NOT NULL DEFAULT '',
+                minutes INTEGER,
                 PRIMARY KEY (production_id, number))"""
         )
     }
@@ -847,9 +850,9 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 9) {
     fun episodes(productionId: Long): List<Episode> {
         val out = ArrayList<Episode>()
         readableDatabase.rawQuery(
-            "SELECT number, title, synopsis, image_url, air_date, source FROM episode WHERE production_id = ? ORDER BY number",
+            "SELECT number, title, synopsis, image_url, air_date, source, minutes FROM episode WHERE production_id = ? ORDER BY number",
             arrayOf(productionId.toString()),
-        ).use { c -> while (c.moveToNext()) out += Episode(c.getInt(0), c.getString(1), c.getString(2), c.str(3), c.str(4), c.str(5) ?: "") }
+        ).use { c -> while (c.moveToNext()) out += Episode(c.getInt(0), c.getString(1), c.getString(2), c.str(3), c.str(4), c.str(5) ?: "", c.int(6)) }
         return out
     }
 
@@ -867,6 +870,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 9) {
                     put("image_url", e.imageUrl)
                     put("air_date", e.airDate)
                     put("source", e.source)
+                    put("minutes", e.minutes)
                 })
             }
             w.setTransactionSuccessful()

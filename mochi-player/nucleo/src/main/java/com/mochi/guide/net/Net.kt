@@ -306,7 +306,7 @@ object Tmdb {
 
     data class Extras(val id: Int, val logoUrl: String?, val overview: String?)
 
-    data class Ep(val season: Int, val number: Int, val title: String, val overview: String, val still: String?, val airDate: String?)
+    data class Ep(val season: Int, val number: Int, val title: String, val overview: String, val still: String?, val airDate: String?, val minutes: Int? = null)
 
     private fun bearer(key: String) = key.length > 40
 
@@ -399,6 +399,7 @@ object Tmdb {
                 overview = esMap[n]?.optString("overview")?.takeIf { it.isNotBlank() } ?: enMap[n]?.optString("overview").orEmpty(),
                 still = e.optString("still_path").takeIf { it.startsWith("/") }?.let { "https://image.tmdb.org/t/p/w300$it" },
                 airDate = e.optString("air_date").takeIf { it.length >= 10 },
+                minutes = e.optInt("runtime").takeIf { it > 0 },
             )
         }
         val overview = es?.optString("overview")?.takeIf { it.isNotBlank() }

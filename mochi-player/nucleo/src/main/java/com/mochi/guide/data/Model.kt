@@ -144,4 +144,6 @@ data class Episode(
     val airDate: String?,
     /** De qué fuentes salió (p. ej. «Kitsu + TMDB»). */
     val source: String = "",
+    /** Duración en minutos; null si ninguna fuente la da (no se inventa). */
+    val minutes: Int? = null,
 )
