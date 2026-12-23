@@ -120,3 +120,4 @@ Cada cambio dice qué cambió, por qué le sirve a Nacho y cómo se comprobó. �
 108. **«El capítulo que toca» no se adelanta** más allá del próximo anunciado aunque su hora ya haya pasado (vuelve la prueba).
 109. **La IA entiende series que son solo una película u OVA**: si no hay temporadas y hay una sola, es esa (prueba).
 110. **«Seguir viendo» nunca queda sin nombre**: si el video no es de un sitio conocido y no trae título, usa el sitio del enlace.
+111. **Arreglo grave visto en la TCL: en Inicio, ↓ desde la barra de arriba no bajaba** cuando la biblioteca está vacía (no hay carrusel que reciba el foco). El foco quedaba pegado en las pestañas y no se podía llegar a «Ir a Explorar», «Seguir viendo» ni la cartelera con el control. Ahora baja a lo primero que haya en pantalla.

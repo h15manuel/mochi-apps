@@ -159,6 +159,18 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
         value = kotlinx.coroutines.withContext(io) { com.mochi.player.Motor.cartelera(context, false, false) to com.mochi.player.Motor.cartelera(context, true, false) }
         value = kotlinx.coroutines.withContext(io) { com.mochi.player.Motor.cartelera(context, false, true) to com.mochi.player.Motor.cartelera(context, true, false) }
     }
+    // Tele: sin carrusel (biblioteca vacía), ↓ desde la barra de arriba no tenía adónde ir y el foco quedaba pegado.
+    // Ahora baja a lo primero de la pantalla: «Ir a Explorar», o la primera tarjeta de «Seguir viendo» o de la cartelera.
+    val primero = remember { androidx.compose.ui.focus.FocusRequester() }
+    val bajarSinCarrusel = g.ui.bajarInicio
+    LaunchedEffect(bajarSinCarrusel) {
+        if (bajarSinCarrusel > 0 && carousel.isEmpty()) runCatching { primero.requestFocus() }
+    }
+    val primeroEn = when {
+        carousel.isEmpty() && store.loaded -> "explorar"
+        seguir.isNotEmpty() -> "seguir"
+        else -> "cine"
+    }
     // Margen a los costados: en la tele, el mismo de la barra de arriba (las teles recortan el borde).
     val tele = anchoTele()
     val margen = if (tele) 40.dp else 16.dp
@@ -192,7 +204,7 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
                             title = "¿Todavía nada en tu lista? 🥺",
                             body = if (tele) "Busca un anime en Explorar y marca la temporada que estés viendo. Aquí vas a tener tus series a un OK de distancia 🌸"
                             else "Busca un anime en Explorar y marca la temporada que estés viendo. Aquí vas a tener tus series para seguir con un deslizón.",
-                            action = { PrimaryButton("Ir a Explorar", AppIcons.Explore, onExplore) },
+                            action = { PrimaryButton("Ir a Explorar", AppIcons.Explore, onExplore, Modifier.focusRequester(primero)) },
                         )
                     }
                 }
@@ -203,7 +215,7 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
             item(key = "seguir-title") { SectionTitle("Seguir viendo ▶", Modifier.padding(horizontal = margen)) }
             item(key = "seguir") {
                 LazyRow(contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(seguir, key = { it.id }) { r -> Box(Modifier.appear(seguir.indexOf(r))) { SeguirCard(r) { com.mochi.player.Motor.abrirReciente(context, r.id) } } }
+                    items(seguir, key = { it.id }) { r -> Box(Modifier.appear(seguir.indexOf(r))) { SeguirCard(r, if (primeroEn == "seguir" && seguir.indexOf(r) == 0) Modifier.focusRequester(primero) else Modifier) { com.mochi.player.Motor.abrirReciente(context, r.id) } } }
                 }
             }
         }
@@ -217,7 +229,7 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
                 }
                 item(key = "cine-$titulo") {
                     LazyRow(contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(pelis, key = { it.clave }) { m -> Box(Modifier.appear(pelis.indexOf(m))) { PeliculaCard(m) { com.mochi.player.Motor.abrirPelicula(context, m.clave) } } }
+                        items(pelis, key = { it.clave }) { m -> Box(Modifier.appear(pelis.indexOf(m))) { PeliculaCard(m, if (primeroEn == "cine" && pelis === cines.first && pelis.indexOf(m) == 0) Modifier.focusRequester(primero) else Modifier) { com.mochi.player.Motor.abrirPelicula(context, m.clave) } } }
                     }
                 }
             }
@@ -653,10 +665,10 @@ fun RecCard(m: SourceMedia, onClick: () -> Unit) {
 
 /** Una tarjeta de «Seguir viendo»: imagen del capítulo, nombre y cuánto falta. Misma forma que las demás de Inicio. */
 @Composable
-private fun SeguirCard(r: com.mochi.player.Motor.Reciente, onClick: () -> Unit) {
+private fun SeguirCard(r: com.mochi.player.Motor.Reciente, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
-        Modifier.width(220.dp).tarjetaClic(source, RoundedCornerShape(20.dp), onClick),
+        modifier.width(220.dp).tarjetaClic(source, RoundedCornerShape(20.dp), onClick),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         RemoteCover(r.imagen, null, r.titulo, Modifier.fillMaxWidth().height(124.dp).anilloPortada(source, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)))
@@ -669,10 +681,10 @@ private fun SeguirCard(r: com.mochi.player.Motor.Reciente, onClick: () -> Unit) 
 
 /** Una película de la cartelera: misma forma que las sugerencias. Tocar abre sus horarios. */
 @Composable
-private fun PeliculaCard(m: com.mochi.player.Motor.Pelicula, onClick: () -> Unit) {
+private fun PeliculaCard(m: com.mochi.player.Motor.Pelicula, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
-        Modifier.width(126.dp).tarjetaClic(source, RoundedCornerShape(20.dp), onClick),
+        modifier.width(126.dp).tarjetaClic(source, RoundedCornerShape(20.dp), onClick),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         RemoteCover(m.imagen, null, m.titulo, Modifier.fillMaxWidth().height(172.dp).anilloPortada(source, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)))
