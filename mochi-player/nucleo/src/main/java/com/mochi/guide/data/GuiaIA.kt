@@ -52,15 +52,38 @@ object GuiaIA {
         return JSONObject().put("proximos", a)
     }
 
+    /** La serie de tu biblioteca que calza con [nombres]; si es dudosa, error con las opciones. */
+    private fun serie(g: AppGraph, nombres: List<String>): Franchise = when (val s = PedidoIA.serie(g.store.franchises, nombres)) {
+        is PedidoIA.Serie.Una -> s.franquicia
+        is PedidoIA.Serie.Varias -> throw IllegalArgumentException("Hay varias series con ese nombre: " + s.titulos.take(4).joinToString(" · ") + ". Di cuál.")
+        PedidoIA.Serie.Ninguna -> throw IllegalArgumentException("No está en tu biblioteca de Mochi Play")
+    }
+
+    /**
+     * Dónde ver en AnimeAV1 un capítulo de tu biblioteca: el [episodio] de la [temporada] pedida, o el que te toca (sin
+     * [episodio]). Devuelve el número de MyAnimeList de la parte y el capítulo dentro de ella; solo lee.
+     */
+    @JvmStatic fun dondeVer(c: Context, nombres: List<String>, temporada: Int?, episodio: Int?): JSONObject {
+        val g = grafo(c)
+        val f = serie(g, nombres)
+        val p = PedidoIA.produccion(g.store.productions.filter { it.franchiseId == f.id }, temporada)
+            ?: throw IllegalArgumentException("¿Qué temporada de ${f.title}? Dime el número.")
+        val titulo = nombre(g, p)
+        val ep = episodio ?: com.mochi.guide.domain.Progress.siguiente(p, System.currentTimeMillis() / 1000)
+            ?: throw IllegalArgumentException(
+                if (p.totalEpisodes != null && (p.tracking?.episode ?: 0) >= p.totalEpisodes) "Ya viste todo $titulo"
+                else "El que te toca de $titulo todavía no sale")
+        if (ep < 1 || ep > 3000) throw IllegalArgumentException("Falta el capítulo")
+        val donde = runBlocking { g.biblioteca.dondeVer(p.id, ep) }
+            ?: throw IllegalArgumentException("No sé con seguridad dónde está el capítulo $ep de $titulo en AnimeAV1")
+        return JSONObject().put("mal", donde.mal).put("numero", donde.numero).put("titulo", titulo).put("capitulo", ep)
+    }
+
     /** Marca hasta el capítulo [episodio] (de esa temporada). Solo sube. */
     @JvmStatic fun marcar(c: Context, nombres: List<String>, temporada: Int?, episodio: Int): JSONObject {
         val g = grafo(c)
         if (episodio < 1 || episodio > 3000) throw IllegalArgumentException("Falta el capítulo")
-        val f = when (val s = PedidoIA.serie(g.store.franchises, nombres)) {
-            is PedidoIA.Serie.Una -> s.franquicia
-            is PedidoIA.Serie.Varias -> throw IllegalArgumentException("Hay varias series con ese nombre: " + s.titulos.take(4).joinToString(" · ") + ". Di cuál.")
-            PedidoIA.Serie.Ninguna -> throw IllegalArgumentException("No está en tu biblioteca de Mochi Play")
-        }
+        val f = serie(g, nombres)
         val p = PedidoIA.produccion(g.store.productions.filter { it.franchiseId == f.id }, temporada)
             ?: throw IllegalArgumentException("¿Qué temporada de ${f.title}? Dime el número.")
         val r = runBlocking { g.biblioteca.marcar(p.id, episodio, Marcar.Origen.IA) }

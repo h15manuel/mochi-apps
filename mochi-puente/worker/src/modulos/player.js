@@ -16,6 +16,22 @@ export const PROPS_ANIME = { nombres: NOMBRES,
   serie: { type: "string", maxLength: 120, description: "Id de la serie (de player_buscar_anime), si ya lo tienes." },
   capitulo: { type: "number", minimum: 0, description: "Número del capítulo. Sin esto: el último." },
   audio: { type: "string", enum: ["subtitulado", "doblado"], description: "Solo si lo pide; queda recordado." } };
+/** Solo en el celular (Mochi Play 6.0): se ubica con la biblioteca. La tele sigue con PROPS_ANIME tal cual. */
+const PROPS_ANIME_CELULAR = { ...PROPS_ANIME,
+  temporada: { type: "integer", minimum: 1, maximum: 50, description: "Número de temporada («el 10 de la temporada 2»). Sin capitulo: el que le toca de esa temporada. Solo series de su biblioteca." },
+  en_que_voy: { type: "boolean", description: "true para «el que me toca», «sigue donde iba» o «el siguiente de X»: el capítulo después del último que vio, según su biblioteca." } };
+/** Argumentos de player_ver_anime en el celular: los de siempre más temporada y en_que_voy, validados. */
+export function argsAnimeCelular(a) {
+  const args = argsAnime(a);
+  if (a.temporada !== undefined && a.temporada !== null) {
+    const t = Number(a.temporada);
+    if (!Number.isInteger(t) || t < 1 || t > 50) throw new Error("Temporada inválida.");
+    args.temporada = t;
+  }
+  if (a.en_que_voy === true) args.en_que_voy = true;
+  if ((args.temporada || args.en_que_voy) && args.serie) throw new Error("Con temporada o en_que_voy pasa nombres, no serie.");
+  return args;
+}
 export const PROPS_CONTROL = {
   accion: { type: "string", enum: CONTROLES },
   velocidad: { type: "number", enum: [0.5, 0.75, 1, 1.25, 1.5, 2], description: "Solo para velocidad. Se recuerda en esa serie." },
@@ -77,8 +93,8 @@ export const herramientas = [
     description: "Dice qué se está viendo en Mochi Player en el CELULAR: título, minuto, si está en pausa, el audio y si hay capítulo siguiente.",
     inputSchema: { type: "object", properties: {} } },
   { name: "player_ver_anime", title: "Ver anime en el celular",
-    description: "Pone un capítulo de anime en Mochi Player en el CELULAR. Sin capitulo, pone el último que salió de la temporada más nueva. Si el número existe en varias temporadas, no abre nada y las lista para elegir (después pasa serie).",
-    inputSchema: { type: "object", properties: PROPS_ANIME } },
+    description: "Pone un capítulo de anime en Mochi Player en el CELULAR. Sin capitulo, pone el último que salió de la temporada más nueva. Si el número existe en varias temporadas, no abre nada y las lista para elegir (después pasa serie). Con temporada o en_que_voy usa su biblioteca de Mochi Play para saber cuál es.",
+    inputSchema: { type: "object", properties: PROPS_ANIME_CELULAR } },
   { name: "player_buscar_anime", title: "Buscar anime en el celular",
     description: "Busca un anime sin abrir nada: temporadas, en qué capítulo va y su fecha de estreno.",
     inputSchema: { type: "object", required: ["nombres"], properties: { nombres: NOMBRES } } },
@@ -127,7 +143,7 @@ export async function usar(nombre, a, ctx) {
       const l = (await pedir(ctx, "buscar_anime", { nombres: n })).series || [];
       return l.length ? l.map(linea).join("\n") : "No lo encontré. Prueba con el nombre japonés en letras latinas.";
     }
-    case "player_ver_anime": return contarAnime(await pedir(ctx, "ver_anime", argsAnime(a)), "el celular");
+    case "player_ver_anime": return contarAnime(await pedir(ctx, "ver_anime", argsAnimeCelular(a)), "el celular");
     case "player_anime_nuevo": {
       const l = (await pedir(ctx, "anime_nuevo")).capitulos || [];
       return l.length ? l.map((x) => `${x.titulo} — capítulo ${x.capitulo} · serie: ${x.serie}`).join("\n") : "No hay capítulos nuevos.";

@@ -92,3 +92,21 @@ test("velocidad, saltar y avisarme", async () => {
   assert.match(await usar("player_avisarme", { nombres: ["Naruto"] }, ctxCon({ elegir: [{ titulo: "A", serie: "a" }] })), /no activé nada/);
   await assert.rejects(() => usar("player_avisarme", {}, ctxCon()));
 });
+
+test("el que me toca y la temporada van a la biblioteca; lo raro no llega", async () => {
+  const ctx = ctxCon({ abrir: "a0123456789abcdef", titulo: "Spy x Family · Temporada 2 · 10" });
+  assert.match(await usar("player_ver_anime", { nombres: ["Spy x Family"], temporada: 2, capitulo: 10 }, ctx), /Temporada 2 · 10/);
+  assert.deepEqual(ctx.pedidos[0][1].args, { nombres: ["Spy x Family"], capitulo: 10, temporada: 2 });
+  const ctx2 = ctxCon({ abrir: "a0123456789abcdef", titulo: "Frieren · 4" });
+  await usar("player_ver_anime", { nombres: ["Frieren"], en_que_voy: true }, ctx2);
+  assert.deepEqual(ctx2.pedidos[0][1].args, { nombres: ["Frieren"], en_que_voy: true });
+  const ctx3 = ctxCon({});
+  for (const malo of [{ nombres: ["X"], temporada: 0 }, { nombres: ["X"], temporada: 1.5 }, { nombres: ["X"], temporada: 99 }, { serie: "frieren", en_que_voy: true }])
+    await assert.rejects(usar("player_ver_anime", malo, ctx3));
+  assert.equal(ctx3.pedidos.length, 0);
+});
+
+test("la tele no recibe temporada ni en_que_voy", async () => {
+  const tele = (await import("../src/modulos/tele.js")).herramientas.find((h) => h.name === "player_ver_anime_tele");
+  assert.ok(!("temporada" in tele.inputSchema.properties) && !("en_que_voy" in tele.inputSchema.properties));
+});

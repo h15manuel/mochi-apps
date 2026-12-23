@@ -175,6 +175,7 @@ public class ProveedorIA extends ContentProvider {
     }
 
     private static JSONObject verAnime(Context c, JSONObject a) throws Exception {
+        if (a.optBoolean("en_que_voy", false) || a.optLong("temporada", 0) != 0) return verDeBiblioteca(c, a);
         String slug = a.optString("serie");
         double cap = a.has("capitulo") ? a.optDouble("capitulo", -1) : -1;
         FuenteWeb.Serie s = null;
@@ -207,6 +208,35 @@ public class ProveedorIA extends ContentProvider {
         String u = FuenteWeb.enlace(s.id, cap), t = s.titulo + " · " + FuenteWeb.numero(cap), id = PuenteProvider.id("a", u);
         synchronized (PREPARADO) { PREPARADO.put(id, new JSONObject().put("url", u).put("title", t).put("arte", s.fondo != null ? s.fondo : s.imagen == null ? "" : s.imagen)); }
         return new JSONObject().put("abrir", id).put("titulo", t).put("sin_doblaje", faltaDoblado);
+    }
+
+    /**
+     * «El que me toca de X» o «el 10 de la temporada 2 de X»: se ubica con tu biblioteca de Mochi Play (temporada y
+     * número de MyAnimeList) y se busca en AnimeAV1 por ese número, igual que «Reproducir» de la ficha. Nunca por parecido.
+     */
+    private static JSONObject verDeBiblioteca(Context c, JSONObject a) throws Exception {
+        List<String> n = nombres(a);
+        if (n.isEmpty()) throw new IllegalArgumentException("Falta el nombre del anime");
+        long temp = a.optLong("temporada", 0);
+        if (temp < 0 || temp > 50) throw new IllegalArgumentException("Temporada no válida");
+        Integer ep = null;
+        if (!a.optBoolean("en_que_voy", false) && a.has("capitulo")) {
+            double d = a.optDouble("capitulo", -1);
+            if (d < 1 || d > 3000 || d != Math.floor(d)) throw new IllegalArgumentException("Capítulo no válido");
+            ep = (int) d;
+        }
+        JSONObject donde = com.mochi.guide.data.GuiaIA.dondeVer(c, n, temp == 0 ? null : (int) temp, ep);
+        String u;
+        try {
+            u = AnimeAv1.enlacePorMal(donde.getLong("mal"), donde.getInt("numero"), () -> { });
+        } catch (Catalog.CatalogException e) {
+            throw new IllegalArgumentException(e.getMessage() == null ? "No está en AnimeAV1" : e.getMessage());
+        }
+        String audio = a.optString("audio");
+        if (audio.equals("doblado") || audio.equals("subtitulado")) Preferencias.ponerAudio(c, "av1_audio", audio.equals("doblado") ? Preferencias.DUB : Preferencias.SUB);
+        String t = donde.getString("titulo") + " · " + donde.getInt("capitulo"), id = PuenteProvider.id("a", u);
+        synchronized (PREPARADO) { PREPARADO.put(id, new JSONObject().put("url", u).put("title", t).put("arte", "")); }
+        return new JSONObject().put("abrir", id).put("titulo", t).put("sin_doblaje", false);
     }
 
     /** Activa o quita el aviso de capítulos nuevos de una serie. */

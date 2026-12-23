@@ -83,4 +83,23 @@ class ProgressTest {
         assertEquals(1, s.inLibrary)
         assertNull(season.tracking) // ver la película no toca la temporada
     }
+
+    private fun viendo(ep: Int, total: Int?, sale: Int? = null, a: Long? = null) =
+        Production(5, 9, Kind.SEASON, "Temporada 1", 1, total, Relation.ORIGINAL, null, null, null,
+            if (ep < 0) null else Progress.setEpisode(null, ep, total, 1), nextEpisode = sale, nextAiringAt = a)
+
+    @Test fun siguienteEsElQueSigue() {
+        assertEquals(4, Progress.siguiente(viendo(3, 12), 100))
+        assertEquals(1, Progress.siguiente(viendo(-1, 12), 100))   // sin empezar: el 1
+        assertEquals(13, Progress.siguiente(viendo(12, null), 100)) // sin total ni fecha: se ofrece
+    }
+
+    @Test fun siguienteNoPasaDelTotal() = assertNull(Progress.siguiente(viendo(12, 12), 100))
+
+    @Test fun siguienteNoOfreceLoQueNoSale() {
+        assertNull(Progress.siguiente(viendo(7, 24, sale = 8, a = 500), 100))   // el 8 sale después
+        assertEquals(7, Progress.siguiente(viendo(6, 24, sale = 8, a = 500), 100))
+        assertEquals(8, Progress.siguiente(viendo(7, 24, sale = 8, a = 50), 100))  // su hora ya pasó: salió
+        assertNull(Progress.siguiente(viendo(8, 24, sale = 8, a = 50), 100))      // el 9 no se sabe
+    }
 }

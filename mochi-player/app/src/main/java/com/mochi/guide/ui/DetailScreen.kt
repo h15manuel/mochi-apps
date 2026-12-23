@@ -284,7 +284,7 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
                         // Mochi Play: «Reproducir» el capítulo que te toca, directo en AnimeAV1. Solo aparece si se sabe con
                         // certeza dónde está (número de MyAnimeList de la parte); si no, queda lo de antes.
                         val aVer = summary.current
-                        val epAVer = aVer?.let { p -> p.tracking?.episode?.plus(1)?.takeIf { e -> val t = p.totalEpisodes; t == null || t <= 0 || e <= t } }
+                        val epAVer = aVer?.let { com.mochi.guide.domain.Progress.siguiente(it, System.currentTimeMillis() / 1000) }
                         val enSitio by produceState<com.mochi.guide.domain.Visto.EnSitio?>(null, aVer?.id, epAVer) {
                             value = if (aVer != null && epAVer != null) g.biblioteca.dondeVer(aVer.id, epAVer) else null
                         }

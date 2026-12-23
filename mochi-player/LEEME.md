@@ -15,6 +15,7 @@
 > | `player_viendo` | las series que estás viendo y en qué capítulo vas |
 > | `player_proximos` | qué capítulos salen en los próximos días (1 a 14) |
 > | `player_marcar` | marca hasta el capítulo N de una serie; solo sube, nunca baja. Si el nombre es dudoso, no marca y pregunta |
+> | `player_ver_anime` + `temporada` / `en_que_voy` | «el 10 de la temporada 2 de X» o «el que me toca de X», ubicado con tu biblioteca y su número de MyAnimeList |
 >
 > Se apagan con el mismo interruptor de siempre. No borran, no importan, no sincronizan, no cambian ajustes ni ven claves.
 >
