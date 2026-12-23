@@ -75,7 +75,12 @@ import com.mochi.guide.ui.AppTheme
 import com.mochi.guide.ui.CalendarScreen
 import com.mochi.guide.ui.RecapScreen
 import com.mochi.guide.ui.SyncProgressDialog
+import com.mochi.guide.ui.Destinos
 import com.mochi.guide.ui.DetailScreen
+import com.mochi.guide.ui.FichaAv1
+import com.mochi.guide.ui.Focos
+import com.mochi.guide.ui.LocalFocos
+import com.mochi.guide.ui.rememberDestinos
 import com.mochi.guide.ui.ExploreScreen
 import com.mochi.guide.ui.HomeScreen
 import com.mochi.guide.ui.LibraryScreen
@@ -172,14 +177,22 @@ fun AnimeApp(graph: AppGraph) {
     }
 
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
-    var detailId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var settings by rememberSaveable { mutableStateOf(false) }
-    var recap by rememberSaveable { mutableStateOf(false) }
+    // Todo lo que se abre encima de las secciones va en una sola pila: Atrás es igual en todas partes.
+    val destinos = rememberDestinos()
+    val focos = remember { Focos() }
+    val detailId = destinos.ficha
+    val settings = destinos.cima == Destinos.AJUSTES
+    val recap = destinos.cima == Destinos.RECAP
+    val pantalla: () -> String = { destinos.cima ?: tab.name }
+    // Si la tarjeta de donde se salió ya no está, el pedido de foco se olvida (si no, saltaría más tarde).
+    LaunchedEffect(focos.alVolver) { if (focos.alVolver != null) { kotlinx.coroutines.delay(1500); focos.alVolver = null } }
+    val abrirDestino: (String) -> Unit = { d -> focos.salir(pantalla()); destinos.abrir(d) }
+    val atras: () -> Unit = { destinos.atras(); focos.volver(pantalla()) }
 
     // Color del fondo: el de la ficha abierta o, si no, el del anime que estás viendo.
     val detailTint = detailId?.let { store.franchise(it)?.tint }
     val watchingTint = store.continueWatching()?.let { it.tint ?: store.franchise(it.franchiseId)?.tint }
-    val homeTint = if (!settings && detailId == null && tab == Tab.HOME) graph.ui.homeTint else null
+    val homeTint = if (destinos.cima == null && tab == Tab.HOME) graph.ui.homeTint else null
     // Tono del fondo (Personalización): el del anime, uno fijo o dinámico. En la ficha manda siempre el color de su anime.
     val dinamico = com.mochi.guide.ui.tonoDinamico(prefs.tonoModo == 1, store.coloresViendo(), prefs.tonoCada)
     val general = when (prefs.tonoModo) {
@@ -193,17 +206,14 @@ fun AnimeApp(graph: AppGraph) {
     // Tele: en Inicio bajado, Atrás primero sube al carrusel con el foco en «Ficha» (como las apps de tele); el
     // siguiente Atrás ya sale de la app.
     val teleAtras = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
-    BackHandler(enabled = teleAtras && tab == Tab.HOME && !recap && !settings && detailId == null && graph.ui.homeScrolled) {
+    BackHandler(enabled = teleAtras && tab == Tab.HOME && destinos.cima == null && graph.ui.homeScrolled) {
         graph.ui.subirInicio++
         graph.ui.bajarInicio++
     }
-    BackHandler(enabled = recap || settings || detailId != null || tab != Tab.HOME) {
+    BackHandler(enabled = destinos.cima != null || tab != Tab.HOME) {
         when {
-            detailId != null -> detailId = null
-            recap -> recap = false
             settings && graph.ui.settingsPage != null -> graph.ui.settingsPage = null
-            settings -> settings = false
-            detailId != null -> detailId = null
+            destinos.cima != null -> atras()
             else -> tab = Tab.HOME
         }
     }
@@ -217,7 +227,7 @@ fun AnimeApp(graph: AppGraph) {
                 .filter { it.tracking?.status == com.mochi.guide.data.Status.WATCHING || it.tracking?.status == com.mochi.guide.data.Status.REWATCHING }
                 .maxByOrNull { it.tracking!!.updatedAt }?.id
         }
-        detailId = fid
+        abrirDestino(Destinos.ficha(fid))
     }
 
     // Lo que pidió abrir un aviso.
@@ -228,24 +238,26 @@ fun AnimeApp(graph: AppGraph) {
             // «ficha:F» o «ficha:F:P» (desde un aviso de episodio: en la tele se abre directo en esa temporada P).
             pending.startsWith("ficha:") -> pending.removePrefix("ficha:").split(":").let { partes ->
                 partes.getOrNull(1)?.toLongOrNull()?.let { graph.ui.produccionPedida = it }
-                partes.firstOrNull()?.toLongOrNull()?.let { recap = false; settings = false; detailId = it }
+                partes.firstOrNull()?.toLongOrNull()?.let { destinos.cerrarTodo(); destinos.abrir(Destinos.ficha(it)) }
             }
-            pending == "proximamente" -> { recap = false; settings = false; detailId = null; graph.ui.calendarTab = 2; tab = Tab.CALENDAR }
+            // Una serie de AnimeAV1 (desde el reproductor): su ficha de siempre, o la simple si no está en tu catálogo.
+            pending.startsWith(Destinos.AV1) -> pending.takeIf { com.mochi.player.Motor.claveDeSerie(it.removePrefix(Destinos.AV1)) }?.let { abrirDestino(it) }
+            pending == "proximamente" -> { destinos.cerrarTodo(); graph.ui.calendarTab = 2; tab = Tab.CALENDAR }
             // Para las capturas automáticas (y accesos directos): abrir una pestaña, un grupo de Ajustes o el Calendario.
             pending.startsWith("tab:") -> Tab.entries.firstOrNull { it.name == pending.removePrefix("tab:") }?.let {
-                recap = false; settings = false; detailId = null; tab = it
+                destinos.cerrarTodo(); tab = it
             }
             pending == "ajustes" || pending.startsWith("ajustes:") -> {
-                recap = false; detailId = null; settings = true
+                destinos.cerrarTodo(); destinos.abrir(Destinos.AJUSTES)
                 graph.ui.settingsPage = pending.substringAfter("ajustes:", "").ifBlank { null }
             }
-            pending == "recap" -> { settings = false; detailId = null; recap = true }
+            pending == "recap" -> { destinos.cerrarTodo(); destinos.abrir(Destinos.RECAP) }
             pending.startsWith("buscar:") -> {
-                recap = false; settings = false; detailId = null
+                destinos.cerrarTodo()
                 graph.ui.pendingSearch = pending.removePrefix("buscar:"); tab = Tab.EXPLORE
             }
             pending.startsWith("calendario:") -> pending.removePrefix("calendario:").toIntOrNull()?.let {
-                recap = false; settings = false; detailId = null; graph.ui.calendarTab = it; tab = Tab.CALENDAR
+                destinos.cerrarTodo(); graph.ui.calendarTab = it; tab = Tab.CALENDAR
             }
         }
         graph.ui.pendingOpen = null
@@ -271,17 +283,12 @@ fun AnimeApp(graph: AppGraph) {
             }
         }
     }
-    CompositionLocalProvider(LocalMotion provides motion, androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides desplazamiento) {
+    CompositionLocalProvider(LocalMotion provides motion, LocalFocos provides focos, androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides desplazamiento) {
     AnimeBackground(tint, intensity, prefs.reduceMotion, transicionMs = if (prefs.tonoModo == 1 && detailId == null) 3000 else 700) {
         // Pantalla ancha (tele, tablet): menú al costado en vez de la barra de abajo.
         val ancho = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
-        val conMenu = !settings && !recap && detailId == null
-        val screen = when {
-            detailId != null -> "detail"
-            recap -> "recap"
-            settings -> "settings"
-            else -> tab.name
-        }
+        val conMenu = destinos.cima == null
+        val screen = pantalla()
         AnimatedContent(
             targetState = screen,
             transitionSpec = {
@@ -291,7 +298,8 @@ fun AnimeApp(graph: AppGraph) {
                 val to = tabs.indexOf(targetState)
                 when {
                     // Ficha y ajustes suben desde abajo, como una hoja.
-                    to < 0 -> (slideInVertically(motion.intOffset()) { it / 4 } + fadeIn(tween(fade))) togetherWith
+                    // De ficha en ficha también; al volver, la de abajo estaba esperando.
+                    to < 0 && !(from < 0 && destinos.volviendo) -> (slideInVertically(motion.intOffset()) { it / 4 } + fadeIn(tween(fade))) togetherWith
                         (fadeOut(tween(fade)) + scaleOut(tween(fade), targetScale = 0.94f))
                     from < 0 -> (fadeIn(tween(fade)) + scaleIn(tween(fade), initialScale = 0.94f)) togetherWith
                         (slideOutVertically(motion.intOffset()) { it / 4 } + fadeOut(tween(fade)))
@@ -329,14 +337,25 @@ fun AnimeApp(graph: AppGraph) {
                 else Modifier
             ),
         ) { s ->
-            when (s) {
-                "settings" -> SettingsScreen(onBack = { graph.ui.settingsPage = null; settings = false })
-                "recap" -> RecapScreen(onBack = { recap = false }, onOpen = open)
-                "detail" -> detailId?.let { DetailScreen(it, onBack = { detailId = null }, onOpenOther = { other -> detailId = other }) }
-                Tab.HOME.name -> HomeScreen(onOpen = open, onExplore = { tab = Tab.EXPLORE }, onSettings = { settings = true }, onLibrary = { tab = Tab.LIBRARY })
-                Tab.EXPLORE.name -> ExploreScreen(onOpen = open)
-                Tab.CALENDAR.name -> CalendarScreen(onOpen = open)
-                else -> LibraryScreen(onOpen = open, onRecap = { recap = true })
+            // Cada pantalla guarda su posición mientras siga abierta debajo de otra.
+            destinos.guardado.SaveableStateProvider(s) {
+                when {
+                    s == Destinos.AJUSTES -> SettingsScreen(onBack = { graph.ui.settingsPage = null; atras() })
+                    s == Destinos.RECAP -> RecapScreen(onBack = atras, onOpen = open)
+                    s.startsWith(Destinos.FICHA) -> s.removePrefix(Destinos.FICHA).toLongOrNull()?.let { id ->
+                        DetailScreen(id, onBack = { if (destinos.cima == s) atras() }, onOpenOther = { abrirDestino(Destinos.ficha(it)) })
+                    }
+                    s.startsWith(Destinos.AV1) -> FichaAv1(
+                        s.removePrefix(Destinos.AV1), onBack = { if (destinos.cima == s) atras() },
+                        onFicha = { f, p -> if (destinos.cima == s) { graph.ui.produccionPedida = p; destinos.reemplazar(Destinos.ficha(f)) } },
+                        onOtra = { abrirDestino(Destinos.AV1 + it) },
+                        onBuscar = { graph.ui.pendingOpen = "buscar:$it" },
+                    )
+                    s == Tab.HOME.name -> HomeScreen(onOpen = open, onExplore = { tab = Tab.EXPLORE }, onSettings = { abrirDestino(Destinos.AJUSTES) }, onLibrary = { tab = Tab.LIBRARY })
+                    s == Tab.EXPLORE.name -> ExploreScreen(onOpen = open)
+                    s == Tab.CALENDAR.name -> CalendarScreen(onOpen = open)
+                    else -> LibraryScreen(onOpen = open, onRecap = { abrirDestino(Destinos.RECAP) })
+                }
             }
         }
         // Cápsula «Armando la franquicia»: no bloquea, va sobre la barra de abajo.
@@ -348,7 +367,7 @@ fun AnimeApp(graph: AppGraph) {
                 exit = slideOutVertically(motion.intOffset()) { -it } + fadeOut(),
                 modifier = Modifier.align(Alignment.TopCenter),
             ) {
-                TvTopBar(tab, solid = tab != Tab.HOME || graph.ui.homeScrolled, onSelect = { tab = it }, onSettings = { settings = true }, onEntrar = { if (tab == Tab.HOME) graph.ui.subirInicio++ }, onBajarInicio = { graph.ui.bajarInicio++ })
+                TvTopBar(tab, solid = tab != Tab.HOME || graph.ui.homeScrolled, onSelect = { tab = it }, onSettings = { abrirDestino(Destinos.AJUSTES) }, onEntrar = { if (tab == Tab.HOME) graph.ui.subirInicio++ }, onBajarInicio = { graph.ui.bajarInicio++ })
             }
         } else {
             androidx.compose.animation.AnimatedVisibility(

@@ -51,8 +51,7 @@ final class FuenteAv1 extends FuenteWeb {
         if (t.find()) v.serie = texto(t.group(1));
         String n = num.endsWith(".0") ? num.substring(0, num.length() - 2) : num;
         v.titulo = v.serie == null ? tituloDe(v.pagina) : v.serie + " · " + n;
-        Matcher ml = Pattern.compile("slug:\"" + Pattern.quote(slug) + "\",malId:(\\d+)").matcher(html);
-        if (ml.find()) v.mal = Long.parseLong(ml.group(1));
+        v.mal = malDe(html, slug);
         capitulos(html, v.capitulos);
         Matcher id = Pattern.compile("media:\\{id:(\\d+),").matcher(html);
         if (id.find()) { v.imagen = CDN + "/backdrops/" + id.group(1) + ".jpg"; v.captura = CDN + "/screenshots/" + id.group(1) + "/" + numero(v.numero) + ".jpg"; }
@@ -124,6 +123,7 @@ final class FuenteAv1 extends FuenteWeb {
             s.imagen = CDN + "/covers/" + s.idSitio + ".jpg"; s.fondo = CDN + "/backdrops/" + s.idSitio + ".jpg";
         }
         int m0 = Math.max(0, html.indexOf("media:{id:"));
+        s.mal = malDe(html, slug);
         Matcher r = Pattern.compile("synopsis:\"" + T + "\"").matcher(html);
         if (r.find(m0)) s.resumen = texto(r.group(1)).trim();
         Matcher st = Pattern.compile("status:(\\d),").matcher(html);
@@ -136,6 +136,12 @@ final class FuenteAv1 extends FuenteWeb {
         if (k.find()) s.tv = k.group(1).equals("1");
         capitulos(html, s.capitulos);
         return s;
+    }
+
+    /** El número de MyAnimeList que trae la página de una serie o de un capítulo; 0 si no lo dice. */
+    static long malDe(String html, String slug) {   // con su propio slug: la página también nombra otras series
+        Matcher m = Pattern.compile("slug:\"" + Pattern.quote(slug) + "\",malId:(\\d+)").matcher(html);
+        return m.find() ? Long.parseLong(m.group(1)) : 0;
     }
 
     static String enlace(String slug, double n) { return AnimeAv1.WEB + "/media/" + slug + "/" + numero(n); }

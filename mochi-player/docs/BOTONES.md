@@ -27,9 +27,9 @@ Clases:
 | Borrar caché de videos | PlayerActivity:1714, :2985, :4199 | «Liberar espacio» de Guide (SettingsCards:526) no borra esa caché |
 | Airi | PlayerActivity:2984, :3034, :4372 | |
 | Clave TMDB propia | CatalogScreen:991; SettingsScreen:387 | |
-| Avisos de capítulos | AnimeScreen:71; PlayerActivity:2982 (+:2965); DetailScreen:1465-1466; SettingsCards:455-460 | Son dos sistemas de avisos distintos |
+| Avisos de capítulos | FichaAv1; PlayerActivity:2982 (+:2965); DetailScreen:1465-1466; SettingsCards:455-460 | Son dos sistemas de avisos distintos |
 | Estado en la biblioteca | DetailScreen:844-869 y :873 «Agregar» | |
-| Capítulos vistos | DetailScreen:875/:884 (− +), :1133 (marca), HomeScreen:582; AnimeScreen:86-91 (mantener) | Acción de contexto, pero con formas distintas |
+| Capítulos vistos | DetailScreen:875/:884 (− +), :1133 (marca), HomeScreen:582; CapituloFila (✓) | Acción de contexto, pero con formas distintas |
 
 ## Guide: barra y Inicio
 
@@ -317,12 +317,12 @@ El plan agrega «Imagen» a la barra; hoy no está.
 | Tráiler, días, horas, Listo (QR) | CineScreen:110, :305, :347/:380, :174 | Cine | QUEDA |
 | Volver (tele) | CineScreen:112 | Atrás | SOBRA?: repite Atrás del control |
 | Reintentar | CineScreen:224 | Tras un error | QUEDA |
-| Resumen | AnimeScreen:66 | Despliega | QUEDA |
-| Ver capítulo N / Seguir / Reintentar | AnimeScreen:69 | Botón principal | QUEDA |
-| Temporadas | AnimeScreen:70, :228-232 | Elige temporada | QUEDA |
-| Avisarme / Te aviso | AnimeScreen:71, :161 | Aviso (solo celular) | QUEDA [DOBLE: un solo sistema] |
-| Primero el último / el 1 | AnimeScreen:72 | Orden | QUEDA |
-| Capítulo: tocar y mantener | AnimeScreen:85-91 | Reproduce; mantener marca visto | QUEDA (igualar con la ficha de Guide) |
+| Resumen | FichaAv1 (antes AnimeScreen) | Despliega | HECHO |
+| Reproducir ep. N / Seguir / Reintentar | FichaAv1 (antes AnimeScreen) | Botón principal | HECHO |
+| Otras temporadas | FichaAv1 y panel Capítulos (antes AnimeScreen) | Elige temporada | HECHO |
+| Avisarme / Te aviso | FichaAv1 (antes AnimeScreen) | Aviso (solo celular) | HECHO [DOBLE: un solo sistema] |
+| Primero el último / el 1 | FichaAv1 (antes AnimeScreen); se guarda en `Prefs` | Orden | HECHO |
+| Capítulo: ▶ y ✓ | CapituloFila (antes AnimeScreen, manteniendo apretado) | Reproduce; el ✓ marca visto | HECHO: igual que la ficha de Guide |
 | Menú Airi: modo y aspecto | AiriGuia:56-71 | Ajusta la guía | QUEDA (una sola entrada, en Ajustes de Guide, que aún no existe) |
 
 ## Para preguntarle a Nacho

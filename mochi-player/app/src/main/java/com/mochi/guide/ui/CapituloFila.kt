@@ -153,7 +153,7 @@ internal fun minutos(ms: Long): String {
 @Composable
 fun CapituloFila(
     e: Episode, watched: Boolean, accent: Color, ver: SePuedeVer, avance: Motor.Avance?, abriendo: Boolean,
-    modifier: Modifier = Modifier, callarMotivo: Boolean = false, onVer: () -> Unit, onToggleWatched: () -> Unit,
+    modifier: Modifier = Modifier, callarMotivo: Boolean = false, numero: String = e.number.toString(), onVer: () -> Unit, onToggleWatched: () -> Unit,
 ) {
     val covers = LocalGraph.current.covers
     val context = LocalContext.current
@@ -164,7 +164,7 @@ fun CapituloFila(
     val sePuede = ver == SePuedeVer.Si
     val aMedias = avance != null && !avance.terminado && avance.posMs > 0 && avance.durMs > 0
     val motivo = ver.motivo
-    val nombre = "Capítulo ${e.number}" + if (e.title.isNotBlank()) ", ${e.title}" else ""
+    val nombre = "Capítulo $numero" + if (e.title.isNotBlank()) ", ${e.title}" else ""
 
     val imagen: @Composable (Modifier) -> Unit = { m ->
         Box(
@@ -173,7 +173,7 @@ fun CapituloFila(
         ) {
             val b = img
             if (b != null) Image(b, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            else if (!sePuede) Text("${e.number}", color = Pal.Muted, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+            else if (!sePuede) Text(numero, color = Pal.Muted, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
             if (watched) Box(Modifier.fillMaxSize().background(Color(0x660D0E13)))
             if (sePuede) Box(Modifier.size(38.dp).clip(CircleShape).background(Pal.Bar), contentAlignment = Alignment.Center) {
                 if (abriendo) CircularProgressIndicator(Modifier.size(20.dp), color = Pal.Text, strokeWidth = 2.dp)
@@ -189,7 +189,7 @@ fun CapituloFila(
         Column(m, verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 listOfNotNull(
-                    "Episodio ${e.number}", e.minutes?.let { "$it min" },
+                    "Episodio $numero", e.minutes?.let { "$it min" },
                     if (aMedias) "vas en ${minutos(avance!!.posMs)}" else if (watched) "visto" else null,
                 ).joinToString(" · "),
                 color = if (watched || aMedias) accent else Pal.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold,

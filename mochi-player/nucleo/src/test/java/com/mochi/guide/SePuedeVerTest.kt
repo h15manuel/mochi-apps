@@ -33,4 +33,21 @@ class SePuedeVerTest {
         assertEquals(SePuedeVer.Si, de(14, "2026-10-20", Visto.EnSitio(9, 2), setOf(1, 2), p.copy(totalEpisodes = 24)))
         assertEquals(SePuedeVer.NoLlega, de(15, "2026-10-20", Visto.EnSitio(9, 3), setOf(1, 2), p.copy(totalEpisodes = 24)))
     }
+
+    @Test fun elNombreDeLaTemporadaNoRepiteElDeLaSerie() {
+        val corta = com.mochi.guide.data.Capitulos.Companion::corta
+        org.junit.Assert.assertEquals("2nd Season", corta("Jujutsu Kaisen", "Jujutsu Kaisen 2nd Season"))
+        org.junit.Assert.assertEquals("Mugen Train", corta("Kimetsu no Yaiba", "Kimetsu no Yaiba: Mugen Train"))
+        org.junit.Assert.assertEquals("", corta("Psyren", "Psyren"))
+        org.junit.Assert.assertEquals("Otra cosa", corta("Psyren", "Otra cosa"))
+        // Solo se corta en el borde de una palabra
+        org.junit.Assert.assertEquals("Narutopia", corta("Naruto", "Narutopia"))
+    }
+
+    @Test fun losMotivosDicenPorQue() {
+        org.junit.Assert.assertNull(SePuedeVer.Si.motivo)
+        org.junit.Assert.assertEquals("Todavía no sale", SePuedeVer.NoSale(null).motivo)
+        org.junit.Assert.assertTrue(SePuedeVer.NoSale("2027-01-08").motivo!!.startsWith("Se estrena el "))
+        org.junit.Assert.assertEquals("Todavía no llega a AnimeAV1", SePuedeVer.NoLlega.motivo)
+    }
 }

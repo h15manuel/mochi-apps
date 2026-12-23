@@ -114,6 +114,10 @@ class Prefs(context: Context) {
     /** Calidad alta = desenfoque en GPU a resolución completa; baja = más liviano. */
     var blurHigh by mutableStateOf(sp.getBoolean("blur_high", true))
         private set
+    /** Series de AnimeAV1 que no están en tu catálogo: capítulos del último al primero. Parte con lo que elegiste en Mochi Player. */
+    var capitulosAlReves by mutableStateOf(sp.getBoolean("caps_reves", context.getSharedPreferences("p", Context.MODE_PRIVATE).getBoolean("caps_reves", false)))
+        private set
+    fun updateCapitulosAlReves(v: Boolean) { capitulosAlReves = v; sp.edit().putBoolean("caps_reves", v).apply() }
     /** Intensidad del desenfoque en px (4–40). */
     var blurRadius by mutableFloatStateOf(sp.getFloat("blur_radius", 24f))
         private set

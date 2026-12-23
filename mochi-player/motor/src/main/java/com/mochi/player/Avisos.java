@@ -1,7 +1,5 @@
 package com.mochi.player;
 
-import android.Manifest;
-import android.app.Activity;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -14,7 +12,6 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.util.Log;
@@ -47,13 +44,6 @@ public class Avisos extends JobService {
         try { if (on) o.put(slug, new JSONObject().put("t", titulo).put("n", ultimo)); else o.remove(slug); } catch (Exception ignored) { }
         p(c).edit().putString(CLAVE, o.toString()).apply();
         programar(c);
-    }
-
-    /** Pide el permiso de notificaciones si falta. true = ya está. */
-    static boolean permiso(Activity a) {
-        if (Build.VERSION.SDK_INT < 33 || a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return true;
-        a.requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 8);
-        return false;
     }
 
     static void programar(Context c) {

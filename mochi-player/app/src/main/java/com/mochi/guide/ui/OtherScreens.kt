@@ -234,7 +234,7 @@ fun LibraryScreen(onOpen: (Long) -> Unit, onRecap: () -> Unit = {}) {
                 )
             }
         } else {
-            items(shown, key = { it.id }) { p -> Box(Modifier.appear(shown.indexOf(p))) { LibraryCard(p, onOpen) } }
+            items(shown, key = { it.id }) { p -> Box(Modifier.recordarFoco("p${p.id}").appear(shown.indexOf(p))) { LibraryCard(p, onOpen) } }
         }
         }
     }

@@ -127,7 +127,7 @@ final class AiriGuia {
         return s;
     }
 
-    /** Se abrió una ficha: de las series que ya se siguen, recuerda si está en emisión y hasta dónde va. */
+    /** Se leyó la serie de lo que se ve: de las que ya se siguen, recuerda si está en emisión y hasta dónde va. */
     void vioFicha(FuenteWeb.Serie x) {
         ficha = x;
         for (AiriSabe.Serie s : series) if (s.clave.equals(x.id)) { anotar(x.id, x.titulo, x.ultimo(), null); return; }
@@ -191,9 +191,6 @@ final class AiriGuia {
         if (a.cine != null && a.cine.isOpen()) {
             l.add(AiriSabe.consejo("qr", "Elige un horario y te muestro\nel QR para comprar 🎟"));
             l.add(AiriSabe.consejo("aera", "Las salas Aera tienen\nsonido Dolby Atmos 🔊"));
-        } else if (a.anime != null && a.anime.isOpen()) {
-            l.add(AiriSabe.consejo("visto", "Mantén OK en un capítulo y lo\nmarcas como visto o no visto."));
-            l.add(AiriSabe.consejo("temporadas", "En «Temporadas» están las otras\npartes de esta historia, si hay."));
         } else if (a.catalog != null && a.catalog.isOpen()) {
             l.add(AiriSabe.consejo("id", "También puedes buscar por ID:\ntt0903747 2 5 abre T2 E5 🔎"));
             l.add(AiriSabe.consejo("subs", "En Ajustes eliges subtítulos\ny servidor 💬"));
@@ -262,9 +259,6 @@ final class AiriGuia {
         if (a.feed != null && !a.feed.nowMovies.isEmpty()) return "Hay " + a.feed.nowMovies.size() + " películas en Muvix Talca 🍿";
         return favoritos > 0 ? "Tus canales favoritos están en IPTV ★" : "¿Qué vemos hoy?";
     }
-
-    /** Volvió a la ficha del anime (tele): ahí también felicita. */
-    void enFicha() { if (a.movil) return; String f = pendiente; pendiente = null; if (f != null) a.airiCharla(Airi.JUMP, f, 6500); }
 
     /** Lo último de la pestaña Videos, o null. */
     String resumenVideos() { String d = AiriSabe.dato(series); return d == null ? null : d + (aMedias > 1 ? "\nTienes " + aMedias + " videos a medias." : ""); }

@@ -225,7 +225,6 @@ final class Movil {
             q.width = ancho ? a.dp(520) : -1; q.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
             q.setMargins(a.dp(12), a.bT + a.dp(ancho ? 8 : 90), a.dp(12), 0); b.setLayoutParams(q);
         }
-        if (a.anime != null) a.anime.medidasMovil();
         a.catalog.medidasMovil(); a.cine.medidasMovil(); a.canalesMovil();
     }
 }

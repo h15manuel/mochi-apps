@@ -53,15 +53,7 @@ class Capitulos internal constructor(private val store: Store, private val sync:
         }
     }
 
-    /** Cómo se llama una temporada junto al nombre de la serie: sin repetirlo («2nd Season»). Vacío si es la misma. */
-    fun temporadaCorta(serie: String, temporada: String): String {
-        val t = temporada.trim()
-        if (!t.startsWith(serie.trim(), ignoreCase = true)) return t
-        val resto = t.substring(serie.trim().length)
-        // «Kimi no Na wa» y «Kimi no Nawa…» no son lo mismo: solo se corta en el borde de una palabra
-        if (resto.isNotEmpty() && resto.first().isLetterOrDigit()) return t
-        return resto.trim { !it.isLetterOrDigit() && it != '(' && it != ')' }
-    }
+    fun temporadaCorta(serie: String, temporada: String): String = Companion.corta(serie, temporada)
 
     /**
      * Por qué no se puede ver cada capítulo de [lista] (los que se pueden, no vienen). [publicados]: lo que AnimeAV1 tiene
@@ -129,5 +121,17 @@ class Capitulos internal constructor(private val store: Store, private val sync:
 
     fun sueltosLuego(mal: Int, listo: java.util.function.Consumer<List<Capitulo>>) {
         alcance.launch { listo.accept(sueltos(mal)) }
+    }
+
+    companion object {
+        /** Cómo se llama una temporada junto al nombre de la serie: sin repetirlo («2nd Season»). Vacío si es la misma. */
+        fun corta(serie: String, temporada: String): String {
+            val t = temporada.trim()
+            if (!t.startsWith(serie.trim(), ignoreCase = true)) return t
+            val resto = t.substring(serie.trim().length)
+            // «Kimi no Na wa» y «Kimi no Nawa…» no son lo mismo: solo se corta en el borde de una palabra
+            if (resto.isNotEmpty() && resto.first().isLetterOrDigit()) return t
+            return resto.trim { !it.isLetterOrDigit() && it != '(' && it != ')' }
+        }
     }
 }

@@ -179,3 +179,25 @@ Cada cambio dice qué cambió, por qué le sirve a Nacho y cómo se comprobó. �
 169. «Sin estado» vacío explica qué aparece ahí («Lo que abras en Explorar sin ponerle estado»), en vez del texto de los estados.
 170. **Explorar con un enlace escrito ya no ofrece «Agrégalo a mano»**: con un enlace no se busca anime, así que ese botón no hacía nada útil (regla 3). Visto en la b124 en el teléfono.
 171. **El subtítulo del Calendario dice «Hora de Chile · anime y estrenos de cine»**, porque el filtro ahora también tiene «Cine 🎬». Visto en la b124.
+
+## Etapa 1 del plan nuevo: anime completo
+
+Nacho rechazó la b124: «no dos aplicaciones diferentes, no una aplicación dentro de otra». Desde aquí cada pantalla vieja se
+rehace y se borra en la misma etapa.
+
+172. **▶ en cada capítulo de la ficha**, con imagen, número, nombre, duración y por dónde vas. En la tele, OK reproduce y → llega al ✓.
+173. Un capítulo que no se puede ver no lleva ▶ y dice por qué (fecha de estreno, todavía no llega a AnimeAV1, no se sabe dónde está).
+174. Las películas de anime tienen su botón «Reproducir».
+175. La duración viene de TMDB y se guarda (base versión 10). Si ninguna fuente la da, no se muestra.
+176. **El reproductor usa los colores, el vidrio y el foco de Mochi Guide** (`Ui.java` toma los valores de `Theme.kt`): barra, paneles, ventanas, controles del celular y reproductores web. Una sombra suave detrás del panel mantiene legible el texto en escenas claras.
+177. **Panel «Capítulos» nuevo (`PanelCapitulos`)**: imagen, número, nombre, duración, «visto», «vas en…» y «viendo ahora», con selector de temporada. Se abre en el capítulo actual y el video sigue.
+178. El panel y la ficha leen lo mismo (`Capitulos`) y dicen los motivos con las mismas palabras (`SePuedeVer.motivo`).
+179. Series largas: 60 capítulos a la vez, con «Ver los anteriores», «Ver los que siguen» e «Ir al capítulo…». Las imágenes se piden al acercarse.
+180. Los especiales que AnimeAV1 publica y el catálogo no numera (6.5) también aparecen en el panel.
+181. Series que no están en el catálogo: el panel muestra lo de AnimeAV1, con sus otras temporadas y los nombres de MyAnimeList si los hay.
+182. **Encabezado del video**: serie arriba; temporada, número y nombre abajo. Igual en tele y celular.
+183. **Barra igual en los dos: Capítulos · Idioma · Velocidad · Imagen · Más.** «Opening» pasa a Más y «Imagen» sale de Más.
+184. El reproductor web de respaldo no cargaba la letra ni la escala del diseño: corregido.
+185. **Se borra `AnimeScreen`.** Una serie de AnimeAV1 abre su ficha de siempre si está en el catálogo (por número de MyAnimeList) y, si no, `FichaAv1`, con las mismas filas de capítulo.
+186. **Una sola pila de pantallas (`Destinos`)**: Atrás es igual en todas partes, de ficha en ficha vuelve a la anterior, y cada sección conserva su posición. En la tele el foco vuelve a la tarjeta que se tocó.
+187. Pruebas nuevas: `UnaSolaAppTest`, `FichaAv1Test`, `PanelCapitulosTest`, y casos en `SePuedeVerTest`.

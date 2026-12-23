@@ -155,7 +155,9 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
     DisposableEffect(Unit) { onDispose { g.ui.homeScrolled = false } }
     // Tele: al subir a la barra desde las filas, Inicio vuelve al principio (no queda cortado a la mitad).
     val subir = g.ui.subirInicio
-    LaunchedEffect(subir) { if (subir > 0 && tele) lista.animateScrollToItem(0) }
+    // Al volver de una ficha se arma de nuevo: un pedido viejo no la sube (se perdía el lugar donde estabas).
+    val subirAntes = remember { subir }
+    LaunchedEffect(subir) { if (subir != subirAntes && tele) lista.animateScrollToItem(0) }
     LazyColumn(
         state = lista,
         modifier = Modifier.fillMaxSize(),
@@ -233,7 +235,7 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
             }
             item(key = "row") {
                 LazyRow(contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(watching, key = { it.id }) { p -> Box(Modifier.appear(watching.indexOf(p))) { SmallCard(p, onOpen) } }
+                    items(watching, key = { it.id }) { p -> Box(Modifier.recordarFoco("p${p.id}").appear(watching.indexOf(p))) { SmallCard(p, onOpen) } }
                 }
             }
         }
@@ -315,7 +317,8 @@ private fun HeroCarousel(items: List<Production>, onOpen: (Long) -> Unit, onSett
     LaunchedEffect(Unit) { if (tele) { kotlinx.coroutines.delay(350); enfocar(pager.currentPage) } }
     // ↓ u OK desde la barra de arriba: el foco baja a «Ficha» de la serie visible.
     val bajar = g.ui.bajarInicio
-    LaunchedEffect(bajar) { if (bajar > 0 && tele) enfocar(pager.currentPage) }
+    val bajarAntes = remember { bajar }
+    LaunchedEffect(bajar) { if (bajar != bajarAntes && tele) enfocar(pager.currentPage) }
     Box(
         Modifier.fillMaxWidth().height(heroH.dp).onPreviewKeyEvent { e ->
             // Control remoto: ← → pasan de serie. En la primera serie, ← sigue de largo (al menú de la tele).

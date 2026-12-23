@@ -159,6 +159,82 @@ public final class Motor {
         return out;
     }
 
+    // ───────────── una serie de AnimeAV1 (la ficha es de las pantallas: FichaAv1) ─────────────
+
+    /** Capítulo de una serie de AnimeAV1. [numero] tal como lo publica («7», «6.5»). */
+    public static final class CapituloAv1 {
+        public final String numero, imagen;
+        CapituloAv1(String numero, String imagen) { this.numero = numero; this.imagen = imagen; }
+    }
+    /** Otra temporada o parte de la misma historia, según AnimeAV1. */
+    public static final class OtraAv1 {
+        public final String clave, titulo, anio;
+        OtraAv1(String clave, String titulo, String anio) { this.clave = clave; this.titulo = titulo; this.anio = anio; }
+    }
+    public static final class SerieAv1 {
+        public final String clave, titulo, imagen, fondo, resumen, anio; public final long mal; public final boolean emision;
+        public final java.util.List<CapituloAv1> capitulos = new java.util.ArrayList<>();
+        public final java.util.List<OtraAv1> otras = new java.util.ArrayList<>();
+        final double ultimo;
+        SerieAv1(FuenteWeb.Serie x) {
+            clave = x.id; titulo = x.titulo; imagen = x.imagen; fondo = x.fondo; resumen = x.resumen; mal = x.mal; emision = x.emision; ultimo = x.ultimo();
+            anio = x.inicio.length() >= 4 ? x.inicio.substring(0, 4) : "";
+            java.util.List<Double> l = new java.util.ArrayList<>(x.capitulos); java.util.Collections.sort(l);
+            FuenteWeb f = FuenteWeb.deClave(x.id);
+            for (double n : l) capitulos.add(new CapituloAv1(FuenteWeb.numero(n), f == null ? null : f.imagenDe(x, n)));
+            for (String[] o : x.otras) otras.add(new OtraAv1(o[0], o[1], o[2]));
+        }
+    }
+
+    /** Abre la ficha de una serie de AnimeAV1 en Mochi Play: la de tu catálogo si está, o la simple. */
+    static void abrirSerie(Context c, String clave) {
+        if (!FuenteWeb.claveValida(clave)) return;
+        c.startActivity(new Intent().setClassName(c, "com.mochi.guide.MainActivity").putExtra(com.mochi.guide.data.ImportarKt.EXTRA_ABRIR, "av1:" + clave)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+    }
+
+    /** ¿Es la clave de una serie que sabemos leer? Lo que llega en un pedido de abrir se revisa antes de usarlo. */
+    public static boolean claveDeSerie(String clave) { return FuenteWeb.claveValida(clave); }
+
+    /** Lee la serie en AnimeAV1. null = ya no está. Usa la red: nunca en el hilo principal. */
+    public static SerieAv1 serieAv1(String clave) throws java.io.IOException {
+        FuenteWeb.Serie x = FuenteWeb.serie(clave);
+        return x == null ? null : new SerieAv1(x);
+    }
+
+    /** Lo empezado o terminado de una serie de AnimeAV1, por número de capítulo; lo último que viste va primero. */
+    public static java.util.Map<String, Avance> avancesDe(Context c, String clave) {
+        java.util.Map<String, Avance> out = new java.util.LinkedHashMap<>();
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(c.getSharedPreferences("p", 0).getString("recents", "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                org.json.JSONObject x = a.optJSONObject(i);
+                String u = x == null ? "" : x.optString("u");
+                FuenteWeb f = FuenteWeb.de(u);
+                if (f == null || !clave.equals(FuenteWeb.serieDe(u))) continue;
+                String n = FuenteWeb.numero(f.capituloDelEnlace(u));
+                if (!out.containsKey(n)) out.put(n, new Avance(x.optLong("p"), x.optLong("d"), x.optBoolean("fin")));
+            }
+        } catch (Exception ignored) { }
+        return out;
+    }
+
+    /** Abre un capítulo de una serie de AnimeAV1 en el reproductor; al salir se vuelve a la ficha. */
+    public static void reproducirDe(Context c, String clave, String numero) {
+        String u = enlaceDe(clave, numero);
+        if (u != null) c.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u)).setClass(c, PlayerActivity.class).putExtra(PlayerActivity.DESDE_INICIO, true));
+    }
+    /** Lee antes la página del capítulo que ofrece el botón grande, para que al tocarlo parta al tiro. */
+    public static void prepararDe(String clave, String numero) { String u = enlaceDe(clave, numero); if (u != null) FuenteWeb.leerAntes(u); }
+    private static String enlaceDe(String clave, String numero) {
+        if (!FuenteWeb.claveValida(clave) || numero == null || !numero.matches("\\d{1,5}(\\.\\d{1,2})?")) return null;
+        return FuenteWeb.enlace(clave, Double.parseDouble(numero));
+    }
+
+    /** «Avisarme» de los capítulos nuevos de una serie de AnimeAV1 (celular). */
+    public static boolean avisa(Context c, String clave) { return Avisos.sigue(c, clave); }
+    public static boolean avisar(Context c, SerieAv1 s, boolean si) { Avisos.seguir(c, s.clave, s.titulo, s.ultimo, si); return Avisos.sigue(c, s.clave); }
+
     /** Una película de Muvix Talca para Inicio. Solo datos para mostrar; se abre con {@link #abrirPelicula}. */
     public static final class Pelicula {
         public final String clave, titulo, imagen, fecha; public final boolean preventa;

@@ -234,7 +234,7 @@ fun ExploreScreen(onOpen: (Long) -> Unit) {
         if (local.isNotEmpty()) {
             item { SectionTitle(if (q.isEmpty()) "Tu catálogo" else "En tu catálogo") }
             items(local.chunked(cols), key = { "l${it.first().id}" }) { row ->
-                FilaDe(cols, row) { f -> Box(Modifier.appear(local.indexOf(f))) { LocalCard(f, onOpen) } }
+                FilaDe(cols, row) { f -> Box(Modifier.recordarFoco("f${f.id}").appear(local.indexOf(f))) { LocalCard(f, onOpen) } }
             }
         }
 

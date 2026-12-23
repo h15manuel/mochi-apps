@@ -1,0 +1,34 @@
+# Lo que pidió Nacho
+
+Se le muestra tal cual en cada entrega. Estados: **visto** (hecho y comprobado en un aparato), **escrito** (en el código, sin
+comprobar en un aparato), **a medias**, **falta**.
+
+## Etapa 1: anime completo
+
+| Pedido | Estado |
+|---|---|
+| Un solo ecosistema: «no una aplicación dentro de otra» | a medias: el anime ya no abre pantallas viejas; faltan cine, listas y películas (etapas 2 a 5) |
+| Un botón de reproducir en cada capítulo de la ficha | escrito |
+| Cada capítulo con imagen, número, nombre, duración y avance | escrito |
+| Si no se puede ver, decir la fecha o el motivo | escrito |
+| Reproductor translúcido, con el diseño de Mochi Guide | escrito (tele, celular y reproductores web) |
+| Capítulos del reproductor con imagen y nombre, en un panel al costado | escrito |
+| Cambiar de temporada sin salir del video | escrito |
+| Arriba: serie, temporada, número y nombre | escrito |
+| Abajo: Capítulos · Idioma · Velocidad · Imagen · Más | escrito |
+| Al salir del video, volver a la ficha ya actualizada | escrito |
+| Atrás vuelve al lugar exacto | escrito en Inicio, Explorar y Biblioteca; en el Calendario vuelve la posición, no el foco |
+| Que la tele tenga sonido en el reproductor | permiso corregido; falta que Nacho confirme que suena |
+
+## Etapas siguientes
+
+| Pedido | Estado |
+|---|---|
+| Cartelera y películas de cine sin saltar a la app vieja | falta (etapa 2) |
+| Canales, listas y videos dentro de Biblioteca | falta (etapa 3) |
+| Películas y series dentro de Explorar | falta (etapa 4) |
+| Que la app vieja desaparezca del todo | falta (etapa 5) |
+| Pasar la biblioteca de Mochi Guide | falta; necesita su respaldo |
+| Sincronizar con Google Drive | falta; necesita su proyecto de Google Cloud |
+| Un solo sistema de avisos | falta; espera que elija cómo silenciar una serie |
+| Airi más viva y el resto de las acciones por IA | falta |

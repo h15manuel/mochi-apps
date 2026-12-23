@@ -18,6 +18,8 @@ Las dependencias van en un solo sentido: `app` → `motor` → `nucleo`. Las pan
 |---|---|---|---|
 | `Biblioteca` | nucleo/data/Biblioteca.kt | series, progreso, notas, favoritos e historial de seguimiento | **hecho**: es el único que escribe (prueba `DuenosTest`) |
 | `Db` | nucleo/data/Db.kt | la base SQLite; solo la usan los dueños | **hecho**: nadie más abre la base |
+| `Capitulos` | nucleo/data/Capitulos.kt | temporadas y capítulos (imagen, nombre, duración, visto, motivo) para la ficha y el panel del reproductor; no guarda nada propio | **hecho** |
+| `Destinos` | app/ui/Destinos.kt | qué pantalla está abierta y a dónde vuelve Atrás | **hecho** |
 | `Secrets` (Claves) | nucleo/net/Net.kt, `Secrets.de(c)` | claves de las fuentes, cifradas | **hecho**: una sola instancia; la clave vieja de Player se migra con `ClaveVieja` |
 | `Preferencias` | motor/Preferencias.java | audio preferido por sitio y monitor de FPS | **hecho**: el proceso `:web` pide por la puerta interna |
 | `Reproduccion` | motor (pendiente) | qué suena, pausa, minuto, velocidad, calidad, temporizador y continuar | pendiente; es lo más delicado y va al final |

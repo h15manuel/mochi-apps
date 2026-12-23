@@ -194,8 +194,8 @@ final class CatalogScreen {
             if (i < 0 || i >= results.size()) return;
             Catalog.Title t = results.get(i);
             if (t.av1 == null) { openTitle(t); return; }
-            hideKeyboard(); lastFocus = grid; root.setVisibility(View.GONE);
-            a.anime.open(t.av1, t.name, t.imageUrl, true);
+            hideKeyboard(); lastFocus = grid;
+            Motor.abrirSerie(a, t.av1);   // 6.0: su ficha es la de Mochi Play
         });
         grid.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(android.widget.AdapterView<?> p, View v, int i, long id) {
@@ -1043,7 +1043,7 @@ final class CatalogScreen {
                 if ("no".equals(a.prefs.getString("extraer", "auto"))) { a.verPagina(fu, name, false); return; }   // «nunca»: el navegador, y Atrás vuelve a la ficha
                 a.arteProximo = t.backdropUrl != null ? t.backdropUrl : t.imageUrl;
                 a.open(fu, name, new java.util.LinkedHashMap<>(), "auto", 0, null);
-                a.volverACatalogo = true; a.anime.espera = false;
+                a.volverACatalogo = true;
             });
         });
     }

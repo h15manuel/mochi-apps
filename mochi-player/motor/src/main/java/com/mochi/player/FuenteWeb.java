@@ -43,6 +43,7 @@ abstract class FuenteWeb {
     /** Una serie del sitio, o un capítulo recién salido (numero >= 0). */
     static final class Serie {
         String id, idSitio, titulo, imagen, fondo, inicio = "", resumen = "";
+        long mal;      // número de MyAnimeList; 0 = la página no lo dice
         boolean emision;
         /** Otras temporadas: {id, título, año}. */
         final List<String[]> otras = new ArrayList<>();
