@@ -195,4 +195,19 @@ public final class Motor {
         c.startActivity(new Intent(c, PlayerActivity.class).setAction(Intent.ACTION_VIEW)
                 .setData(android.net.Uri.parse(u)).putExtra(PlayerActivity.DESDE_INICIO, true));
     }
+
+    /** 6.0: cuánto ocupa la caché de videos, para Ajustes › Respaldo › Espacio. Llamar fuera del hilo principal. */
+    public static long cacheVideos(Context c) { Media.init(c); return Media.used(); }
+
+    /** 6.0: el único lugar que la borra a mano es «Liberar espacio» (antes había tres botones). Vuelve al momento; borra aparte. */
+    public static void borrarCacheVideos(Context c) { Media.init(c); Media.clear(); }
+
+    /** 6.0: el permiso de la IA (Mochi Puente) tiene un solo dueño, ProveedorIA; Ajustes solo lo lee y lo cambia por aquí. */
+    public static boolean iaPermitida(Context c) { return ProveedorIA.permitida(c); }
+
+    /** Cambia el permiso y devuelve lo que quedó guardado de verdad (el interruptor muestra eso, no lo que se pidió). */
+    public static boolean ponerIa(Context c, boolean si) {
+        PuenteProvider.prefs(c).edit().putBoolean(ProveedorIA.IA, si).commit();
+        return ProveedorIA.permitida(c);
+    }
 }

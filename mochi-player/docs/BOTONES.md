@@ -185,7 +185,7 @@ Clases:
 | Tu lista de capítulos | PlayerActivity:4193 | La cola | SOBRA?: repite la cola del reproductor |
 | Abrir enlace | PlayerActivity:4197, :4650 | Pide un enlace | SE VA— **quitado (6.0)** |
 | Pegar y ver | PlayerActivity:4198, :4654 | Abre lo copiado | SE VA— **quitado (6.0)** |
-| Borrar caché | PlayerActivity:4199 | Borra la caché | SE VA [DOBLE] |
+| Borrar caché | PlayerActivity:4199 | Borra la caché | SE VA [DOBLE] — **quitado (6.0): queda «Liberar espacio»** |
 | Revisar la señal ahora | PlayerActivity:4662 | La revisión ya corre sola | SOBRA? |
 | Actualizar la lista | PlayerActivity:4667 | Vuelve a bajar la lista | SOBRA? (la tabla no la nombra) |
 | Cambiarle el nombre, Borrar la lista (con confirmación) | PlayerActivity:4668-4672 | Edita | QUEDA |
@@ -208,13 +208,13 @@ Clases:
 
 | Texto | Archivo:línea | Qué hace | Clase |
 |---|---|---|---|
-| Permitir que la IA controle esta app | :2975 | Permiso de la IA; único control, solo en celular | QUEDA (debe pasar a Ajustes de Guide; no quitar) |
+| Permitir que la IA controle esta app | :2975 | Permiso de la IA; único control, solo en celular | **movido (6.0) a Ajustes › IA** |
 | Abrir un enlace | :2979 | Pide un enlace | SE VA— **quitado (6.0)** |
 | Fuente de películas y series | :2980 | Abre ajustes del catálogo | SOBRA? [DOBLE] |
 | Avisos de capítulos nuevos, Quitar «X» | :2982, :2965-2968 | Lista de avisos | SOBRA? [DOBLE]: repite los avisos de Guide |
 | Monitor de FPS y cortes | :2983 | Monitor | SOBRA? [DOBLE] |
 | Airi | :2984 | Guía | SE VA aquí (queda una sola en Ajustes) |
-| Borrar la caché de videos | :2985 | Borra la caché | SE VA aquí |
+| Borrar la caché de videos | :2985 | Borra la caché | SE VA aquí — **quitado (6.0)** |
 
 ## Barra de video en tele (PlayerActivity:3174-3180, :4779-4793)
 
@@ -262,7 +262,7 @@ El plan agrega «Imagen» a la barra; hoy no está.
 | Calidad | :3025, :1588-1617 | Sale aunque haya una sola | QUEDA, mostrar solo si hay más de una |
 | Caché y descarga | :3026 | Abre el panel | QUEDA |
 | Descargar completo, Conservar al salir, Tope de caché | :1696-1711 | Opciones de caché | QUEDA |
-| Borrar caché ahora | :1714 | Borra | SE VA [DOBLE] |
+| Borrar caché ahora | :1714 | Borra | SE VA [DOBLE] — **quitado (6.0)** |
 | Lista de enlaces | :3027 | La cola | QUEDA |
 | Buscar películas y series (tele) | :3028 | Abre el catálogo | QUEDA (el plan: panel sobre el video) |
 | Deshacer | :3029 | Deshace un salto | QUEDA |

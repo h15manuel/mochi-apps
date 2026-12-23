@@ -48,7 +48,7 @@ public class ProveedorIA extends ContentProvider {
             // Android no aplica android:permission a call(): se revisa aquí, junto con el paquete
             c.enforceCallingPermission(PERMISO, "Solo apps con la llave mochi");
             if (!"com.mochi.puente".equals(getCallingPackage())) throw new SecurityException("Solo Mochi Puente");
-            if (!permitida(c)) throw new SecurityException("En Mochi Player › Ajustes, activa «Permitir que la IA controle esta app»");
+            if (!permitida(c)) throw new SecurityException("En Mochi Play › Ajustes › IA, activa «Permitir que la IA controle esta app»");
             if (!METODOS.contains(metodo)) throw new SecurityException("Acción no permitida");
             String raw = extras == null ? "{}" : extras.getString("args", "{}");
             if (raw.length() > 2000) throw new IllegalArgumentException("Pedido demasiado largo");

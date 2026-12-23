@@ -515,25 +515,34 @@ internal fun EspacioCard() {
     val context = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var usado by remember { mutableStateOf<Pair<Long, Long>?>(null) }
-    LaunchedEffect(Unit) { usado = g.covers.espacio() }
+    // 6.0: también la caché de videos del reproductor; este es el único botón que la borra a mano.
+    var videos by remember { mutableStateOf<Long?>(null) }
+    val leerVideos: suspend () -> Long = {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { com.mochi.player.Motor.cacheVideos(context) }.getOrDefault(0L) }
+    }
+    LaunchedEffect(Unit) { usado = g.covers.espacio(); videos = leerVideos() }
     val mb = { b: Long -> if (b < 1024 * 1024) "${b / 1024} KB" else "${b / (1024 * 1024)} MB" }
-    PreviewCard("Espacio", usado?.let { mb(it.first + it.second) } ?: "…", height = 150.dp) {
+    val total = usado?.let { it.first + it.second + (videos ?: 0L) }
+    PreviewCard("Espacio", total?.let { mb(it) } ?: "…", height = 150.dp) {
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("💾", fontSize = 34.sp)
-            usado?.let { (img, cache) -> Text("Imágenes ${mb(img)} · caché ${mb(cache)}", color = Pal.Muted, fontSize = 11.sp) }
+            usado?.let { (img, cache) -> Text("Imágenes ${mb(img)} · caché ${mb(cache)} · videos ${videos?.let(mb) ?: "…"}", color = Pal.Muted, fontSize = 11.sp) }
         }
     }
     NubeBoton("🧹 Liberar espacio", Modifier.fillMaxWidth()) {
         scope.launch {
-            val antes = usado?.let { it.first + it.second } ?: 0L
+            val antes = total ?: 0L
             g.covers.liberar()
             runCatching { g.sync.recortarPortadas() }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { com.mochi.player.Motor.borrarCacheVideos(context) } }
+            kotlinx.coroutines.delay(700) // la caché de videos se borra aparte; un momento para leer lo que quedó
             usado = g.covers.espacio()
-            val ahora = usado?.let { it.first + it.second } ?: 0L
+            videos = leerVideos()
+            val ahora = (usado?.let { it.first + it.second } ?: 0L) + (videos ?: 0L)
             toast(context, if (antes > ahora) "¡Listo! Liberé ${mb(antes - ahora)} 🧹" else "Ya estaba todo ordenadito ✨")
         }
     }
-    Hint("Portadas y logos se guardan livianos. Las cachés se vuelven a bajar solas si hacen falta.")
+    Hint("Portadas y logos se guardan livianos. Las cachés y los videos guardados se vuelven a bajar solos si hacen falta.")
 }
 
 // ───────────────────────── Respaldo: copia en Google Drive ─────────────────────────

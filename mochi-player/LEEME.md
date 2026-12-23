@@ -114,7 +114,7 @@
 > y agregarla a `FuenteWeb.TODAS`. El reproductor no cambia.
 >
 > **IA en el celular (MCP, vía Mochi Puente 1.10):** `ProveedorIA` (`content://com.mochi.player.ia`, permiso de firma + paquete),
-> apagado hasta activar Ajustes › «Permitir que la IA controle esta app». Nunca entrega enlaces: solo nombres e ids.
+> apagado hasta activar Ajustes › IA › «Permitir que la IA controle esta app» (6.0: único interruptor, solo en el celular). Nunca entrega enlaces: solo nombres e ids.
 >
 > | Herramienta | Qué hace |
 > |---|---|

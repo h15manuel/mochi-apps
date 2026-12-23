@@ -89,6 +89,9 @@ private val GRUPOS = listOf(
         "respaldo copia seguridad nube drive google exportar importar zip json csv planilla restaurar espacio almacenamiento memoria megas liberar cache"),
     Grupo("fuentes", androidx.compose.material.icons.Icons.Rounded.Key, Formas.Gema, "Fuentes y claves", "AniList, TMDB, Kitsu y MyAnimeList",
         "apis fuentes claves tmdb anilist kitsu myanimelist mal jikan datos"),
+    // 6.0: solo en el celular, que es donde llega Mochi Puente (en la tele mandan Mochi Hija y Mochi TV).
+    Grupo("ia", androidx.compose.material.icons.Icons.Rounded.SmartToy, Formas.Galleta, "IA", "Claude, ChatGPT o Gemini por Mochi Puente",
+        "ia inteligencia artificial claude chatgpt gemini mochi puente voz permitir controlar asistente"),
 )
 
 @Composable
@@ -118,7 +121,9 @@ private fun Portada(version: String, onBack: () -> Unit, onOpen: (String) -> Uni
     var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     val q = normalize(query.trim())
     val tele = anchoTele()
-    val shown = if (q.isEmpty()) GRUPOS else GRUPOS.filter { g ->
+    val context = LocalContext.current
+    val grupos = remember { if (com.mochi.guide.notif.Avisos.esTele(context)) GRUPOS.filter { it.id != "ia" } else GRUPOS }
+    val shown = if (q.isEmpty()) grupos else grupos.filter { g ->
         q.split(' ').filter { it.isNotBlank() }.all { w -> normalize(g.titulo + " " + g.resumen + " " + g.claves).contains(w) }
     }
     LazyColumn(
@@ -174,6 +179,32 @@ private fun Pagina(g: Grupo, onBack: () -> Unit) {
                     )
                 }
                 item { ApiCards() }
+            }
+            "ia" -> item { IaPage() }
+        }
+    }
+}
+
+/** El permiso de la IA: un solo interruptor en toda la app. Muestra lo guardado de verdad, no lo que se tocó. */
+@Composable
+private fun IaPage() {
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var on by remember { mutableStateOf<Boolean?>(null) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        on = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.mochi.player.Motor.iaPermitida(context) }
+    }
+    SettingBlock {
+        ToggleRow(
+            "Permitir que la IA controle esta app",
+            "Por Mochi Puente, tus IA pueden poner capítulos y canales, pausar, contarte en qué vas y marcar lo que viste. " +
+                "Nunca borran, cambian ajustes ni ven claves o enlaces.",
+            on == true,
+        ) { quiero ->
+            scope.launch {
+                val quedo = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.mochi.player.Motor.ponerIa(context, quiero) }
+                on = quedo
+                toast(context, if (quedo) "Listo: tus IA pueden manejar Mochi Play" else "La IA ya no puede manejar Mochi Play")
             }
         }
     }

@@ -1709,7 +1709,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         it.add(new Item("Tope de caché: " + size(cap), false, () -> {
             Media.evictor.cap = CAPS[next]; prefs.edit().putLong("cap", CAPS[next]).apply(); menuCache();
         }));
-        it.add(new Item("Borrar caché ahora", false, () -> { Media.clear(); toast("Caché borrada"); h.postDelayed(this::menuCache, 600); }));
+        // 6.0: «Borrar caché ahora» se va de aquí: se borra en un solo lugar, Ajustes › Respaldo › Liberar espacio
         it.add(new Item(cacheLine(), false, null));
         showPanel("Caché y descarga", it);
     }
@@ -2962,17 +2962,13 @@ public class PlayerActivity extends Activity implements Player.Listener {
     /** Celular: los ajustes de toda la app, desde el engranaje de la portada. */
     void ajustes() {
         List<Item> it = new ArrayList<>();
-        final boolean ia = ProveedorIA.permitida(this), mon = prefs.getBoolean("monitor", false);
-        it.add(new Item("Permitir que la IA controle esta app: " + (ia ? "sí" : "no"), ia, () -> {
-            prefs.edit().putBoolean(ProveedorIA.IA, !ia).apply();
-            toast(ia ? "La IA ya no puede manejar Mochi Player" : "Listo: tus IA pueden poner capítulos, canales y pausar");
-        }));
+        final boolean mon = prefs.getBoolean("monitor", false);
+        // 6.0: «Permitir que la IA controle esta app» pasó a Ajustes › IA de Mochi Play (un solo interruptor)
         it.add(new Item("Fuente de películas y series", false, () -> { catalog.open(false); catalog.settings(); }));
         int av = Avisos.cuantas(this);
         if (av > 0) it.add(new Item("Avisos de capítulos nuevos: " + av + (av == 1 ? " serie" : " series"), false, this::ajustesAvisos));
         it.add(new Item("Monitor de FPS y cortes: " + (mon ? "activado" : "apagado"), mon, () -> { Preferencias.ponerMonitor(this, !mon); h.post(fpsTick); }));
         it.add(new Item(guia.resumenAjuste(), false, () -> guia.menu(false)));
-        it.add(new Item("Borrar la caché de videos (" + size(Media.used()) + ")", false, () -> { Media.clear(); toast("Caché borrada"); }));
         sheet("Ajustes", it);
     }
 
@@ -4171,9 +4167,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
                     card(row, dp(176), dp(98), shot(qu), null, "▶", videoName(qu, entryTitle(i)), "Capítulo " + (i + 1) + " de la cola", SUB, 0, () -> playIndex(ix), null, "Capítulo " + (ix + 1) + " de tu cola");
                 }
             }
-            // 6.0: «Abrir enlace» y «Pegar y ver» se van: un enlace se pega en el buscador de Explorar o se comparte
-            LinearLayout row = section("Espacio", null);
-            action(row, "🧹", "Borrar caché", cacheLine().replace("\n", " "), () -> { Media.clear(); toast("Caché borrada"); fillHome(false); }, null, "Borro lo que guardé de los videos");
+            // 6.0: se va la fila «Abrir»: un enlace se pega en el buscador de Explorar o se comparte, y la caché se borra
+            // en Ajustes › Respaldo › Liberar espacio
         }
 
         // filas que suben y aparecen, una tras otra, solo al llegar a la sección (al refrescar no se mueven)

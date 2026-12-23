@@ -1,6 +1,6 @@
 // Módulo Mochi Player (celular): anime de las fuentes de la app, canales IPTV, seguir viendo, controles y la cartelera de Muvix Talca.
 // Todo va por la op "app" a una tabla fija del celular (App.java). Mochi Player revisa de nuevo cada pedido, nunca
-// entrega enlaces (solo nombres e ids) y se apaga en Mochi Player › Ajustes › «Permitir que la IA controle esta app».
+// entrega enlaces (solo nombres e ids) y se apaga en Mochi Play › Ajustes › IA › «Permitir que la IA controle esta app».
 const pedir = (ctx, metodo, args) => ctx.pedir("app", args ? { app: "player", metodo, args } : { app: "player", metodo });
 const texto = (s, n) => String(s ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, n);
 const SERIE = /^(?:[a-z0-9]{2,12}:)?[a-z0-9-]{1,120}$/, ID = /^[cr][0-9a-f]{16}$/;
