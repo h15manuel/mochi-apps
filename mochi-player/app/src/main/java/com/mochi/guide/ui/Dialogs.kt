@@ -8,7 +8,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,26 +40,26 @@ fun FranchiseDialog(
     var confirmDelete by remember { mutableStateOf(false) }
 
     if (confirmDelete && onDelete != null) {
-        AlertDialog(
+        Hoja(
             onDismissRequest = { confirmDelete = false },
             title = { Text("¿Borrar «${existing?.title}»?") },
             text = { Text("Se borran la ficha, todas sus producciones y tu progreso en ellas. No se puede deshacer.") },
-            confirmButton = { BotonTexto(onClick = onDelete) { Text("Borrar", color = Color(0xFFFFB4B4)) } },
+            confirmButton = { BotonTexto(onClick = onDelete) { Text("Borrar", color = Pal.Peligro) } },
             dismissButton = { BotonTexto(onClick = { confirmDelete = false }) { Text("Cancelar") } },
         )
         return
     }
 
-    AlertDialog(
+    Hoja(
         onDismissRequest = onDismiss,
         title = { Text(if (existing == null) "Agregar anime" else "Editar ficha") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                CampoTele(RoundedCornerShape(8.dp)) { campo -> OutlinedTextField(title, { title = it }, label = { Text("Título principal") }, singleLine = true, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().then(campo).tecladoConOk()) }
-                CampoTele(RoundedCornerShape(8.dp)) { campo -> OutlinedTextField(alt, { alt = it }, label = { Text("Otros títulos (separados por coma)") }, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().then(campo).tecladoConOk()) }
-                CampoTele(RoundedCornerShape(8.dp)) { campo -> OutlinedTextField(synopsis, { synopsis = it }, label = { Text("Sinopsis (opcional)") }, minLines = 3, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().then(campo).tecladoConOk()) }
+                CampoTele(Forma.Chica) { campo -> OutlinedTextField(title, { title = it }, label = { Text("Título principal") }, singleLine = true, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().then(campo).tecladoConOk()) }
+                CampoTele(Forma.Chica) { campo -> OutlinedTextField(alt, { alt = it }, label = { Text("Otros títulos (separados por coma)") }, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().then(campo).tecladoConOk()) }
+                CampoTele(Forma.Chica) { campo -> OutlinedTextField(synopsis, { synopsis = it }, label = { Text("Sinopsis (opcional)") }, minLines = 3, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().then(campo).tecladoConOk()) }
                 if (onDelete != null) {
-                    BotonTexto(onClick = { confirmDelete = true }) { Text("Borrar ficha", color = Color(0xFFFFB4B4)) }
+                    BotonTexto(onClick = { confirmDelete = true }) { Text("Borrar ficha", color = Pal.Peligro) }
                 }
             }
         },
@@ -94,11 +93,11 @@ fun ProductionDialog(
     var confirmDelete by remember { mutableStateOf(false) }
 
     if (confirmDelete && onDelete != null) {
-        AlertDialog(
+        Hoja(
             onDismissRequest = { confirmDelete = false },
             title = { Text("¿Borrar «${existing?.title}»?") },
             text = { Text("Se borra esta producción y tu progreso en ella. El resto de la franquicia no cambia.") },
-            confirmButton = { BotonTexto(onClick = onDelete) { Text("Borrar", color = Color(0xFFFFB4B4)) } },
+            confirmButton = { BotonTexto(onClick = onDelete) { Text("Borrar", color = Pal.Peligro) } },
             dismissButton = { BotonTexto(onClick = { confirmDelete = false }) { Text("Cancelar") } },
         )
         return
@@ -107,15 +106,15 @@ fun ProductionDialog(
     val totalNumber = total.trim().toIntOrNull()
     val totalValid = total.isBlank() || (totalNumber != null && totalNumber in 1..9999)
 
-    AlertDialog(
+    Hoja(
         onDismissRequest = onDismiss,
         title = { Text(if (existing == null) "Agregar producción" else "Editar producción") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Tipo", color = Pal.Muted, fontSize = 12.sp)
+                Text("Tipo", color = Pal.Muted, fontSize = Letra.Detalle)
                 PillRow { Kind.entries.forEach { k -> Pill(k.label, k == kind, onClick = { kind = k }) } }
-                CampoTele(RoundedCornerShape(8.dp)) { campo -> OutlinedTextField(title, { title = it }, label = { Text("Nombre") }, singleLine = true, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().then(campo).tecladoConOk()) }
-                CampoTele(RoundedCornerShape(8.dp)) { campo -> OutlinedTextField(
+                CampoTele(Forma.Chica) { campo -> OutlinedTextField(title, { title = it }, label = { Text("Nombre") }, singleLine = true, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().then(campo).tecladoConOk()) }
+                CampoTele(Forma.Chica) { campo -> OutlinedTextField(
                     total, { v -> total = v.filter { it.isDigit() }.take(4) },
                     label = { Text("Episodios en total (vacío si no se sabe)") },
                     singleLine = true,
@@ -123,12 +122,12 @@ fun ProductionDialog(
                     keyboardOptions = tecladoOpciones().copy(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth().then(campo).tecladoConOk(),
                 ) }
-                Text("Relación", color = Pal.Muted, fontSize = 12.sp)
+                Text("Relación", color = Pal.Muted, fontSize = Letra.Detalle)
                 PillRow { Relation.entries.forEach { r -> Pill(r.label, r == relation, onClick = { relation = r }) } }
                 if (others.isNotEmpty()) {
                     Text(
                         if (relation == Relation.ORIGINAL) "Relacionada con (opcional)" else "${relation.label} de…",
-                        color = Pal.Muted, fontSize = 12.sp,
+                        color = Pal.Muted, fontSize = Letra.Detalle,
                     )
                     PillRow {
                         Pill("Ninguna", relatedTo == null, onClick = { relatedTo = null })
@@ -137,7 +136,7 @@ fun ProductionDialog(
                 }
                 if (existing != null) {
                     if (onMoveUp != null || onMoveDown != null) {
-                        Text("Orden dentro de ${existing.kind.tab.lowercase()}", color = Pal.Muted, fontSize = 12.sp)
+                        Text("Orden dentro de ${existing.kind.tab.lowercase()}", color = Pal.Muted, fontSize = Letra.Detalle)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (onMoveUp != null) BotonTexto(onClick = onMoveUp) { Text("Mover antes") }
                             if (onMoveDown != null) BotonTexto(onClick = onMoveDown) { Text("Mover después") }
@@ -151,7 +150,7 @@ fun ProductionDialog(
                     }
                 }
                 if (onDelete != null) {
-                    BotonTexto(onClick = { confirmDelete = true }) { Text("Borrar producción", color = Color(0xFFFFB4B4)) }
+                    BotonTexto(onClick = { confirmDelete = true }) { Text("Borrar producción", color = Pal.Peligro) }
                 }
             }
         },

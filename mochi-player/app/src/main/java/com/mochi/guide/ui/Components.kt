@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -120,11 +121,11 @@ fun FocoSurface(
     )
 }
 
-/** Tarjeta translúcida, base de casi todo. */
+/** Tarjeta gris lisa, base de casi todo. */
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    radius: Dp = 24.dp,
+    radius: Dp = 28.dp,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -136,7 +137,6 @@ fun GlassCard(
             .let { if (onClick != null) it.pressScale(source) else it }
             .clip(shape)
             .background(Pal.Card)
-            .border(1.dp, Pal.Border, shape)
             .let { if (onClick != null) it.focusRing(source, shape) else it }
             .let { if (onClick != null) it.clickable(interactionSource = source, indication = LocalIndication.current, onClick = onClick) else it }
             .animateContentSize(motion.bouncy()),
@@ -151,7 +151,7 @@ fun Cover(path: String?, tint: Int?, title: String, modifier: Modifier = Modifie
     var bmp by remember(path) { mutableStateOf(path?.let { covers.cached(it) }) }
     LaunchedEffect(path) { if (path != null && bmp == null) bmp = covers.load(path) }
     Box(
-        modifier = modifier.background(tint?.let { Color(it) } ?: Color(0xFF2E2A2D)),
+        modifier = modifier.background(tint?.let { Color(it) } ?: Pal.CardStrong),
         contentAlignment = Alignment.Center,
     ) {
         val b = bmp
@@ -162,7 +162,7 @@ fun Cover(path: String?, tint: Int?, title: String, modifier: Modifier = Modifie
                 initials(title),
                 color = Color.White.copy(alpha = 0.35f),
                 fontSize = initialsSize.sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Bold,
             )
         }
     }
@@ -171,53 +171,38 @@ fun Cover(path: String?, tint: Int?, title: String, modifier: Modifier = Modifie
 fun initials(title: String): String =
     title.split(' ', '-', ':').filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }
 
+/** El botón principal: blanco, uno por pantalla. */
 @Composable
-fun PrimaryButton(text: String, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun PrimaryButton(text: String, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier = Modifier) =
+    Boton(text, icon, onClick, modifier, Pal.Text, Pal.Bg, Pal.Sakura, text)
+
+/** El botón secundario: gris liso. */
+@Composable
+fun GhostButton(text: String?, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier = Modifier, label: String? = text) =
+    Boton(text, icon, onClick, modifier, Pal.CardStrong, Pal.Text, Pal.Text, label)
+
+@Composable
+private fun Boton(text: String?, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier, fondo: Color, letra: Color, aro: Color, label: String?) {
     val source = remember { MutableInteractionSource() }
     Surface(
-        onClick = onClick, shape = RoundedCornerShape(24.dp), color = Pal.Text, contentColor = Pal.Bg, interactionSource = source,
-        modifier = modifier.heightIn(min = 48.dp).focusRing(source, RoundedCornerShape(24.dp), Pal.Sakura),
+        onClick = onClick, shape = Forma.Completa, color = fondo, contentColor = letra, interactionSource = source,
+        modifier = modifier.heightIn(min = 48.dp).pressScale(source).focusRing(source, Forma.Completa, aro).semantics { if (label != null) contentDescription = label },
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 18.dp).height(48.dp),
+            modifier = Modifier.padding(horizontal = if (text == null) 14.dp else 20.dp).height(48.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
-            if (icon != null) {
-                Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
-                Box(Modifier.size(8.dp))
-            }
-            FitText(text, FontWeight.Bold, Pal.Bg)
-        }
-    }
-}
-
-@Composable
-fun GhostButton(text: String?, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier = Modifier, label: String? = text) {
-    val source = remember { MutableInteractionSource() }
-    Surface(
-        interactionSource = source,
-        onClick = onClick,
-        shape = RoundedCornerShape(24.dp),
-        color = Color.Transparent,
-        contentColor = Pal.Text,
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x29FFFFFF)),
-        modifier = modifier.heightIn(min = 48.dp).focusRing(source, RoundedCornerShape(24.dp)).semantics { if (label != null) contentDescription = label },
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = if (text == null) 14.dp else 16.dp).height(48.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
             if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
             if (icon != null && text != null) Box(Modifier.size(8.dp))
-            if (text != null) FitText(text, FontWeight.SemiBold, Pal.Text)
+            if (text != null) FitText(text, FontWeight.SemiBold, letra)
         }
     }
 }
 
 @Composable
-fun RoundIconButton(icon: ImageVector, label: String, onClick: () -> Unit, background: Color = Color(0x73000000)) {
-    FocoSurface(onClick = onClick, shape = CircleShape, color = background, contentColor = Pal.Text, modifier = Modifier.size(44.dp).semantics { contentDescription = label }) {
+fun RoundIconButton(icon: ImageVector, label: String, onClick: () -> Unit, background: Color = Pal.SobreImagen) {
+    FocoSurface(onClick = onClick, shape = CircleShape, color = background, contentColor = Pal.Text, modifier = Modifier.size(48.dp).semantics { contentDescription = label }) {
         Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp)) }
     }
 }
@@ -262,24 +247,34 @@ fun Modifier.volverAlElegido(elegido: androidx.compose.ui.focus.FocusRequester):
     }
 }
 
-/** Chip seleccionable (filtros, pestañas, tipos). [alEnfocar]: en la tele se elige con solo pasar el foco. */
+/** Filtro o pestaña: gris; lo elegido, claro con letra oscura. [alEnfocar]: en la tele se elige con solo pasar el foco. */
 @Composable
-fun Pill(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, count: Int? = null, accent: Color = Pal.Accent, alEnfocar: Boolean = false) {
+fun Pill(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, count: Int? = null, icono: ImageVector? = null, abre: Boolean = false, alEnfocar: Boolean = false) {
+    val fondo by androidx.compose.animation.animateColorAsState(if (selected) elegidoFondo() else Pal.CardStrong, androidx.compose.animation.core.tween(LocalMotion.current.ms(180)), label = "filtro")
+    val letra = if (selected) elegidoTexto() else Pal.Text
+    val toque = rememberToque()
     FocoSurface(
-        onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
-        color = if (selected) elegidoFondo(accent) else Color.Transparent,
-        contentColor = if (selected) elegidoTexto() else Pal.Text,
-        border = if (selected) elegidoBorde() else androidx.compose.foundation.BorderStroke(1.dp, Color(0x2EFFFFFF)),
-        modifier = (if (alEnfocar) modifier.elegirAlEnfocar(selected, onClick) else modifier).height(40.dp),
+        onClick = { toque(); onClick() },
+        shape = Forma.Completa,
+        color = fondo,
+        contentColor = letra,
+        modifier = (if (alEnfocar) modifier.elegirAlEnfocar(selected, onClick) else modifier).height(40.dp).semantics { this.selected = selected },
     ) {
-        Row(Modifier.padding(horizontal = 14.dp).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
-            Text(text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            if (count != null) {
-                Text(" $count", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 2.dp), color = (if (selected) elegidoTexto() else Pal.Text).copy(alpha = 0.7f))
-            }
+        Row(Modifier.padding(horizontal = 16.dp).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+            if (icono != null) Icon(icono, contentDescription = null, modifier = Modifier.padding(end = 7.dp).size(16.dp))
+            Text(text, fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            if (count != null) Text("$count", fontSize = Letra.Detalle, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 6.dp), color = letra.copy(alpha = 0.65f))
+            // Abre un menú en vez de elegirse.
+            if (abre) Icon(AppIcons.Chevron, contentDescription = null, modifier = Modifier.padding(start = 4.dp).size(16.dp))
         }
     }
+}
+
+/** Una vibración corta al elegir. Usa la del sistema: si la vibración al tocar está apagada en Android, no vibra. */
+@Composable
+fun rememberToque(): () -> Unit {
+    val v = androidx.compose.ui.platform.LocalView.current
+    return remember(v) { { v.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK) } }
 }
 
 @Composable
@@ -301,19 +296,19 @@ fun ProgressLine(fraction: Float, modifier: Modifier = Modifier, color: Color = 
 @Composable
 fun StatusBadge(status: Status?, modifier: Modifier = Modifier) {
     val (bg, fg) = when (status) {
-        Status.COMPLETED -> Color(0x246ED296) to Pal.Ok
+        Status.COMPLETED -> Pal.Alta to Pal.Ok
         // «Viendo» en vidrio con letra sakura (antes, lila).
-        Status.WATCHING, Status.REWATCHING -> Color(0x33FFFFFF) to Pal.Sakura
-        Status.DROPPED -> Color(0x24FF7A7A) to Color(0xFFFFB4B4)
+        Status.WATCHING, Status.REWATCHING -> Pal.Alta to Pal.Sakura
+        Status.DROPPED -> Pal.PeligroFondo to Pal.Peligro
         null -> Color.Transparent to Pal.Muted
-        else -> Color(0x14FFFFFF) to Color(0xFFD6D1E6)
+        else -> Pal.Alta to Pal.Text
     }
     Text(
         status?.label ?: "Fuera de la biblioteca",
         color = fg,
-        fontSize = 11.sp,
+        fontSize = Letra.Minimo,
         fontWeight = FontWeight.Bold,
-        modifier = modifier.clip(RoundedCornerShape(10.dp)).background(bg).padding(horizontal = 10.dp, vertical = 6.dp),
+        modifier = modifier.clip(Forma.Chica).background(bg).padding(horizontal = 10.dp, vertical = 6.dp),
     )
 }
 
@@ -325,9 +320,9 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, action: String? = 
             Text(
                 action,
                 color = acento(),
-                fontSize = 13.sp,
+                fontSize = Letra.Detalle,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickFoco(RoundedCornerShape(12.dp), onClick = onAction).padding(horizontal = 8.dp, vertical = 12.dp),
+                modifier = Modifier.clickFoco(Forma.Chica, onClick = onAction).padding(horizontal = 8.dp, vertical = 12.dp),
             )
         }
     }
@@ -339,7 +334,7 @@ fun EmptyNote(title: String, body: String, modifier: Modifier = Modifier, action
     GlassCard(modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(body, color = Pal.Muted, fontSize = 13.sp, lineHeight = 19.sp)
+            Text(body, color = Pal.Muted, fontSize = Letra.Detalle, lineHeight = 19.sp)
             if (action != null) {
                 Box(Modifier.padding(top = 6.dp)) { action() }
             }
@@ -350,10 +345,13 @@ fun EmptyNote(title: String, body: String, modifier: Modifier = Modifier, action
 fun copyText(context: Context, text: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     cm.setPrimaryClip(ClipData.newPlainText("Título", text))
-    Toast.makeText(context, "Copiado: $text", Toast.LENGTH_SHORT).show()
+    toast(context, "Copiado: $text")
 }
 
-fun toast(context: Context, text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+/** Aviso corto. Con Mochi Play a la vista es el de la app; si encima hay un video u otra app, el de Android. */
+fun toast(context: Context, text: String) {
+    if (Avisador.aLaVista) Avisador.mostrar(text) else Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+}
 
 /** Color del título de una franquicia: el sacado de la portada, o blanco. */
 fun Franchise.titleColorOrDefault(): Color =
@@ -398,7 +396,7 @@ fun TitleLogo(f: Franchise, maxHeight: Dp, fontSize: Int, modifier: Modifier = M
         color = f.titleColorOrDefault(),
         fontSize = fontSize.sp,
         lineHeight = (fontSize * 1.1f).sp,
-        fontWeight = FontWeight.ExtraBold,
+        fontWeight = FontWeight.Bold,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier,
@@ -410,7 +408,7 @@ fun TitleLogo(f: Franchise, maxHeight: Dp, fontSize: Int, modifier: Modifier = M
 private fun FitText(text: String, weight: FontWeight, color: Color) {
     androidx.compose.foundation.text.BasicText(
         text, maxLines = 1,
-        style = androidx.compose.ui.text.TextStyle(color = color, fontWeight = weight),
+        style = letra(color = color, fontWeight = weight),
         autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 14.sp),
     )
 }
@@ -452,10 +450,16 @@ fun rememberLegible(path: String?): Legible {
     LaunchedEffect(path) { if (path != null && lum == null) lum = covers.luminance(path) }
     val light = (lum ?: 0f) > 0.62f
     return if (light) {
-        Legible(Color(0xFF15131C), Color(0xFF2E2A3A), androidx.compose.ui.graphics.Shadow(Color(0x99FFFFFF), androidx.compose.ui.geometry.Offset(0f, 1f), 8f))
+        Legible(Pal.TextoOscuro, Pal.MutedOscuro, androidx.compose.ui.graphics.Shadow(Color(0x99FFFFFF), androidx.compose.ui.geometry.Offset(0f, 1f), 8f))
     } else {
-        Legible(Color.White, Color(0xFFE4E0F0), androidx.compose.ui.graphics.Shadow(Color(0xB3000000), androidx.compose.ui.geometry.Offset(0f, 1.5f), 10f))
+        Legible(Color.White, Pal.MutedImagen, androidx.compose.ui.graphics.Shadow(Color(0xB3000000), androidx.compose.ui.geometry.Offset(0f, 1.5f), 10f))
     }
+}
+
+/** Texto claro con sombra, para la parte de abajo de una imagen que se funde con el fondo oscuro. */
+@Composable
+fun sobreOscuro(): Legible = remember {
+    Legible(Color.White, Pal.MutedImagen, androidx.compose.ui.graphics.Shadow(Color(0xCC000000), androidx.compose.ui.geometry.Offset(0f, 1.5f), 12f))
 }
 
 /**
@@ -473,11 +477,9 @@ fun SyncProgressDialog() {
         var last by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
         if (text != null) last = text
         Surface(
-            shape = RoundedCornerShape(50),
-            color = Color(0xF21E1B2A),
+            shape = Forma.Completa,
+            color = Pal.Alta,
             contentColor = Pal.Text,
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x22FFFFFF)),
-            shadowElevation = 8.dp,
         ) {
             Row(
                 Modifier.padding(start = 14.dp, end = 18.dp, top = 10.dp, bottom = 10.dp),
@@ -486,8 +488,8 @@ fun SyncProgressDialog() {
             ) {
                 androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = acento())
                 Column {
-                    Text("Armando la franquicia ✨", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Text(last, fontSize = 11.sp, color = Pal.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Armando la franquicia", fontSize = Letra.Detalle, fontWeight = FontWeight.Bold)
+                    Text(last, fontSize = Letra.Minimo, color = Pal.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -515,7 +517,7 @@ fun abrirSelector(context: Context, abrir: () -> Unit) {
     try {
         abrir()
     } catch (e: android.content.ActivityNotFoundException) {
-        toast(context, "Este aparato no tiene selector de archivos 😿 Hazlo desde el teléfono 📱")
+        toast(context, "Este aparato no tiene selector de archivos. Hazlo desde el teléfono")
     }
 }
 
@@ -597,16 +599,6 @@ fun CampoTele(shape: androidx.compose.ui.graphics.Shape, campo: @Composable (Mod
     }
 }
 
-/** Opción de menú desplegable con aro de foco (tele); en el teléfono, igual que la de Material. */
-@Composable
-fun MenuItemFoco(text: @Composable () -> Unit, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val source = remember { MutableInteractionSource() }
-    androidx.compose.material3.DropdownMenuItem(
-        text = text, onClick = onClick, interactionSource = source,
-        modifier = modifier.focusRing(source, RoundedCornerShape(8.dp)),
-    )
-}
-
 /**
  * Deslizador manejable con el control (tele): ↑ ↓ pasan a lo de arriba/abajo (antes el deslizador se quedaba con todas
  * las flechas y no se podía salir sin Atrás) y ← → bajan/suben el valor de a un paso (1/20 del rango).
@@ -647,15 +639,15 @@ fun AvanceImportacion(soloEnCurso: Boolean = false) {
         ) {
             androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Pal.Sakura)
             Text(
-                "Importando " + (i.progress.getString(com.mochi.guide.data.Importar.AVANCE) ?: "…") + " 🌸",
-                fontSize = 12.sp, color = Pal.Muted,
+                "Importando " + (i.progress.getString(com.mochi.guide.data.Importar.AVANCE) ?: "…"),
+                fontSize = Letra.Detalle, color = Pal.Muted,
             )
         }
         androidx.work.WorkInfo.State.SUCCEEDED -> if (!soloEnCurso) i.outputData.getString(com.mochi.guide.data.Importar.RESUMEN)?.let {
-            Text("Última importación: $it", fontSize = 12.sp, color = Pal.Muted, lineHeight = 16.sp)
+            Text("Última importación: $it", fontSize = Letra.Detalle, color = Pal.Muted, lineHeight = 16.sp)
         }
         androidx.work.WorkInfo.State.FAILED -> if (!soloEnCurso) i.outputData.getString(com.mochi.guide.data.Importar.ERROR)?.let {
-            Text(it, fontSize = 12.sp, color = Color(0xFFFFB4B4), lineHeight = 16.sp)
+            Text(it, fontSize = Letra.Detalle, color = Pal.Peligro, lineHeight = 16.sp)
         }
         else -> {}
     }
@@ -682,33 +674,26 @@ val TONOS_FIJOS = listOf(
     0xFFFF9E9E.toInt() to "Coral", 0xFF7D8CC4.toInt() to "Noche",
 )
 
-/** Menú desplegable de vidrio (estado, imágenes): translúcido, con borde claro, en vez del gris oscuro de Material. */
-@Composable
-fun MenuVidrio(expanded: Boolean, onDismissRequest: () -> Unit, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    androidx.compose.material3.DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismissRequest,
-        shape = RoundedCornerShape(20.dp),
-        containerColor = Color(0xE0302A36),
-        tonalElevation = 0.dp,
-        shadowElevation = 16.dp,
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x47FFFFFF)),
-        content = content,
-    )
-}
-
-/** Botón de texto (ventanas) con aro de foco en la tele; en el teléfono, igual que el de Material. */
+/** Botón de una hoja o dentro de una tarjeta: gris; el que confirma, blanco; el que borra, rojo suave. */
 @Composable
 fun BotonTexto(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    peligro: Boolean = false,
     content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
+    val principal = LocalPrincipal.current && !peligro
+    val fondo = if (peligro) Pal.PeligroFondo else if (principal) Pal.Text else Pal.Alta
+    val letra = if (peligro) Pal.Peligro else if (principal) Pal.Bg else Pal.Text
     androidx.compose.material3.TextButton(
-        onClick = onClick, enabled = enabled, interactionSource = source,
-        modifier = modifier.focusRing(source, RoundedCornerShape(20.dp)), content = content,
+        onClick = onClick, enabled = enabled, interactionSource = source, shape = Forma.Completa,
+        colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+            containerColor = fondo, contentColor = letra, disabledContainerColor = Pal.CardStrong, disabledContentColor = Pal.Muted.copy(alpha = 0.6f),
+        ),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+        modifier = modifier.heightIn(min = 48.dp).focusRing(source, Forma.Completa, if (principal) Pal.Sakura else Pal.Text), content = content,
     )
 }
 
@@ -735,18 +720,10 @@ fun FondoPanoramico(anilistId: Int?, modifier: Modifier = Modifier) {
     )
 }
 
-/** Fondo de lo elegido (chips, pestañas, días): vidrio claro en el teléfono y en la tele (antes, lila). */
-@Suppress("UNUSED_PARAMETER")
-@Composable
-fun elegidoFondo(accent: Color = Pal.Accent): Color = Color(0x4DFFFFFF)
+/** Lo elegido (filtros, pestañas, días): claro con letra oscura, igual en toda la app. */
+fun elegidoFondo(): Color = Pal.Text
 
-/** Texto sobre lo elegido. */
-@Composable
-fun elegidoTexto(): Color = Color.White
-
-/** Borde de vidrio de lo elegido. */
-@Composable
-fun elegidoBorde(): androidx.compose.foundation.BorderStroke? = androidx.compose.foundation.BorderStroke(1.dp, Color(0x73FFFFFF))
+fun elegidoTexto(): Color = Pal.Bg
 
 /** Color de los detalles (fechas, enlaces, puntitos): rosa sakura (antes, lila en el teléfono). */
 @Composable

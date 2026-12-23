@@ -168,13 +168,13 @@ fun CapituloFila(
 
     val imagen: @Composable (Modifier) -> Unit = { m ->
         Box(
-            m.width(136.dp).height(77.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x14FFFFFF)),
+            m.width(136.dp).height(77.dp).clip(Forma.Chica).background(Pal.CardStrong),
             contentAlignment = Alignment.Center,
         ) {
             val b = img
             if (b != null) Image(b, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            else if (!sePuede) Text(numero, color = Pal.Muted, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
-            if (watched) Box(Modifier.fillMaxSize().background(Color(0x660D0E13)))
+            else if (!sePuede) Text(numero, color = Pal.Muted, fontWeight = FontWeight.Bold, fontSize = Letra.Seccion)
+            if (watched) Box(Modifier.fillMaxSize().background(Pal.SobreImagen))
             if (sePuede) Box(Modifier.size(38.dp).clip(CircleShape).background(Pal.Bar), contentAlignment = Alignment.Center) {
                 if (abriendo) CircularProgressIndicator(Modifier.size(20.dp), color = Pal.Text, strokeWidth = 2.dp)
                 else Icon(AppIcons.Play, contentDescription = null, tint = Pal.Text, modifier = Modifier.size(18.dp))
@@ -189,23 +189,23 @@ fun CapituloFila(
         Column(m, verticalArrangement = Arrangement.spacedBy(3.dp)) {
             val linea = listOfNotNull(
                     if (e.title.isBlank()) null else "Episodio $numero", e.minutes?.let { "$it min" },
-                    if (aMedias) "vas en ${minutos(avance!!.posMs)}" else null,   // lo visto ya lo dice el ✓
+                    if (aMedias) "vas en ${minutos(avance!!.posMs)}" else null,   // lo visto ya lo dice el
                 ).joinToString(" · ")
             if (linea.isNotEmpty()) Text(
                 linea,
-                color = if (watched || aMedias) accent else Pal.Muted, fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold,
+                color = if (watched || aMedias) accent else Pal.Muted, fontSize = Letra.Minimo, lineHeight = 15.sp, fontWeight = FontWeight.Bold,
             )
             Text(
                 e.title.ifBlank { "Episodio $numero" },
-                fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 19.sp, maxLines = if (open) 4 else 2, overflow = TextOverflow.Ellipsis,
+                fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto, lineHeight = 19.sp, maxLines = if (open) 4 else 2, overflow = TextOverflow.Ellipsis,
                 color = if (ver is SePuedeVer.NoSale) Pal.Muted else Pal.Text,
             )
             if (motivo != null && (!callarMotivo || ver is SePuedeVer.NoSale)) {
-                Text(motivo, color = if (ver is SePuedeVer.NoSale) accent else Pal.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(motivo, color = if (ver is SePuedeVer.NoSale) accent else Pal.Muted, fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold)
             }
             if (ver !is SePuedeVer.NoSale && e.synopsis.isNotBlank()) {
                 Text(
-                    e.synopsis, color = Pal.Muted, fontSize = 12.sp, lineHeight = 17.sp,
+                    e.synopsis, color = Pal.Muted, fontSize = Letra.Detalle, lineHeight = 17.sp,
                     maxLines = if (!open) 2 else if (tele) 6 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -216,23 +216,23 @@ fun CapituloFila(
         if (tele) {
             Row(
                 Modifier.weight(1f).onFocusChanged { open = it.hasFocus }
-                    .clickFoco(RoundedCornerShape(16.dp)) { if (sePuede) onVer() else motivo?.let { toast(context, it) } }
+                    .clickFoco(Forma.Portada) { if (sePuede) onVer() else motivo?.let { toast(context, it) } }
                     .semantics { contentDescription = if (sePuede) "Reproducir $nombre" else "$nombre. $motivo" }
                     .padding(6.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) { imagen(Modifier); texto(Modifier.weight(1f)) }
         } else {
             imagen(
-                if (sePuede) Modifier.clickFoco(RoundedCornerShape(12.dp), onClick = onVer).semantics { contentDescription = "Reproducir $nombre" }
+                if (sePuede) Modifier.clickFoco(Forma.Chica, onClick = onVer).semantics { contentDescription = "Reproducir $nombre" }
                 else Modifier,
             )
-            texto(Modifier.weight(1f).clickFoco(RoundedCornerShape(12.dp)) { open = !open }.padding(4.dp))
+            texto(Modifier.weight(1f).clickFoco(Forma.Chica) { open = !open }.padding(4.dp))
         }
         FocoSurface(
             onClick = onToggleWatched,
             shape = CircleShape,
-            color = if (watched) accent else Color(0x14FFFFFF),
-            contentColor = if (watched) Pal.OnAccent else Pal.Muted,
+            color = if (watched) accent else Pal.CardStrong,
+            contentColor = if (watched) Pal.Bg else Pal.Muted,
             // 40 dp: cómodo para el dedo sin quitarle ancho al nombre.
             modifier = Modifier.padding(top = if (tele) 6.dp else 0.dp).size(40.dp)
                 .semantics { contentDescription = if (watched) "Visto (toca para desmarcar)" else "Marcar como visto" },

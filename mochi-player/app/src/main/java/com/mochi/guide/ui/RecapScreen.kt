@@ -222,7 +222,7 @@ fun RecapScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
     val recapFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(Unit) { runCatching { recapFocus.requestFocus() } }
     Box(
-        Modifier.fillMaxSize().background(Color(0xFF0D0E13))
+        Modifier.fillMaxSize().background(Pal.Bg)
             .focusRequester(recapFocus).focusable()
             .onKeyEvent { e ->
                 // Control remoto: ← historia anterior; → u OK, la siguiente.
@@ -274,7 +274,7 @@ fun RecapScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
         track?.let { t ->
             Text(
                 "♪ ${t.title} — ${t.artist}" + (t.anime?.let { " · opening de $it" } ?: "") + " · Deezer",
-                color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = Color.White.copy(alpha = 0.7f), fontSize = Letra.Minimo, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
             )
         }
@@ -293,15 +293,15 @@ fun RecapScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Tu Recap ✨ · ${if (label == "siempre") "desde siempre" else label}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text("Tu Recap ✨ · ${if (label == "siempre") "desde siempre" else label}", color = Color.White, fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 if (track != null) {
-                    FocoSurface(onClick = { muted = !muted }, shape = RoundedCornerShape(50), color = Color(0x33000000), contentColor = Color.White) {
-                        Text(if (muted) "🔇" else "🔊", Modifier.padding(horizontal = 10.dp, vertical = 4.dp), fontSize = 15.sp)
+                    FocoSurface(onClick = { muted = !muted }, shape = Forma.Completa, color = Color(0x33000000), contentColor = Color.White) {
+                        androidx.compose.material3.Icon(if (muted) AppIcons.SinSonido else AppIcons.Sonido, contentDescription = if (muted) "Poner la música" else "Callar la música", modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp).size(20.dp))
                     }
                     Spacer(Modifier.width(8.dp))
                 }
-                FocoSurface(onClick = onBack, shape = RoundedCornerShape(50), color = Color(0x33000000), contentColor = Color.White) {
-                    Text("✕", Modifier.padding(horizontal = 12.dp, vertical = 4.dp), fontSize = 16.sp)
+                FocoSurface(onClick = onBack, shape = Forma.Completa, color = Color(0x33000000), contentColor = Color.White) {
+                    androidx.compose.material3.Icon(AppIcons.Cerrar, contentDescription = "Cerrar", modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp).size(20.dp))
                 }
             }
         }
@@ -317,7 +317,7 @@ private fun StoryBackground(color: Color, reduce: Boolean, content: @Composable 
         val t = rememberInfiniteTransition(label = "fondo")
         t.animateFloat(0f, 1f, infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Reverse), label = "shift")
     }
-    val colores = listOf(color, androidx.compose.ui.graphics.lerp(color, Color(0xFF0D0E13), 0.55f), Color(0xFF0D0E13))
+    val colores = listOf(color, androidx.compose.ui.graphics.lerp(color, Pal.Bg, 0.55f), Pal.Bg)
     Box(
         Modifier.fillMaxSize().drawBehind {
             val s = shift?.value ?: 0.5f
@@ -354,12 +354,12 @@ private fun PeriodChips(labels: List<String>, selected: Int, onSelect: (Int) -> 
                 row.forEachIndexed { c, n ->
                     val i = r * 2 + c
                     FocoSurface(
-                        onClick = { onSelect(i) }, shape = RoundedCornerShape(50),
+                        onClick = { onSelect(i) }, shape = Forma.Completa,
                         // Tele: pasar por un período ya lo elige (sin OK).
                         modifier = Modifier.elegirAlEnfocar(i == selected) { onSelect(i) },
-                        color = if (i == selected) Color.White else Color(0x33FFFFFF),
-                        contentColor = if (i == selected) Color(0xFF1A1530) else Color.White,
-                    ) { Text(n, Modifier.padding(horizontal = 14.dp, vertical = 8.dp), fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                        color = if (i == selected) Color.White else Pal.Cristal,
+                        contentColor = if (i == selected) Pal.Bg else Color.White,
+                    ) { Text(n, Modifier.padding(horizontal = 14.dp, vertical = 8.dp), fontSize = Letra.Texto, fontWeight = FontWeight.SemiBold) }
                 }
             }
         }
@@ -423,13 +423,13 @@ private fun TopPage(r: Recap.Result, byId: Map<Long, Production>, label: String,
     if (anchoTele()) {
         // Tele: la pantalla es baja y ancha; portada a la izquierda y todo el texto al lado (no se corta «Ver ficha»).
         Row(horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            PCover(p, Modifier.height(340.dp).aspectRatio(0.7f).graphicsLayer { scaleX = scale; scaleY = scale }.clip(RoundedCornerShape(22.dp)))
+            PCover(p, Modifier.height(340.dp).aspectRatio(0.7f).graphicsLayer { scaleX = scale; scaleY = scale }.clip(Forma.Portada))
             Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.weight(1f)) {
                 Small(if (label == "siempre") "Tu anime de siempre 👑" else "Tu anime de $label 👑", size = 22)
                 Text(f?.title ?: p?.title ?: "", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black, lineHeight = 38.sp)
                 if (p != null && f != null && p.title != f.title) Small(p.title, size = 15)
                 Small("$n episodios · ¡no lo podías soltar! 💖", size = 18)
-                if (f != null) FocoSurface(onClick = { onOpen(f.id) }, shape = RoundedCornerShape(50), color = Color(0x33FFFFFF), contentColor = Color.White) {
+                if (f != null) FocoSurface(onClick = { onOpen(f.id) }, shape = Forma.Completa, color = Pal.Cristal, contentColor = Color.White) {
                     Text("Ver ficha", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -438,11 +438,11 @@ private fun TopPage(r: Recap.Result, byId: Map<Long, Production>, label: String,
     }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
         Small(if (label == "siempre") "Tu anime de siempre 👑" else "Tu anime de $label 👑", size = 22)
-        PCover(p, Modifier.width(220.dp).aspectRatio(0.7f).graphicsLayer { scaleX = scale; scaleY = scale }.clip(RoundedCornerShape(22.dp)))
+        PCover(p, Modifier.width(220.dp).aspectRatio(0.7f).graphicsLayer { scaleX = scale; scaleY = scale }.clip(Forma.Portada))
         Text(f?.title ?: p?.title ?: "", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, lineHeight = 32.sp)
         if (p != null && f != null && p.title != f.title) Small(p.title, size = 15)
         Small("$n episodios · ¡no lo podías soltar! 💖", size = 18)
-        if (f != null) FocoSurface(onClick = { onOpen(f.id) }, shape = RoundedCornerShape(50), color = Color(0x33FFFFFF), contentColor = Color.White) {
+        if (f != null) FocoSurface(onClick = { onOpen(f.id) }, shape = Forma.Completa, color = Pal.Cristal, contentColor = Color.White) {
             Text("Ver ficha", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fontWeight = FontWeight.SemiBold)
         }
     }
@@ -459,13 +459,13 @@ private fun Top5Page(r: Recap.Result, byId: Map<Long, Production>, onOpen: (Long
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text("${i + 1}", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black, modifier = Modifier.width(30.dp))
                 // En la tele (540 dp de alto) las cinco filas tienen que entrar sin cortarse.
-                PCover(p, Modifier.width(if (anchoTele()) 40.dp else 48.dp).height(if (anchoTele()) 54.dp else 66.dp).clip(RoundedCornerShape(10.dp)))
+                PCover(p, Modifier.width(if (anchoTele()) 40.dp else 48.dp).height(if (anchoTele()) 54.dp else 66.dp).clip(Forma.Chica))
                 Column(Modifier.weight(1f)) {
-                    Text(f?.title ?: p?.title ?: "", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(f?.title ?: p?.title ?: "", color = Color.White, fontWeight = FontWeight.Bold, fontSize = Letra.Titulo, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     // Si la temporada se llama igual que la serie, se dice de cuándo es (antes dos filas iguales: «The
                     // Apothecary Diaries» y «The Apothecary Diaries», sin saber cuál era cuál).
                     val season = p?.title?.takeIf { f != null && it != f.title } ?: p?.season
-                    Text(listOfNotNull("$n ep.", season).joinToString(" · "), color = Color.White.copy(alpha = 0.75f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(listOfNotNull("$n ep.", season).joinToString(" · "), color = Color.White.copy(alpha = 0.75f), fontSize = Letra.Texto, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -510,7 +510,7 @@ private fun CompletedPage(r: Recap.Result, byId: Map<Long, Production>, active: 
                 Small("¡Otsukare! 🙌")
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.width(420.dp)) {
-                r.completed.take(4).forEach { pid -> PCover(byId[pid], Modifier.weight(1f).aspectRatio(0.7f).clip(RoundedCornerShape(12.dp))) }
+                r.completed.take(4).forEach { pid -> PCover(byId[pid], Modifier.weight(1f).aspectRatio(0.7f).clip(Forma.Chica)) }
                 repeat((4 - r.completed.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
             }
         }
@@ -521,7 +521,7 @@ private fun CompletedPage(r: Recap.Result, byId: Map<Long, Production>, active: 
         Big("$n 🏁", 90)
         Big(if (r.completed.size == 1) "temporada o película" else "temporadas y películas", 28)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.widthIn(max = if (anchoTele()) 520.dp else 2000.dp)) {
-            r.completed.take(4).forEach { pid -> PCover(byId[pid], Modifier.weight(1f).aspectRatio(0.7f).clip(RoundedCornerShape(12.dp))) }
+            r.completed.take(4).forEach { pid -> PCover(byId[pid], Modifier.weight(1f).aspectRatio(0.7f).clip(Forma.Chica)) }
             repeat((4 - r.completed.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
         }
         Small("¡Otsukare! 🙌")
@@ -551,7 +551,7 @@ private fun OutroPage(name: String, onBack: () -> Unit) {
         Big("🍡", 80)
         Big("¡Gracias por ver anime conmigo, $name!", 38)
         Small("Nos vemos en el próximo Recap~ ✨")
-        FocoSurface(onClick = onBack, shape = RoundedCornerShape(50), color = Color.White, contentColor = Color(0xFF1A1530)) {
+        FocoSurface(onClick = onBack, shape = Forma.Completa, color = Color.White, contentColor = Pal.Bg) {
             Text("Volver a la biblioteca", Modifier.padding(horizontal = 18.dp, vertical = 10.dp), fontWeight = FontWeight.Bold)
         }
     }

@@ -125,7 +125,7 @@ fun FichaAv1(clave: String, onBack: () -> Unit, onFicha: (franquicia: Long, prod
                                 when (s.capitulos.size) { 0 -> "sin capítulos todavía"; 1 -> "1 capítulo"; else -> "${s.capitulos.size} capítulos" },
                                 "en emisión".takeIf { s.emision },
                             ).joinToString(" · "),
-                            color = Pal.Muted, fontSize = 13.sp,
+                            color = Pal.Muted, fontSize = Letra.Detalle,
                         )
                         Botones(s, vistos, avances, foco, onBuscar)
                         if (s.resumen.isNotBlank()) ExpandableText(s.resumen, collapsedLines = 4)
@@ -138,7 +138,7 @@ fun FichaAv1(clave: String, onBack: () -> Unit, onFicha: (franquicia: Long, prod
                 if (e != null) EmptyNote("No se pudo abrir", e, modifier = margen, action = { PrimaryButton("Reintentar", AppIcons.Refresh, onClick = { intento++ }, modifier = Modifier.focusRequester(foco)) })
                 else Row(margen, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     CircularProgressIndicator(Modifier.padding(4.dp), strokeWidth = 2.dp)
-                    Text("Cargando los capítulos…", color = Pal.Muted, fontSize = 13.sp)
+                    Text("Cargando los capítulos…", color = Pal.Muted, fontSize = Letra.Detalle)
                 }
             } else {
                 if (s.otras.isNotEmpty()) item(key = "temporadas") {
@@ -149,7 +149,7 @@ fun FichaAv1(clave: String, onBack: () -> Unit, onFicha: (franquicia: Long, prod
                         }
                     }
                 }
-                if (s.capitulos.isEmpty()) item(key = "vacio") { Text("Cuando salga el primero, aparece aquí.", margen, color = Pal.Muted, fontSize = 13.sp) }
+                if (s.capitulos.isEmpty()) item(key = "vacio") { Text("Cuando salga el primero, aparece aquí.", margen, color = Pal.Muted, fontSize = Letra.Detalle) }
                 val orden = if (g.prefs.capitulosAlReves) s.capitulos.asReversed() else s.capitulos
                 items(orden, key = { it.numero }) { c ->
                     val dato = c.numero.toIntOrNull()?.let { nombres[it] }
@@ -190,7 +190,7 @@ private fun Botones(s: Motor.SerieAv1, vistos: Set<String>, avances: Map<String,
         }
         GhostButton("Agregar a mi biblioteca", AppIcons.Plus, onClick = { onBuscar(s.titulo) })
         // Los avisos de AnimeAV1 los da el celular (en la tele las notificaciones casi no se ven).
-        if (!tele && (s.emision || s.capitulos.isEmpty() || aviso)) GhostButton(if (aviso) "✓ Te aviso" else "Avisarme", null, onClick = {
+        if (!tele && (s.emision || s.capitulos.isEmpty() || aviso)) GhostButton(if (aviso) "Te aviso" else "Avisarme", if (aviso) AppIcons.Check else AppIcons.Campana, onClick = {
             val falta = android.os.Build.VERSION.SDK_INT >= 33 && !aviso &&
                 context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
             if (falta) permiso.launch(android.Manifest.permission.POST_NOTIFICATIONS) else avisar()
@@ -224,7 +224,7 @@ internal fun Fondo(url: String?, sale: () -> Float) {
         compositingStrategy = CompositingStrategy.Offscreen
     }.drawWithContent {
         drawContent()
-        drawRect(Color(0x660D0E13), blendMode = BlendMode.SrcAtop)
+        drawRect(Pal.SobreImagen, blendMode = BlendMode.SrcAtop)
         drawRect(Brush.verticalGradient(0f to Color.Black, 0.5f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
     }) {
         img?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }

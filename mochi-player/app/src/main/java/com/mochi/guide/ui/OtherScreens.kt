@@ -37,6 +37,8 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -90,40 +92,40 @@ fun LibraryScreen(onOpen: (Long) -> Unit, onRecap: () -> Unit = {}, onEnVivo: ()
         // 2 columnas en el teléfono; en la tele entran 5.
         columns = GridCells.Adaptive(minSize = 150.dp),
         modifier = Modifier.fillMaxSize().statusBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 130.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Column {
-                Text(
-                    when {
-                        tracked.isEmpty() -> "Vacía por ahora"
-                        else -> "${tracked.size} ${if (tracked.size == 1) "producción" else "producciones"} · " +
-                            "$franchiseCount ${if (franchiseCount == 1) "franquicia" else "franquicias"}"
-                    },
-                    color = Pal.Muted, fontSize = 13.sp,
-                )
+            Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Biblioteca", style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    if (tracked.isEmpty()) "Vacía por ahora" else "${tracked.size} ${if (tracked.size == 1) "producción" else "producciones"} · " +
+                        "$franchiseCount ${if (franchiseCount == 1) "franquicia" else "franquicias"}",
+                    color = Pal.Muted, fontSize = Letra.Detalle,
+                )
             }
         }
         // 6.0: Biblioteca es tu anime; lo demás tuyo (canales y videos) tiene su propia pantalla, con un solo botón.
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                TarjetaEntrada("📺", EN_VIVO_Y_VIDEOS, "Tus canales, favoritos y listas, y los videos que has visto.", Modifier.recordarFoco("envivo"), onEnVivo)
-                // Provisional: lo del reproductor que todavía no se muda (cartelera y sus ajustes).
-                val context = LocalContext.current
-                TarjetaEntrada("▶", "Reproductor", "Lo que falta mudar: cartelera y ajustes del reproductor.", Modifier) { com.mochi.player.Motor.abrirPortada(context) }
-            }
-        }
-        if (tracked.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-            GlassCard(Modifier.fillMaxWidth(), radius = 22.dp, onClick = onRecap) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Tu Recap ✨", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
-                        Text("Lo que viste este mes, esta temporada y este año, en historias.", color = Pal.Muted, fontSize = 12.sp)
+            val context = LocalContext.current
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Acceso(AppIcons.Tv, EN_VIVO_Y_VIDEOS, Modifier.weight(1f).recordarFoco("envivo"), onEnVivo) { LogosDeCanales() }
+                    if (tracked.isNotEmpty()) Acceso(AppIcons.Historia, "Tu Recap", Modifier.weight(1f), onRecap) {
+                        tracked.sortedByDescending { it.tracking!!.updatedAt }.mapNotNull { it.coverPath ?: store.franchise(it.franchiseId)?.coverPath }.distinct().take(2).forEach { c ->
+                            Cover(c, null, "", Modifier.size(width = 34.dp, height = 46.dp).clip(Forma.Chica))
+                        }
                     }
-                    Text("▶", fontSize = 22.sp, color = acento())
+                }
+                // Provisional: lo del reproductor que todavía no se muda (cartelera y sus ajustes).
+                FocoSurface(onClick = { com.mochi.player.Motor.abrirPortada(context) }, shape = Forma.Portada, color = Pal.Card, modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(AppIcons.Play, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text("Reproductor", style = MaterialTheme.typography.labelLarge)
+                        Text("Cartelera y ajustes", color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Icon(AppIcons.Avanza, contentDescription = null, tint = Pal.Muted, modifier = Modifier.size(18.dp))
+                    }
                 }
             }
         }
@@ -136,29 +138,29 @@ fun LibraryScreen(onOpen: (Long) -> Unit, onRecap: () -> Unit = {}, onEnVivo: ()
             val focoSueltas = remember { androidx.compose.ui.focus.FocusRequester() }
             PillRow(modifier = Modifier.volverAlElegido(if (sinEstado) focoSueltas else if (favOnly) focoFav else focosEstado.getValue(status))) {
                 val favs = tracked.count { it.tracking!!.favorite }
-                if (!teleFiltros || favs > 0 || favOnly) Pill("⭐ Favoritos", favOnly && !sinEstado, onClick = { sinEstado = false; favOnly = !favOnly }, count = favs, modifier = Modifier.focusRequester(focoFav))
+                if (!teleFiltros || favs > 0 || favOnly) Pill("Favoritos", favOnly && !sinEstado, icono = AppIcons.EstrellaLlena, onClick = { sinEstado = false; favOnly = !favOnly }, count = favs, modifier = Modifier.focusRequester(focoFav))
                 Status.entries.forEach { s ->
                     val n = tracked.count { it.tracking!!.status == s }
                     if (!teleFiltros || n > 0 || (!favOnly && !sinEstado && s == status)) {
                         Pill(s.label, !favOnly && !sinEstado && s == status, onClick = { favOnly = false; sinEstado = false; status = s }, count = n, alEnfocar = true, modifier = Modifier.focusRequester(focosEstado.getValue(s)))
                     }
                 }
-                if (sueltas.isNotEmpty() || sinEstado) Pill("🗂 Sin estado", sinEstado, onClick = { favOnly = false; sinEstado = true }, count = sueltas.size, alEnfocar = true, modifier = Modifier.focusRequester(focoSueltas))
+                if (sueltas.isNotEmpty() || sinEstado) Pill("Sin estado", sinEstado, onClick = { favOnly = false; sinEstado = true }, count = sueltas.size, alEnfocar = true, modifier = Modifier.focusRequester(focoSueltas))
             }
         }
-        // «Sin estado» va siempre por nombre: los botones de orden ahí no harían nada, así que no salen (regla 3)
-        if (!sinEstado) item(span = { GridItemSpan(maxLineSpan) }) {
-            val focosOrden = remember { List(4) { androidx.compose.ui.focus.FocusRequester() } }
-            PillRow(modifier = Modifier.volverAlElegido(focosOrden[sort.coerceIn(0, 3)])) {
-                listOf("🕒 Recientes", "★ Mi nota", "A–Z", "📈 Progreso").forEachIndexed { i, label ->
-                    Pill(label, sort == i, onClick = { sort = i }, alEnfocar = true, modifier = Modifier.focusRequester(focosOrden[i]))
-                }
+        // «Sin estado» va siempre por nombre: el orden ahí no haría nada, así que no sale (regla 3)
+        if (!sinEstado && shown.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+            var elegir by remember { mutableStateOf(false) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (favOnly) "Favoritos" else status.label, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                Pill(ORDENES[sort.coerceIn(0, 3)].first, false, onClick = { elegir = true }, icono = AppIcons.Orden, abre = true)
             }
+            if (elegir) HojaMenu("Ordenar por", ORDENES.mapIndexed { i, (nombre, icono) -> Accion(nombre, icono, elegida = sort == i) { sort = i; elegir = false } }) { elegir = false }
         }
         if (shown.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 EmptyNote(
-                    if (sinEstado) "Todo tu catálogo tiene estado ✨" else if (favOnly) "Todavía no tienes favoritos ⭐" else "Nada en «${status.label}» 🍵",
+                    if (sinEstado) "Todo tu catálogo tiene estado" else if (favOnly) "Todavía no tienes favoritos" else "Nada en «${status.label}»",
                     if (sinEstado) "Lo que abras en Explorar sin ponerle estado aparece aquí."
                     else if (tracked.isEmpty()) "Agrega producciones desde la ficha de cada anime para empezar tu biblioteca."
                     else "Cuando cambies el estado de una producción a «${status.label}», aparece aquí.",
@@ -170,17 +172,35 @@ fun LibraryScreen(onOpen: (Long) -> Unit, onRecap: () -> Unit = {}, onEnVivo: ()
     }
 }
 
-/** Entrada a otra pantalla de lo tuyo. */
+private val ORDENES = listOf("Recientes" to AppIcons.Reloj, "Mi nota" to AppIcons.Estrella, "A–Z" to AppIcons.Letras, "Progreso" to AppIcons.Avance)
+
+/** Entrada a otra pantalla de lo tuyo, con una muestra de lo que hay adentro. */
 @Composable
-private fun TarjetaEntrada(icono: String, titulo: String, detalle: String, modifier: Modifier, onClick: () -> Unit) {
-    GlassCard(modifier.fillMaxWidth(), radius = 22.dp, onClick = onClick) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(icono, fontSize = 24.sp, color = acento())
-            Column(Modifier.weight(1f)) {
-                Text(titulo, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
-                Text(detalle, color = Pal.Muted, fontSize = 12.sp, lineHeight = 17.sp)
+private fun Acceso(icono: androidx.compose.ui.graphics.vector.ImageVector, titulo: String, modifier: Modifier, onClick: () -> Unit, muestra: @Composable () -> Unit) {
+    GlassCard(modifier, onClick = onClick) {
+        Column(Modifier.fillMaxWidth().height(124.dp).padding(16.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Icon(icono, contentDescription = null, modifier = Modifier.size(24.dp))
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)) { muestra() }
             }
+            Box(Modifier.weight(1f))
+            Text(titulo, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
+    }
+}
+
+/** Los logos de los últimos canales que viste. */
+@Composable
+private fun LogosDeCanales() {
+    val context = LocalContext.current
+    val logos by androidx.compose.runtime.produceState(emptyList<androidx.compose.ui.graphics.ImageBitmap>()) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val r = com.mochi.player.Canales.resumen(context)
+            (r.favoritos + r.recientes).distinctBy { it.clave }.take(4).mapNotNull { k -> (com.mochi.player.Canales.logoListo(k) ?: com.mochi.player.Canales.logo(context, k))?.asImageBitmap() }.take(2)
+        }
+    }
+    logos.forEach { b ->
+        androidx.compose.foundation.Image(b, contentDescription = null, modifier = Modifier.size(46.dp).clip(Forma.Chica).background(Pal.Alta).padding(5.dp))
     }
 }
 
@@ -190,28 +210,28 @@ private fun LibraryCard(p: Production, onOpen: (Long) -> Unit) {
     val f = g.store.franchise(p.franchiseId) ?: return
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
-        Modifier.tarjetaClic(source, RoundedCornerShape(22.dp)) { g.ui.produccionPedida = p.id; onOpen(f.id) },
+        Modifier.tarjetaClic(source, Forma.Portada) { g.ui.produccionPedida = p.id; onOpen(f.id) },
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Cover(p.coverPath ?: f.coverPath, p.tint ?: f.tint, f.title, Modifier.fillMaxWidth().aspectRatio(0.78f).anilloPortada(source, RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)), initialsSize = 40)
+        Cover(p.coverPath ?: f.coverPath, p.tint ?: f.tint, f.title, Modifier.fillMaxWidth().aspectRatio(0.78f).anilloPortada(source, Forma.Portada).clip(Forma.Portada), initialsSize = 40)
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // Tele: el logo de la serie (su tipografía) en vez del nombre escrito, igual que en Explorar.
                 if (anchoTele() && f.logoPath != null) Box(Modifier.weight(1f, fill = false).padding(vertical = 2.dp)) { TitleLogo(f, maxHeight = 48.dp, fontSize = 14, maxLines = 1) }
-                else Text(f.title, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                else Text(f.title, fontWeight = FontWeight.Bold, fontSize = Letra.Texto, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 p.tracking?.let { t ->
-                    val badge = listOfNotNull("⭐".takeIf { t.favorite }, t.score?.let { "★$it" }).joinToString(" ")
-                    if (badge.isNotEmpty()) Text(" $badge", color = acento(), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    if (t.favorite) Icon(AppIcons.EstrellaLlena, contentDescription = "Favorito", tint = acento(), modifier = Modifier.padding(start = 6.dp).size(13.dp))
+                    t.score?.let { Text("$it", color = acento(), fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 6.dp)) }
                 }
             }
-            Text(p.title, color = Pal.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(p.title, color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // Sin estrenar y sin ver nada: «Todavía no sale» en vez de «Ep. 0».
             val sinEstrenar = p.airingStatus == "NOT_YET_RELEASED" && (p.tracking?.episode ?: 0) == 0
             val fr = Progress.fraction(p.tracking, p.totalEpisodes)
             if (fr != null && !sinEstrenar) ProgressLine(fr, Modifier.weight(1f), height = 5.dp, color = f.titleColorOrDefault())
-            Text(if (sinEstrenar) "Todavía no sale 🍵" else Progress.episodeLabel(p.tracking, p.totalEpisodes), color = Color(0xFFD6D1E6), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (sinEstrenar) "Todavía no sale" else Progress.episodeLabel(p.tracking, p.totalEpisodes), color = Pal.Muted, fontSize = Letra.Minimo, fontWeight = FontWeight.SemiBold)
         }
     }
 }

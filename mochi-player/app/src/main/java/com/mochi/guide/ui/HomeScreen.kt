@@ -91,8 +91,6 @@ import kotlin.math.abs
 
 private const val CAROUSEL_MAX = 6
 
-private val LIGHT_TEXT = Legible(Color.White, Color(0xFFE4E0F0), Shadow(Color(0xB3000000), Offset(0f, 1.5f), 10f))
-private val DARK_TEXT = Legible(Color(0xFF15131C), Color(0xFF2E2A3A), Shadow(Color(0x99FFFFFF), Offset(0f, 1f), 8f))
 
 @Composable
 fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> Unit, onLibrary: () -> Unit) {
@@ -146,7 +144,7 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
     }
     // Margen a los costados: en la tele, el mismo de la barra de arriba (las teles recortan el borde).
     val tele = anchoTele()
-    val margen = if (tele) 40.dp else 16.dp
+    val margen = if (tele) 40.dp else 20.dp
     val lista = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(lista) {
         androidx.compose.runtime.snapshotFlow { lista.firstVisibleItemIndex > 0 || lista.firstVisibleItemScrollOffset > 120 }
@@ -161,8 +159,8 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
     LazyColumn(
         state = lista,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 120.dp),
-        verticalArrangement = Arrangement.spacedBy(22.dp),
+        contentPadding = PaddingValues(bottom = 130.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         item(key = "hero") {
             if (carousel.isNotEmpty()) {
@@ -176,8 +174,8 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
                     Greeting(onSettings, Legible(Pal.Text, Pal.Muted, Shadow(Color.Transparent)))
                     if (store.loaded) {
                         EmptyNote(
-                            title = "¿Todavía nada en tu lista? 🥺",
-                            body = if (tele) "Busca un anime en Explorar y marca la temporada que estés viendo. Aquí vas a tener tus series a un OK de distancia 🌸"
+                            title = "¿Todavía nada en tu lista?",
+                            body = if (tele) "Busca un anime en Explorar y marca la temporada que estés viendo. Aquí vas a tener tus series a un OK de distancia"
                             else "Busca un anime en Explorar y marca la temporada que estés viendo. Aquí vas a tener tus series para seguir con un deslizón.",
                             action = { PrimaryButton("Ir a Explorar", AppIcons.Explore, onExplore, Modifier.focusRequester(primero)) },
                         )
@@ -189,9 +187,9 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
             item(key = "aviso-${av.clave}") {
                 GlassCard(Modifier.padding(horizontal = margen).fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(if (av.enlace.isNotEmpty()) "🎉 ¡Ya puedes ver el ep. ${av.episodio} de ${av.titulo}!" else "🎉 ¡Salió el ep. ${av.episodio} de ${av.titulo}!",
+                        Text(if (av.enlace.isNotEmpty()) " ¡Ya puedes ver el ep. ${av.episodio} de ${av.titulo}!" else " ¡Salió el ep. ${av.episodio} de ${av.titulo}!",
                             style = MaterialTheme.typography.titleMedium)
-                        Text(av.detalle, color = Pal.Muted, fontSize = 13.sp)
+                        Text(av.detalle, color = Pal.Muted, fontSize = Letra.Detalle)
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             val quitar = { com.mochi.guide.notif.Avisos.quitarEnApp(context, av.clave); avisos = avisos.filter { it.clave != av.clave } }
                             val foco = if (primeroEn == "aviso" && n == 0) Modifier.focusRequester(primero) else Modifier
@@ -207,18 +205,18 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
         }
         // Mochi Play: lo que dejaste a medias en el reproductor (no solo anime). Tocar sigue donde quedaste.
         if (seguir.isNotEmpty()) {
-            item(key = "seguir-title") { SectionTitle("Seguir viendo ▶", Modifier.padding(horizontal = margen)) }
+            item(key = "seguir-title") { SectionTitle("Seguir viendo", Modifier.padding(horizontal = margen)) }
             item(key = "seguir") {
                 LazyRow(contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(seguir, key = { it.id }) { r -> Box(Modifier.appear(seguir.indexOf(r))) { SeguirCard(r, if (primeroEn == "seguir" && seguir.indexOf(r) == 0) Modifier.focusRequester(primero) else Modifier) { com.mochi.player.Motor.abrirReciente(context, r.id) } } }
                 }
             }
         }
-        listOf("Hoy en cines 🎬" to cines.first, "Próximos estrenos" to cines.second).forEach { (titulo, pelis) ->
+        listOf("Hoy en cines" to cines.first, "Próximos estrenos" to cines.second).forEach { (titulo, pelis) ->
             if (pelis.isNotEmpty()) {
                 item(key = "cine-t-$titulo") {
                     Column(Modifier.padding(horizontal = margen)) {
-                        Text("MUVIX TALCA", color = Pal.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        Text("Muvix Talca", color = Pal.Muted, fontSize = Letra.Detalle)
                         Text(titulo, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -231,7 +229,7 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
         }
         if (watching.isNotEmpty()) {
             item(key = "row-title") {
-                SectionTitle("También estás viendo 🍿", Modifier.padding(horizontal = margen), action = "Biblioteca", onAction = onLibrary)
+                SectionTitle("También estás viendo", Modifier.padding(horizontal = margen), action = "Biblioteca", onAction = onLibrary)
             }
             item(key = "row") {
                 LazyRow(contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -247,7 +245,7 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
                             Text("Tu biblioteca", style = MaterialTheme.typography.titleMedium)
                             Text(
                                 if (pending == 0) "$inLibrary producciones" else "$inLibrary producciones · $pending pendientes",
-                                color = Pal.Muted, fontSize = 13.sp,
+                                color = Pal.Muted, fontSize = Letra.Detalle,
                             )
                         }
                         Icon(AppIcons.Library, contentDescription = null, tint = Pal.Muted)
@@ -264,18 +262,18 @@ private fun Greeting(onSettings: () -> Unit, legible: Legible) {
         .replaceFirstChar { it.uppercase() }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(today, style = TextStyle(color = legible.muted, fontSize = 13.sp, shadow = legible.shadow))
+            Text(today, style = letra(color = legible.muted, fontSize = Letra.Detalle, shadow = legible.shadow))
             val prefs = LocalGraph.current.prefs
             val now = java.time.LocalDateTime.now()
             val hello = com.mochi.guide.domain.Kawaii.greeting(prefs.userName, now.hour, now.dayOfYear)
             Text(hello.title, style = MaterialTheme.typography.headlineMedium.copy(color = legible.text, shadow = legible.shadow), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(hello.subtitle, style = TextStyle(color = legible.muted, fontSize = 13.sp, shadow = legible.shadow), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(hello.subtitle, style = letra(color = legible.muted, fontSize = Letra.Detalle, shadow = legible.shadow), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         // En la tele Ajustes está en la barra de arriba.
         if (!anchoTele()) Box(
             // Botón de vidrio (antes, lila relleno).
-            modifier = Modifier.size(44.dp).clip(CircleShape).background(Color(0x40FFFFFF))
-                .border(1.dp, Color(0x66FFFFFF), CircleShape).clickable(onClick = onSettings),
+            modifier = Modifier.size(48.dp).clip(CircleShape).background(Pal.SobreImagen)
+                .clickable(onClick = onSettings),
             contentAlignment = Alignment.Center,
         ) {
             Icon(AppIcons.Settings, contentDescription = "Ajustes", tint = Color.White, modifier = Modifier.size(20.dp))
@@ -298,11 +296,6 @@ private fun HeroCarousel(items: List<Production>, onOpen: (Long) -> Unit, onSett
         g.ui.homeTint = p?.let { it.tint ?: g.store.franchise(it.franchiseId)?.tint }
     }
     DisposableEffect(Unit) { onDispose { g.ui.homeTint = null } }
-    val current = items.getOrNull(pager.currentPage)
-    val currentCover = current?.let { it.coverPath ?: g.store.franchise(it.franchiseId)?.coverPath }
-    var topLum by remember(currentCover) { mutableStateOf<Float?>(null) }
-    LaunchedEffect(currentCover) { topLum = currentCover?.let { g.covers.luminance(it, 0.05f, 0.25f) } }
-
     // 600 dp en el teléfono; en la tele (540 dp de alto) no más del 80 % de la pantalla, para que se vean los botones.
     val heroH = minOf(600, (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.8f).toInt())
     val heroScope = rememberCoroutineScope()
@@ -339,8 +332,8 @@ private fun HeroCarousel(items: List<Production>, onOpen: (Long) -> Unit, onSett
             }
         }
         // En la tele el saludo va debajo de la barra de arriba.
-        Box(Modifier.statusBarsPadding().padding(start = if (anchoTele()) 40.dp else 16.dp, end = 16.dp, top = if (anchoTele()) 92.dp else 12.dp, bottom = 12.dp)) {
-            Greeting(onSettings, if ((topLum ?: 0f) > 0.62f) DARK_TEXT else LIGHT_TEXT)
+        Box(Modifier.statusBarsPadding().padding(start = if (anchoTele()) 40.dp else 20.dp, end = 20.dp, top = if (anchoTele()) 92.dp else 12.dp, bottom = 12.dp)) {
+            Greeting(onSettings, sobreOscuro())
         }
         if (items.size > 1) {
             Row(
@@ -384,9 +377,7 @@ private fun HeroPage(
     val legible = rememberLegible(cover)
     // Abajo la portada se funde con el fondo oscuro de la app: ahí el texto va siempre claro con sombra, aunque la
     // portada sea clara (si no, quedaba gris oscuro sobre oscuro).
-    val onFade = remember {
-        Legible(Color.White, Color(0xFFE4E0F0), androidx.compose.ui.graphics.Shadow(Color(0xCC000000), androidx.compose.ui.geometry.Offset(0f, 1.5f), 12f))
-    }
+    val onFade = sobreOscuro()
     val density = LocalDensity.current
     val shift = with(density) { 22.dp.toPx() }
     // Desenfoque al deslizar entre series (Android 12+): nítido en reposo, borroso en movimiento.
@@ -488,8 +479,8 @@ private fun HeroPage(
                         translationX = off * size.width * 0.6f
                         alpha = 1f - abs(off).coerceIn(0f, 1f) * 0.7f
                     }
-                    .clip(RoundedCornerShape(24.dp))
-                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp)),
+                    .clip(Forma.Tarjeta)
+                    .border(1.dp, Pal.Linea, Forma.Tarjeta),
                 initialsSize = 72,
             )
         }
@@ -500,7 +491,7 @@ private fun HeroPage(
             val dt = onFade
                 Text(
                     p.title,
-                    style = TextStyle(color = dt.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, shadow = dt.shadow),
+                    style = letra(color = dt.text, fontSize = Letra.Texto, fontWeight = FontWeight.SemiBold, shadow = dt.shadow),
                     maxLines = if (wide) 2 else 1, overflow = TextOverflow.Ellipsis,
                 )
                 // Temporada que todavía no se estrena: nada de «Vas en el episodio 0»; se dice cuándo empieza.
@@ -511,30 +502,30 @@ private fun HeroPage(
                         total != null -> "Episodio $ep de $total"
                         else -> "Vas en el episodio $ep"
                     },
-                    style = TextStyle(color = dt.muted, fontSize = 13.sp, shadow = dt.shadow),
+                    style = letra(color = dt.muted, fontSize = Letra.Detalle, shadow = dt.shadow),
                 )
                 if (!sinEstrenar) Progress.fraction(t, total)?.let { ProgressLine(it, Modifier.width(220.dp), height = if (wide) 6.dp else 5.dp, color = if (wide) Pal.Sakura else f.titleColorOrDefault()) }
                 if (p.airingStatus == "NOT_YET_RELEASED" && p.nextAiringAt == null) {
                     Text(
-                        "Todavía no sale… ¡paciencia! 🍵" + (p.season ?: p.startDate?.take(4))?.let { " · $it" }.orEmpty(),
-                        style = TextStyle(color = dt.muted, fontSize = 12.sp, shadow = dt.shadow),
+                        "Todavía no sale… ¡paciencia!" + (p.season ?: p.startDate?.take(4))?.let { " · $it" }.orEmpty(),
+                        style = letra(color = dt.muted, fontSize = Letra.Detalle, shadow = dt.shadow),
                     )
                 }
                 p.nextAiringAt?.let { at ->
                     Text(
                         when {
                             // Marcado más allá de lo estrenado (un toque de más, por ejemplo): se avisa, no se corrige solo.
-                            sinEstrenar -> "Se estrena el ${chileTime(at)} 🌸" + (total?.let { " · $it episodios" }).orEmpty()
-                            p.nextEpisode?.let { ep >= it } == true -> "Ojo: marcaste el ep. $ep, pero el ep. ${p.nextEpisode} sale el ${chileTime(at)} 🤔"
-                            p.nextEpisode?.let { ep + 1 >= it } == true -> "¡Estás al día! ✨ El ep. ${p.nextEpisode} sale el ${chileTime(at)}"
+                            sinEstrenar -> "Se estrena el ${chileTime(at)}" + (total?.let { " · $it episodios" }).orEmpty()
+                            p.nextEpisode?.let { ep >= it } == true -> "Ojo: marcaste el ep. $ep, pero el ep. ${p.nextEpisode} sale el ${chileTime(at)}"
+                            p.nextEpisode?.let { ep + 1 >= it } == true -> "¡Estás al día! El ep. ${p.nextEpisode} sale el ${chileTime(at)}"
                             else -> "Próximo: ep. ${p.nextEpisode ?: "?"} · ${chileTime(at)}"
                         },
-                        style = TextStyle(color = dt.muted, fontSize = 12.sp, shadow = dt.shadow),
+                        style = letra(color = dt.muted, fontSize = Letra.Detalle, shadow = dt.shadow),
                     )
                 }
         }
         // Sombra suave solo arriba (barra de estado y saludo); abajo no hay franja: el texto se adapta a la imagen.
-        Box(Modifier.fillMaxWidth().height(160.dp).background(Brush.verticalGradient(listOf(Color(0x590D0E13), Color.Transparent))))
+        Box(Modifier.fillMaxWidth().height(200.dp).background(Brush.verticalGradient(0f to Pal.Velo, 0.5f to Pal.SobreImagen, 1f to Color.Transparent)))
         Column(
             Modifier
                 .align(Alignment.BottomStart)
@@ -550,8 +541,8 @@ private fun HeroPage(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                "CONTINUAR VIENDO ✦",
-                style = TextStyle(color = onFade.text, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, shadow = onFade.shadow),
+                "Continuar viendo",
+                style = letra(color = onFade.text, fontSize = Letra.Minimo, fontWeight = FontWeight.SemiBold, shadow = onFade.shadow),
             )
             // Botones: «Marcar visto», «Dejar en…» y «Ficha».
             val botones: @Composable () -> Unit = {
@@ -604,28 +595,28 @@ private fun SmallCard(p: Production, onOpen: (Long) -> Unit) {
     // El aro de foco va alrededor de la portada (no tapa el texto de abajo).
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
-        Modifier.width(132.dp).tarjetaClic(source, RoundedCornerShape(20.dp)) { g.ui.produccionPedida = p.id; onOpen(f.id) },
+        Modifier.width(132.dp).tarjetaClic(source, Forma.Portada) { g.ui.produccionPedida = p.id; onOpen(f.id) },
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(Modifier.anilloPortada(source, RoundedCornerShape(20.dp))) {
-            Cover(p.coverPath ?: f.coverPath, p.tint ?: f.tint, f.title, Modifier.fillMaxWidth().height(176.dp).clip(RoundedCornerShape(20.dp)))
+        Box(Modifier.anilloPortada(source, Forma.Portada)) {
+            Cover(p.coverPath ?: f.coverPath, p.tint ?: f.tint, f.title, Modifier.fillMaxWidth().height(176.dp).clip(Forma.Portada))
             Text(
                 when {
-                    p.airingStatus == "NOT_YET_RELEASED" && ep == 0 -> "Pronto 🌸"
+                    p.airingStatus == "NOT_YET_RELEASED" && ep == 0 -> "Pronto"
                     total != null -> "$ep/$total"
                     ep == 0 -> "Sin empezar"
                     else -> "Ep. $ep"
                 },
-                color = Pal.Text, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).clip(RoundedCornerShape(10.dp))
-                    .background(Color(0x990D0E13)).padding(horizontal = 8.dp, vertical = 4.dp),
+                color = Pal.Text, fontSize = Letra.Minimo, fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.TopStart).padding(8.dp).clip(Forma.Completa)
+                    .background(Pal.Velo).padding(horizontal = 9.dp, vertical = 4.dp),
             )
+            Progress.fraction(p.tracking, total)?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 10.dp), height = 4.dp, color = Pal.Text) }
         }
-        Progress.fraction(p.tracking, total)?.let { ProgressLine(it, height = 3.dp, color = f.titleColorOrDefault()) }
         // Tele: el logo de la serie en vez del nombre escrito (como en Explorar y Biblioteca).
         if (anchoTele() && f.logoPath != null) TitleLogo(f, maxHeight = 40.dp, fontSize = 13, maxLines = 1)
-        else Text(f.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(p.title, fontSize = 12.sp, color = Pal.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        else Text(f.title, fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(p.title, fontSize = Letra.Detalle, color = Pal.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -634,14 +625,14 @@ private fun SmallCard(p: Production, onOpen: (Long) -> Unit) {
 fun RecCard(m: SourceMedia, onClick: () -> Unit) {
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
-        Modifier.width(126.dp).tarjetaClic(source, RoundedCornerShape(20.dp), onClick),
+        Modifier.width(126.dp).tarjetaClic(source, Forma.Portada, onClick),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        RemoteCover(m.coverUrl, Franchising.parseColor(m.coverColor), m.displayTitle, Modifier.fillMaxWidth().height(172.dp).anilloPortada(source, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)))
-        Text(m.displayTitle, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        RemoteCover(m.coverUrl, Franchising.parseColor(m.coverColor), m.displayTitle, Modifier.fillMaxWidth().height(172.dp).anilloPortada(source, Forma.Portada).clip(Forma.Portada))
+        Text(m.displayTitle, fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(
             listOfNotNull(Franchising.kindOf(m.format).label, m.startYear?.toString()).joinToString(" · "),
-            fontSize = 12.sp, color = Pal.Muted,
+            fontSize = Letra.Detalle, color = Pal.Muted,
         )
     }
 }
@@ -651,14 +642,14 @@ fun RecCard(m: SourceMedia, onClick: () -> Unit) {
 private fun SeguirCard(r: com.mochi.player.Motor.Reciente, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
-        modifier.width(220.dp).tarjetaClic(source, RoundedCornerShape(20.dp), onClick),
+        modifier.width(220.dp).tarjetaClic(source, Forma.Portada, onClick),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        RemoteCover(r.imagen, null, r.titulo, Modifier.fillMaxWidth().height(124.dp).anilloPortada(source, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)))
+        RemoteCover(r.imagen, null, r.titulo, Modifier.fillMaxWidth().height(124.dp).anilloPortada(source, Forma.Portada).clip(Forma.Portada))
         if (r.durMs > 0) ProgressLine((r.posMs.toFloat() / r.durMs).coerceIn(0f, 1f), height = 3.dp)
-        Text(r.titulo, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(r.titulo, fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         val falta = if (r.durMs > r.posMs) (r.durMs - r.posMs) / 60000 else 0
-        Text(if (r.siguiente) "Capítulo siguiente" else if (falta > 0) "Quedan $falta min" else "Seguir", fontSize = 12.sp, color = Pal.Muted)
+        Text(if (r.siguiente) "Capítulo siguiente" else if (falta > 0) "Quedan $falta min" else "Seguir", fontSize = Letra.Detalle, color = Pal.Muted)
     }
 }
 
@@ -667,14 +658,14 @@ private fun SeguirCard(r: com.mochi.player.Motor.Reciente, modifier: Modifier = 
 internal fun PeliculaCard(m: com.mochi.player.Motor.Pelicula, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
-        modifier.width(126.dp).tarjetaClic(source, RoundedCornerShape(20.dp), onClick),
+        modifier.width(126.dp).tarjetaClic(source, Forma.Portada, onClick),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        RemoteCover(m.imagen, null, m.titulo, Modifier.fillMaxWidth().height(172.dp).anilloPortada(source, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)))
-        Text(m.titulo, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        RemoteCover(m.imagen, null, m.titulo, Modifier.fillMaxWidth().height(172.dp).anilloPortada(source, Forma.Portada).clip(Forma.Portada))
+        Text(m.titulo, fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(
             when { m.fecha != null -> "Estreno ${m.fecha}"; m.preventa -> "Preventa"; else -> "En cines" },
-            fontSize = 12.sp, color = Pal.Muted, maxLines = 1,
+            fontSize = Letra.Detalle, color = Pal.Muted, maxLines = 1,
         )
     }
 }

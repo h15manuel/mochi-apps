@@ -35,26 +35,26 @@ final class Ui {
     // ---------------------------------------------------------------- color (los de Theme.kt de la app: vidrio y sakura)
 
     /** Principal: blanco lechoso (acciones, puntos). ACCENT: el sakura de «lo actual» (progreso, horarios, elegido): Pal.Sakura. */
-    static final int PRIMARY = 0xFFF2F1F7, ON_PRIMARY = 0xFF0D0E13, ACCENT = 0xFFF7CFE0;
-    static final int PRIMARY_CONTAINER = 0xFF3A3A3A, ON_PRIMARY_CONTAINER = 0xFFFFFFFF;
+    static final int PRIMARY = 0xFFF5F5F7, ON_PRIMARY = 0xFF000000, ACCENT = 0xFFF7CFE0;
+    static final int PRIMARY_CONTAINER = 0xFF2C2C31, ON_PRIMARY_CONTAINER = 0xFFFFFFFF;
     /** Píldora tonal: blanco al 14 % (sobre el fondo o una imagen se ve como vidrio). */
     static final int SECONDARY_CONTAINER = 0x24FFFFFF, ON_SECONDARY_CONTAINER = 0xFFFFFFFF;
     /** Botón principal en reposo: blanco al 30 %; con foco pasa a blanco lleno. */
     static final int BRIGHT = 0x4DFFFFFF;
     static final int TERTIARY = 0xFFEFB8C8;
     /** Superficies opacas de menor a mayor elevación (Pal.Bg y las de AppTheme). */
-    static final int BG = 0xFF0D0E13, SURFACE_LOW = 0xFF12131A, SURFACE = 0xFF15161D, SURFACE_HIGH = 0xFF1A1B22, SURFACE_HIGHEST = 0xFF24252E;
+    static final int BG = 0xFF000000, SURFACE_LOW = 0xFF111113, SURFACE = 0xFF141416, SURFACE_HIGH = 0xFF1F1F23, SURFACE_HIGHEST = 0xFF2C2C31;
     /** Fila de un panel o una ventana: blanco al 9 %, para que el vidrio de atrás se siga notando (Pal.CardStrong). */
     static final int FILA = 0x17FFFFFF;
-    static final int ON_SURFACE = 0xFFF2F1F7, ON_SURFACE_VARIANT = 0xFFB9B5CC, OUTLINE = 0xFF757385, OUTLINE_VARIANT = 0xFF2C2D38;
+    static final int ON_SURFACE = 0xFFF5F5F7, ON_SURFACE_VARIANT = 0xFFA6A6AE, OUTLINE = 0xFF77777F, OUTLINE_VARIANT = 0xFF2C2C31;
     /** Texto secundario sobre una imagen de fondo (destacado, fichas) y títulos de fila: más claro, para que se lea. */
-    static final int ON_IMAGE = 0xFFD9D6E4;
-    /** Vidrio de la barra y los paneles: el de Guide (Pal.Bar). Se nota el video y el texto se lee; sin desenfoque en vivo. */
-    static final int GLASS = 0xC81E1E2A, GLASS_EDGE = 0x24FFFFFF;
+    static final int ON_IMAGE = 0xFFE4E4EA;
+    /** Vidrio de la barra y los paneles: gris oscuro, como las barras de la app. Se nota el video y el texto se lee; sin desenfoque en vivo. */
+    static final int GLASS = 0xCC161618, GLASS_EDGE = 0x14FFFFFF;
     /** Foco: vidrio claro con aro (elegidoFondo y focusRing de la app); se ve desde el sillón. */
     static final int FOCO = 0x4DFFFFFF;
     /** Avisos breves y la oferta de saltar: claros con letra oscura, para que se vean sobre cualquier escena. */
-    static final int INVERSE_SURFACE = 0xFFF2F1F7, INVERSE_ON = 0xFF0D0E13;
+    static final int INVERSE_SURFACE = 0xFFF5F5F7, INVERSE_ON = 0xFF000000;
     static final int SCRIM = 0xB3000000;
     /** Estados (en vivo, aviso, error, información, preventa). */
     static final int GREEN = 0xFFB7E4C0, PEACH = 0xFFFFD9B8, RED = 0xFFF2B8B5, BLUE = 0xFFB4CCFA, PINK = TERTIARY;
@@ -107,7 +107,7 @@ final class Ui {
     static final int SAFE_H = 48, SAFE_V = 27;
     static final int R_S = 8, R_M = 12, R_L = 16, R_XL = 28, R_FULL = 100;
     /** Carátulas, miniaturas y tarjetas: el mismo radio en todas las pantallas. */
-    static final int R_CARD = 16;
+    static final int R_CARD = 20;
     /** Alto de botones y campos: 44 en la tele; en el celular, 48 (lo mínimo cómodo para el dedo). */
     static final int BOTON = 44, TOQUE = 48;
     /** Espacio que deja a la izquierda la barra lateral (píldora flotante de 54 dp + márgenes). */
@@ -136,13 +136,16 @@ final class Ui {
         density = c.getResources().getDisplayMetrics().density;
         if (ready) return;
         ready = true;
-        regular = font("Google_Sans-400-100_0-0_0.ttf", Typeface.NORMAL);
-        medium = font("Google_Sans-500-100_0-0_0.ttf", Typeface.BOLD);
+        regular = inter(c, 400, Typeface.DEFAULT);
+        medium = inter(c, 600, Typeface.DEFAULT_BOLD);
     }
 
-    private static Typeface font(String file, int style) {
-        try { File f = new File("/system/fonts/" + file); if (f.canRead()) return Typeface.createFromFile(f); } catch (Exception ignored) { }
-        return Typeface.create("sans-serif" + (style == Typeface.BOLD ? "-medium" : ""), Typeface.NORMAL);
+    /** Inter, la misma letra que las pantallas de la app (assets/fuentes). Si el aparato no la abre, la del sistema. */
+    private static Typeface inter(Context c, int peso, Typeface si) {
+        try {
+            Typeface t = new Typeface.Builder(c.getAssets(), "fuentes/Inter.ttf").setFontVariationSettings("'wght' " + peso).setWeight(peso).build();
+            return t == null ? si : t;
+        } catch (RuntimeException e) { return si; }
     }
 
     static int dp(float v) { return Math.round(v * density); }

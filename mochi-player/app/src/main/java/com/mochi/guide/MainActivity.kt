@@ -91,6 +91,14 @@ import com.mochi.guide.ui.LocalGraph
 import com.mochi.guide.ui.LocalMotion
 import com.mochi.guide.ui.Motion
 import com.mochi.guide.ui.Pal
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.zIndex
+import com.mochi.guide.ui.Letra
+import com.mochi.guide.ui.Forma
+import com.mochi.guide.ui.AvisoCorto
+import com.mochi.guide.ui.tonoLimpio
+import com.mochi.guide.ui.rememberToque
 import com.mochi.guide.ui.SettingsScreen
 
 class MainActivity : ComponentActivity() {
@@ -208,7 +216,9 @@ fun AnimeApp(graph: AppGraph) {
         2 -> prefs.tonoFijo
         else -> homeTint ?: watchingTint
     }
-    val tint = (detailTint ?: general)?.let { Color(it) } ?: Pal.Sakura
+    // Siempre limpio: el color crudo de una portada, oscurecido, se ve café. Uno elegido a mano conserva su tono.
+    val aMano = detailTint == null && prefs.tonoModo == 2
+    val tint = Color(tonoLimpio(detailTint ?: general ?: 0xFFF7CFE0.toInt(), elegido = aMano))
     val intensity = if (prefs.tintEnabled) prefs.intensity else 0f
 
     // Tele: en Inicio bajado, Atrás primero sube al carrusel con el foco en «Ficha» (como las apps de tele); el
@@ -279,7 +289,9 @@ fun AnimeApp(graph: AppGraph) {
         graph.ui.pendingOpen = null
     }
 
-    val motion = Motion(prefs.animSpeed, prefs.reduceMotion)
+    // «Quitar animaciones» de Android vale igual que el ajuste de la app.
+    val quieta = prefs.reduceMotion || remember { !android.animation.ValueAnimator.areAnimatorsEnabled() }
+    val motion = Motion(prefs.animSpeed, quieta)
     // Tele: Android TV mueve las listas para dejar lo elegido a un tercio de la pantalla («pivote»), lo que corría
     // Inicio y la ficha apenas tenían foco. Acá solo se mueve lo justo, dejando lugar arriba para la barra.
     val densidad = androidx.compose.ui.platform.LocalDensity.current
@@ -300,7 +312,11 @@ fun AnimeApp(graph: AppGraph) {
         }
     }
     CompositionLocalProvider(LocalMotion provides motion, LocalFocos provides focos, androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides desplazamiento) {
-    AnimeBackground(tint, intensity, prefs.reduceMotion, transicionMs = if (prefs.tonoModo == 1 && detailId == null) 3000 else 700) {
+    AnimeBackground(
+        tint, intensity, quieta, transicionMs = if (prefs.tonoModo == 1 && detailId == null) 3000 else 700,
+        // Donde arriba hay una imagen grande, el color sigue por debajo de ella y termina más abajo.
+        alto = if (detailId != null || (destinos.cima == null && tab == Tab.HOME)) 0.95f else 0.6f, pantalla = pantalla(),
+    ) {
         // Pantalla ancha (tele, tablet): menú al costado en vez de la barra de abajo.
         val ancho = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
         val conMenu = destinos.cima == null
@@ -382,6 +398,7 @@ fun AnimeApp(graph: AppGraph) {
                 }
             }
         }
+        AvisoCorto(Modifier.align(Alignment.TopCenter).zIndex(2f))
         // Cápsula «Armando la franquicia»: no bloquea, va sobre la barra de abajo.
         Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp)) { SyncProgressDialog() }
         if (ancho) {
@@ -433,7 +450,7 @@ private fun TvTopBar(current: Tab, solid: Boolean, onSelect: (Tab) -> Unit, onSe
     Box(
         Modifier.fillMaxWidth()
             // Sin franja: solo una sombra suave arriba para que se lea sobre la portada o la lista que pasa por debajo.
-            .background(Brush.verticalGradient(listOf(Color(0xB30D0E13).copy(alpha = 0.45f + 0.35f * fondo), Color.Transparent)))
+            .background(Brush.verticalGradient(listOf(Pal.Velo.copy(alpha = 0.45f + 0.35f * fondo), Color.Transparent)))
             // Al pasar de una pestaña a otra la barra pierde el foco por un instante: eso NO es salir. Antes contaba como
             // «entrar de nuevo» y devolvía el foco a la pestaña abierta, así que ← → quedaban anuladas (TV-Box real).
             // Solo cuenta como salida si sigue sin foco un momento después.
@@ -448,15 +465,15 @@ private fun TvTopBar(current: Tab, solid: Boolean, onSelect: (Tab) -> Unit, onSe
             .padding(start = 40.dp, end = 40.dp, top = 16.dp, bottom = 22.dp),
     ) {
         Text(
-            "Mochi Play ✦", fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, color = Pal.Text,
+            "Mochi Play", fontWeight = FontWeight.Bold, fontSize = Letra.Seccion, color = Pal.Text,
             modifier = Modifier.align(Alignment.CenterStart),
         )
         // Las pestañas van en una cápsula de vidrio, como la barra de abajo del teléfono.
         Row(
             Modifier.align(Alignment.Center)
-                .clip(RoundedCornerShape(28.dp))
+                .clip(Forma.Tarjeta)
                 .background(Pal.Bar)
-                .border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(28.dp))
+                .border(1.dp, Pal.Linea, Forma.Tarjeta)
                 .padding(5.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -467,11 +484,10 @@ private fun TvTopBar(current: Tab, solid: Boolean, onSelect: (Tab) -> Unit, onSe
                 Surface(
                     // OK sobre la pestaña que ya está abierta baja al contenido (antes no hacía nada y parecía trabada).
                     onClick = { if (!selected) onSelect(t) else if (t == Tab.HOME) onBajarInicio() else focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) },
-                    shape = RoundedCornerShape(22.dp),
+                    shape = Forma.Portada,
                     // La pestaña abierta: vidrio claro (no el lila relleno).
-                    color = if (selected) Color(0x40FFFFFF) else Color.Transparent,
+                    color = if (selected) Pal.Alta else Color.Transparent,
                     contentColor = if (selected) Color.White else Pal.Text.copy(alpha = 0.8f),
-                    border = if (selected) androidx.compose.foundation.BorderStroke(1.dp, Color(0x59FFFFFF)) else null,
                     interactionSource = source,
                     modifier = Modifier.height(44.dp).focusRequester(focos.getValue(t))
                         // En la TV-Box real ← → no pasaban de una pestaña a otra (el foco quedaba pegado en la abierta):
@@ -490,11 +506,11 @@ private fun TvTopBar(current: Tab, solid: Boolean, onSelect: (Tab) -> Unit, onSe
                                 else -> false
                             }
                         }
-                        .focusRing(source, RoundedCornerShape(22.dp)).semantics { contentDescription = t.label },
+                        .focusRing(source, Forma.Portada).semantics { contentDescription = t.label },
                 ) {
                     Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(t.icon, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Text(t.label, fontSize = 15.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+                        Text(t.label, fontSize = Letra.Texto, fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
                     }
                 }
             }
@@ -502,7 +518,6 @@ private fun TvTopBar(current: Tab, solid: Boolean, onSelect: (Tab) -> Unit, onSe
         val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
         Surface(
             onClick = onSettings, shape = CircleShape, color = Pal.Bar, contentColor = Pal.Text,
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x24FFFFFF)),
             interactionSource = source,
             modifier = Modifier.align(Alignment.CenterEnd).size(48.dp).focusRequester(ajustesFoco)
                 .onPreviewKeyEvent { e ->
@@ -519,43 +534,41 @@ private fun TvTopBar(current: Tab, solid: Boolean, onSelect: (Tab) -> Unit, onSe
 
 @Composable
 private fun BottomBar(current: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        shape = RoundedCornerShape(26.dp),
-        color = Pal.Bar,
-        border = androidx.compose.foundation.BorderStroke(1.dp, Pal.Border),
-        modifier = modifier
-            .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
-            .fillMaxWidth()
-            .height(68.dp),
-    ) {
+    val toque = rememberToque()
+    val motion = LocalMotion.current
+    val lugar = Tab.entries.indexOf(current)
+    // La píldora se desliza hasta la sección elegida: el borde de adelante llega primero y el de atrás la sigue.
+    var antes by remember { androidx.compose.runtime.mutableIntStateOf(lugar) }
+    val aLaDerecha = lugar >= antes
+    LaunchedEffect(lugar) { antes = lugar }
+    val rapido = androidx.compose.animation.core.spring<Float>(0.82f, 700f)
+    val lento = androidx.compose.animation.core.spring<Float>(0.9f, 380f)
+    val quieto = androidx.compose.animation.core.snap<Float>()
+    val izq by androidx.compose.animation.core.animateFloatAsState(lugar.toFloat(), if (motion.reduce) quieto else if (aLaDerecha) lento else rapido, label = "izq")
+    val der by androidx.compose.animation.core.animateFloatAsState(lugar + 1f, if (motion.reduce) quieto else if (aLaDerecha) rapido else lento, label = "der")
+    // El contenido se apaga bajo la barra: nada se lee detrás de ella.
+    Box(modifier.fillMaxWidth().background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Black.copy(alpha = 0.75f), 1f to Color.Black))) {
         Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
-            verticalAlignment = Alignment.CenterVertically,
+            Modifier.navigationBarsPadding().padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 10.dp).fillMaxWidth().height(64.dp)
+                .clip(Forma.Completa).background(Pal.Bar).padding(6.dp)
+                .drawBehind {
+                    val w = size.width / Tab.entries.size
+                    drawRoundRect(
+                        Pal.Alta, topLeft = androidx.compose.ui.geometry.Offset(izq * w, 0f),
+                        size = androidx.compose.ui.geometry.Size((der - izq).coerceAtLeast(0.4f) * w, size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f),
+                    )
+                },
         ) {
             Tab.entries.forEach { t ->
                 val selected = t == current
-                Surface(
-                    onClick = { onSelect(t) },
-                    shape = RoundedCornerShape(22.dp),
-                    // La pestaña abierta en vidrio claro (antes, lila relleno), igual que en la tele.
-                    color = if (selected) Color(0x40FFFFFF) else Color.Transparent,
-                    contentColor = if (selected) Color.White else Pal.Muted,
-                    border = if (selected) androidx.compose.foundation.BorderStroke(1.dp, Color(0x66FFFFFF)) else null,
-                    modifier = Modifier.height(44.dp).animateContentSize(LocalMotion.current.bouncy()).semantics { contentDescription = t.label },
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().clip(Forma.Completa)
+                        .selectable(selected, role = androidx.compose.ui.semantics.Role.Tab) { if (!selected) toque(); onSelect(t) },
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxHeight().padding(horizontal = if (selected) 14.dp else 13.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-                            Icon(t.icon, contentDescription = null, modifier = Modifier.size(21.dp))
-                        }
-                        if (selected) {
-                            Text(t.label, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp))
-                        }
-                    }
+                    val color = if (selected) Pal.Text else Pal.Muted
+                    Icon(t.icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
+                    Text(t.label, fontSize = Letra.Minimo, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
                 }
             }
         }

@@ -63,10 +63,10 @@ private val ES: Locale = Locale.forLanguageTag("es-CL")
 private val CHILE: ZoneId = ZoneId.of("America/Santiago")
 
 private fun seasonName(s: String) = when (s) {
-    "WINTER" -> "Invierno ❄️"
-    "SPRING" -> "Primavera 🌸"
-    "SUMMER" -> "Verano 🌻"
-    else -> "Otoño 🍁"
+    "WINTER" -> "Invierno"
+    "SPRING" -> "Primavera"
+    "SUMMER" -> "Verano"
+    else -> "Otoño"
 }
 
 private fun dayLabel(d: LocalDate) = d.format(DateTimeFormatter.ofPattern("EEE d MMM", ES))
@@ -107,7 +107,7 @@ fun CalendarScreen(onOpen: (Long) -> Unit) {
         scope.launch {
             try {
                 g.sync.addWatching(m.id)
-                toast(context, "¡${m.displayTitle} está en «Viendo»! 💖")
+                toast(context, "¡${m.displayTitle} está en «Viendo»!")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -124,9 +124,9 @@ fun CalendarScreen(onOpen: (Long) -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             // 6.0: el filtro ya no es solo anime (también «Cine 🎬»): el subtítulo no promete «todo el anime»
-            Text("Hora de Chile · anime y estrenos de cine", color = Pal.Muted, fontSize = 13.sp)
+            Text("Hora de Chile · anime y estrenos de cine", color = Pal.Muted, fontSize = Letra.Detalle)
             Text("Calendario", style = androidx.compose.material3.MaterialTheme.typography.headlineMedium)
             Tabs(listOf("Semana", "Temporadas", "Próximamente"), tab) { tab = it }
         }
@@ -145,7 +145,7 @@ private fun Tabs(options: List<String>, selected: Int, onSelect: (Int) -> Unit) 
     // Tele: ← → cambian de pestaña con solo pasar (sin OK) y al bajar desde la barra el foco cae en la elegida.
     val focos = remember(options.size) { List(options.size) { androidx.compose.ui.focus.FocusRequester() } }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(Color(0x14FFFFFF)).padding(4.dp)
+        Modifier.fillMaxWidth().clip(Forma.Completa).background(Pal.CardStrong).padding(4.dp)
             .volverAlElegido(focos[selected.coerceIn(0, options.lastIndex)]),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -153,14 +153,14 @@ private fun Tabs(options: List<String>, selected: Int, onSelect: (Int) -> Unit) 
             val on = i == selected
             Box(
                 Modifier.weight(1f).focusRequester(focos[i]).elegirAlEnfocar(on) { onSelect(i) }
-                    .clip(RoundedCornerShape(50)).background(if (on) elegidoFondo() else Color.Transparent)
-                    .clickFoco(RoundedCornerShape(50)) { onSelect(i) }.padding(vertical = 9.dp),
+                    .clip(Forma.Completa).background(if (on) elegidoFondo() else Color.Transparent)
+                    .clickFoco(Forma.Completa) { onSelect(i) }.padding(vertical = 9.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 // Con letra grande «Próximamente» no entra: se achica sola (de 13 a 9 sp) en vez de cortarse.
                 androidx.compose.foundation.text.BasicText(
                     label, maxLines = 1,
-                    style = androidx.compose.ui.text.TextStyle(color = if (on) elegidoTexto() else Pal.Text, fontWeight = FontWeight.SemiBold),
+                    style = letra(color = if (on) elegidoTexto() else Pal.Text, fontWeight = FontWeight.SemiBold),
                     autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 13.sp),
                 )
             }
@@ -169,24 +169,16 @@ private fun Tabs(options: List<String>, selected: Int, onSelect: (Int) -> Unit) 
 }
 
 @Composable
-private fun Chip(text: String, on: Boolean, alEnfocar: Boolean = false, onClick: () -> Unit) {
-    FocoSurface(
-        onClick = onClick,
-        // Filtros locales (no piden datos): en la tele se eligen con solo pasar. Años y estaciones piden datos: con OK.
-        modifier = if (alEnfocar) Modifier.elegirAlEnfocar(on, onClick) else Modifier,
-        shape = RoundedCornerShape(50),
-        color = if (on) elegidoFondo() else Color(0x14FFFFFF),
-        contentColor = if (on) elegidoTexto() else Pal.Text,
-        border = if (on) elegidoBorde() else null,
-    ) { Text(text, Modifier.padding(horizontal = 14.dp, vertical = 8.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
-}
+private fun Chip(text: String, on: Boolean, alEnfocar: Boolean = false, icono: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) =
+    // Filtros locales (no piden datos): en la tele se eligen con solo pasar. Años y estaciones piden datos: con OK.
+    Pill(text, on, onClick, icono = icono, alEnfocar = alEnfocar)
 
 @Composable
 private fun Loading(text: String) {
     Row(Modifier.fillMaxWidth().padding(24.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         Spacer(Modifier.width(12.dp))
-        Text(text, color = Pal.Muted, fontSize = 13.sp)
+        Text(text, color = Pal.Muted, fontSize = Letra.Detalle)
     }
 }
 
@@ -249,25 +241,25 @@ private fun WeekTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia) -
     val ofDay = all.filter { dayOf(it).toEpochDay() == selected }.sortedBy { it.airingAt }
 
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 130.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RoundIconButton(AppIcons.Back, "Semana anterior", {
                     weekStart -= 7; selected = LocalDate.ofEpochDay(weekStart).toEpochDay()
-                }, background = Color(0x14FFFFFF))
+                }, background = Pal.CardStrong)
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     val end = monday.plusDays(6)
                     Text(
-                        if (monday == today.with(DayOfWeek.MONDAY)) "Esta semana ✨" else "${dayLabel(monday)} – ${dayLabel(end)}",
-                        fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                        if (monday == today.with(DayOfWeek.MONDAY)) "Esta semana" else "${dayLabel(monday)} – ${dayLabel(end)}",
+                        fontWeight = FontWeight.Bold, fontSize = Letra.Texto,
                     )
-                    Text(weekMonths(monday), color = Pal.Muted, fontSize = 12.sp)
+                    Text(weekMonths(monday), color = Pal.Muted, fontSize = Letra.Detalle)
                 }
-                Box(Modifier.clickFoco(RoundedCornerShape(50)) {
+                Box(Modifier.clickFoco(Forma.Completa) {
                     weekStart += 7; selected = LocalDate.ofEpochDay(weekStart).toEpochDay()
-                }.background(Color(0x14FFFFFF)).padding(12.dp)) {
+                }.background(Pal.CardStrong).padding(12.dp)) {
                     androidx.compose.material3.Icon(
                         AppIcons.Back, "Semana siguiente",
                         Modifier.size(20.dp).graphicsLayer { rotationZ = 180f },
@@ -286,17 +278,16 @@ private fun WeekTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia) -
                     val isSel = d.toEpochDay() == selected
                     FocoSurface(
                         onClick = { selected = d.toEpochDay() },
-                        shape = RoundedCornerShape(18.dp),
-                        color = if (isSel) elegidoFondo() else if (d == today) Color(0x26FFFFFF) else Color(0x0FFFFFFF),
+                        shape = Forma.Portada,
+                        color = if (isSel) elegidoFondo() else if (d == today) Pal.Alta else Pal.CardStrong,
                         contentColor = if (isSel) elegidoTexto() else Pal.Text,
-                        border = if (isSel) elegidoBorde() else null,
                         modifier = Modifier.weight(1f).height(78.dp).focusRequester(focosDias[i.toInt()])
                             .elegirAlEnfocar(isSel) { selected = d.toEpochDay() },
                     ) {
                         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                            Text(d.dayOfWeek.getDisplayName(TextStyle.SHORT, ES).take(3).replaceFirstChar { it.uppercase() }, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                            Text(d.dayOfMonth.toString(), fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
-                            Text((counts[d.toEpochDay()] ?: 0).takeIf { it > 0 }?.toString() ?: "·", fontSize = 10.sp,
+                            Text(d.dayOfWeek.getDisplayName(TextStyle.SHORT, ES).take(3).replaceFirstChar { it.uppercase() }, fontSize = Letra.Minimo, fontWeight = FontWeight.SemiBold)
+                            Text(d.dayOfMonth.toString(), fontSize = Letra.Titulo, fontWeight = FontWeight.Bold)
+                            Text((counts[d.toEpochDay()] ?: 0).takeIf { it > 0 }?.toString() ?: "·", fontSize = Letra.Minimo,
                                 color = if (isSel) elegidoTexto() else Pal.Muted)
                         }
                     }
@@ -306,18 +297,18 @@ private fun WeekTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia) -
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Chip("Todo el anime", filtro == 0, alEnfocar = true) { filtro = 0 }
-                Chip("Solo mi lista 💖", onlyMine, alEnfocar = true) { filtro = 1 }
-                Chip("Cine 🎬", cine, alEnfocar = true) { filtro = 2 }
+                Chip("Solo mi lista", onlyMine, icono = AppIcons.Corazon, alEnfocar = true) { filtro = 1 }
+                Chip("Cine", cine, icono = AppIcons.Cine, alEnfocar = true) { filtro = 2 }
                 // 6.0: sin «Actualizar»: la semana se vuelve a pedir sola si tiene más de una hora; «Reintentar» si falla
             }
         }
         when {
-            cine && estrenosLeidos == null -> item { Loading("Buscando los estrenos de cine… 🎬") }
+            cine && estrenosLeidos == null -> item { Loading("Buscando los estrenos de cine…") }
             cine && estrenosLeidos.isNullOrEmpty() -> item {
-                EmptyNote("Sin estrenos de cine a la vista 🎬", "Muvix no anunció estrenos o no pude leerlos (puede ser la conexión).", action = { PrimaryButton("Reintentar", AppIcons.Refresh, onClick = { cineIntento++ }) })
+                EmptyNote("Sin estrenos de cine a la vista", "Muvix no anunció estrenos o no pude leerlos (puede ser la conexión).", action = { PrimaryButton("Reintentar", AppIcons.Refresh, onClick = { cineIntento++ }) })
             }
             cine && pelisDelDia.isEmpty() -> item {
-                EmptyNote("Ningún estreno de cine este día 🎬", "Son los próximos estrenos de Muvix Talca. La cartelera de hoy está en Inicio.")
+                EmptyNote("Ningún estreno de cine este día", "Son los próximos estrenos de Muvix Talca. La cartelera de hoy está en Inicio.")
             }
             cine -> item {
                 androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -326,11 +317,11 @@ private fun WeekTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia) -
             }
             state.loading && state.data == null -> item { Loading("Buscando qué sale esta semana… ⏳") }
             state.error != null && state.data == null -> item {
-                EmptyNote("Uy, no pude cargar el calendario 😵", "Puede ser la conexión. Prueba de nuevo en un ratito.", action = { PrimaryButton("Reintentar", AppIcons.Refresh, retry) })
+                EmptyNote("Uy, no pude cargar el calendario", "Puede ser la conexión. Prueba de nuevo en un ratito.", action = { PrimaryButton("Reintentar", AppIcons.Refresh, retry) })
             }
             ofDay.isEmpty() -> item {
                 EmptyNote(
-                    if (onlyMine) "Hoy no sale nada de tu lista 🍵" else "Día tranquilo… ¿maratón de algo viejo? 🍿",
+                    if (onlyMine) "Hoy no sale nada de tu lista" else "Día tranquilo… ¿maratón de algo viejo?",
                     if (onlyMine) (if (anchoTele()) "Elige" else "Toca") + " «Todo el anime» para ver todo lo que se emite este día." else "No hay episodios confirmados para este día.",
                 )
             }
@@ -338,7 +329,7 @@ private fun WeekTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia) -
                 item {
                     Text(
                         "${ofDay.size} ${if (ofDay.size == 1) "episodio" else "episodios"} · ${dayLabel(LocalDate.ofEpochDay(selected))}",
-                        color = Pal.Muted, fontSize = 12.sp,
+                        color = Pal.Muted, fontSize = Letra.Detalle,
                     )
                 }
                 items(ofDay.chunked(cols), key = { "${it.first().media.id}-${it.first().episode}" }) { row ->
@@ -356,20 +347,20 @@ private fun AiringCard(a: AniList.Airing, mine: Boolean, onAdd: () -> Unit, onCl
     val last = m.episodes?.let { a.episode >= it } == true
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.width(50.dp).padding(top = 14.dp), horizontalAlignment = Alignment.End) {
-            Text(timeLabel(a.airingAt), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+            Text(timeLabel(a.airingAt), fontSize = Letra.Texto, fontWeight = FontWeight.Bold)
         }
         GlassCard(Modifier.weight(1f), radius = 18.dp, onClick = onClick) {
             Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                RemoteCover(m.coverUrl, Franchising.parseColor(m.coverColor), m.displayTitle, Modifier.width(44.dp).height(62.dp).clip(RoundedCornerShape(10.dp)))
+                RemoteCover(m.coverUrl, Franchising.parseColor(m.coverColor), m.displayTitle, Modifier.width(44.dp).height(62.dp).clip(Forma.Chica))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(m.displayTitle, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(m.displayTitle, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
                         listOfNotNull(
                             "Ep. ${a.episode}" + (m.episodes?.let { " de $it" } ?: ""),
-                            if (last) "¡último! 🎬" else if (a.episode == 1) "¡estreno! 🎉" else null,
+                            if (last) "¡último!" else if (a.episode == 1) "¡estreno!" else null,
                             Calendario.countryTag(m.country),
                         ).joinToString(" · "),
-                        color = if (last || a.episode == 1) acento() else Pal.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = if (last || a.episode == 1) acento() else Pal.Muted, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     if (mine) MineTag(m)
                 }
@@ -382,8 +373,8 @@ private fun AiringCard(a: AniList.Airing, mine: Boolean, onAdd: () -> Unit, onCl
 /** «＋ Viendo»: suma la obra a tu lista con un toque. */
 @Composable
 private fun AddButton(onAdd: () -> Unit) {
-    FocoSurface(onClick = onAdd, shape = RoundedCornerShape(50), color = Color(0x26FFFFFF), contentColor = Pal.Text) {
-        Text("＋ Viendo", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    FocoSurface(onClick = onAdd, shape = Forma.Completa, color = Pal.Alta, contentColor = Pal.Text) {
+        Text("+ Viendo", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = Letra.Detalle, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
@@ -393,7 +384,7 @@ private fun SourceNote() {
         "Datos de AniList. Horario de emisión en Japón convertido a hora de Chile; en Crunchyroll o Netflix puede " +
             "aparecer un rato después. Incluye todo el anime japonés y la animación china o coreana popular o que " +
             "transmiten Crunchyroll o Netflix.",
-        color = Pal.Muted, fontSize = 11.sp, lineHeight = 16.sp,
+        color = Pal.Muted, fontSize = Letra.Minimo, lineHeight = 16.sp,
     )
 }
 
@@ -420,7 +411,7 @@ private fun SeasonsTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia
     }
 
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 130.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
@@ -448,21 +439,21 @@ private fun SeasonsTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia
             val now = season == curSeason && year == curYear
             Text(
                 when {
-                    now -> "$label · la temporada actual ✨"
-                    year > curYear || (year == curYear && Calendario.SEASONS.indexOf(season) > Calendario.SEASONS.indexOf(curSeason)) -> "$label · todavía no empieza 👀"
-                    else -> "$label · un viaje al pasado 📼"
+                    now -> "$label · la temporada actual"
+                    year > curYear || (year == curYear && Calendario.SEASONS.indexOf(season) > Calendario.SEASONS.indexOf(curSeason)) -> "$label · todavía no empieza"
+                    else -> "$label · un viaje al pasado"
                 },
-                fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                fontWeight = FontWeight.Bold, fontSize = Letra.Texto,
             )
         }
         when {
             state.loading && state.data == null -> item { Loading("Buscando el anime de ${Franchising.seasonLabel(season, year)}… ⏳") }
             state.error != null && state.data == null -> item {
-                EmptyNote("Uy, no pude cargar el calendario 😵", "Puede ser la conexión. Prueba de nuevo en un ratito.", action = { PrimaryButton("Reintentar", AppIcons.Refresh, retry) })
+                EmptyNote("Uy, no pude cargar el calendario", "Puede ser la conexión. Prueba de nuevo en un ratito.", action = { PrimaryButton("Reintentar", AppIcons.Refresh, retry) })
             }
-            list.isEmpty() -> item { EmptyNote("No encontré nada aquí 🥺", "Prueba con otra temporada o saca el filtro.") }
+            list.isEmpty() -> item { EmptyNote("No encontré nada aquí", "Prueba con otra temporada o saca el filtro.") }
             else -> {
-                item { Text("${list.size} títulos · de más a menos popular", color = Pal.Muted, fontSize = 12.sp) }
+                item { Text("${list.size} títulos · de más a menos popular", color = Pal.Muted, fontSize = Letra.Detalle) }
                 items(list.chunked(porFila), key = { row -> row.first().id }) { row ->
                     FilaDe(porFila, row, gap = 12.dp) { m -> MediaCard(m, inCatalog(m)) { openMedia(m) } }
                 }
@@ -476,16 +467,15 @@ private fun SeasonsTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia
 private fun SeasonButton(text: String, on: Boolean, onClick: () -> Unit) {
     FocoSurface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = if (on) elegidoFondo() else Color(0x14FFFFFF),
+        shape = Forma.Portada,
+        color = if (on) elegidoFondo() else Pal.CardStrong,
         contentColor = if (on) elegidoTexto() else Pal.Text,
-        border = if (on) elegidoBorde() else null,
         modifier = Modifier.fillMaxWidth(),
     ) {
         // Se achica sola con letra grande: «Primavera 🌸» perdía el emoji.
         androidx.compose.foundation.text.BasicText(
             text, Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 4.dp), maxLines = 1,
-            style = androidx.compose.ui.text.TextStyle(
+            style = letra(
                 color = if (on) elegidoTexto() else Pal.Text, fontWeight = FontWeight.SemiBold,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             ),
@@ -498,33 +488,32 @@ private fun SeasonButton(text: String, on: Boolean, onClick: () -> Unit) {
 private fun MediaCard(m: SourceMedia, mine: Boolean, extra: String? = null, onClick: () -> Unit) {
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
-        Modifier.tarjetaClic(source, RoundedCornerShape(18.dp), onClick),
+        Modifier.tarjetaClic(source, Forma.Portada, onClick),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Box(Modifier.anilloPortada(source, RoundedCornerShape(18.dp))) {
-            RemoteCover(m.coverUrl, Franchising.parseColor(m.coverColor), m.displayTitle, Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(18.dp)))
-            if (mine) Text(
-                "💖", Modifier.align(Alignment.TopEnd).padding(6.dp).clip(RoundedCornerShape(50)).background(Color(0x990D0E13)).padding(horizontal = 6.dp, vertical = 2.dp),
-                fontSize = 12.sp,
-            )
+        Box(Modifier.anilloPortada(source, Forma.Portada)) {
+            RemoteCover(m.coverUrl, Franchising.parseColor(m.coverColor), m.displayTitle, Modifier.fillMaxWidth().aspectRatio(0.72f).clip(Forma.Portada))
+            if (mine) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).clip(CircleShape).background(Pal.Velo).padding(6.dp)) {
+                androidx.compose.material3.Icon(AppIcons.Corazon, contentDescription = "En tu lista", tint = Pal.Sakura, modifier = Modifier.size(14.dp))
+            }
         }
-        Text(m.displayTitle, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp)
+        Text(m.displayTitle, fontWeight = FontWeight.SemiBold, fontSize = Letra.Detalle, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp)
         Text(
             listOfNotNull(
                 Calendario.formatLabel(m.format),
                 m.episodes?.let { "$it ep." },
                 Calendario.countryTag(m.country),
             ).joinToString(" · "),
-            color = Pal.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = Pal.Muted, fontSize = Letra.Minimo, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         val st = extra ?: when (m.status) {
-            "RELEASING" -> "En emisión 📡"
-            "NOT_YET_RELEASED" -> Calendario.startDate(m)?.let { d -> if (m.startDay != null) "Desde el ${dayLabel(d)}" else null } ?: "Próximamente 👀"
-            "HIATUS" -> "En pausa 💤"
+            "RELEASING" -> "En emisión"
+            "NOT_YET_RELEASED" -> Calendario.startDate(m)?.let { d -> if (m.startDay != null) "Desde el ${dayLabel(d)}" else null } ?: "Próximamente"
+            "HIATUS" -> "En pausa"
             "CANCELLED" -> "Cancelada"
             else -> null
         }
-        if (st != null) Text(st, color = acento(), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        if (st != null) Text(st, color = acento(), fontSize = Letra.Minimo, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -551,25 +540,25 @@ private fun UpcomingTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedi
     val daysLeft = ChronoUnit.DAYS.between(today, Calendario.startOf(nextSeason, nextYear))
 
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 130.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         when {
-            state.loading && state.data == null -> item { Loading("Espiando lo que viene… 👀") }
+            state.loading && state.data == null -> item { Loading("Espiando lo que viene…") }
             state.error != null && state.data == null -> item {
-                EmptyNote("Uy, no pude cargar el calendario 😵", "Puede ser la conexión. Prueba de nuevo en un ratito.", action = { PrimaryButton("Reintentar", AppIcons.Refresh, retry) })
+                EmptyNote("Uy, no pude cargar el calendario", "Puede ser la conexión. Prueba de nuevo en un ratito.", action = { PrimaryButton("Reintentar", AppIcons.Refresh, retry) })
             }
             else -> {
                 if (ending.isNotEmpty()) {
                     item { SectionTitle("Terminan pronto ⏳") }
-                    item { Text("Les quedan uno o dos episodios. Después, ¡a esperar la próxima temporada! 🥲", color = Pal.Muted, fontSize = 12.sp) }
+                    item { Text("Les quedan uno o dos episodios. Después, ¡a esperar la próxima temporada!", color = Pal.Muted, fontSize = Letra.Detalle) }
                     items(ending.chunked(cols), key = { "end-${it.first().id}" }) { fila -> FilaDe(cols, fila) { m ->
                         val end = Calendario.estimatedEnd(m)?.let { Instant.ofEpochSecond(it).atZone(CHILE).toLocalDate() }
                         val left = Calendario.remainingAfterNext(m) ?: 0
                         ListRow(
                             m, inCatalog(m),
-                            detail = if (left == 0) "Último episodio (${m.nextEpisode}) el ${m.nextAiringAt?.let { dayLabel(Instant.ofEpochSecond(it).atZone(CHILE).toLocalDate()) } ?: "?"} 🎬"
-                            else "Último episodio (${m.episodes}) ~${end?.let { dayLabel(it) } ?: "?"} 🎬 · faltan ${left + 1}",
+                            detail = if (left == 0) "Último episodio (${m.nextEpisode}) el ${m.nextAiringAt?.let { dayLabel(Instant.ofEpochSecond(it).atZone(CHILE).toLocalDate()) } ?: "?"}"
+                            else "Último episodio (${m.episodes}) ~${end?.let { dayLabel(it) } ?: "?"} · faltan ${left + 1}",
                         ) { openMedia(m) }
                     } }
                 }
@@ -578,28 +567,28 @@ private fun UpcomingTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedi
                 }
                 item {
                     Text(
-                        (if (daysLeft > 0) "Faltan $daysLeft días para la temporada · " else "") + "${upcoming.size} anunciados ✨",
-                        color = Pal.Muted, fontSize = 12.sp,
+                        (if (daysLeft > 0) "Faltan $daysLeft días para la temporada · " else "") + "${upcoming.size} anunciados",
+                        color = Pal.Muted, fontSize = Letra.Detalle,
                     )
                 }
-                if (upcoming.isEmpty()) item { EmptyNote("Todavía no hay anuncios 🍵", "Cuando se confirmen estrenos, aparecen aquí.") }
+                if (upcoming.isEmpty()) item { EmptyNote("Todavía no hay anuncios", "Cuando se confirmen estrenos, aparecen aquí.") }
                 dated.groupBy { Calendario.startDate(it)!! }.toSortedMap().forEach { (date, ms) ->
                     item(key = "d-$date") {
-                        val label = if (date == today) "Hoy 🎉" else date.format(DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", ES)).replaceFirstChar { it.uppercase() }
-                        Text(label, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = acento(), modifier = Modifier.padding(top = 6.dp))
+                        val label = if (date == today) "Hoy" else date.format(DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", ES)).replaceFirstChar { it.uppercase() }
+                        Text(label, fontWeight = FontWeight.Bold, fontSize = Letra.Texto, color = acento(), modifier = Modifier.padding(top = 6.dp))
                     }
                     items(ms.chunked(cols), key = { "u-${it.first().id}" }) { fila -> FilaDe(cols, fila) { m -> ListRow(m, inCatalog(m), onAdd = { onAdd(m) }, detail = "${Calendario.formatLabel(m.format)}${m.episodes?.let { " · $it ep." } ?: ""}") { openMedia(m) } } }
                 }
                 if (monthOnly.isNotEmpty()) {
-                    item { Text("Con mes, sin día confirmado", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = acento(), modifier = Modifier.padding(top = 6.dp)) }
+                    item { Text("Con mes, sin día confirmado", fontWeight = FontWeight.Bold, fontSize = Letra.Texto, color = acento(), modifier = Modifier.padding(top = 6.dp)) }
                     items(monthOnly.chunked(cols), key = { "m-${it.first().id}" }) { fila -> FilaDe(cols, fila) { m ->
                         val d = Calendario.startDate(m)!!
                         ListRow(m, inCatalog(m), onAdd = { onAdd(m) }, detail = d.format(DateTimeFormatter.ofPattern("MMMM yyyy", ES)).replaceFirstChar { it.uppercase() }) { openMedia(m) }
                     } }
                 }
                 if (noDate.isNotEmpty()) {
-                    item { Text("Sin fecha todavía", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = acento(), modifier = Modifier.padding(top = 6.dp)) }
-                    items(noDate.chunked(cols), key = { "n-${it.first().id}" }) { fila -> FilaDe(cols, fila) { m -> ListRow(m, inCatalog(m), onAdd = { onAdd(m) }, detail = "Fecha por confirmar 🤞") { openMedia(m) } } }
+                    item { Text("Sin fecha todavía", fontWeight = FontWeight.Bold, fontSize = Letra.Texto, color = acento(), modifier = Modifier.padding(top = 6.dp)) }
+                    items(noDate.chunked(cols), key = { "n-${it.first().id}" }) { fila -> FilaDe(cols, fila) { m -> ListRow(m, inCatalog(m), onAdd = { onAdd(m) }, detail = "Fecha por confirmar") { openMedia(m) } } }
                 }
             }
         }
@@ -611,12 +600,12 @@ private fun UpcomingTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedi
 private fun ListRow(m: SourceMedia, mine: Boolean, onAdd: (() -> Unit)? = null, detail: String, onClick: () -> Unit) {
     GlassCard(Modifier.fillMaxWidth(), radius = 18.dp, onClick = onClick) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            RemoteCover(m.coverUrl, Franchising.parseColor(m.coverColor), m.displayTitle, Modifier.width(44.dp).height(62.dp).clip(RoundedCornerShape(10.dp)))
+            RemoteCover(m.coverUrl, Franchising.parseColor(m.coverColor), m.displayTitle, Modifier.width(44.dp).height(62.dp).clip(Forma.Chica))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(m.displayTitle, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(m.displayTitle, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
                     listOfNotNull(detail, Calendario.countryTag(m.country)).joinToString(" · "),
-                    color = Pal.Muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
                 if (mine) MineTag(m)
             }
@@ -644,6 +633,6 @@ private fun weekMonths(monday: java.time.LocalDate): String {
 private fun MineTag(m: SourceMedia) {
     val store = LocalGraph.current.store
     val sigue = store.productions.any { p -> (p.anilistId == m.id || p.parts.any { it.anilistId == m.id }) && p.tracking != null }
-    if (sigue) Text("En tu lista 💖", color = Pal.Ok, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-    else Text("En tu catálogo · sin seguir", color = Pal.Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+    if (sigue) Text("En tu lista", color = Pal.Ok, fontSize = Letra.Minimo, fontWeight = FontWeight.SemiBold)
+    else Text("En tu catálogo · sin seguir", color = Pal.Muted, fontSize = Letra.Minimo, fontWeight = FontWeight.SemiBold)
 }

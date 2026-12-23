@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -280,11 +279,11 @@ fun ExploreScreen(onOpen: (Long) -> Unit, onTitulo: (String) -> Unit) {
     LazyColumn(
         state = lista,
         modifier = Modifier.fillMaxSize().statusBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 130.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            CampoTele(RoundedCornerShape(26.dp)) { campoMod ->
+            CampoTele(Forma.Tarjeta) { campoMod ->
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -302,12 +301,12 @@ fun ExploreScreen(onOpen: (Long) -> Unit, onTitulo: (String) -> Unit) {
                     teclado?.hide()
                     focos.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)
                 }),
-                shape = RoundedCornerShape(26.dp),
+                shape = Forma.Tarjeta,
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color(0x14FFFFFF),
-                    unfocusedContainerColor = Color(0x14FFFFFF),
-                    unfocusedBorderColor = Color(0x1AFFFFFF),
-                    focusedBorderColor = Color(0xB3FFFFFF),
+                    focusedContainerColor = Pal.CardStrong,
+                    unfocusedContainerColor = Pal.CardStrong,
+                    unfocusedBorderColor = Pal.CardStrong,
+                    focusedBorderColor = Pal.Muted,
                 ),
                 modifier = Modifier.fillMaxWidth().then(campoMod),
             )
@@ -318,7 +317,7 @@ fun ExploreScreen(onOpen: (Long) -> Unit, onTitulo: (String) -> Unit) {
         }
         val err = error
         if (err != null) {
-            item { Text("$err. Lo que ya tienes guardado sigue disponible.", color = Color(0xFFFFB4B4), fontSize = 12.sp) }
+            item { Text("$err. Lo que ya tienes guardado sigue disponible.", color = Pal.Peligro, fontSize = Letra.Detalle) }
         }
 
         if (local.isNotEmpty()) {
@@ -333,7 +332,7 @@ fun ExploreScreen(onOpen: (Long) -> Unit, onTitulo: (String) -> Unit) {
             val pelis = sinAnimeRepetido(titulos.lista, Titulos.esId(query), online.isNotEmpty(), loading) { it.anime }
             val buscando = loading || buscandoTitulos
             if (fresh.isNotEmpty()) {
-                item(key = "t-anime") { SectionTitle("Anime ✨") }
+                item(key = "t-anime") { SectionTitle("Anime") }
                 items(fresh.chunked(cols), key = { "r${it.first().first().id}" }) { row ->
                     FilaDe(cols, row) { group -> Box(Modifier.appear(row.indexOf(group))) { SourceCard(group, enCuadricula, onClick = { openGroup(group) }) } }
                 }
@@ -345,31 +344,31 @@ fun ExploreScreen(onOpen: (Long) -> Unit, onTitulo: (String) -> Unit) {
                 // Hubo resultados, pero ya están todos en tu catálogo: decirlo, en vez de no mostrar nada.
                 item {
                     Text(
-                        "Todo el anime que encontré ya está en tu catálogo ✓", color = Pal.Muted, fontSize = 13.sp,
+                        "Todo el anime que encontré ya está en tu catálogo", color = Pal.Muted, fontSize = Letra.Detalle,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                     )
                 }
             }
             // Los canales van antes: son pocos, y las películas y series siguen llegando mientras bajas.
             if (canales.isNotEmpty()) {
-                item(key = "t-canales") { SectionTitle("Canales 📺") }
+                item(key = "t-canales") { SectionTitle("Canales") }
                 items(canales, key = { "c${it.id}" }) { ch -> CanalFila(ch) { com.mochi.player.Motor.abrirCanal(context, ch.id) } }
             }
             if (pelis.isNotEmpty()) {
-                item(key = "t-titulos") { SectionTitle("Películas y series 🎬") }
+                item(key = "t-titulos") { SectionTitle("Películas y series") }
                 items(pelis.chunked(cols), key = { "p${it.first().clave}" }) { row ->
                     FilaDe(cols, row) { t -> Box(Modifier.recordarFoco("p${t.clave}").appear(row.indexOf(t))) { TituloCard(t, enCuadricula) { onTitulo(t.clave) } } }
                 }
             }
             if (buscandoMas) item(key = "mas") { Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) } }
-            errorMas?.let { e -> item(key = "e-mas") { BotonTexto(onClick = { errorMas = null }) { Text("No pude traer más: $e. Reintentar", color = Color(0xFFFFB4B4), fontSize = 13.sp) } } }
-            errorTitulos?.let { e -> item(key = "e-titulos") { Text("Películas y series: $e", color = Color(0xFFFFB4B4), fontSize = 12.sp) } }
+            errorMas?.let { e -> item(key = "e-mas") { BotonTexto(onClick = { errorMas = null }) { Text("No pude traer más: $e. Reintentar", color = Pal.Peligro, fontSize = Letra.Detalle) } } }
+            errorTitulos?.let { e -> item(key = "e-titulos") { Text("Películas y series: $e", color = Pal.Peligro, fontSize = Letra.Detalle) } }
         }
         if (query.trim().length < 2 && enlace == null && sugerencias.isNotEmpty()) {
-            item(key = "gustar") { SectionTitle("Te puede gustar 💫") }
+            item(key = "gustar") { SectionTitle("Te puede gustar") }
             sugerencias.forEach { (title, list) ->
                 item(key = "gustar-t-$title") {
-                    Text("Porque viste $title", color = Pal.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    Text("Porque viste $title", color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 6.dp))
                 }
                 item(key = "gustar-$title") {
@@ -394,10 +393,10 @@ fun ExploreScreen(onOpen: (Long) -> Unit, onTitulo: (String) -> Unit) {
         }
 
         if (query.trim().length < 2 && enlace == null && favoritos.isNotEmpty()) {
-            item(key = "favs") { SectionTitle("Tus canales ⭐") }
+            item(key = "favs") { SectionTitle("Tus canales") }
             items(favoritos, key = { "f${it.id}" }) { ch -> CanalFila(ch) { com.mochi.player.Motor.abrirCanal(context, ch.id) } }
         }
-        item { Text("Datos de anime: AniList (anilist.co). Películas y series: TMDB.", color = Pal.Muted, fontSize = 11.sp) }
+        item { Text("Datos de anime: AniList (anilist.co). Películas y series: TMDB.", color = Pal.Muted, fontSize = Letra.Minimo) }
     }
 }
 
@@ -405,11 +404,11 @@ fun ExploreScreen(onOpen: (Long) -> Unit, onTitulo: (String) -> Unit) {
 @Composable
 private fun PortadaCard(nombre: String, detalle: String, onClick: () -> Unit, propio: Boolean = false, portada: @Composable (Modifier) -> Unit) {
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val forma = RoundedCornerShape(18.dp)
+    val forma = Forma.Portada
     Column(Modifier.fillMaxWidth().tarjetaClic(source, forma, onClick), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         portada(Modifier.fillMaxWidth().aspectRatio(2f / 3f).anilloPortada(source, forma).clip(forma))
-        Text(nombre, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
-        if (detalle.isNotEmpty()) Text(detalle, fontSize = 11.sp, lineHeight = 14.sp, color = if (propio) Pal.Ok else Pal.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
+        Text(nombre, fontSize = Letra.Detalle, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
+        if (detalle.isNotEmpty()) Text(detalle, fontSize = Letra.Minimo, lineHeight = 14.sp, color = if (propio) Pal.Ok else Pal.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
     }
 }
 
@@ -431,21 +430,21 @@ private fun SourceCard(group: List<SourceMedia>, enCuadricula: Boolean, inCatalo
     }
     GlassCard(Modifier.fillMaxWidth(), radius = 24.dp, onClick = onClick) {
         Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            RemoteCover(root.coverUrl, tint, root.displayTitle, Modifier.width(72.dp).height(102.dp).clip(RoundedCornerShape(16.dp)))
+            RemoteCover(root.coverUrl, tint, root.displayTitle, Modifier.width(72.dp).height(102.dp).clip(Forma.Portada))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(root.displayTitle, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(root.displayTitle, fontWeight = FontWeight.Bold, fontSize = Letra.Texto, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val other = root.romaji?.takeIf { it != root.displayTitle }
-                if (other != null) Text(other, color = Pal.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (other != null) Text(other, color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val meta = listOfNotNull(
                     Franchising.kindOf(root.format).label,
                     root.startYear?.toString(),
                     root.episodes?.let { "$it ep." },
                 ).joinToString(" · ")
-                Text(meta, fontSize = 12.sp, color = Pal.Text.copy(alpha = 0.85f))
+                Text(meta, fontSize = Letra.Detalle, color = Pal.Text.copy(alpha = 0.85f))
                 if (group.size > 1) {
-                    Text("${group.size} obras de la franquicia en estos resultados", fontSize = 12.sp, color = Pal.Muted)
+                    Text("${group.size} obras de la franquicia en estos resultados", fontSize = Letra.Detalle, color = Pal.Muted)
                 }
-                if (inCatalog) Text("En tu catálogo", fontSize = 12.sp, color = Pal.Ok)
+                if (inCatalog) Text("En tu catálogo", fontSize = Letra.Detalle, color = Pal.Ok)
             }
         }
     }
@@ -460,15 +459,15 @@ private fun TituloCard(t: Titulos.Titulo, enCuadricula: Boolean, onClick: () -> 
     }
     GlassCard(Modifier.fillMaxWidth(), radius = 24.dp, onClick = onClick) {
         Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            RemoteCover(t.imagen, null, t.nombre, Modifier.width(72.dp).height(102.dp).clip(RoundedCornerShape(16.dp)))
+            RemoteCover(t.imagen, null, t.nombre, Modifier.width(72.dp).height(102.dp).clip(Forma.Portada))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(t.nombre, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(t.nombre, fontWeight = FontWeight.Bold, fontSize = Letra.Texto, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val meta = listOfNotNull(
                     if (t.serie) "Serie" else "Película", t.anio.takeIf { it > 0 }?.toString(),
                     t.nota.takeIf { it > 0 }?.let { "★ " + String.format(java.util.Locale.ROOT, "%.1f", it) },
                 ).joinToString(" · ")
-                Text(meta, fontSize = 12.sp, color = Pal.Text.copy(alpha = 0.85f))
-                if (t.resumen.isNotBlank()) Text(t.resumen, fontSize = 12.sp, lineHeight = 16.sp, color = Pal.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(meta, fontSize = Letra.Detalle, color = Pal.Text.copy(alpha = 0.85f))
+                if (t.resumen.isNotBlank()) Text(t.resumen, fontSize = Letra.Detalle, lineHeight = 16.sp, color = Pal.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -494,9 +493,9 @@ private fun LocalCard(f: Franchise, onOpen: (Long) -> Unit) {
     val summary = Progress.summary(prods)
     GlassCard(Modifier.fillMaxWidth(), radius = 24.dp, onClick = { onOpen(f.id) }) {
         Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Cover(f.coverPath, f.tint, f.title, Modifier.width(72.dp).height(102.dp).clip(RoundedCornerShape(16.dp)))
+            Cover(f.coverPath, f.tint, f.title, Modifier.width(72.dp).height(102.dp).clip(Forma.Portada))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("FRANQUICIA", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = f.titleColorOrDefault())
+                Text("FRANQUICIA", fontSize = Letra.Minimo, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = f.titleColorOrDefault())
                 TitleLogo(f, maxHeight = 40.dp, fontSize = 17)
                 val counts = Kind.entries.mapNotNull { k ->
                     val n = prods.count { it.kind == k }
@@ -504,10 +503,10 @@ private fun LocalCard(f: Franchise, onOpen: (Long) -> Unit) {
                 }
                 Text(
                     if (counts.isEmpty()) "Sin producciones todavía" else counts.joinToString(" · "),
-                    fontSize = 12.sp, color = Pal.Text.copy(alpha = 0.85f),
+                    fontSize = Letra.Detalle, color = Pal.Text.copy(alpha = 0.85f),
                 )
                 if (summary.inLibrary > 0) {
-                    Text("En tu biblioteca · ${summary.completed} de ${summary.total} completadas", fontSize = 12.sp, color = Pal.Ok)
+                    Text("En tu biblioteca · ${summary.completed} de ${summary.total} completadas", fontSize = Letra.Detalle, color = Pal.Ok)
                 }
             }
         }
@@ -520,8 +519,8 @@ internal fun CanalFila(ch: com.mochi.player.Motor.Canal, onClick: () -> Unit) {
     GlassCard(Modifier.fillMaxWidth(), onClick = onClick) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text((if (ch.favorito) "★ " else "") + ch.nombre, style = androidx.compose.material3.MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(listOf(ch.grupo, ch.lista).filter { it.isNotBlank() }.joinToString(" · "), color = Pal.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(ch.nombre, style = androidx.compose.material3.MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(listOf(ch.grupo, ch.lista).filter { it.isNotBlank() }.joinToString(" · "), color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Icon(AppIcons.Play, contentDescription = null, tint = Pal.Muted)
         }
@@ -536,7 +535,7 @@ private fun EnlaceFila(enlace: String, onClick: () -> Unit) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Abrir este enlace", style = androidx.compose.material3.MaterialTheme.typography.titleMedium, maxLines = 1)
-                Text(sitio, color = Pal.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(sitio, color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Icon(AppIcons.Play, contentDescription = null, tint = Pal.Muted)
         }

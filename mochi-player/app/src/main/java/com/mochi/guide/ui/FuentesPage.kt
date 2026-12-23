@@ -125,7 +125,7 @@ internal fun FuentesPage() {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 6.dp)) {
             Text(
                 if (revisando) "Revisando las conexiones…" else "${estados.count { it?.luz == Luz.BIEN }} de $usadas conectadas",
-                fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.weight(1f),
+                fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto, modifier = Modifier.weight(1f),
             )
             BotonTexto(onClick = { Conexiones.revisar(g) }, enabled = !revisando) { Text("Revisar de nuevo") }
         }
@@ -140,24 +140,24 @@ internal fun FuentesPage() {
 @Composable
 private fun TarjetaFuentes(titulo: String, fuentes: List<Fuente>, abierta: String?, abrir: (String?) -> Unit, controles: @Composable (String) -> Unit) {
     Column(Modifier.fillMaxWidth().glass().padding(horizontal = 10.dp, vertical = 14.dp)) {
-        Text(titulo, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.padding(start = 10.dp, bottom = 4.dp))
+        Text(titulo, fontWeight = FontWeight.Bold, fontSize = Letra.Titulo, modifier = Modifier.padding(start = 10.dp, bottom = 4.dp))
         fuentes.forEach { f ->
             val e = Conexiones.estados[f.id] ?: Estado(Luz.REVISANDO, "Revisando…")
-            val color = when (e.luz) { Luz.BIEN -> Pal.Ok; Luz.MAL -> Color(0xFFFFB4B4); else -> Pal.Muted }
+            val color = when (e.luz) { Luz.BIEN -> Pal.Ok; Luz.MAL -> Pal.Peligro; else -> Pal.Muted }
             Row(
-                Modifier.fillMaxWidth().clickFoco(RoundedCornerShape(16.dp)) { abrir(if (abierta == f.id) null else f.id) }.padding(horizontal = 10.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().clickFoco(Forma.Portada) { abrir(if (abierta == f.id) null else f.id) }.padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Box(Modifier.size(9.dp).clip(CircleShape).background(color))
                 Column(Modifier.weight(1f)) {
-                    Text(f.nombre, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 18.sp, maxLines = 1)
-                    Text(f.uso, color = Pal.Muted, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(f.nombre, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto, lineHeight = 18.sp, maxLines = 1)
+                    Text(f.uso, color = Pal.Muted, fontSize = Letra.Detalle, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text(e.texto, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(e.texto, color = color, fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
             Expand(abierta == f.id) {
                 Column(Modifier.fillMaxWidth().padding(start = 31.dp, end = 10.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(f.nota, color = Pal.Muted, fontSize = 13.sp, lineHeight = 18.sp)
+                    Text(f.nota, color = Pal.Muted, fontSize = Letra.Detalle, lineHeight = 18.sp)
                     controles(f.id)
                 }
             }
@@ -218,7 +218,7 @@ private fun PaginasWeb(context: Context) {
     val valores = listOf("auto", "si", "no")
     var v by remember { mutableStateOf(Motor.videosDePaginas(context)) }
     SettingBlock {
-        Text("Videos de páginas web", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        Text("Videos de páginas web", fontWeight = FontWeight.Bold, fontSize = Letra.Titulo)
         PillChoice(listOf("Automático", "Reproductor", "Navegador"), valores.indexOf(v).coerceAtLeast(0)) { v = Motor.ponerVideosDePaginas(context, valores[it]) }
         Text(
             when (v) {
@@ -226,7 +226,7 @@ private fun PaginasWeb(context: Context) {
                 "no" -> "Siempre en el navegador de Mochi."
                 else -> "En el reproductor de Mochi Play; con datos medidos, en el navegador."
             },
-            color = Pal.Muted, fontSize = 12.sp, lineHeight = 17.sp,
+            color = Pal.Muted, fontSize = Letra.Detalle, lineHeight = 17.sp,
         )
     }
 }

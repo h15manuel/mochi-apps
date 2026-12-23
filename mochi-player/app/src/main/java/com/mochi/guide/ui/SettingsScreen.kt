@@ -128,10 +128,10 @@ private fun Portada(version: String, onBack: () -> Unit, onOpen: (String) -> Uni
     LazyColumn(
         // En la tele, centrado y con ancho de lectura (no estirado a 1920 px).
         modifier = Modifier.fillMaxSize().statusBarsPadding().wrapContentWidth().widthIn(max = 900.dp).fillMaxWidth(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = if (anchoTele()) 28.dp else 8.dp, bottom = 48.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = if (anchoTele()) 28.dp else 8.dp, bottom = 48.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { RoundIconButton(AppIcons.Back, "Volver", onBack, background = Color(0x24FFFFFF)) }
+        item { RoundIconButton(AppIcons.Back, "Volver", onBack, background = Pal.Alta) }
         item { BigTitle("Ajustes") }
         item { SearchPill(query) { query = it } }
         // Tele: los grupos en tres columnas (en el teléfono, uno debajo del otro).
@@ -141,7 +141,7 @@ private fun Portada(version: String, onBack: () -> Unit, onOpen: (String) -> Uni
             GroupCard(g) { onOpen(g.id) }
         }
         if (shown.isEmpty()) item {
-            Text("No encontré ningún ajuste con «$query» 🥺", color = Pal.Muted, fontSize = 14.sp, modifier = Modifier.padding(6.dp))
+            Text("No encontré ningún ajuste con «$query»", color = Pal.Muted, fontSize = Letra.Texto, modifier = Modifier.padding(6.dp))
         }
         if (q.isEmpty()) {
             item { Hairline() }
@@ -158,10 +158,10 @@ private fun Pagina(g: Grupo, onBack: () -> Unit) {
     LazyColumn(
         // En la tele, centrado y con ancho de lectura (no estirado a 1920 px).
         modifier = Modifier.fillMaxSize().statusBarsPadding().wrapContentWidth().widthIn(max = 900.dp).fillMaxWidth(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = if (anchoTele()) 28.dp else 8.dp, bottom = 48.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = if (anchoTele()) 28.dp else 8.dp, bottom = 48.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { RoundIconButton(AppIcons.Back, "Volver", onBack, background = Color(0x24FFFFFF)) }
+        item { RoundIconButton(AppIcons.Back, "Volver", onBack, background = Pal.Alta) }
         item { BigTitle(g.titulo) }
         when (g.id) {
             "personalizacion" -> item { PersonalizacionPage() }
@@ -173,8 +173,8 @@ private fun Pagina(g: Grupo, onBack: () -> Unit) {
             "fuentes" -> {
                 item {
                     Text(
-                        if (anchoTele()) "Tus datos quedan en este aparato y tus claves van cifradas 🔒" else "Tus datos quedan en este teléfono y tus claves van cifradas 🔒",
-                        color = Pal.Muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(horizontal = 6.dp),
+                        if (anchoTele()) "Tus datos quedan en este aparato y tus claves van cifradas" else "Tus datos quedan en este teléfono y tus claves van cifradas",
+                        color = Pal.Muted, fontSize = Letra.Detalle, lineHeight = 18.sp, modifier = Modifier.padding(horizontal = 6.dp),
                     )
                 }
                 item { FuentesPage() }
@@ -218,7 +218,7 @@ private fun BigTitle(text: String) {
 }
 
 @Composable
-private fun SearchPill(value: String, onChange: (String) -> Unit) = CampoTele(RoundedCornerShape(32.dp)) { campoMod ->
+private fun SearchPill(value: String, onChange: (String) -> Unit) = CampoTele(Forma.Tarjeta) { campoMod ->
     // Tele: aro de foco; con las flechas se pasa de largo, OK abre el teclado y «Buscar» lo cierra.
     val teclado = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     androidx.compose.foundation.text.BasicTextField(
@@ -226,18 +226,18 @@ private fun SearchPill(value: String, onChange: (String) -> Unit) = CampoTele(Ro
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
         keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { teclado?.hide() }),
         modifier = campoMod,
-        textStyle = androidx.compose.ui.text.TextStyle(color = Pal.Text, fontSize = 17.sp),
+        textStyle = letra(color = Pal.Text, fontSize = Letra.Titulo),
         cursorBrush = androidx.compose.ui.graphics.SolidColor(Pal.Text),
         decorationBox = { inner ->
             Row(
-                Modifier.fillMaxWidth().glass(RoundedCornerShape(32.dp)).padding(horizontal = 22.dp, vertical = 18.dp),
+                Modifier.fillMaxWidth().glass(Forma.Tarjeta).padding(horizontal = 22.dp, vertical = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.weight(1f)) {
-                    if (value.isEmpty()) Text("Buscar ajustes", color = Pal.Muted, fontSize = 17.sp)
+                    if (value.isEmpty()) Text("Buscar ajustes", color = Pal.Muted, fontSize = Letra.Titulo)
                     inner()
                 }
-                if (value.isNotEmpty()) Text("✕", color = Pal.Muted, fontSize = 16.sp, modifier = Modifier.clickFoco(CircleShape) { onChange("") }.padding(start = 12.dp))
+                if (value.isNotEmpty()) Icon(AppIcons.Cerrar, contentDescription = "Borrar lo escrito", tint = Pal.Muted, modifier = Modifier.clickFoco(CircleShape) { onChange("") }.padding(12.dp).size(18.dp))
             }
         },
     )
@@ -254,15 +254,15 @@ private fun GroupCard(g: Grupo, onClick: () -> Unit) {
         Box(
             // Ícono en vidrio con un brillo rosado suave (no el lila relleno).
             Modifier.size(56.dp).clip(g.forma)
-                .background(Brush.linearGradient(listOf(Color(0x47FFD9EA), Color(0x1FFFFFFF))))
-                .border(1.dp, Color(0x52FFFFFF), g.forma),
+                .background(Brush.linearGradient(listOf(Color(0x47FFD9EA), Pal.CardStrong)))
+                .border(1.dp, Pal.Linea, g.forma),
             contentAlignment = Alignment.Center,
         ) {
             androidx.compose.material3.Icon(g.icono, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(g.titulo, fontWeight = FontWeight.SemiBold, fontSize = 19.sp)
-            Text(g.resumen, color = Pal.Muted, fontSize = 13.sp, lineHeight = 17.sp)
+            Text(g.titulo, fontWeight = FontWeight.SemiBold, fontSize = Letra.Titulo)
+            Text(g.resumen, color = Pal.Muted, fontSize = Letra.Detalle, lineHeight = 17.sp)
         }
         androidx.compose.material3.Icon(AppIcons.Chevron, contentDescription = null, tint = Pal.Muted, modifier = Modifier.size(20.dp).rotate(-90f))
     }
@@ -275,9 +275,9 @@ private fun VersionCard(version: String) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text("Versión y acerca de la app", color = Pal.Muted, fontSize = 14.sp)
+            Text("Versión y acerca de la app", color = Pal.Muted, fontSize = Letra.Texto)
             Text(version, fontSize = 44.sp, lineHeight = 50.sp, fontWeight = FontWeight.Bold)
-            Text("Mochi Play ✦ tu anime, tus canales y tus videos", color = Pal.Muted, fontSize = 12.sp)
+            Text("Mochi Play · tu anime, tus canales y tus videos", color = Pal.Muted, fontSize = Letra.Detalle)
         }
     }
 }
@@ -297,21 +297,21 @@ internal fun Expand(visible: Boolean, content: @Composable () -> Unit) {
 
 @Composable
 internal fun Divider() {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x12FFFFFF)))
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Pal.CardStrong))
 }
 
 @Composable
 internal fun ToggleRow(title: String, body: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickFoco(RoundedCornerShape(12.dp)) { onChange(!checked) }) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickFoco(Forma.Chica) { onChange(!checked) }) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-            if (body != null) Text(body, color = Pal.Muted, fontSize = 12.sp, lineHeight = 17.sp)
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto)
+            if (body != null) Text(body, color = Pal.Muted, fontSize = Letra.Detalle, lineHeight = 17.sp)
         }
         Switch(
             checked = checked, onCheckedChange = onChange,
             colors = SwitchDefaults.colors(
                 checkedTrackColor = Pal.Vidrio, checkedThumbColor = Pal.Bg,
-                uncheckedTrackColor = Color(0x33FFFFFF), uncheckedBorderColor = Color.Transparent, uncheckedThumbColor = Pal.Muted,
+                uncheckedTrackColor = Pal.Alta, uncheckedBorderColor = Color.Transparent, uncheckedThumbColor = Pal.Muted,
             ),
         )
     }
@@ -324,18 +324,18 @@ private fun LabeledSlider(
 ) {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.weight(1f))
-            Text(value, color = Pal.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto, modifier = Modifier.weight(1f))
+            Text(value, color = Pal.Text, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto)
         }
         Slider(
             value = v, onValueChange = onChange, valueRange = range,
             modifier = Modifier.deslizadorConControl(v, range, onChange),
-            colors = SliderDefaults.colors(thumbColor = Pal.Vidrio, activeTrackColor = Pal.Vidrio, inactiveTrackColor = Color(0x33FFFFFF)),
+            colors = SliderDefaults.colors(thumbColor = Pal.Vidrio, activeTrackColor = Pal.Vidrio, inactiveTrackColor = Pal.Alta),
         )
         if (startLabel != null && endLabel != null) {
             Row {
-                Text(startLabel, color = Pal.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                Text(endLabel, color = Pal.Muted, fontSize = 12.sp)
+                Text(startLabel, color = Pal.Muted, fontSize = Letra.Detalle, modifier = Modifier.weight(1f))
+                Text(endLabel, color = Pal.Muted, fontSize = Letra.Detalle)
             }
         }
     }
@@ -344,16 +344,16 @@ private fun LabeledSlider(
 @Composable
 private fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(Color(0x22000000)).padding(4.dp),
+        Modifier.fillMaxWidth().clip(Forma.Completa).background(Color(0x22000000)).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         options.forEachIndexed { i, label ->
             val bg by animateColorAsState(if (i == selected) elegidoFondo() else Color.Transparent, label = "seg")
             val fg by animateColorAsState(if (i == selected) elegidoTexto() else Pal.Text, label = "segText")
             Box(
-                Modifier.weight(1f).clip(RoundedCornerShape(50)).background(bg).clickFoco(RoundedCornerShape(50)) { onSelect(i) }.padding(vertical = 10.dp),
+                Modifier.weight(1f).clip(Forma.Completa).background(bg).clickFoco(Forma.Completa) { onSelect(i) }.padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(label, color = fg, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) }
+            ) { Text(label, color = fg, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto) }
         }
     }
 }
@@ -387,7 +387,7 @@ private fun BackupBlock() {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri)!!.use { out -> block(out) }
                 }
-                toast(context, "¡Respaldo guardado! 💾")
+                toast(context, "¡Respaldo guardado!")
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 toast(context, "No se pudo guardar: ${e.message ?: "error"}")
@@ -417,14 +417,14 @@ private fun BackupBlock() {
                 report = com.mochi.guide.data.Importar.mensajeInicio(com.mochi.guide.data.Importar.empezar(context, bytes))
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                report = "No pude leer ese archivo 😵 Tiene que ser un respaldo de Mochi Play o Mochi Guide (ZIP o JSON) o una planilla CSV."
+                report = "No pude leer ese archivo Tiene que ser un respaldo de Mochi Play o Mochi Guide (ZIP o JSON) o una planilla CSV."
             } finally { busy = null }
         }
     }
 
     SettingBlock {
         Text("Tu biblioteca en un archivo: seguimiento, notas, favoritos e historial. Nunca incluye tus claves.",
-            color = Pal.Muted, fontSize = 12.sp, lineHeight = 16.sp)
+            color = Pal.Muted, fontSize = Letra.Detalle, lineHeight = 16.sp)
         ToggleRow("Incluir portadas en el ZIP", "Más pesado, pero queda todo igual al restaurar.", covers) { covers = it }
         PrimaryButton("Exportar ZIP completo", null, onClick = { abrirSelector(context) { zipOut.launch("mochi-guide-$today.zip") } }, modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -432,19 +432,19 @@ private fun BackupBlock() {
             GhostButton("CSV (planilla)", null, onClick = { abrirSelector(context) { csvOut.launch("mochi-guide-$today.csv") } }, modifier = Modifier.weight(1f))
         }
         Divider()
-        GhostButton("📥 Importar (ZIP, JSON o CSV)", null, onClick = { abrirSelector(context) { importIn.launch(arrayOf("*/*")) } }, modifier = Modifier.fillMaxWidth())
+        GhostButton("Importar (ZIP, JSON o CSV)", AppIcons.Bajar, onClick = { abrirSelector(context) { importIn.launch(arrayOf("*/*")) } }, modifier = Modifier.fillMaxWidth())
         Text("Importar combina con lo que ya tienes: agrega lo que falta y, si algo tiene otro progreso aquí, te avisa y deja el tuyo.",
-            color = Pal.Muted, fontSize = 11.sp, lineHeight = 15.sp)
+            color = Pal.Muted, fontSize = Letra.Minimo, lineHeight = 15.sp)
         busy?.let { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Text(it, fontSize = 12.sp, color = Pal.Muted)
+            androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Text(it, fontSize = Letra.Detalle, color = Pal.Muted)
         } }
         AvanceImportacion()
     }
     report?.let { r ->
-        androidx.compose.material3.AlertDialog(
+        Hoja(
             onDismissRequest = { report = null },
-            title = { Text(if (r.startsWith("Empecé")) "Importando en segundo plano 🌸" else "Importación 📥", fontWeight = FontWeight.Bold) },
-            text = { Text(r, fontSize = 14.sp, lineHeight = 20.sp) },
+            title = { Text(if (r.startsWith("Empecé")) "Importando en segundo plano" else "Importación", fontWeight = FontWeight.Bold) },
+            text = { Text(r, fontSize = Letra.Texto, lineHeight = 20.sp) },
             confirmButton = { BotonTexto(onClick = { report = null }) { Text("¡Genial!") } },
         )
     }

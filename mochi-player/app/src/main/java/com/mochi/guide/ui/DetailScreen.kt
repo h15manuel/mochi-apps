@@ -262,18 +262,18 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
                             // En dos renglones: con letra grande el título no queda apretado contra el contador.
                             summary.current?.let { cur ->
                                 // Etiqueta chica arriba y el título solo: así no queda «Season / 3» partido.
-                                Text("VIENDO", color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                                Text(cur.title, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text("VIENDO", color = accent, fontSize = Letra.Minimo, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                Text(cur.title, fontWeight = FontWeight.Bold, fontSize = Letra.Texto, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             } ?: Text(
                                 if (summary.inLibrary > 0) "En tu biblioteca" else "Fuera de tu biblioteca",
-                                fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold, fontSize = Letra.Detalle,
                             )
                             Text(
                                 if (summary.total == 0) "Sin producciones" else "${summary.completed} de ${summary.total} completadas",
-                                color = Pal.Muted, fontSize = 12.sp,
+                                color = Pal.Muted, fontSize = Letra.Detalle,
                             )
                             ProgressLine(if (summary.total == 0) 0f else summary.completed.toFloat() / summary.total, color = accent)
-                            g.sync.progress?.let { Text(it, color = Pal.Muted, fontSize = 12.sp) }
+                            g.sync.progress?.let { Text(it, color = Pal.Muted, fontSize = Letra.Detalle) }
                         }
                     }
                     // En la tele los botones no se estiran a todo el ancho.
@@ -308,7 +308,7 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
                             if (tm && g.prefs.showTmPlayer) GhostButton("TMPlayer", AppIcons.Play, onClick = {
                                 copyText(context, f.title)
                                 if (!com.mochi.guide.integration.TmPlayer.openSearch(context)) toast(context, "No pude abrir TMPlayer")
-                                else toast(context, "Copié «${f.title}»: mantén apretado el buscador y toca Pegar 🔎")
+                                else toast(context, "Copié «${f.title}»: mantén apretado el buscador y toca Pegar")
                             })
                         } else if (tm && !g.prefs.showTmPlayer) {
                             if (!anchoBotones) Box(Modifier.weight(1f))
@@ -316,7 +316,7 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
                             PrimaryButton("TMPlayer", AppIcons.Play, onClick = {
                                 copyText(context, f.title)
                                 if (com.mochi.guide.integration.TmPlayer.openSearch(context)) {
-                                    toast(context, "Copié «${f.title}»: mantén apretado el buscador y toca Pegar 🔎")
+                                    toast(context, "Copié «${f.title}»: mantén apretado el buscador y toca Pegar")
                                 } else toast(context, "No pude abrir TMPlayer")
                             }, modifier = principal)
                         } else {
@@ -360,7 +360,7 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
                     if (!wideCols) resumen()
                     WatchSection(franchiseId, f.title, accent, conBotones = !wideCols)
                     if (f.synopsis.isNotBlank() && !wideCols) ExpandableText(f.synopsis, collapsedLines = 5)
-                    f.syncedAt?.let { at -> Text("Datos: AniList · actualizado ${ago(at)}", color = Pal.Muted, fontSize = 11.sp) }
+                    f.syncedAt?.let { at -> Text("Datos: AniList · actualizado ${ago(at)}", color = Pal.Muted, fontSize = Letra.Minimo) }
                 }
             }
             if (kinds.size > 1) {
@@ -369,7 +369,7 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
                     val focosTab = remember(kinds) { kinds.associateWith { androidx.compose.ui.focus.FocusRequester() } }
                     PillRow(padding = PaddingValues(horizontal = margenFicha()), modifier = Modifier.appear(2).volverAlElegido(focosTab.getValue(tab))) {
                         kinds.forEach { k ->
-                            Pill(k.tab, k == tab, onClick = { tabChoice = k }, count = prods.count { it.kind == k }, accent = accent, alEnfocar = true, modifier = Modifier.focusRequester(focosTab.getValue(k)))
+                            Pill(k.tab, k == tab, onClick = { tabChoice = k }, count = prods.count { it.kind == k }, alEnfocar = true, modifier = Modifier.focusRequester(focosTab.getValue(k)))
                         }
                     }
                 }
@@ -402,7 +402,7 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
                             cabecera = cabeceras.getOrPut(p.id) { androidx.compose.ui.focus.FocusRequester() },
                             onEdit = { editingId = p.id },
                             modifier = Modifier
-                                .padding(horizontal = if (wideCols) 0.dp else 16.dp)
+                                .padding(horizontal = if (wideCols) 0.dp else 20.dp)
                                 .appear(3 + shown.indexOf(p)),
                         )
                     }
@@ -419,7 +419,7 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
             exit = slideOutVertically(motion.intOffset()) { -it } + fadeOut(),
         ) {
             // Sin franja negra: un velo del color del anime que se desvanece hacia abajo.
-            val veil = androidx.compose.ui.graphics.lerp(Pal.Bg, f.tint?.let { Color(it) } ?: Pal.Sakura, 0.22f)
+            val veil = androidx.compose.ui.graphics.lerp(Pal.Bg, Color(tonoLimpio(f.tint ?: 0xFFF7CFE0.toInt())), 0.55f)
             Box(
                 Modifier.fillMaxWidth().background(
                     Brush.verticalGradient(0f to veil, 0.72f to veil, 0.86f to veil.copy(alpha = 0.6f), 1f to Color.Transparent)
@@ -430,7 +430,7 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    RoundIconButton(AppIcons.Back, "Volver", onBack, background = Color(0x1FFFFFFF))
+                    RoundIconButton(AppIcons.Back, "Volver", onBack, background = Pal.CardStrong)
                     Box(Modifier.weight(1f)) { TitleLogo(f, maxHeight = 44.dp, fontSize = 18, maxLines = 1) }
                 }
             }
@@ -553,7 +553,7 @@ private fun Backdrop(f: Franchise, progress: () -> Float) {
                 drawContent()
                 // Se desvanece hacia abajo: deja ver el fondo con el color del anime, sin corte negro.
                 drawRect(
-                    Brush.verticalGradient(0f to Color.Black, 0.45f to Color.Black, 0.8f to Color.Black.copy(alpha = 0.35f), 1f to Color.Transparent),
+                    Brush.verticalGradient(0f to Color.Black, 0.35f to Color.Black, 0.58f to Color.Black.copy(alpha = 0.62f), 0.8f to Color.Black.copy(alpha = 0.18f), 1f to Color.Transparent),
                     blendMode = BlendMode.DstIn,
                 )
             },
@@ -601,7 +601,7 @@ private fun Backdrop(f: Franchise, progress: () -> Float) {
             .fillMaxWidth()
             .height(150.dp)
             .graphicsLayer { alpha = 1f - progress() }
-            .background(Brush.verticalGradient(listOf(Color(0x660D0E13), Color.Transparent)))
+            .background(Brush.verticalGradient(listOf(Pal.SobreImagen, Color.Transparent)))
     )
 }
 
@@ -630,19 +630,11 @@ private fun Hero(
             if (onRefresh != null) RoundIconButton(AppIcons.Refresh, "Actualizar desde AniList", onRefresh)
             Box {
                 RoundIconButton(AppIcons.Image, "Imágenes", onClick = { menu = true })
-                MenuVidrio(expanded = menu, onDismissRequest = { menu = false }) {
-                    MenuItemFoco(
-                        text = { Text(if (f.coverPath == null) "Poner portada" else "Cambiar portada") },
-                        onClick = { menu = false; onCover() },
-                    )
-                    MenuItemFoco(
-                        text = { Text(if (f.logoPath == null) "Poner logo del título" else "Cambiar logo del título") },
-                        onClick = { menu = false; onLogo() },
-                    )
-                    if (f.logoPath != null) {
-                        MenuItemFoco(text = { Text("Quitar logo (usar texto)") }, onClick = { menu = false; onRemoveLogo() })
-                    }
-                }
+                if (menu) HojaMenu("Imágenes", buildList {
+                    add(Accion(if (f.coverPath == null) "Poner portada" else "Cambiar portada", AppIcons.Image) { menu = false; onCover() })
+                    add(Accion(if (f.logoPath == null) "Poner logo del título" else "Cambiar logo del título", AppIcons.Letras) { menu = false; onLogo() })
+                    if (f.logoPath != null) add(Accion("Quitar logo (usar texto)", AppIcons.Cerrar) { menu = false; onRemoveLogo() })
+                }) { menu = false }
             }
             RoundIconButton(AppIcons.Edit, "Editar ficha", onEdit)
         }
@@ -656,15 +648,15 @@ private fun Hero(
                     .fillMaxHeight()
                     .aspectRatio(2f / 3f)
                     .graphicsLayer { alpha = 1f - (progress() * 4f).coerceIn(0f, 1f) }
-                    .clip(RoundedCornerShape(18.dp))
-                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(18.dp)),
+                    .clip(Forma.Portada)
+                    .border(1.dp, Pal.Linea, Forma.Portada),
                 initialsSize = 48,
             )
         }
         val teleHero = anchoTele()
         Column(
             // Tele: arranca debajo de la fila de la flecha de volver (con el logo, «FRANQUICIA ✦» quedaba encima de la flecha).
-            Modifier.align(Alignment.BottomStart).padding(start = margenFicha(), top = if (teleHero) 72.dp else 16.dp, bottom = 16.dp, end = if (teleHero) 350.dp else 16.dp).appear(0).graphicsLayer {
+            Modifier.align(Alignment.BottomStart).padding(start = margenFicha(), top = if (teleHero) 72.dp else 16.dp, bottom = 16.dp, end = if (teleHero) 350.dp else 20.dp).appear(0).graphicsLayer {
                 // El título sube un poco más lento y se desvanece antes que la lista. En la tele la cabecera lleva los
                 // botones: si bajara más lento quedarían encima de «Datos: AniList» y de las pestañas.
                 val p = progress()
@@ -673,16 +665,17 @@ private fun Hero(
             },
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            val legible = rememberLegible(f.coverPath)
-            Text("FRANQUICIA ✦", style = TextStyle(color = legible.text, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, shadow = legible.shadow))
+            // Aquí la portada ya se fundió con el fondo oscuro: el texto va siempre claro.
+            val legible = sobreOscuro()
+            Text("Franquicia", style = letra(color = legible.muted, fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold, shadow = legible.shadow))
             TitleLogo(f, maxHeight = if (teleHero) 84.dp else 110.dp, fontSize = 32)
             if (f.altTitles.isNotBlank()) {
-                Text(f.altTitles, style = TextStyle(color = legible.text, fontSize = 13.sp, shadow = legible.shadow), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(f.altTitles, style = letra(color = legible.text, fontSize = Letra.Detalle, shadow = legible.shadow), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (f.genres.isNotBlank()) {
-                Text(f.genres, style = TextStyle(color = legible.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, shadow = legible.shadow), maxLines = 1)
+                Text(f.genres, style = letra(color = legible.muted, fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold, shadow = legible.shadow), maxLines = 1)
             }
-            if (f.coverPath == null) Text((if (anchoTele()) "Elige" else "Toca") + " el ícono de imagen para ponerle portada o logo", color = Pal.Muted, fontSize = 12.sp)
+            if (f.coverPath == null) Text((if (anchoTele()) "Elige" else "Toca") + " el ícono de imagen para ponerle portada o logo", color = Pal.Muted, fontSize = Letra.Detalle)
             if (extra != null) {
                 // Tele: la cabecera aprovecha la pantalla: sinopsis, lo que estás viendo y los botones, al lado de la portada.
                 if (f.synopsis.isNotBlank()) {
@@ -712,7 +705,7 @@ private fun filasDe(shown: List<Production>, expandedId: Long?, dos: Boolean): L
 
 /** Margen a los costados de la ficha: en la tele, el mismo de la barra de arriba (las teles recortan el borde). */
 @Composable
-fun margenFicha(): androidx.compose.ui.unit.Dp = if (anchoTele()) 40.dp else 16.dp
+fun margenFicha(): androidx.compose.ui.unit.Dp = if (anchoTele()) 40.dp else 20.dp
 
 /** Texto que se abre y cierra al tocarlo. */
 @Composable
@@ -728,16 +721,16 @@ fun ExpandableText(text: String, collapsedLines: Int, modifier: Modifier = Modif
         }
         // Tele: abrirla adentro de la cabecera la empujaría fuera de la pantalla; OK la muestra entera en una ventana.
         if (open) {
-            androidx.compose.material3.AlertDialog(
+            Hoja(
                 onDismissRequest = { open = false },
-                title = { Text("Sinopsis 📖", fontWeight = FontWeight.Bold) },
+                title = { Text("Sinopsis", fontWeight = FontWeight.Bold) },
                 text = {
                     Text(
-                        text, fontSize = 16.sp, lineHeight = 24.sp,
+                        text, fontSize = Letra.Texto, lineHeight = 24.sp,
                         modifier = Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState()),
                     )
                 },
-                confirmButton = { GhostButton("Listo ✨", null, onClick = { open = false }) },
+                confirmButton = { BotonTexto(onClick = { open = false }) { Text("Listo") } },
             )
         }
         Text(
@@ -745,7 +738,7 @@ fun ExpandableText(text: String, collapsedLines: Int, modifier: Modifier = Modif
             color = Pal.Text.copy(alpha = 0.85f), fontSize = fontSize.sp, lineHeight = (fontSize * 1.45f).sp,
             maxLines = collapsedLines, overflow = TextOverflow.Ellipsis,
             // Un poco de aire entre el texto y el aro de foco.
-            modifier = modifier.offset(x = (-6).dp).focusRequester(foco).clickFoco(RoundedCornerShape(10.dp)) { open = true }.padding(horizontal = 6.dp, vertical = 4.dp),
+            modifier = modifier.offset(x = (-6).dp).focusRequester(foco).clickFoco(Forma.Chica) { open = true }.padding(horizontal = 6.dp, vertical = 4.dp),
         )
         return
     }
@@ -754,7 +747,7 @@ fun ExpandableText(text: String, collapsedLines: Int, modifier: Modifier = Modif
         color = Pal.Text.copy(alpha = 0.85f), fontSize = fontSize.sp, lineHeight = (fontSize * 1.45f).sp,
         maxLines = if (open) Int.MAX_VALUE else collapsedLines,
         overflow = TextOverflow.Ellipsis,
-        modifier = modifier.clickFoco(RoundedCornerShape(8.dp)) { open = !open }.animateContentSize(LocalMotion.current.bouncy()),
+        modifier = modifier.clickFoco(Forma.Chica) { open = !open }.animateContentSize(LocalMotion.current.bouncy()),
     )
 }
 
@@ -798,20 +791,20 @@ private fun ProductionCard(
             (if (tele) Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp)
                 .let { m -> cabecera?.let { m.focusRequester(it) } ?: m }
                 .focusProperties { down = if (masOk) masFoco else estadoFoco }
-                .clickFoco(RoundedCornerShape(18.dp), onClick = onToggle).padding(6.dp)
+                .clickFoco(Forma.Portada, onClick = onToggle).padding(6.dp)
             else Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Cover(
                 p.coverPath ?: f.coverPath, p.tint ?: f.tint, p.title,
-                Modifier.width(58.dp).height(82.dp).clip(RoundedCornerShape(12.dp)), initialsSize = 16,
+                Modifier.width(58.dp).height(82.dp).clip(Forma.Chica), initialsSize = 16,
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(p.title, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(p.title, fontWeight = FontWeight.Bold, fontSize = Letra.Texto, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
                     (if (p.parts.size > 1) listOfNotNull("${p.parts.size} partes", total?.let { "$it episodios" })
                     else listOfNotNull(p.season, total?.let { "$it episodios" })).joinToString(" · ").ifEmpty { p.kind.label },
-                    color = Pal.Muted, fontSize = 12.sp,
+                    color = Pal.Muted, fontSize = Letra.Detalle,
                 )
                 val relation = when {
                     related != null && p.relation != Relation.ORIGINAL -> "${p.relation.label} de ${related.title}"
@@ -819,21 +812,21 @@ private fun ProductionCard(
                     p.relation != Relation.ORIGINAL -> p.relation.label
                     else -> null
                 }
-                if (relation != null) Text(relation, color = Pal.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (relation != null) Text(relation, color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (p.scores.isNotEmpty()) {
                     // Una puntuación por fuente, cada una en su escala (nunca se mezclan).
                     Text(
                         "★ " + p.scores.sortedBy { it.source }.joinToString(" · ") { sc ->
                             "${sc.source} ${sc.label()}" + (sc.rank?.let { " (#$it)" } ?: "")
                         },
-                        color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = accent, fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
                 val next = p.nextAiringAt
                 if (next != null && p.nextEpisode != null) {
-                    Text("Ep. ${p.nextEpisode}: ${chileTime(next)}", color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Ep. ${p.nextEpisode}: ${chileTime(next)}", color = accent, fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold)
                 } else if (p.airingStatus == "NOT_YET_RELEASED") {
-                    Text("Todavía no sale… ¡paciencia! 🍵", color = Pal.Muted, fontSize = 12.sp)
+                    Text("Todavía no sale… ¡paciencia!", color = Pal.Muted, fontSize = Letra.Detalle)
                 }
             }
         }
@@ -842,31 +835,22 @@ private fun ProductionCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box {
-                FocoSurface(onClick = { menu = true }, color = Color.Transparent, shape = RoundedCornerShape(12.dp), modifier = Modifier.focusRequester(estadoFoco)) {
+                FocoSurface(onClick = { menu = true }, color = Color.Transparent, shape = Forma.Chica, modifier = Modifier.focusRequester(estadoFoco)) {
                     Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         StatusBadge(t?.status)
                         Icon(AppIcons.Chevron, contentDescription = "Cambiar estado", tint = Pal.Muted, modifier = Modifier.size(18.dp))
                     }
                 }
-                val primeraOpcion = remember { androidx.compose.ui.focus.FocusRequester() }
-                LaunchedEffect(menu) { if (menu && tele) { kotlinx.coroutines.delay(200); runCatching { primeraOpcion.requestFocus() } } }
-                MenuVidrio(expanded = menu, onDismissRequest = { menu = false }) {
-                    Status.entries.forEachIndexed { i, s ->
-                        MenuItemFoco(modifier = if (i == 0) Modifier.focusRequester(primeraOpcion) else Modifier, text = {
-                            // El estado actual con ✓ en sakura.
-                            if (s == t?.status) Text("✓ ${s.label}", color = Pal.Sakura, fontWeight = FontWeight.Bold) else Text(s.label)
-                        }, onClick = {
-                            menu = false
-                            scope.launch { biblioteca.cambiarEstado(p.id, s) }
-                        })
-                    }
+                var quitar by remember { mutableStateOf(false) }
+                if (menu) HojaMenu(p.title, buildList {
+                    Status.entries.forEach { s -> add(Accion(s.label, elegida = s == t?.status) { menu = false; scope.launch { biblioteca.cambiarEstado(p.id, s) } }) }
                     if (t != null) {
-                        MenuItemFoco(text = { Text("💭 Tu opinión (nota, favorito, notas)") }, onClick = { menu = false; opinion = true })
-                        MenuItemFoco(
-                            text = { Text("Quitar de la biblioteca", color = Color(0xFFFFB4B4)) },
-                            onClick = { menu = false; scope.launch { biblioteca.quitar(p.id) } },
-                        )
+                        add(Accion("Tu opinión (nota, favorito, notas)", AppIcons.Nota) { menu = false; opinion = true })
+                        add(Accion("Quitar de la biblioteca", AppIcons.Borrar, peligro = true) { menu = false; quitar = true })
                     }
+                }) { menu = false }
+                if (quitar) HojaConfirmar("¿Quitar «${p.title}» de tu biblioteca?", "Se borran su avance, tu nota y tus apuntes.", "Sí, quitarla", { quitar = false }) {
+                    quitar = false; scope.launch { biblioteca.quitar(p.id) }
                 }
             }
             Box(Modifier.weight(1f))
@@ -877,8 +861,8 @@ private fun ProductionCard(
                     scope.launch { biblioteca.paso(p.id, -1) }
                 }
                 Text(
-                    if (p.airingStatus == "NOT_YET_RELEASED" && t.episode == 0) "Pronto 🌸" else Progress.episodeLabel(t, total),
-                    fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 10.dp),
+                    if (p.airingStatus == "NOT_YET_RELEASED" && t.episode == 0) "Pronto" else Progress.episodeLabel(t, total),
+                    fontWeight = FontWeight.Bold, fontSize = Letra.Detalle, modifier = Modifier.padding(horizontal = 10.dp),
                 )
                 // No se puede marcar un episodio que todavía no se estrena (el próximo según la fuente).
                 val aired = p.nextEpisode?.takeIf { p.nextAiringAt != null }?.minus(1)
@@ -894,11 +878,11 @@ private fun ProductionCard(
             Text(
                 listOfNotNull(
                     t.score?.let { "★ $it/10" },
-                    "⭐ Favorito".takeIf { t.favorite },
-                    t.notes.takeIf { it.isNotBlank() }?.let { "📝 $it" },
+                    "Favorito".takeIf { t.favorite },
+                    t.notes.takeIf { it.isNotBlank() },
                 ).joinToString(" · "),
-                color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp).clickFoco(RoundedCornerShape(8.dp)) { opinion = true },
+                color = accent, fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp).clickFoco(Forma.Chica) { opinion = true },
             )
         }
         AnimatedVisibility(
@@ -974,10 +958,10 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
             p.parts.forEachIndexed { i, part ->
                 val last = part.episodes?.let { first + it - 1 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Parte ${i + 1}", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = accent)
+                    Text("Parte ${i + 1}", fontWeight = FontWeight.Bold, fontSize = Letra.Detalle, color = accent)
                     Text(
                         listOfNotNull(part.season, last?.let { "ep. $first–$it" }).joinToString(" · "),
-                        color = Pal.Muted, fontSize = 13.sp,
+                        color = Pal.Muted, fontSize = Letra.Detalle,
                     )
                 }
                 first = (last ?: first) + 1
@@ -987,16 +971,16 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
             p.studios.takeIf { it.isNotBlank() }?.let { "Estudio: $it" },
             p.ageRating?.let { "Clasificación: $it" },
         )
-        if (facts.isNotEmpty()) Text(facts.joinToString(" · "), color = Pal.Muted, fontSize = 12.sp)
+        if (facts.isNotEmpty()) Text(facts.joinToString(" · "), color = Pal.Muted, fontSize = Letra.Detalle)
         if (traduciendo && g.sync.pareceIngles(p.synopsis)) {
-            Text("Pasando la sinopsis al español… 🌸", color = Pal.Muted, fontSize = 13.sp)
+            Text("Pasando la sinopsis al español…", color = Pal.Muted, fontSize = Letra.Detalle)
         } else if (p.synopsis.isNotBlank()) ExpandableText(p.synopsis, collapsedLines = 4, fontSize = 13)
         if (unreleased) PremiereCard(p, accent)
         // Una película es un solo video: su botón va aquí (sin lista de capítulos).
         if (p.kind == Kind.MOVIE && !unreleased) ver.sitios[1]?.let { sitio ->
             when (ver.de(p, Episode(1, p.title, "", null, p.startDate))) {
                 SePuedeVer.Si -> PrimaryButton(if (abrir.abriendo != null) "Buscando…" else "Reproducir", AppIcons.Play, onClick = { abrir.ver(sitio) })
-                SePuedeVer.NoLlega -> Text("Todavía no está en AnimeAV1.", color = Pal.Muted, fontSize = 12.sp)
+                SePuedeVer.NoLlega -> Text("Todavía no está en AnimeAV1.", color = Pal.Muted, fontSize = Letra.Detalle)
                 else -> {}
             }
         }
@@ -1005,22 +989,22 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
             when {
                 loading -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Text("Buscando los episodios… ⏳ un toquecito", color = Pal.Muted, fontSize = 13.sp)
+                    Text("Buscando los episodios… ⏳ un toquecito", color = Pal.Muted, fontSize = Letra.Detalle)
                 }
-                error != null -> Text("$error.", color = Color(0xFFFFB4B4), fontSize = 12.sp)
+                error != null -> Text("$error.", color = Pal.Peligro, fontSize = Letra.Detalle)
                 list.isNullOrEmpty() -> Text(
                     // Texto simple, sin nombres de fuentes ni claves.
-                    "Todavía no hay episodios publicados de esta temporada 🍵 Apenas salgan, aparecen aquí.",
-                    color = Pal.Muted, fontSize = 12.sp, lineHeight = 17.sp,
+                    "Todavía no hay episodios publicados de esta temporada Apenas salgan, aparecen aquí.",
+                    color = Pal.Muted, fontSize = Letra.Detalle, lineHeight = 17.sp,
                 )
                 else -> {
                     // Si ningún capítulo se puede ver por la misma razón, se dice una vez y no en cada fila.
-                    ver.motivoGeneral?.let { Text(it, color = Pal.Muted, fontSize = 12.sp, lineHeight = 17.sp) }
+                    ver.motivoGeneral?.let { Text(it, color = Pal.Muted, fontSize = Letra.Detalle, lineHeight = 17.sp) }
                     val alternar: (Episode) -> Unit = { e ->
                         val t = p.tracking
                         val notOut = p.nextAiringAt != null && p.nextEpisode?.let { e.number >= it } == true
                         if (notOut && (t?.episode ?: 0) < e.number) {
-                            toast(context, "Todavía no sale 🍵 · el ep. ${p.nextEpisode} sale el ${chileTime(p.nextAiringAt!!)}")
+                            toast(context, "Todavía no sale · el ep. ${p.nextEpisode} sale el ${chileTime(p.nextAiringAt!!)}")
                         } else scope.launch {
                             // Tocar uno ya visto lo desmarca (deja el anterior); uno nuevo marca hasta él.
                             if ((t?.episode ?: 0) >= e.number) g.biblioteca.corregir(p.id, e.number - 1)
@@ -1040,7 +1024,7 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
                         partStart(p, e.number)?.let { (n, label) ->
                             Text(
                                 listOfNotNull("Parte $n", label).joinToString(" · ").uppercase(),
-                                color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp,
+                                color = accent, fontSize = Letra.Minimo, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp,
                                 modifier = Modifier.padding(top = if (n > 1) 6.dp else 0.dp),
                             )
                         }
@@ -1080,24 +1064,24 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
         if (refreshing) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp)
-                Text("Buscando títulos que faltan…", color = Pal.Muted, fontSize = 11.sp)
+                Text("Buscando títulos que faltan…", color = Pal.Muted, fontSize = Letra.Minimo)
             }
         }
         val sources = episodes.orEmpty().map { it.source }.filter { it.isNotBlank() }.distinct()
         if (sources.isNotEmpty() && wantsEpisodes) {
-            Text("Episodios: " + sources.joinToString(" · "), color = Pal.Muted, fontSize = 11.sp)
+            Text("Episodios: " + sources.joinToString(" · "), color = Pal.Muted, fontSize = Letra.Minimo)
         }
         // Si quedaron títulos por confirmar, qué respondió cada fuente (para saber por qué).
         val today = java.time.LocalDate.now().toString()
         val missing = episodes.orEmpty().any { it.title.isBlank() && (it.airDate?.let { d -> d <= today } ?: true) }
         g.sync.episodeReport[p.id]?.takeIf { missing && !refreshing && it.isNotBlank() }?.let {
-            Text("Fuentes: $it", color = Pal.Muted, fontSize = 11.sp, lineHeight = 15.sp)
+            Text("Fuentes: $it", color = Pal.Muted, fontSize = Letra.Minimo, lineHeight = 15.sp)
         }
         // La última búsqueda quedó a medias (falló la conexión con alguna fuente): se avisa y se puede reintentar.
         if (wantsEpisodes && g.sync.episodiosConFallo[p.id] == true && !refreshing && !loading) {
             Text(
-                "Algunas fuentes no respondieron 📡 Se mantuvo lo que ya tenías guardado. Puedes reintentar con «Recargar episodios».",
-                color = Pal.Muted, fontSize = 11.sp, lineHeight = 15.sp,
+                "Algunas fuentes no respondieron Se mantuvo lo que ya tenías guardado. Puedes reintentar con «Recargar episodios».",
+                color = Pal.Muted, fontSize = Letra.Minimo, lineHeight = 15.sp,
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1129,9 +1113,9 @@ private fun Stepper(icon: ImageVector, label: String, enabled: Boolean, modifier
         onClick = onClick,
         enabled = enabled,
         shape = CircleShape,
-        color = Color(0x14FFFFFF),
+        color = Pal.CardStrong,
         contentColor = if (enabled) Pal.Text else Pal.Muted.copy(alpha = 0.4f),
-        modifier = modifier.size(44.dp).semantics { contentDescription = label },
+        modifier = modifier.size(48.dp).semantics { contentDescription = label },
     ) {
         Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp)) }
     }
@@ -1239,8 +1223,7 @@ private fun ServiceButton(name: String, logoUrl: String?, compacto: Boolean = fa
         // Tele, fila de la cabecera: un círculo con el logo grande del servicio (el nombre queda para el lector de
         // pantalla). Entran todos en la fila y se ven prolijos.
         FocoSurface(
-            onClick = onClick, shape = CircleShape, color = Color(0x14FFFFFF), contentColor = Pal.Text,
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x29FFFFFF)),
+            onClick = onClick, shape = CircleShape, color = Pal.CardStrong, contentColor = Pal.Text,
             modifier = Modifier.size(48.dp).semantics { contentDescription = "Ver en $name" },
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -1253,10 +1236,9 @@ private fun ServiceButton(name: String, logoUrl: String?, compacto: Boolean = fa
     }
     FocoSurface(
         onClick = onClick,
-        shape = RoundedCornerShape(24.dp),
-        color = Color(0x14FFFFFF),
+        shape = Forma.Tarjeta,
+        color = Pal.CardStrong,
         contentColor = Pal.Text,
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x29FFFFFF)),
         modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Ver en $name" },
     ) {
         Row(
@@ -1272,11 +1254,11 @@ private fun ServiceButton(name: String, logoUrl: String?, compacto: Boolean = fa
                     modifier = Modifier.size(if (compacto) 40.dp else 32.dp).clip(RoundedCornerShape(if (compacto) 20.dp else 9.dp)),
                 )
             } else {
-                Box(Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).background(Color(0x22FFFFFF)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(32.dp).clip(Forma.Chica).background(Pal.Alta), contentAlignment = Alignment.Center) {
                     Icon(AppIcons.Play, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
             }
-            if (!compacto) Text(name, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
+            if (!compacto) Text(name, fontWeight = FontWeight.Bold, fontSize = Letra.Texto, maxLines = 1)
         }
     }
 }
@@ -1286,26 +1268,26 @@ private fun WhereToWatchCard(at: Long, where: com.mochi.guide.net.Tmdb.WhereToWa
     val context = LocalContext.current
     GlassCard(Modifier.fillMaxWidth(), radius = 20.dp) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("DÓNDE VER EN CHILE", color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("Dónde ver en Chile", color = accent, fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold)
             val list = where?.providers.orEmpty()
             if (list.isEmpty()) {
                 Text(
-                    if (where == null) "Todavía no sé dónde verla en Chile 🤔" else "No figura en ninguna plataforma de Chile por ahora.",
-                    color = Pal.Muted, fontSize = 13.sp,
+                    if (where == null) "Todavía no sé dónde verla en Chile" else "No figura en ninguna plataforma de Chile por ahora.",
+                    color = Pal.Muted, fontSize = Letra.Detalle,
                 )
             } else {
                 list.groupBy { it.type }.forEach { (type, ps) ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(type, color = Pal.Muted, fontSize = 12.sp, modifier = Modifier.width(118.dp))
-                        Text(ps.map { it.name }.filterNot { it.contains("Amazon Channel", true) || it.contains("Apple TV Channel", true) }.distinct().joinToString(", "), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Text(type, color = Pal.Muted, fontSize = Letra.Detalle, modifier = Modifier.width(118.dp))
+                        Text(ps.map { it.name }.filterNot { it.contains("Amazon Channel", true) || it.contains("Apple TV Channel", true) }.distinct().joinToString(", "), fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     }
                 }
             }
             Text(
                 "Según JustWatch · ${ago(at)}" + if (failed) " · sin conexión" else "",
-                color = Pal.Muted, fontSize = 11.sp,
+                color = Pal.Muted, fontSize = Letra.Minimo,
                 // Tele: no toma el foco (no hay navegador que abrir): una parada menos del control.
-                modifier = if (where?.link != null && !anchoTele()) Modifier.clickFoco(RoundedCornerShape(8.dp)) {
+                modifier = if (where?.link != null && !anchoTele()) Modifier.clickFoco(Forma.Chica) {
                     runCatching {
                         context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(where.link)))
                     }
@@ -1335,8 +1317,8 @@ private fun Recommendations(f: Franchise, onOpenOther: (Long) -> Unit) {
     if (list.isEmpty()) return
     Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.padding(horizontal = margenFicha())) {
-            Text("SI TE GUSTA ESTA SERIE", color = Pal.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            Text("Te puede gustar 💫", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
+            Text("SI TE GUSTA ESTA SERIE", color = Pal.Muted, fontSize = Letra.Minimo, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("Te puede gustar", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
         }
         androidx.compose.foundation.lazy.LazyRow(
             contentPadding = PaddingValues(horizontal = margenFicha()),
@@ -1358,7 +1340,7 @@ private fun Recommendations(f: Franchise, onOpenOther: (Long) -> Unit) {
                 }
             }
         }
-        Text("Sugerencias de la comunidad de AniList.", color = Pal.Muted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = margenFicha()))
+        Text("Sugerencias de la comunidad de AniList.", color = Pal.Muted, fontSize = Letra.Minimo, modifier = Modifier.padding(horizontal = margenFicha()))
     }
 }
 
@@ -1372,21 +1354,21 @@ private fun OpinionDialog(title: String, t: Tracking, onDismiss: () -> Unit, onS
     var score by remember { mutableStateOf(t.score) }
     var fav by remember { mutableStateOf(t.favorite) }
     var notes by remember { mutableStateOf(t.notes) }
-    androidx.compose.material3.AlertDialog(
+    Hoja(
         onDismissRequest = onDismiss,
-        title = { Text("¿Qué te pareció? 💭", fontWeight = FontWeight.Bold) },
+        title = { Text("¿Qué te pareció?", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text(title, color = Pal.Muted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(title, color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
                     when (score) {
                         null -> "Sin nota todavía"
-                        in 1..3 -> "★ $score/10 · meh 😑"
-                        in 4..6 -> "★ $score/10 · estuvo bien 🙂"
-                        in 7..8 -> "★ $score/10 · ¡muy bueno! ✨"
-                        else -> "★ $score/10 · ¡obra maestra! 😭💖"
+                        in 1..3 -> "★ $score/10 · meh"
+                        in 4..6 -> "★ $score/10 · estuvo bien"
+                        in 7..8 -> "★ $score/10 · ¡muy bueno!"
+                        else -> "★ $score/10 · ¡obra maestra!"
                     },
-                    fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto,
                 )
                 // Tele: ← → cambian la nota de a un punto y ↑ ↓ pasan a lo de arriba/abajo (sin quedar atrapado).
                 androidx.compose.material3.Slider(
@@ -1396,12 +1378,12 @@ private fun OpinionDialog(title: String, t: Tracking, onDismiss: () -> Unit, onS
                     modifier = Modifier.deslizadorConControl((score ?: 0).toFloat(), 0f..10f, { v -> score = v.toInt().takeIf { it > 0 } }, pasoFijo = 1f),
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("⭐ Favorito", Modifier.weight(1f), fontSize = 15.sp)
-                    androidx.compose.material3.Switch(checked = fav, onCheckedChange = { fav = it })
+                    Text(" Favorito", Modifier.weight(1f), fontSize = Letra.Texto)
+                    MochiSwitch(fav) { fav = it }
                 }
                 androidx.compose.material3.OutlinedTextField(
                     value = notes, onValueChange = { notes = it.take(300) },
-                    label = { Text("Notas 📝") }, placeholder = { Text("Lo que quieras recordar…") },
+                    label = { Text("Notas") }, placeholder = { Text("Lo que quieras recordar…") },
                     minLines = 2, maxLines = 4, keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().tecladoConOk(),
                 )
             }
@@ -1433,21 +1415,21 @@ private fun PremiereCard(p: Production, accent: Color) {
                     else -> "Se estrena en $d"
                 }
             }.getOrNull()
-        } ?: p.season?.let { "Se estrena en $it" } ?: "Fecha por confirmar 🤞"
+        } ?: p.season?.let { "Se estrena en $it" } ?: "Fecha por confirmar"
     GlassCard(Modifier.fillMaxWidth(), radius = 18.dp) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(whenText, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = accent)
+            Text(whenText, fontWeight = FontWeight.Bold, fontSize = Letra.Texto, color = accent)
             Text(
-                if (on) "Te aviso apenas se estrene 🔔" else "Los episodios aparecen cuando se estrene.",
-                color = Pal.Muted, fontSize = 12.sp,
+                if (on) "Te aviso apenas se estrene" else "Los episodios aparecen cuando se estrene.",
+                color = Pal.Muted, fontSize = Letra.Detalle,
             )
-            if (on) GhostButton("🔕 Ya no avisar", null, onClick = { g.prefs.setPremiereWatch(p.id, false) })
-            else PrimaryButton("🔔 Avísame cuando salga", null, onClick = {
+            if (on) GhostButton("Ya no avisar", AppIcons.CampanaNo, onClick = { g.prefs.setPremiereWatch(p.id, false) })
+            else PrimaryButton("Avísame cuando salga", AppIcons.Campana, onClick = {
                 g.prefs.setPremiereWatch(p.id, true)
                 com.mochi.guide.notif.Avisos.schedule(context)
                 p.nextAiringAt?.let { com.mochi.guide.notif.Avisos.scheduleAt(context, it * 1000 + 90_000) }
-                if (!com.mochi.guide.notif.Avisos.canNotify(context)) toast(context, "Activa los avisos de Mochi Play en Android 🙏")
-                else toast(context, "¡Listo! Te aviso cuando salga 🔔")
+                if (!com.mochi.guide.notif.Avisos.canNotify(context)) toast(context, "Activa los avisos de Mochi Play en Android")
+                else toast(context, "¡Listo! Te aviso cuando salga")
             })
         }
     }

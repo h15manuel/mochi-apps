@@ -16,7 +16,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -27,64 +26,156 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mochi.guide.data.AppGraph
 
-/** Colores base del sistema de diseño (tema oscuro). */
+/** Los únicos colores de la app: negro, tres superficies grises, texto y un detalle rosado. El resto lo ponen las imágenes. */
 object Pal {
-    val Bg = Color(0xFF0D0E13)
-    val Card = Color(0x0FFFFFFF)
-    val CardStrong = Color(0x17FFFFFF)
+    val Bg = Color(0xFF000000)
+    /** Tarjetas y filas. */
+    val Card = Color(0xFF141416)
+    /** Botones, filtros y campos. */
+    val CardStrong = Color(0xFF1F1F23)
+    /** Lo que va encima de una tarjeta. */
+    val Alta = Color(0xFF2C2C31)
+    /** Hojas que suben desde abajo. */
+    val HojaFondo = Color(0xFF111113)
+    /** Línea fina: solo donde un borde hace falta (una imagen oscura sobre negro). */
     val Border = Color(0x14FFFFFF)
-    val Text = Color(0xFFF2F1F7)
-    val Muted = Color(0xFFB9B5CC)
-    val Accent = Color(0xFFC4B2FF)
-    /** Vidrio lechoso (interruptores, deslizadores e íconos de Ajustes): en vez del lila relleno. */
-    val Vidrio = Color(0xE6FFF4F8)
-    /** Detalle rosado pastel (fechas, enlaces) en la tele, en vez del lila. */
+    val Linea = Color(0x1FFFFFFF)
+    val Text = Color(0xFFF5F5F7)
+    val Muted = Color(0xFFA6A6AE)
+    /** Interruptores y deslizadores. */
+    val Vidrio = Color(0xFFF5F5F7)
+    /** Detalle rosado pastel: avance, fechas y enlaces. */
     val Sakura = Color(0xFFF7CFE0)
-    val OnAccent = Color(0xFF1A1530)
     val Ok = Color(0xFF9FE3B8)
-    val Track = Color(0x1AFFFFFF)
-    val Bar = Color(0xC81E1E2A)
+    val Peligro = Color(0xFFFF8A80)
+    val PeligroFondo = Color(0x33FF453A)
+    val Track = Color(0x33FFFFFF)
+    /** Barra de abajo (teléfono) y de arriba (tele). */
+    val Bar = Color(0xF2161618)
+    /** Botones y etiquetas sobre una imagen. */
+    val SobreImagen = Color(0x8C000000)
+    val Velo = Color(0xB3000000)
+    /** Superficie sobre un fondo de color (Tu Recap, íconos de Ajustes). */
+    val Cristal = Color(0x33FFFFFF)
+    /** Texto sobre una imagen clara, y su versión tenue. */
+    val TextoOscuro = Color(0xFF15131C)
+    val MutedOscuro = Color(0xFF2E2A3A)
+    /** Texto tenue sobre una imagen oscura. */
+    val MutedImagen = Color(0xFFE4E4EA)
+}
+
+/** Las cuatro formas de la app. */
+object Forma {
+    val Chica = RoundedCornerShape(12.dp)
+    val Portada = RoundedCornerShape(20.dp)
+    val Tarjeta = RoundedCornerShape(28.dp)
+    val Completa = RoundedCornerShape(50)
+}
+
+/** Los seis tamaños de letra. En la tele nada baja de 14: se lee desde lejos. */
+object Letra {
+    val Pantalla = 32.sp
+    val Seccion = 20.sp
+    val Titulo = 17.sp
+    val Texto = 15.sp
+    val Detalle: TextUnit @Composable @ReadOnlyComposable get() = if (LocalConfiguration.current.screenWidthDp >= 840) 14.sp else 13.sp
+    val Minimo: TextUnit @Composable @ReadOnlyComposable get() = if (LocalConfiguration.current.screenWidthDp >= 840) 14.sp else 11.sp
+}
+
+/** El estilo del lugar con lo que se le cambie: conserva Inter (un `TextStyle` suelto vuelve a la letra del sistema). */
+@Composable
+fun letra(
+    color: Color = Color.Unspecified, fontSize: TextUnit = TextUnit.Unspecified, fontWeight: FontWeight? = null, shadow: androidx.compose.ui.graphics.Shadow? = null,
+    lineHeight: TextUnit = TextUnit.Unspecified, letterSpacing: TextUnit = TextUnit.Unspecified, textAlign: androidx.compose.ui.text.style.TextAlign = androidx.compose.ui.text.style.TextAlign.Unspecified,
+): TextStyle = LocalTextStyle.current.merge(
+    TextStyle(color = color, fontSize = fontSize, fontWeight = fontWeight, shadow = shadow, lineHeight = lineHeight, letterSpacing = letterSpacing, textAlign = textAlign),
+)
+
+/** Inter (OFL, assets/fuentes): un solo archivo variable, el mismo que usa el reproductor. */
+@Composable
+private fun inter(): FontFamily {
+    val assets = LocalContext.current.applicationContext.assets
+    return remember(assets) {
+        FontFamily(listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold, FontWeight.ExtraBold).map { w ->
+            // Más de 700 se ve tosco con letras juntas: ExtraBold usa 740.
+            Font("fuentes/Inter.ttf", assets, w, variationSettings = FontVariation.Settings(FontVariation.weight(minOf(w.weight, 740))))
+        })
+    }
 }
 
 val LocalGraph = staticCompositionLocalOf<AppGraph> { error("Falta AppGraph") }
 
 @Composable
 fun AppTheme(content: @Composable () -> Unit) {
-    val base = Typography()
+    val familia = inter()
+    // Material separa las letras (+0,5 en el texto común): eso es lo que más hacía ver antigua la app.
+    fun estilo(tam: Int, alto: Int, peso: FontWeight, junta: Float) =
+        TextStyle(fontFamily = familia, fontSize = tam.sp, lineHeight = alto.sp, fontWeight = peso, letterSpacing = junta.em)
+    val pantalla = estilo(32, 37, FontWeight.Bold, -0.04f)
+    val seccion = estilo(20, 25, FontWeight.Bold, -0.03f)
+    val titulo = estilo(17, 22, FontWeight.SemiBold, -0.022f)
+    // El alto de línea va en proporción: así también queda bien en los textos que piden otro tamaño.
+    val texto = estilo(15, 21, FontWeight.Normal, -0.012f).copy(lineHeight = 1.4.em)
+    val detalle = estilo(13, 18, FontWeight.Normal, -0.005f)
+    val minimo = estilo(11, 15, FontWeight.Medium, 0f)
     MaterialTheme(
         colorScheme = darkColorScheme(
-            // Botones de las ventanas, cursores y menús en vidrio claro, no en lila (teléfono y tele).
             primary = Pal.Vidrio,
             onPrimary = Pal.Bg,
             background = Pal.Bg,
             onBackground = Pal.Text,
-            surface = Color(0xFF1A1B22),
+            surface = Pal.Card,
             onSurface = Pal.Text,
-            surfaceVariant = Color(0xFF24252E),
+            surfaceVariant = Pal.CardStrong,
             onSurfaceVariant = Pal.Muted,
-            secondaryContainer = Color(0x33FFFFFF),
+            surfaceContainer = Pal.CardStrong,
+            surfaceContainerHigh = Pal.CardStrong,
+            surfaceContainerHighest = Pal.Alta,
+            secondaryContainer = Pal.Alta,
             onSecondaryContainer = Pal.Text,
-            outline = Color(0x40FFFFFF),
+            outline = Pal.Linea,
+            outlineVariant = Pal.Linea,
+            error = Pal.Peligro,
         ),
-        typography = base.copy(
-            headlineMedium = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp),
-            headlineSmall = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.ExtraBold),
-            titleLarge = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold),
-            titleMedium = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+        typography = Typography(
+            displayLarge = pantalla, displayMedium = pantalla, displaySmall = pantalla,
+            headlineLarge = pantalla, headlineMedium = pantalla, headlineSmall = seccion,
+            titleLarge = seccion, titleMedium = titulo, titleSmall = titulo,
+            bodyLarge = texto, bodyMedium = texto, bodySmall = detalle,
+            labelLarge = texto.copy(fontWeight = FontWeight.SemiBold), labelMedium = detalle, labelSmall = minimo,
         ),
     ) {
-        // Sin esto, el texto fuera de una Surface sale negro.
-        CompositionLocalProvider(LocalContentColor provides Pal.Text, content = content)
+        // Sin esto, el texto fuera de una Surface sale negro y con la letra del sistema.
+        CompositionLocalProvider(LocalContentColor provides Pal.Text, LocalTextStyle provides texto, content = content)
     }
 }
 
 /**
- * Fondo que toma, suave, el color de la portada del anime actual.
- * intensity 0 = fondo oscuro normal. El cambio de color se anima (salvo con «Reducir animaciones»).
+ * El fondo: un poco del color de la portada arriba, que va disminuyendo de a poco hasta el negro. Una sola capa y nada
+ * abajo. [tint] llega limpio de [tonoLimpio]. [alto]: hasta qué parte de la pantalla baja el color. Al bajar por el
+ * contenido se apaga, y vuelve al llegar arriba.
  */
 @Composable
 fun AnimeBackground(
@@ -93,33 +184,44 @@ fun AnimeBackground(
     reduceMotion: Boolean,
     /** Duración del cambio de color (el tono dinámico usa uno lento, como un fundido). */
     transicionMs: Int = 700,
+    alto: Float = 0.6f,
+    /** Qué pantalla es: al cambiar, el color vuelve. */
+    pantalla: String = "",
     content: @Composable BoxScope.() -> Unit,
 ) {
     val c by animateColorAsState(tint, tween(if (reduceMotion) 0 else transicionMs), label = "tint")
-    val k by animateFloatAsState(intensity, tween(if (reduceMotion) 0 else 400), label = "intensity")
+    val k by animateFloatAsState(if (intensity <= 0f) 0f else (0.3f + 1.1f * intensity).coerceAtMost(1f), tween(if (reduceMotion) 0 else 400), label = "intensity")
+    val hasta by animateFloatAsState(alto, tween(if (reduceMotion) 0 else 500), label = "alto")
+    var bajado by remember(pantalla) { mutableFloatStateOf(0f) }
+    val sigue = remember(pantalla) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                // Lo que sobra al subir quiere decir que ya se llegó arriba.
+                bajado = if (available.y > 0.5f) 0f else (bajado - consumed.y).coerceAtLeast(0f)
+                return Offset.Zero
+            }
+        }
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Pal.Bg)
-            .drawBehind {
-                if (k > 0.001f) {
-                    drawRect(c.copy(alpha = (k * 0.2f).coerceIn(0f, 1f)))
-                    drawRect(
-                        Brush.radialGradient(
-                            listOf(c.copy(alpha = k.coerceIn(0f, 1f)), Color.Transparent),
-                            center = Offset(size.width * 0.15f, 0f),
-                            radius = size.width * 1.2f,
-                        )
-                    )
-                    drawRect(
-                        Brush.radialGradient(
-                            listOf(c.copy(alpha = (k * 0.45f).coerceIn(0f, 1f)), Color.Transparent),
-                            center = Offset(size.width, size.height * 0.55f),
-                            radius = size.width * 0.9f,
-                        )
-                    )
+            .drawWithCache {
+                val h = size.height * hasta
+                val color = c
+                val fuerza = k
+                val pincel = Brush.verticalGradient(
+                    // Curva suave (r²·(3−2r)): baja parejo, sin un corte donde termina.
+                    *Array(17) { i -> val t = i / 16f; val r = 1f - t; t to color.copy(alpha = fuerza * r * r * (3f - 2f * r)) },
+                    startY = 0f, endY = h,
+                )
+                val apaga = 280.dp.toPx()
+                onDrawBehind {
+                    val a = (1f - bajado / apaga).coerceIn(0f, 1f)
+                    if (fuerza > 0.001f && a > 0.004f) drawRect(pincel, size = Size(size.width, h), alpha = a)
                 }
-            },
+            }
+            .nestedScroll(sigue),
         content = content,
     )
 }
@@ -157,4 +259,32 @@ object AppIcons {
     val Chevron = icon("chevron", "M7 10l5 5 5-5")
     val Refresh = icon("refresh", "M20 12a8 8 0 1 1-2.34-5.66", "M20 4v5h-5")
     val Play = icon("play", "M7 4v16l13-8z", filled = true)
+    val Tv = icon("tv", "M5 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z", "M8 3l4 4 4-4")
+    val Video = icon("video", "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z", "M10 9v6l5-3z")
+    val Cine = icon("cine", "M4 10h16v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z", "M4 10l-.6-3.2L18.6 3.6 19.3 7z", "M8.2 5.9l2.4 3M13.4 4.8l2.4 3")
+    val Estrella = icon("estrella", "M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z")
+    val EstrellaLlena = icon("estrella-llena", "M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z", filled = true)
+    val Corazon = icon("corazon", "M12 20.3S3.5 15.4 3.5 9.2A4.7 4.7 0 0 1 12 6.4a4.7 4.7 0 0 1 8.5 2.8c0 6.2-8.5 11.1-8.5 11.1z", filled = true)
+    val Borrar = icon("borrar", "M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12", "M10 11v5M14 11v5")
+    val Carpeta = icon("carpeta", "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z")
+    val Antena = icon("antena", "M12 13v7M8.5 20h7", "M12 9a2 2 0 1 0 0 4a2 2 0 1 0 0-4z", "M7.8 6.8a6 6 0 0 0 0 8.4M16.2 6.8a6 6 0 0 1 0 8.4M4.9 4a10 10 0 0 0 0 14M19.1 4a10 10 0 0 1 0 14")
+    val Senal = icon("senal", "M3 12h4l3-7 4 14 3-7h4")
+    val Subir = icon("subir", "M12 19V6M6 11l6-6 6 6M5 3h14")
+    val Inicio = icon("inicio", "M6 5v14M19 5L9 12l10 7z")
+    val Reloj = icon("reloj", "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z", "M12 7v5l3.5 2")
+    val Avance = icon("avance", "M4 19V12M10 19V5M16 19v-9M21 19H3")
+    val Letras = icon("letras", "M4 18l4.5-12L13 18M5.6 14h5.8", "M20.5 11v7M20.5 14.5a2.8 2.8 0 1 1-5.6 0a2.8 2.8 0 1 1 5.6 0z")
+    val Orden = icon("orden", "M4 7h16M7 12h10M10 17h4")
+    val Cerrar = icon("cerrar", "M6 6l12 12M18 6L6 18")
+    val Campana = icon("campana", "M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z", "M10 21h4")
+    val CampanaNo = icon("campana-no", "M6 16v-5a6 6 0 0 1 9.5-4.9M18 11v5l1.5 2H8", "M10 21h4M4 4l16 16")
+    val Nota = icon("nota", "M5 4h14a1 1 0 0 1 1 1v10l-5 5H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z", "M8 9h8M8 13h5M15 20v-5h5")
+    val Nube = icon("nube", "M7 18a4 4 0 0 1-.5-7.97A6 6 0 0 1 18 9.5a4.3 4.3 0 0 1-.5 8.5z")
+    val Bajar = icon("bajar", "M12 4v11M7 11l5 5 5-5M5 20h14")
+    val Limpiar = icon("limpiar", "M14 4l6 6-9 9H6l-3-3z", "M9 9l6 6M11 19h9")
+    val Guardado = icon("guardado", "M5 4h11l4 4v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z", "M8 4v5h7V4M8 20v-6h8v6")
+    val Sonido = icon("sonido", "M4 9.5h3.5L12 5.5v13l-4.5-4H4z", "M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11")
+    val SinSonido = icon("sin-sonido", "M4 9.5h3.5L12 5.5v13l-4.5-4H4z", "M16 9.5l5 5M21 9.5l-5 5")
+    val Avanza = icon("avanza", "M9 5l7 7-7 7")
+    val Historia = icon("historia", "M7 4h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", "M12 8.2l1.1 2.4 2.6.3-1.9 1.8.5 2.6-2.3-1.3-2.3 1.3.5-2.6-1.9-1.8 2.6-.3z")
 }

@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -152,10 +151,10 @@ fun FichaTitulo(clave: String, onBack: () -> Unit) {
                     Spacer(Modifier.height(if (tele) 40.dp else 96.dp))
                     if (titulo != null) {
                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Bottom) {
-                            RemoteCover(titulo.imagen, null, titulo.nombre, Modifier.width(96.dp).height(144.dp).clip(RoundedCornerShape(16.dp)))
+                            RemoteCover(titulo.imagen, null, titulo.nombre, Modifier.width(96.dp).height(144.dp).clip(Forma.Portada))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(titulo.nombre, style = MaterialTheme.typography.headlineMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
-                                Text(datos(titulo, ficha), color = Pal.Muted, fontSize = 13.sp, lineHeight = 18.sp)
+                                Text(datos(titulo, ficha), color = Pal.Muted, fontSize = Letra.Detalle, lineHeight = 18.sp)
                             }
                         }
                         Botones(titulo, ficha, temporada, capitulos, ultimo, vistos, hoy, foco, abriendo != null) { ver(titulo, it) }
@@ -173,7 +172,7 @@ fun FichaTitulo(clave: String, onBack: () -> Unit) {
             }
             val f = ficha
             if (f != null && f.titulo.serie) {
-                if (f.temporadas.isEmpty()) item(key = "vacio") { Text("TMDB todavía no tiene capítulos de esta serie.", margen, color = Pal.Muted, fontSize = 13.sp) }
+                if (f.temporadas.isEmpty()) item(key = "vacio") { Text("TMDB todavía no tiene capítulos de esta serie.", margen, color = Pal.Muted, fontSize = Letra.Detalle) }
                 else item(key = "temporadas") {
                     PillRow(padding = PaddingValues(horizontal = margenFicha())) {
                         f.temporadas.forEach { t ->
@@ -189,7 +188,7 @@ fun FichaTitulo(clave: String, onBack: () -> Unit) {
                         EmptyNote("No pude cargar los capítulos", ec, modifier = margen, action = { PrimaryButton("Reintentar", AppIcons.Refresh, onClick = { intentoCap++ }, modifier = Modifier.focusRequester(foco)) })
                     }
                     caps == null -> item(key = "cargando-cap") { Cargando("Cargando los capítulos…", margen) }
-                    caps.isEmpty() -> item(key = "sin-cap") { Text("Esta temporada todavía no tiene capítulos.", margen, color = Pal.Muted, fontSize = 13.sp) }
+                    caps.isEmpty() -> item(key = "sin-cap") { Text("Esta temporada todavía no tiene capítulos.", margen, color = Pal.Muted, fontSize = Letra.Detalle) }
                     else -> items(caps, key = { enSerie(it.temporada, it.numero) }) { c ->
                         val id = enSerie(c.temporada, c.numero)
                         CapituloFila(
@@ -215,7 +214,7 @@ private fun datos(t: Titulos.Titulo, f: Titulos.Ficha?): String = listOfNotNull(
     t.anio.takeIf { it > 0 }?.toString(),
     f?.minutos?.takeIf { it > 0 && !t.serie }?.let { if (it >= 60) "${it / 60} h ${it % 60} min" else "$it min" },
     f?.temporadas?.size?.takeIf { it > 0 }?.let { if (it == 1) "1 temporada" else "$it temporadas" },
-    t.nota.takeIf { it > 0 }?.let { "★ " + String.format(Locale.ROOT, "%.1f", it) },
+    t.nota.takeIf { it > 0 }?.let { String.format(Locale.ROOT, "%.1f", it) },
     f?.generos?.takeIf { it.isNotEmpty() },
 ).joinToString(" · ")
 
@@ -223,7 +222,7 @@ private fun datos(t: Titulos.Titulo, f: Titulos.Ficha?): String = listOfNotNull(
 private fun Cargando(texto: String, modifier: Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         CircularProgressIndicator(Modifier.padding(4.dp), strokeWidth = 2.dp)
-        Text(texto, color = Pal.Muted, fontSize = 13.sp)
+        Text(texto, color = Pal.Muted, fontSize = Letra.Detalle)
     }
 }
 
@@ -238,7 +237,7 @@ private fun Botones(
         if (!t.serie) {
             when (val se = sePuedeVer(t.fecha, hoy)) {
                 SePuedeVer.Si -> PrimaryButton(if (abriendo) "Abriendo…" else "Reproducir", AppIcons.Play, onClick = { onVer(null) }, modifier = m.focusRequester(foco))
-                else -> Text(se.motivo.orEmpty(), color = acento(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                else -> Text(se.motivo.orEmpty(), color = acento(), fontSize = Letra.Texto, fontWeight = FontWeight.SemiBold)
             }
         } else {
             val salidos = capitulos.orEmpty().filter { sePuedeVer(it.fecha, hoy) == SePuedeVer.Si }
@@ -272,15 +271,15 @@ private fun BotonFuente() {
     var varios by remember { mutableStateOf(!conocido) }
     var orden by remember { mutableStateOf(if (conocido) "" else servidor) }
     fun elegir(v: String): Boolean = Titulos.ponerServidor(context, v).also { if (it) servidor = v }
-    AlertDialog(
+    Hoja(
         onDismissRequest = { abierto = false },
         title = { Text("Fuente para ver", fontWeight = FontWeight.Bold) },
         text = {
             LazyColumn(Modifier.heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                item { Text("Las películas y series se ven con BingeAPI. Si una no parte o se traba, prueba otro servidor.", color = Pal.Muted, fontSize = 13.sp, lineHeight = 18.sp) }
+                item { Text("Las películas y series se ven con BingeAPI. Si una no parte o se traba, prueba otro servidor.", color = Pal.Muted, fontSize = Letra.Detalle, lineHeight = 18.sp) }
                 item {
                     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Subtítulos en español", Modifier.weight(1f), fontSize = 15.sp)
+                        Text("Subtítulos en español", Modifier.weight(1f), fontSize = Letra.Texto)
                         MochiSwitch(subtitulos) { subtitulos = it; Titulos.ponerSubtitulos(context, it) }
                     }
                 }
@@ -305,11 +304,11 @@ private fun BotonFuente() {
 
 @Composable
 private fun Opcion(nombre: String, detalle: String, elegida: Boolean, onClick: () -> Unit) {
-    FocoSurface(onClick = onClick, shape = RoundedCornerShape(14.dp), color = if (elegida) elegidoFondo() else androidx.compose.ui.graphics.Color.Transparent, modifier = Modifier.fillMaxWidth()) {
+    FocoSurface(onClick = onClick, shape = Forma.Chica, color = if (elegida) Pal.Alta else Pal.Card, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(nombre, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text(detalle, color = Pal.Muted, fontSize = 12.sp)
+                Text(nombre, fontSize = Letra.Texto, fontWeight = FontWeight.SemiBold)
+                Text(detalle, color = Pal.Muted, fontSize = Letra.Detalle)
             }
             if (elegida) Icon(AppIcons.Check, contentDescription = "Elegida", tint = Pal.Text)
         }
