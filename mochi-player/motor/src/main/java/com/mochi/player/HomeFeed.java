@@ -73,15 +73,7 @@ final class HomeFeed {
 
     /** Ficha unida de una película (todas sus versiones). Fuera del hilo principal. */
     MuvixParse.Detail load(MuvixParse.Movie m) throws Exception {
-        List<MuvixParse.Detail> ds = new ArrayList<>();
-        Exception last = null;
-        for (MuvixParse.Film f : m.variants) {
-            try { ds.add(Muvix.detail(c, f)); } catch (Exception e) { ds.add(null); last = e; }
-        }
-        boolean any = false;
-        for (MuvixParse.Detail d : ds) any |= d != null;
-        if (!any) throw last != null ? last : new Exception("Sin ficha");
-        MuvixParse.Detail d = MuvixParse.merge(m, ds);
+        MuvixParse.Detail d = Cine.unir(c, m);
         merged.put(m.key, d);
         return d;
     }

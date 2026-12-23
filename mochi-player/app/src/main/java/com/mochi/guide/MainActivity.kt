@@ -81,6 +81,7 @@ import com.mochi.guide.ui.CanalesScreen
 import com.mochi.guide.ui.EnVivoScreen
 import com.mochi.guide.ui.FichaAv1
 import com.mochi.guide.ui.FichaTitulo
+import com.mochi.guide.ui.FichaCine
 import com.mochi.guide.ui.Focos
 import com.mochi.guide.ui.LocalFocos
 import com.mochi.guide.ui.rememberDestinos
@@ -263,6 +264,8 @@ fun AnimeApp(graph: AppGraph) {
             pending.startsWith(Destinos.AV1) -> pending.takeIf { com.mochi.player.Motor.claveDeSerie(it.removePrefix(Destinos.AV1)) }?.let { abrirDestino(it) }
             // Una película o serie desde la portada anterior del reproductor.
             pending.startsWith(Destinos.TITULO) -> pending.takeIf { com.mochi.player.Titulos.claveValida(it.removePrefix(Destinos.TITULO)) }?.let { abrirDestino(it) }
+            // Una película de la cartelera (desde el reproductor).
+            pending.startsWith(Destinos.CINE) -> pending.takeIf { com.mochi.player.Cine.claveValida(it.removePrefix(Destinos.CINE)) }?.let { abrirDestino(it) }
             // Una lista de canales (desde el reproductor o recién agregada): Atrás pasa por «En vivo y videos» y Biblioteca.
             pending.startsWith(Destinos.CANALES) -> pending.takeIf { com.mochi.player.Canales.idValido(it.removePrefix(Destinos.CANALES)) }?.let {
                 if (it !in destinos.pila) { destinos.cerrarTodo(); tab = Tab.LIBRARY; destinos.abrir(Destinos.EN_VIVO) }
@@ -385,16 +388,17 @@ fun AnimeApp(graph: AppGraph) {
                         onBuscar = { graph.ui.pendingOpen = "buscar:$it" },
                     )
                     s.startsWith(Destinos.TITULO) -> FichaTitulo(s.removePrefix(Destinos.TITULO), onBack = { if (destinos.cima == s) atras() })
+                    s.startsWith(Destinos.CINE) -> FichaCine(s.removePrefix(Destinos.CINE), onBack = { if (destinos.cima == s) atras() })
                     s == Destinos.EN_VIVO -> EnVivoScreen(onBack = { if (destinos.cima == s) atras() }, onPagina = { if (destinos.cima == s) abrirDestino(Destinos.CANALES + it) })
                     s.startsWith(Destinos.CANALES) -> CanalesScreen(
                         s.removePrefix(Destinos.CANALES), onBack = { if (destinos.cima == s) atras() }, onOtroId = { if (destinos.cima == s) destinos.reemplazar(Destinos.CANALES + it) },
                     )
-                    s == Tab.HOME.name -> HomeScreen(onOpen = open, onExplore = { tab = Tab.EXPLORE }, onSettings = { abrirDestino(Destinos.AJUSTES) }, onLibrary = { tab = Tab.LIBRARY })
+                    s == Tab.HOME.name -> HomeScreen(onOpen = open, onExplore = { tab = Tab.EXPLORE }, onSettings = { abrirDestino(Destinos.AJUSTES) }, onLibrary = { tab = Tab.LIBRARY }, onPelicula = { if (destinos.cima == null) abrirDestino(Destinos.CINE + it) })
                     s == Tab.EXPLORE.name -> ExploreScreen(
                         // Dos toques casi juntos: el segundo cae mientras se abre la primera ficha y no debe abrir otra encima.
                         onOpen = { if (destinos.cima == null) open(it) }, onTitulo = { if (destinos.cima == null) abrirDestino(Destinos.TITULO + it) },
                     )
-                    s == Tab.CALENDAR.name -> CalendarScreen(onOpen = open)
+                    s == Tab.CALENDAR.name -> CalendarScreen(onOpen = open, onPelicula = { if (destinos.cima == null) abrirDestino(Destinos.CINE + it) })
                     else -> LibraryScreen(onOpen = open, onRecap = { abrirDestino(Destinos.RECAP) }, onEnVivo = { abrirDestino(Destinos.EN_VIVO) })
                 }
             }

@@ -31,7 +31,6 @@ final class AiriGuia {
     // resumen del historial: solo se cambia en el hilo principal
     private List<AiriSabe.Serie> series = new ArrayList<>();
     private int aMedias; private boolean veAnime, prefiereDoblado; private long leidoA;
-    int favoritos;
     private volatile FuenteWeb.Serie ficha;   // la última ficha abierta: ahí se sabe si está en emisión
     private long ultimaIdea, saludoA;
     private String pendiente;                 // la felicitación espera a que se vuelva a una pantalla
@@ -185,15 +184,12 @@ final class AiriGuia {
     /** Algo útil para un rato libre, según la pantalla que se ve. null = mejor no decir nada (hace un gesto y ya). */
     String idea() {
         long ya = System.currentTimeMillis();
-        if (!conversa() || a.isSheetOpen() || a.adminBusy() || ya - ultimaIdea < ENTRE_IDEAS && ya >= ultimaIdea) return null;
+        if (!conversa() || a.isSheetOpen() || ya - ultimaIdea < ENTRE_IDEAS && ya >= ultimaIdea) return null;
         if (ya - leidoA > 5 * AiriSabe.MIN || ya < leidoA) leer(null);   // para la próxima
         List<AiriSabe.Frase> l = new ArrayList<>();
         if (a.cine != null && a.cine.isOpen()) {
             l.add(AiriSabe.consejo("qr", "Elige un horario y te muestro\nel QR para comprar 🎟"));
             l.add(AiriSabe.consejo("aera", "Las salas Aera tienen\nsonido Dolby Atmos 🔊"));
-        } else if (a.browser.getVisibility() == View.VISIBLE) {
-            l.add(AiriSabe.consejo("favorito", "Mantén OK sobre un canal:\nfavorito o a un grupo tuyo ★"));
-            l.add(AiriSabe.consejo("chmas", "Con CH+ y CH− cambias de canal\nsin volver aquí 📺"));
         } else if (a.home.getVisibility() == View.VISIBLE) inicio(l);
         String t = decir(l);
         if (t != null) ultimaIdea = ya;
@@ -202,19 +198,8 @@ final class AiriGuia {
 
     private void inicio(List<AiriSabe.Frase> l) {
         if (!a.hayRed()) l.add(new AiriSabe.Frase("sinred", 8, 10 * AiriSabe.MIN, 0, "Estamos sin internet…\nEn cuanto vuelva, seguimos 📡"));
-        if (a.tab == 1) {
-            l.add(favoritos == 0 ? AiriSabe.consejo("sinfav", "Mantén OK sobre un canal\npara dejarlo en favoritos ★")
-                    : new AiriSabe.Frase("favs:" + favoritos, 3, 3 * AiriSabe.DIA, 3, "Tienes " + favoritos + (favoritos == 1 ? " canal favorito" : " canales favoritos") + " ★"));
-            l.add(AiriSabe.consejo("senal", "En Opciones de una lista\nreviso qué canales tienen señal 🩺"));
-            return;
-        }
         l.addAll(AiriSabe.deSeries(series, System.currentTimeMillis(), a.movil, prefiereDoblado));
         l.addAll(AiriSabe.funciones(contexto()));
-        if (a.tab == 2) {
-            if (aMedias > 1) l.add(new AiriSabe.Frase("medias", 3, 2 * AiriSabe.DIA, 4, "Tienes " + aMedias + " videos a medias.\nOK y sigues donde quedaste ▶"));
-            l.add(AiriSabe.consejo("enlace", "Pega un enlace m3u8 o mp4\ny lo abro al tiro 🔗"));
-            return;
-        }
         if (a.feed == null) return;
         for (MuvixParse.Movie m : a.feed.nowMovies) {
             if (m.presale) l.add(new AiriSabe.Frase("pre:" + m.key, 3, 2 * AiriSabe.DIA, 3, AiriSabe.con("", m.title, "") + "\nya está en preventa en Muvix 🎟"));
@@ -243,10 +228,9 @@ final class AiriGuia {
             String d = AiriSabe.dato(series), t = f != null ? f
                     : saluda ? AiriSabe.saludo(k.get(Calendar.HOUR_OF_DAY), k.get(Calendar.DAY_OF_MONTH), k.get(Calendar.MONTH) + 1, azar) + "\n" + (d != null ? d : algoCorto())
                     : a.movil ? idea() : null;
-            if (!a.movil && f == null && a.adminBusy()) { a.adminProgress(); return; }   // está revisando canales: saluda la próxima
             if (f == null && saluda) saludoA = ya;
             if (a.movil) { if (t != null) linea = t; pintarTira(); return; }
-            if (t == null) t = a.tab == 0 && d != null ? resumenVideos() : a.tabSummary(a.tab);
+            if (t == null) t = d != null ? resumenVideos() : algoCorto();
             a.airiCharla(f != null ? Airi.JUMP : Airi.WAVE, t, 6500);
             a.airiHold = Long.MAX_VALUE / 2;
         });
@@ -254,7 +238,7 @@ final class AiriGuia {
 
     private String algoCorto() {
         if (a.feed != null && !a.feed.nowMovies.isEmpty()) return "Hay " + a.feed.nowMovies.size() + " películas en Muvix Talca 🍿";
-        return favoritos > 0 ? "Tus canales favoritos están en IPTV ★" : "¿Qué vemos hoy?";
+        return "¿Qué vemos hoy?";
     }
 
     /** Lo último de la pestaña Videos, o null. */

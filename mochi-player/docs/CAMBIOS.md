@@ -305,3 +305,17 @@ rehace y se borra en la misma etapa.
 280. Tu Recap elige el período igual que el resto de la app.
 281. Los subtítulos del video suben mientras se ven los controles (los que vienen grabados en la imagen no se pueden mover).
 282. Los paneles del reproductor son un poco más opacos: el texto se lee sobre cualquier escena.
+
+## Cine, «Deshacer» y lo viejo de IPTV y Videos afuera
+
+283. **Se borró el navegador de canales viejo y las pestañas IPTV y Videos de «Reproductor»**, con el sí de Nacho: unas 800 líneas menos. Todo eso vive en «En vivo y videos».
+284. También se fue el «Seguir viendo» de esa portada: es el de Inicio y el de Videos.
+285. La señal de los canales la revisa solo «En vivo y videos»; la portada ya no la revisaba por su lado.
+286. **Ficha de cine propia**, igual a las demás: fondo, carátula, datos, venta, tráiler, sinopsis, dirección y reparto. Se abre desde Inicio y Calendario, y Atrás vuelve al mismo lugar.
+287. Días como filtros, con cuántas funciones tiene cada uno, y una tarjeta por sala con sus horarios.
+288. Al tocar un horario, en el celular se abre la boletería de Muvix con un toque; el código QR sirve para otro teléfono. En la tele, el QR.
+289. Las funciones que ya pasaron dejan de ofrecerse al volver a la app. Si se corta la red, los horarios ya leídos no se borran.
+290. **`Cine`**: único dueño de los horarios, las salas y la venta. La pantalla vieja usa el mismo mientras exista.
+291. Solo se compra en la boletería de Muvix y solo se abre un tráiler de YouTube: cualquier otra dirección se ignora.
+292. **«Deshacer»** en el aviso al marcar o desmarcar un capítulo, cambiar el estado y quitar de la biblioteca. Dura 6 segundos y no pisa un cambio posterior.
+293. Pruebas nuevas: `CineTest`, y `UnaSolaAppTest` impide que vuelvan el navegador viejo y el salto a la ficha de cine vieja.

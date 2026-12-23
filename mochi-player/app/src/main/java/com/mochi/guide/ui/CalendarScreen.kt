@@ -81,7 +81,7 @@ private fun timeLabel(epoch: Long) = Instant.ofEpochSecond(epoch).atZone(CHILE).
  * Anime japonés completo; animación china/coreana solo si es popular o está en Crunchyroll/Netflix.
  */
 @Composable
-fun CalendarScreen(onOpen: (Long) -> Unit) {
+fun CalendarScreen(onOpen: (Long) -> Unit, onPelicula: (String) -> Unit) {
     val g = LocalGraph.current
     val store = g.store
     val context = LocalContext.current
@@ -135,7 +135,7 @@ fun CalendarScreen(onOpen: (Long) -> Unit) {
         }
         Box(Modifier.weight(1f)) {
             when (tab) {
-                0 -> WeekTab(openMedia, inCatalog, following, addWatching)
+                0 -> WeekTab(openMedia, inCatalog, following, addWatching, onPelicula)
                 1 -> SeasonsTab(openMedia, inCatalog)
                 else -> UpcomingTab(openMedia, inCatalog, addWatching)
             }
@@ -207,7 +207,7 @@ private fun <T> rememberLoad(vararg keys: Any, block: suspend (force: Boolean) -
 // ───────────────────────────── Semana ─────────────────────────────
 
 @Composable
-private fun WeekTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia) -> Boolean, following: (SourceMedia) -> Boolean, onAdd: (SourceMedia) -> Unit) {
+private fun WeekTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia) -> Boolean, following: (SourceMedia) -> Boolean, onAdd: (SourceMedia) -> Unit, onPelicula: (String) -> Unit) {
     val cols = if (anchoTele()) 2 else 1 // en la tele, dos por fila
     val today = LocalDate.now(CHILE)
     var weekStart by rememberSaveable { mutableStateOf(today.with(DayOfWeek.MONDAY).toEpochDay()) }
@@ -304,7 +304,7 @@ private fun WeekTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia) -
             }
             cine -> item {
                 androidx.compose.foundation.lazy.LazyRow(Modifier.hastaElBorde(20.dp), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(pelisDelDia, key = { it.clave }) { m -> PeliculaCard(m) { com.mochi.player.Motor.abrirPelicula(ctx, m.clave) } }
+                    items(pelisDelDia, key = { it.clave }) { m -> PeliculaCard(m, Modifier.recordarFoco("cine-${m.clave}")) { onPelicula(m.clave) } }
                 }
             }
             state.loading && state.data == null -> item { Loading("Buscando qué sale esta semana…") }

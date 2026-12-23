@@ -69,6 +69,8 @@ class Destinos internal constructor(inicial: List<String>, val guardado: Saveabl
         const val EN_VIVO = "envivo"
         /** Una lista, tus favoritos o un grupo: «canales:l…», «canales:fav», «canales:g…». */
         const val CANALES = "canales:"
+        /** Una película de la cartelera de Muvix Talca: «cine:avengers doomsday». */
+        const val CINE = "cine:"
         const val RECAP = "recap"
         const val AJUSTES = "ajustes"
 

@@ -107,12 +107,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
     boolean live, rtspTcp, triedHls, triedList;
 
     // Listas IPTV
-    View browser;
-    TextView browserTitle;
 
     String listUrl, loadedUrl;
-    List<Iptv.Ch> chAll = new ArrayList<>(), chShown = new ArrayList<>(), chPlaying;
-    final List<String> groupNames = new ArrayList<>();
+    List<Iptv.Ch> chPlaying;
     int chIdx = -1;
     boolean viaIptv;
     /** Pedidos por el Panel Casita para la cámara: RTSP por TCP de entrada y sin dejar rastro en recientes. */
@@ -299,25 +296,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     /** Se abrió otra pantalla (navegador de Mochi, video de redes) desde algo de Inicio: al volver aquí, ir a Inicio. */
     private boolean inicioAlVolver;
 
-    /** La ficha de cine de esa película; Atrás vuelve a Inicio. */
-    private void abrirPeliculaDeInicio(String clave) {
-        MuvixParse.Movie m = null;
-        if (clave.length() <= 300 && feed != null) {
-            // Inicio pudo leer una cartelera más nueva que la de esta pantalla (ya abierta): se usa la misma, compartida
-            Muvix.Home h = Muvix.cached();
-            if (h != null && h != feed.muvix) { feed.muvix = h; MuvixTmdb.apply(this, h); feed.regroup(); }
-            for (MuvixParse.Movie x : feed.nowMovies) if (clave.equals(x.key)) { m = x; break; }
-            if (m == null) for (MuvixParse.Movie x : feed.soonMovies) if (clave.equals(x.key)) { m = x; break; }
-        }
-        if (m == null) { toast("Esa película ya no está en la cartelera"); if (url == null) showHome(); return; }
-        cine.alCerrar = () -> { if (!irAInicio()) showHome(); };
-        cine.open(m, feed.merged.get(m.key));
-    }
-
     void handleIntent(Intent i) {
-        // Mochi Play: una película de la cartelera tocada en Inicio. Solo una clave de la cartelera guardada: nada se abre con ella.
-        final String cineClave = i.getStringExtra("cine_clave");
-        if (cineClave != null) { abrirPeliculaDeInicio(cineClave); return; }
         // 6.0: un enlace de tu lista de capítulos, tocado en «En vivo y videos». Solo un id: el enlace ya está en la cola.
         final String colaId = i.getStringExtra("cola_id");
         if (colaId != null) {
@@ -404,7 +383,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                     Iptv.Ch me = null;
                     for (Iptv.Ch c : all) if (ig == null || ig.isEmpty() || ig.equals(c.group)) { if (ix < 0 && fu.equals(c.url)) { ix = sel.size(); me = c; } sel.add(c); }
                     if (me != null && me.headers != null) fhd.putAll(me.headers);
-                    if (ix >= 0) { listUrl = il; loadedUrl = null; chAll = all; chPlaying = sel; chIdx = ix; viaIptv = true; markSeen(fu); }
+                    if (ix >= 0) { listUrl = il; loadedUrl = null; chPlaying = sel; chIdx = ix; viaIptv = true; markSeen(fu); }
                     open(fu, ft, fhd, "auto", 0, null);
                 });
             }, "iptv-panel").start();
@@ -1838,29 +1817,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     boolean dead(Iptv.Ch c) { return c.list != null && chkOf(c.list).dead(c.url); }
 
-    int alive(List<Iptv.Ch> l) { int n = 0; for (Iptv.Ch c : l) if (!dead(c)) n++; return n; }
-
-    String listName(String u) {
-        try { JSONArray a = Iptv.saved(prefs); for (int i = 0; i < a.length(); i++) if (u.equals(a.getJSONObject(i).optString("u"))) return a.getJSONObject(i).optString("n", u); } catch (Exception ignored) { }
-        return niceName(u);
-    }
-
     // Colecciones: "★" (favoritos) y los grupos que arma el usuario. prefs "cols" = {nombre: [{l: lista, u: canal}]}
 
     JSONObject cols() { return Canales.colecciones(prefs); }
-
-    void saveCols(JSONObject o) { Canales.guardarColecciones(prefs, o); }
-
-    List<String> myGroups() { return Canales.nombresDeGrupos(cols()); }
-
-    boolean inCol(String name, Iptv.Ch c) { return Canales.lugar(cols().optJSONArray(name), c.list, c.url) >= 0; }
-
-    /** Pone o quita el canal de la colección. Devuelve true si quedó dentro. */
-    boolean toggleCol(String name, Iptv.Ch c) { return Canales.alternarEn(this, name, c); }
-
-    void colToFront(String name, Iptv.Ch c) {
-        try { JSONObject o = cols(); Canales.alFrente(o, name, c.list, c.url); saveCols(o); } catch (Exception ignored) { }
-    }
 
     /** Canales de una colección (solo de una lista si onlyList no es null). Necesita las listas ya leídas. */
     List<Iptv.Ch> colList(String name, String onlyList) {
@@ -1881,357 +1840,13 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     // ---------------------------------------------------------------- navegador de canales
 
-    /** Lista de grupos (columna izquierda del navegador de canales). */
-    final class Rows extends android.widget.BaseAdapter {
-        final List<String> items = new ArrayList<>();
-        int marked = -1;
-        @Override public int getCount() { return items.size(); }
-        @Override public Object getItem(int i) { return items.get(i); }
-        @Override public long getItemId(int i) { return i; }
-        @Override public View getView(int i, View v, ViewGroup parent) {
-            TextView t = v instanceof TextView ? (TextView) v : null;
-            if (t == null) {
-                t = label("", 13, TEXT);
-                t.setSingleLine(true); t.setEllipsize(TextUtils.TruncateAt.END); t.setIncludeFontPadding(false);
-                t.setPadding(dp(14), dp(11), dp(14), dp(11));
-            }
-            t.setText(items.get(i));
-            // la elegida: píldora tonal, como en la barra lateral
-            t.setTextColor(i == marked ? Ui.ON_SECONDARY_CONTAINER : SUB);
-            t.setTypeface(i == marked ? monoB : mono);
-            t.setBackground(i == marked ? box(Ui.SECONDARY_CONTAINER, 14) : null);
-            return t;
-        }
-    }
-
-    Rows groupRows;
-    View groupsPane;
-    android.widget.ListView groupsLv;
-    android.widget.GridView grid;
-    ChanAdapter chanAdapter;
-    EditText searchBox;
-    TextView browserSub, deadBtn;
-    boolean showDead, fromBrowser;
-    /** Qué muestra el navegador: una lista guardada (bList) o una colección (bCol: favoritos o un grupo propio). */
-    String bList, bCol;
-    java.util.HashSet<String> favNow = new java.util.HashSet<>();
-
-    android.widget.ListView listView() {
-        android.widget.ListView lv = new android.widget.ListView(this);
-        lv.setDivider(null); lv.setVerticalScrollBarEnabled(false);
-        lv.setVerticalFadingEdgeEnabled(true); lv.setFadingEdgeLength(dp(Ui.XL)); lv.setCacheColorHint(0);   // grupos y temporadas: sin corte a plomo
-        lv.setSelector(box(Ui.alpha(Ui.PRIMARY, 0x30), 14));
-        lv.setItemsCanFocus(false);
-        return lv;
-    }
 
     /** Nombre limpio para mostrar: sin estrellitas ni el «| CL» del final. */
     static String cleanName(String n) { return Canales.limpio(n); }
 
     static String norm(String s) { return Canales.norm(s); }
 
-    static String groupIcon(String g) { return Canales.icono(g); }
 
-    static final class Tile { ImageView iv; TextView name, sub; }
-
-    /** Grilla de canales con su logotipo. */
-    final class ChanAdapter extends android.widget.BaseAdapter {
-        @Override public int getCount() { return chShown.size(); }
-        @Override public Object getItem(int i) { return chShown.get(i); }
-        @Override public long getItemId(int i) { return i; }
-        @Override public View getView(int i, View v, ViewGroup parent) {
-            Tile t;
-            if (v == null) {
-                LinearLayout c = new LinearLayout(PlayerActivity.this);
-                c.setOrientation(LinearLayout.VERTICAL);
-                c.setGravity(Gravity.CENTER_HORIZONTAL);
-                c.setPadding(dp(6), dp(8), dp(6), dp(6));
-                c.setBackground(box(CARD, Ui.R_CARD));
-                t = new Tile();
-                t.iv = new ImageView(PlayerActivity.this);
-                t.iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                c.addView(t.iv, new LinearLayout.LayoutParams(-1, dp(40)));
-                t.name = label("", Ui.LABEL, TEXT);
-                t.name.setTypeface(monoB);
-                t.name.setSingleLine(true); t.name.setEllipsize(TextUtils.TruncateAt.END); t.name.setGravity(Gravity.CENTER);
-                t.name.setPadding(0, dp(5), 0, 0);
-                c.addView(t.name, new LinearLayout.LayoutParams(-1, -2));
-                t.sub = label("", Ui.CAPTION, SUB);
-                t.sub.setSingleLine(true); t.sub.setEllipsize(TextUtils.TruncateAt.END); t.sub.setGravity(Gravity.CENTER);
-                c.addView(t.sub, new LinearLayout.LayoutParams(-1, -2));
-                c.setLayoutParams(new android.widget.AbsListView.LayoutParams(-1, dp(98)));
-                c.setTag(t);
-                v = c;
-            } else t = (Tile) v.getTag();
-            Iptv.Ch ch = chShown.get(i);
-            Logos.into(t.iv, ch.logo);
-            boolean fav = favNow.contains(ch.list + "\n" + ch.url);
-            t.name.setText((fav ? "★ " : "") + cleanName(ch.name));
-            boolean dd = dead(ch), now = url != null && url.equals(ch.url);
-            String ago = seenAgo(ch.url);
-            t.sub.setText(now ? "▶ viendo ahora" : dd ? "sin señal" : !ago.isEmpty() ? "visto " + ago : bCol != null && ch.list != null ? listName(ch.list) : ch.group);
-            t.sub.setTextColor(now || !ago.isEmpty() ? ACCENT : dd ? RED : OVER);
-            v.setAlpha(dd ? 0.45f : 1f);
-            return v;
-        }
-    }
-
-    void buildBrowser() {
-        FrameLayout b = new FrameLayout(this);
-        b.setBackgroundColor(Ui.alpha(Ui.BG, 0xF7));
-        LinearLayout head = new LinearLayout(this);
-        head.setOrientation(LinearLayout.VERTICAL);
-        head.setGravity(Gravity.END);
-        browserTitle = label("", Ui.HEADLINE, TEXT);
-        Ui.pagina(browserTitle, movil);
-        head.addView(browserTitle);
-        browserSub = label("", Ui.CAPTION + 1, SUB); browserSub.setSingleLine(true); browserSub.setEllipsize(TextUtils.TruncateAt.END); browserSub.setPadding(0, dp(Ui.XS), 0, 0);
-        head.addView(browserSub);
-        FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
-        hp.setMargins(0, dp(Ui.SAFE_V - 6), dp(Ui.SAFE_H), 0);
-        b.addView(head, hp);
-
-        LinearLayout body = new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(Ui.SAFE_H), dp(86), dp(Ui.SAFE_H), dp(STRIP));
-        body.setClipChildren(false); body.setClipToPadding(false);
-        LinearLayout tools = new LinearLayout(this);
-        tools.setGravity(Gravity.CENTER_VERTICAL);
-        tools.setPadding(0, 0, 0, 0);
-        tools.setClipChildren(false);
-        searchBox = new EditText(this);
-        Ui.campo(searchBox, movil);
-        searchBox.setHint("Buscar canal…"); Ui.lead(searchBox, Ui.Icon.SEARCH, 20);
-        searchBox.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        searchBox.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-        final View.OnFocusChangeListener borde = searchBox.getOnFocusChangeListener();
-        searchBox.setOnFocusChangeListener((v, has) -> {
-            borde.onFocusChange(v, has);
-            if (has && !adminBusy()) { airi.play(Airi.REVIEW, false, Airi.IDLE); airiNote("Dime parte del nombre\ny te lo encuentro"); }
-        });
-        searchBox.addTextChangedListener(new android.text.TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int a, int c, int d) { }
-            @Override public void onTextChanged(CharSequence s, int a, int c, int d) { }
-            @Override public void afterTextChanged(android.text.Editable s) {
-                applyFilter();
-                if (s.length() > 0 && !adminBusy()) { airi.play(Airi.REVIEW, false, Airi.IDLE); airiNote(chShown.isEmpty() ? "No encuentro ninguno con «" + s + "»…" : "Encontré " + chShown.size() + " con «" + s + "»"); }
-            }
-        });
-        searchBox.setOnEditorActionListener((v, a, e) -> {
-            ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(searchBox.getWindowToken(), 0);
-            if (!chShown.isEmpty()) { grid.requestFocus(); grid.setSelection(0); }
-            return true;
-        });
-        tools.addView(searchBox, new LinearLayout.LayoutParams(0, -2, 1));
-        deadBtn = button("", () -> { showDead = !showDead; applyFilter(); });
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-2, -2);
-        dlp.leftMargin = dp(Ui.S);
-        tools.addView(deadBtn, dlp);
-        body.addView(tools, new LinearLayout.LayoutParams(-1, -2));
-
-        LinearLayout cols = new LinearLayout(this);
-        cols.setClipChildren(false);
-        groupsLv = listView();
-        groupRows = new Rows();
-        groupsLv.setAdapter(groupRows);
-        FrameLayout g = new FrameLayout(this); g.setBackground(surface(Ui.R_XL)); g.setPadding(dp(6), dp(8), dp(6), dp(8)); g.addView(groupsLv);
-        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(dp(190), -1);
-        glp.rightMargin = dp(Ui.M);
-        cols.addView(g, glp);
-        groupsPane = g;
-        grid = new android.widget.GridView(this);
-        grid.setColumnWidth(dp(112));
-        grid.setNumColumns(android.widget.GridView.AUTO_FIT);
-        grid.setStretchMode(android.widget.GridView.STRETCH_COLUMN_WIDTH);
-        grid.setHorizontalSpacing(dp(8)); grid.setVerticalSpacing(dp(8));
-        grid.setVerticalScrollBarEnabled(false);
-        grid.setClipToPadding(false);
-        grid.setPadding(dp(4), dp(6), dp(4), dp(40));
-        Ui.grilla(grid, true);
-        Ui.aro(grid, Ui.R_CARD);
-        chanAdapter = new ChanAdapter();
-        grid.setAdapter(chanAdapter);
-        grid.setOnItemClickListener((p, v, i, id) -> playChannel(i));
-        grid.setOnItemLongClickListener((p, v, i, id) -> { if (i >= 0 && i < chShown.size()) channelSheet(chShown.get(i)); return true; });
-        grid.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(android.widget.AdapterView<?> p, View v, int i, long id) {
-                if (i < 0 || i >= chShown.size() || adminBusy() || !grid.hasFocus()) return;
-                Iptv.Ch c = chShown.get(i);
-                String ago = seenAgo(c.url);
-                airiNote(cleanName(c.name) + (dead(c) ? "\nLa última vez no tenía señal" : !ago.isEmpty() ? "\nLo viste " + ago : "\nMantén OK: favorito o grupo"));
-            }
-            @Override public void onNothingSelected(android.widget.AdapterView<?> p) { }
-        });
-        cols.addView(grid, new LinearLayout.LayoutParams(0, -1, 1));
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, 0, 1);
-        clp.topMargin = dp(30);
-        body.addView(cols, clp);
-        b.addView(body, new FrameLayout.LayoutParams(-1, -1));
-
-        groupsLv.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(android.widget.AdapterView<?> p, View v, int i, long id) { if (groupsLv.hasFocus()) pickGroup(i); }
-            @Override public void onNothingSelected(android.widget.AdapterView<?> p) { }
-        });
-        groupsLv.setOnItemClickListener((p, v, i, id) -> { pickGroup(i); if (!chShown.isEmpty()) grid.requestFocus(); });
-        browserHead = head; browserBody = body; browserTools = tools;
-        browser = b;
-        b.setVisibility(View.GONE);
-        root.addView(b, new FrameLayout.LayoutParams(-1, -1));
-    }
-
-    int groupSel = 0;
-    LinearLayout browserHead, browserBody, browserTools;
-    TextView grupoBtn;
-
-    /** Celular: los grupos no caben al costado, van en un botón que abre la lista. */
-    void canalesMovil() {
-        if (grupoBtn == null) {
-            grupoBtn = button(null, "Todos", () -> {
-                List<Item> it = new ArrayList<>();
-                for (int i = 0; i < groupRows.items.size(); i++) { final int ix = i; it.add(new Item(groupRows.items.get(i), i == groupSel, () -> pickGroup(ix))); }
-                sheet("Grupos", it);
-            });
-            browserTools.removeView(deadBtn);
-            LinearLayout f = new LinearLayout(this); f.setGravity(Gravity.CENTER_VERTICAL); f.setPadding(0, dp(10), 0, 0);
-            f.addView(grupoBtn);
-            LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-2, -2); dl.leftMargin = dp(8); f.addView(deadBtn, dl);
-            HorizontalScrollView hs = new HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false); hs.addView(f);
-            browserBody.addView(hs, 1, new LinearLayout.LayoutParams(-1, -2));
-            browserHead.setGravity(Gravity.START);
-            grid.setColumnWidth(dp(100));
-            ((LinearLayout.LayoutParams) ((View) grid.getParent()).getLayoutParams()).topMargin = dp(Ui.M);
-        }
-        groupsPane.setVisibility(View.GONE);
-        FrameLayout.LayoutParams hp = (FrameLayout.LayoutParams) browserHead.getLayoutParams();
-        hp.gravity = Gravity.TOP | Gravity.START; hp.setMargins(bL + dp(22), bT + dp(14), dp(22), 0); browserHead.setLayoutParams(hp);
-        browserBody.setPadding(bL + dp(Ui.L), bT + dp(14) + Movil.alto(browserHead) + dp(Ui.M), bR + dp(Ui.L), Math.max(0, teclado));
-        grid.setPadding(dp(2), dp(6), dp(2), bB + dp(24));
-    }
-
-    void pickGroup(int i) {
-        if (i == groupSel || i < 0 || i >= groupNames.size()) return;
-        groupSel = i;
-        groupRows.marked = i; groupRows.notifyDataSetChanged();
-        applyFilter();
-        if (!adminBusy()) { airi.play(Airi.JUMP, true, Airi.IDLE); airiNote((i == 0 ? "Todos los canales" : i == 1 ? "Tus favoritos de esta lista" : groupNames.get(i)) + "\n" + chShown.size() + " canales"); }
-    }
-
-    /** Aplica grupo, búsqueda y «esconder sin señal». */
-    void applyFilter() {
-        if (chanAdapter == null) return;
-        favNow.clear();
-        JSONArray fa = cols().optJSONArray(FAV);
-        if (fa != null) for (int i = 0; i < fa.length(); i++) { JSONObject e = fa.optJSONObject(i); if (e != null) favNow.add(e.optString("l") + "\n" + e.optString("u")); }
-        String q = norm(searchBox.getText().toString().trim());
-        String g = bList != null && groupSel > 1 && groupSel < groupNames.size() ? groupNames.get(groupSel) : null;
-        boolean onlyFav = bList != null && groupSel == 1;
-        List<Iptv.Ch> out = new ArrayList<>();
-        int deadAll = 0, total = 0;
-        for (Iptv.Ch c : chAll) {
-            if (g != null && !g.equals(c.group)) continue;
-            if (onlyFav && !favNow.contains(c.list + "\n" + c.url)) continue;
-            total++;
-            boolean dd = dead(c);
-            if (dd) deadAll++;
-            if (!q.isEmpty()) {
-                if (c.key == null) c.key = norm(cleanName(c.name));
-                if (!c.key.contains(q)) continue;
-            }
-            if (dd && !showDead) continue;
-            out.add(c);
-        }
-        chShown = out;
-        chanAdapter.notifyDataSetChanged();
-        boolean unchecked = bList != null && chkOf(bList).time == 0;
-        String checking = Checker.running != null ? " · revisando señal…" : unchecked ? " · señal sin revisar" : "";
-        browserSub.setText((q.isEmpty() ? "" : out.size() + " encontrados · ") + (total - deadAll) + " de " + total + " canales con señal" + checking);
-        deadBtn.setText(showDead ? "Esconder sin señal" : "Ver sin señal (" + deadAll + ")");
-        if (grupoBtn != null && groupSel < groupNames.size()) grupoBtn.setText(groupSel < groupRows.items.size() ? groupRows.items.get(groupSel) : "Todos");
-        deadBtn.setVisibility(deadAll > 0 ? View.VISIBLE : View.GONE);
-    }
-
-    /** Abre una lista guardada; group: nombre de un grupo, FAV para sus favoritos, o null para todos. */
-    void openList(String u, String group, boolean search) {
-        if (u == null) return;
-        bList = u; bCol = null; listUrl = u;
-        openBrowser(group, search);
-    }
-
-    /** Abre los favoritos (FAV) o un grupo propio, con canales de todas las listas. */
-    void openCol(String name) { bCol = name; bList = null; openBrowser(null, false); }
-
-    /** Vuelve a lo último que se estaba mirando en el navegador. */
-    void reopenBrowser() {
-        if (bList == null && bCol == null) { if (listUrl != null) bList = listUrl; else { showHome(); return; } }
-        openBrowser(groupSel > 0 && groupSel < groupNames.size() ? (groupSel == 1 ? FAV : groupNames.get(groupSel)) : null, false);
-    }
-
-    void openBrowser(final String group, final boolean search) {
-        hideOverlay();
-        home.setVisibility(View.GONE);
-        closeAsk(); closeSheet();
-        browserTitle.setText(bCol != null ? (FAV.equals(bCol) ? "★ Favoritos" : "📁 " + bCol) : listName(bList));
-        browserSub.setText("Cargando canales…");
-        browser.setVisibility(View.VISIBLE);
-        if (movil) { Movil.modoVideo(this, false); if (tactil != null) tactil.taparse(true); }
-        airiBusy = false; airiHold = Long.MAX_VALUE / 2; updateAiri();
-        final String wantL = bList, wantC = bCol;
-        ensureLists(() -> {
-            if (browser.getVisibility() != View.VISIBLE || !String.valueOf(wantL).equals(String.valueOf(bList)) || !String.valueOf(wantC).equals(String.valueOf(bCol))) return;
-            groupNames.clear(); groupRows.items.clear();
-            if (bCol != null) {
-                chAll = colList(bCol, null);
-                groupsPane.setVisibility(View.GONE);
-                if (grupoBtn != null) grupoBtn.setVisibility(View.GONE);
-                groupNames.add("");
-                groupSel = 0;
-            } else {
-                chAll = cachedList(bList);
-                Map<String, Integer> gc = new LinkedHashMap<>();
-                for (Iptv.Ch c : chAll) { Integer n = gc.get(c.group); gc.put(c.group, n == null ? 1 : n + 1); }
-                groupNames.add(""); groupRows.items.add("☰  Todos · " + chAll.size());
-                groupNames.add(FAV); groupRows.items.add("★  Favoritos · " + colList(FAV, bList).size());
-                for (Map.Entry<String, Integer> e : gc.entrySet()) { groupNames.add(e.getKey()); groupRows.items.add(groupIcon(e.getKey()) + "  " + e.getKey() + " · " + e.getValue()); }
-                groupsPane.setVisibility(movil ? View.GONE : View.VISIBLE);
-                if (grupoBtn != null) grupoBtn.setVisibility(View.VISIBLE);
-                groupSel = 0;
-                if (group != null) for (int i = 1; i < groupNames.size(); i++) if (group.equals(groupNames.get(i))) groupSel = i;
-            }
-            groupRows.marked = groupSel; groupRows.notifyDataSetChanged();
-            if (groupsLv.getCount() > groupSel) groupsLv.setSelection(groupSel);
-            if (searchBox.length() > 0) searchBox.setText("");
-            applyFilter();
-            focusBrowser(search);
-            adminAll();
-            if (!adminBusy()) { airi.play(Airi.WAVE, true, Airi.IDLE); airiNote(adminSummary()); }
-        });
-    }
-
-    void focusBrowser(boolean search) {
-        if (search || chShown.isEmpty()) {
-            if (!search && bList != null) { groupsLv.requestFocus(); return; }
-            searchBox.requestFocus();
-            if (search) ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE)).showSoftInput(searchBox, 0);
-            return;
-        }
-        int sel = 0;
-        for (int k = 0; k < chShown.size(); k++) if (url != null && url.equals(chShown.get(k).url)) sel = k;
-        grid.requestFocus();
-        grid.setSelection(sel);
-    }
-
-    void closeBrowser() {
-        ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(searchBox.getWindowToken(), 0);
-        browser.setVisibility(View.GONE);
-        if (url == null) { if (!irAInicio()) showHome(); } else { if (movil) { Movil.modoVideo(this, true); tactil.taparse(false); } updateAiri(); }
-    }
-
-    void playChannel(int i) {
-        if (i < 0 || i >= chShown.size()) return;
-        chPlaying = new ArrayList<>(chShown); chIdx = i;
-        fromBrowser = true;
-        tune();
-    }
 
     /** Abre un canal desde la portada; CH+ / CH− recorren su mismo conjunto (favoritos, recientes, su lista…). */
     void playSet(List<Iptv.Ch> set, Iptv.Ch c) {
@@ -2240,7 +1855,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
         for (Iptv.Ch x : set) { if (x == c) ix = sel.size(); if (x == c || !dead(x)) sel.add(x); }
         if (ix < 0) { sel.add(0, c); ix = 0; }
         chPlaying = sel; chIdx = ix;
-        fromBrowser = false;
         tune();
     }
 
@@ -2252,7 +1866,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     void tune() {
         Iptv.Ch c = chPlaying.get(chIdx);
-        browser.setVisibility(View.GONE);
         viaIptv = true;
         if (c.list != null) listUrl = c.list;
         markSeen(c.url);
@@ -2262,149 +1875,12 @@ public class PlayerActivity extends Activity implements Player.Listener {
         toast((chIdx + 1) + " · " + cleanName(c.name));
     }
 
-    /** Opciones de un canal (mantener OK): favorito y grupos propios. */
-    void channelSheet(final Iptv.Ch c) {
-        List<Item> it = new ArrayList<>();
-        final boolean fav = inCol(FAV, c);
-        it.add(new Item(fav ? "★  Quitar de favoritos" : "☆  Añadir a favoritos", fav, () -> {
-            boolean in = toggleCol(FAV, c);
-            airiSay(in ? Airi.JUMP : Airi.IDLE, in ? "¡Guardado! «" + cleanName(c.name) + "»\nya está en tus favoritos ★" : "Listo, lo saqué de favoritos.", 3500);
-            refreshChannels();
-        }));
-        if (fav && FAV.equals(bCol)) it.add(new Item("⬆  Poner primero", false, () -> { colToFront(FAV, c); refreshChannels(); }));
-        for (final String g : myGroups()) {
-            final boolean in = inCol(g, c);
-            it.add(new Item((in ? "✓  Quitar de «" : "＋  Añadir a «") + g + "»", in, () -> {
-                boolean now = toggleCol(g, c);
-                airiSay(Airi.JUMP, now ? "«" + cleanName(c.name) + "» ahora está\nen tu grupo " + g + "." : "Lo saqué de " + g + ".", 3500);
-                refreshChannels();
-            }));
-            if (in && g.equals(bCol)) it.add(new Item("⬆  Poner primero en «" + g + "»", false, () -> { colToFront(g, c); refreshChannels(); }));
-        }
-        it.add(new Item("📁  Nuevo grupo con este canal…", false, () -> ask("Nuevo grupo", "Ponle un nombre: Deportes, Noticias, Para la noche…", "Nombre del grupo", false, name -> {
-            if (FAV.equals(name) || cols().has(name)) { toast("Ya existe un grupo con ese nombre"); return; }
-            toggleCol(name, c);
-            airiSay(Airi.JUMP, "¡Grupo «" + name + "» creado!\nLo encuentras en la pestaña IPTV.", 4500);
-            refreshChannels();
-        })));
-        sheet(cleanName(c.name), it);
-    }
-
-    /** Después de cambiar favoritos o grupos: refresca lo que esté a la vista. */
-    void refreshChannels() {
-        if (browser.getVisibility() == View.VISIBLE) {
-            if (bCol != null) chAll = colList(bCol, null);
-            else if (groupRows.items.size() > 1) { groupRows.items.set(1, "★  Favoritos · " + colList(FAV, bList).size()); groupRows.notifyDataSetChanged(); }
-            int keep = grid.getSelectedItemPosition();
-            applyFilter();
-            if (!chShown.isEmpty()) { grid.requestFocus(); grid.setSelection(Math.max(0, Math.min(keep, chShown.size() - 1))); }
-        } else if (home.getVisibility() == View.VISIBLE) fillHome(false);
-    }
-
     // ---------------------------------------------------------------- canales vistos
 
     void markSeen(String u) {
         Canales.visto(prefs, u);
     }
 
-    String seenAgo(String u) { return Canales.hace(Canales.vistos(prefs).optLong(u, 0), System.currentTimeMillis()); }
-
-    // ---------------------------------------------------------------- Airi administra: señal y logotipos
-
-    int chkDone, chkTotal, chkAlive, logoDone, logoTotal;
-    boolean logosRunning;
-    final java.util.HashSet<String> logosDone = new java.util.HashSet<>();
-
-    boolean adminBusy() { return Checker.running != null || logosRunning; }
-
-    /** Revisa, lista por lista, lo que falte: señal de los canales y logotipos guardados. */
-    void adminAll() {
-        for (String u : listUrls()) {
-            List<Iptv.Ch> chs = listCache.get(u);
-            if (chs != null) adminWork(u, chs);
-        }
-    }
-
-    void adminWork(final String u, final List<Iptv.Ch> chs) {
-        if (chs.isEmpty()) return;
-        if (!logosRunning && !logosDone.contains(u)) {
-            List<String> logos = new ArrayList<>();
-            for (Iptv.Ch c : chs) if (!dead(c) && logos.size() < 2000) logos.add(c.logo);
-            boolean missing = false;
-            for (String l : logos) if (!Logos.has(this, l)) { missing = true; break; }
-            if (!missing) logosDone.add(u);
-            else {
-                logosRunning = true; logoDone = 0; logoTotal = 0;
-                Logos.preload(this, logos, (d, t, bad) -> {
-                    logoDone = d; logoTotal = t;
-                    if (d >= t) {
-                        logosRunning = false; logosDone.add(u);
-                        if (browser.getVisibility() == View.VISIBLE) chanAdapter.notifyDataSetChanged();
-                        if (!adminBusy() && guia.conversa()) adminDone("¡Guardé los logotipos de «" + listName(u) + "»!\nAhora aparecen al instante.");
-                        adminAll();
-                    } else adminProgress();
-                });
-            }
-        }
-        if (Checker.running == null && Checker.stale(this, u)) {
-            chkDone = 0; chkTotal = chs.size(); chkAlive = 0;
-            final String name = listName(u);
-            revisoYo = u;
-            Checker.run(this, u, chs, new Checker.Listener() {
-                @Override public void progress(int d, int t, int a) { chkDone = d; chkTotal = t; chkAlive = a; adminProgress(); }
-                @Override public void finished(Checker.Result r) {
-                    revisoYo = null;
-                    int dd = 0;
-                    for (Iptv.Ch c : chs) if (r.dead(c.url)) dd++;
-                    adminDone("¡Listo con «" + name + "»! " + (chs.size() - dd) + " de " + chs.size() + " canales tienen señal."
-                            + (dd > 0 ? "\nEscondí los " + dd + " que no responden." : ""));
-                    if (browser.getVisibility() == View.VISIBLE) applyFilter();
-                    else if (home.getVisibility() == View.VISIBLE) fillHome(false);
-                    adminAll();
-                }
-            });
-        }
-        adminProgress();
-    }
-
-    void adminProgress() {
-        if (!adminBusy() || !guia.conversa()) return;
-        StringBuilder sb = new StringBuilder();
-        if (Checker.running != null) sb.append("Revisando la señal de «").append(listName(Checker.running)).append("»… ").append(chkDone).append("/").append(chkTotal);
-        if (logosRunning && logoTotal > 0) { if (sb.length() > 0) sb.append("\n"); sb.append("Guardando logotipos… ").append(logoDone).append("/").append(logoTotal); }
-        if (sb.length() == 0) sb.append("Ordenando tus canales…");
-        if (browser.getVisibility() == View.VISIBLE && Checker.running != null && chkDone % 40 == 0) applyFilter();
-        if (home.getVisibility() != View.VISIBLE && browser.getVisibility() != View.VISIBLE) return;
-        if (airi.moving() || System.currentTimeMillis() < airiQuiet) return;
-        airi.play(Checker.running != null ? Airi.WORK : Airi.REVIEW, false, Airi.IDLE);
-        airi.say(sb.toString(), 0);
-        airiHold = Long.MAX_VALUE / 2;
-        updateAiri();
-    }
-
-    void adminDone(String msg) {
-        if (home.getVisibility() != View.VISIBLE && browser.getVisibility() != View.VISIBLE) { toast(msg.replace("\n", " ")); return; }
-        airiSay(Airi.JUMP, msg, 7000);
-        airiHold = Long.MAX_VALUE / 2;
-    }
-
-    /** Lo que Airi cuenta de lo que hay a la vista en el navegador. */
-    String adminSummary() {
-        if (chAll.isEmpty()) return bCol != null ? "Este grupo está vacío.\nMantén OK sobre un canal para añadirlo." : "Esta lista no trae canales.";
-        int dd = 0, seen = 0;
-        try {
-            JSONObject s = new JSONObject(prefs.getString("seen", "{}"));
-            for (Iptv.Ch c : chAll) { if (dead(c)) dd++; if (s.has(c.url)) seen++; }
-        } catch (Exception ignored) { }
-        long t = bList != null ? chkOf(bList).time : 0;
-        return (chAll.size() - dd) + " canales con señal" + (dd > 0 ? " (escondí " + dd + ")" : "") + "."
-                + (seen + t == 0 ? "" : "\n" + (seen > 0 ? "Ya viste " + seen : "") + (t == 0 ? "" : (seen > 0 ? " · señal revisada " : "Revisé la señal ") + agoText(t)) + ".");
-    }
-
-    static String agoText(long t) {
-        long m = (System.currentTimeMillis() - t) / 60000;
-        return m < 1 ? "recién" : m < 60 ? "hace " + m + " min" : m < 1440 ? "hace " + (m / 60) + " h" : "hace " + (m / 1440) + " días";
-    }
 
     long airiQuiet;
 
@@ -2668,26 +2144,10 @@ public class PlayerActivity extends Activity implements Player.Listener {
         // barra lateral de la portada: ↑ ↓ dentro de la barra, → al contenido
         if (home.getVisibility() == View.VISIBLE && !cine.isOpen() && (railKey(e) || homeVKey(e))) return true;
         // filas horizontales en las pantallas (no en el video sin menú, donde ←/→ adelantan)
-        if ((home.getVisibility() == View.VISIBLE || cine.isOpen() || browser.getVisibility() == View.VISIBLE
+        if ((home.getVisibility() == View.VISIBLE || cine.isOpen()
                 || overlay.getVisibility() == View.VISIBLE) && rowKey(e)) return true;
         if (cine.isOpen()) {
             if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) { if (e.getAction() == KeyEvent.ACTION_UP) cine.back(); return true; }
-            return super.dispatchKeyEvent(e);
-        }
-        if (browser.getVisibility() == View.VISIBLE) {
-            if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) {
-                if (e.getAction() == KeyEvent.ACTION_UP) {
-                    if (searchBox.length() > 0) { searchBox.setText(""); grid.requestFocus(); }
-                    else closeBrowser();
-                }
-                return true;
-            }
-            if ((e.getKeyCode() == KeyEvent.KEYCODE_CHANNEL_UP || e.getKeyCode() == KeyEvent.KEYCODE_PAGE_UP) && e.getAction() == KeyEvent.ACTION_DOWN && grid.hasFocus()) {
-                grid.setSelection(Math.max(0, grid.getSelectedItemPosition() - 18)); return true;
-            }
-            if ((e.getKeyCode() == KeyEvent.KEYCODE_CHANNEL_DOWN || e.getKeyCode() == KeyEvent.KEYCODE_PAGE_DOWN) && e.getAction() == KeyEvent.ACTION_DOWN && grid.hasFocus()) {
-                grid.setSelection(Math.min(chShown.size() - 1, grid.getSelectedItemPosition() + 18)); return true;
-            }
             return super.dispatchKeyEvent(e);
         }
         if (addBox.getVisibility() == View.VISIBLE) {
@@ -2771,12 +2231,10 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     /** Sale del video: abierto desde la ficha, la portada o los canales, vuelve ahí; desde afuera, se cierra. */
     void atrasVideo() {
-        boolean ch = chPlaying != null && listUrl != null;
         dormirAlFinal = false;   // «al terminar» era para este video
         grabShot();
         stopPlayback();
         if (external && !movil) { if (!irAInicio()) finish(); }
-        else if (ch && fromBrowser) { if (movil) Movil.modoVideo(this, false); reopenBrowser(); }
         else if (!irAInicio()) showHome();
     }
 
@@ -2798,7 +2256,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     }
 
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
-        if (movil && url != null && home.getVisibility() != View.VISIBLE && !cine.isOpen() && browser.getVisibility() != View.VISIBLE
+        if (movil && url != null && home.getVisibility() != View.VISIBLE && !cine.isOpen()
                 && addBox.getVisibility() != View.VISIBLE && !isSheetOpen()) {
             if (panel.getVisibility() == View.VISIBLE) {
                 android.graphics.Rect r = new android.graphics.Rect(); panel.getGlobalVisibleRect(r);
@@ -2898,11 +2356,11 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (chPlaying == null) return;
         ensureLists(() -> { if (chPlaying != null) panelCanalesListo(); });   // los favoritos pueden ser de otra lista, todavía sin leer
     }
-    /** La lista del canal que suena, en Mochi Play (deja el video). Desde el navegador viejo, vuelve a él mientras exista. */
+    /** La lista del canal que suena, en Mochi Play (deja el video). */
     private void listaCompleta() {
         closePanel();
         String l = playingCh != null && playingCh.list != null ? playingCh.list : listUrl;
-        if (fromBrowser || l == null) { reopenBrowser(); return; }
+        if (l == null) { atrasVideo(); return; }
         stopPlayback();
         volverAInicio = false;
         Motor.abrirCanales(this, PuenteProvider.id("l", l));
@@ -3185,7 +2643,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         airi.setVisibility(View.INVISIBLE);
         airi.ideas = guia::idea;
         airi.pantalla = () -> cine != null && cine.isOpen() ? cine.view()
-                : browser != null && browser.getVisibility() == View.VISIBLE ? browser : home;
+                : home;
         root.addView(airi, new FrameLayout.LayoutParams(-1, -1));
 
         // Miniaturas: un segundo reproductor mudo dibuja aquí y se le saca una foto
@@ -3220,7 +2678,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
         root.addView(ab, new FrameLayout.LayoutParams(dp(640), -2, Gravity.CENTER));
 
         buildHome();
-        buildBrowser();
         cine = new CineScreen(this);
         root.addView(cine.view(), new FrameLayout.LayoutParams(-1, -1));
         feed = new HomeFeed(this);
@@ -3239,15 +2696,15 @@ public class PlayerActivity extends Activity implements Player.Listener {
         buttons.addView(v, lp);
     }
 
-    // ---------------------------------------------------------------- portada: barra lateral (Inicio · Buscar · IPTV · Videos)
+    // ---------------------------------------------------------------- portada: barra lateral (Inicio · Buscar)
 
     /** Margen de abajo del contenido (Airi camina encima del contenido, no se le reserva franja). */
     static final int STRIP = 24;
-    static final String[] TABS = { "Inicio", "IPTV", "Videos" };
-    /** Destinos de la barra lateral: pestaña de la portada (0..2) o -1 = Buscar (abre Explorar de Mochi Play). */
-    static final int[] RAIL_TAB = { 0, -1, 1, 2 };
-    static final String[] RAIL_NAME = { "Inicio", "Buscar", "IPTV", "Videos" };
-    static final String[] RAIL_ICON = { Ui.Icon.HOME, Ui.Icon.SEARCH, Ui.Icon.TV, Ui.Icon.VIDEOS };
+    static final String[] TABS = { "Inicio" };
+    /** Destinos de la barra lateral: 0 = Inicio o -1 = Buscar (abre Explorar de Mochi Play). */
+    static final int[] RAIL_TAB = { 0, -1 };
+    static final String[] RAIL_NAME = { "Inicio", "Buscar" };
+    static final String[] RAIL_ICON = { Ui.Icon.HOME, Ui.Icon.SEARCH };
     /** Alto de la cabecera de la portada: ahí se alinea la fila elegida al bajar o subir. */
     static final int HEAD = 76;
     LinearLayout homeRows, rail;
@@ -3410,7 +2867,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             railTip(has ? i : -1);
             if (!has) return;
             if (RAIL_TAB[i] >= 0) selectTab(RAIL_TAB[i], true);
-            else if (!adminBusy()) airiNote("Busca películas y series\npor título o ID 🔎");
+            else airiNote("Busca películas y series\npor título o ID 🔎");
         });
         it.setOnClickListener(v -> {
             bump();
@@ -3478,17 +2935,11 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (!animate || !guia.conversa()) { airi.placeAt(tabX(i)); return; }
         airi.moveTo(tabX(i));
         airi.play(Airi.WORK, false, Airi.IDLE);
-        airi.say(i == 0 ? "A ver qué tenemos hoy…" : i == 1 ? "Voy por tus canales…" : "Busco lo que estabas viendo…", 0);
+        airi.say("A ver qué tenemos hoy…", 0);
         airiQuiet = System.currentTimeMillis() + 1000;
         airiHold = Long.MAX_VALUE / 2;
         updateAiri();
-        final int want = i;
-        h.removeCallbacks(tabReport);
-        tabReport = () -> { if (tab == want && home.getVisibility() == View.VISIBLE && !isSheetOpen()) { if (adminBusy()) { airiQuiet = 0; adminProgress(); } else airiCharla(Airi.JUMP, tabSummary(want), 6000); } };
-        h.postDelayed(tabReport, 950);
     }
-
-    Runnable tabReport = () -> { };
 
     View firstCard() {
         if (tab == 0 && heroPlay != null && heroPlay.isShown()) return heroPlay;
@@ -3605,7 +3056,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
     void modal(boolean on) {
         int m = on ? ViewGroup.FOCUS_BLOCK_DESCENDANTS : ViewGroup.FOCUS_AFTER_DESCENDANTS;
         ((ViewGroup) home).setDescendantFocusability(m);
-        ((ViewGroup) browser).setDescendantFocusability(m);
         if (cine != null) ((ViewGroup) cine.view()).setDescendantFocusability(m);
     }
 
@@ -3789,7 +3239,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         final View.OnFocusChangeListener base = c.getOnFocusChangeListener();
         c.setOnFocusChangeListener((v, has) -> {
             base.onFocusChange(v, has);
-            if (has && note != null && !adminBusy()) airiNote(note);
+            if (has && note != null) airiNote(note);
         });
         c.setOnClickListener(v -> click.run());
         if (longClick != null) c.setOnLongClickListener(v -> { longClick.run(); return true; });
@@ -3801,15 +3251,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     View action(LinearLayout row, String sym, String t1, String t2, Runnable click, Runnable longClick, String note) {
         return card(row, dp(140), dp(58), null, null, sym, t1, t2, SUB, 0, click, longClick, note);
-    }
-
-    /** Tarjeta de un canal (logotipo). set: el conjunto que recorren CH+ / CH−. */
-    View chCard(LinearLayout row, final Iptv.Ch c, final List<Iptv.Ch> set, String sub, int subColor) {
-        final String name = cleanName(c.name);
-        String ago = seenAgo(c.url);
-        return card(row, dp(112), dp(58), null, c.logo, "📺", (inCol(FAV, c) ? "★ " : "") + name, sub, subColor, 0,
-                () -> playSet(set, c), () -> channelSheet(c),
-                name + (dead(c) ? "\nLa última vez no tenía señal" : ago.isEmpty() ? "\nTodavía no lo ves" : "\nLo viste " + ago));
     }
 
     // ---------- videos: historial, miniaturas y qué serie es
@@ -3826,7 +3267,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             File[] l = d.listFiles();
             if (l != null) for (File f : l) { Bitmap b = BitmapFactory.decodeFile(f.getPath()); if (b != null && Images.ruido(b)) f.delete(); }
             prefs.edit().putBoolean("fotos54", true).apply();
-            h.post(() -> { if (home != null && home.getVisibility() == View.VISIBLE && tab == 2) fillHome(false); });
+            h.post(() -> { });
         }, "limpiar-fotos").start();
     }
 
@@ -3909,62 +3350,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
         prefs.edit().putBoolean("mig2", true).apply();
     }
 
-    View videoCard(LinearLayout row, final JSONObject o) {
-        final String u = o.optString("u");
-        long p = o.optLong("p", 0), d = o.optLong("d", 0);
-        final String name = videoName(u, o.optString("t", ""));
-        String sub = p > 0 ? "Seguir desde " + time(p) + (d > 0 ? " de " + time(d) : "") : o.optBoolean("sig") ? "Siguiente capítulo"
-                : d > 0 ? (o.optBoolean("fin", true) ? "Completo · " : "Desde el comienzo · ") + time(d) : "Ver otra vez";
-        final Bitmap foto = shot(u); final String im = o.optString("im");
-        View vc = card(row, dp(176), dp(98), foto, null, foto == null && !im.isEmpty() ? null : "▶", name, sub, p > 0 ? ACCENT : SUB, d > 0 && p > 0 ? p / (float) d : 0,
-                () -> openRecent(o), () -> videoSheet(o),
-                name + (p > 0 ? "\nTe quedaste en " + time(p) + ". OK para seguir." : "\nMantén OK para más opciones"));
-        if (foto == null && !im.isEmpty()) {   // todavía sin foto propia: la que publica el sitio
-            ImageView iv = new ImageView(this); iv.setScaleType(ImageView.ScaleType.CENTER_CROP); Images.into(iv, im, Images.POSTER);
-            ((ViewGroup) ((ViewGroup) ((ViewGroup) vc).getChildAt(0)).getChildAt(0)).addView(iv, 0, new FrameLayout.LayoutParams(-1, -1));
-        }
-        return vc;
-    }
-
-    void videoSheet(final JSONObject o) {
-        final String u = o.optString("u");
-        List<Item> it = new ArrayList<>();
-        it.add(new Item("▶  Seguir viendo", false, () -> openRecent(o)));
-        if (o.optLong("p", 0) > 0) it.add(new Item("⏮  Ver desde el principio", false, () -> {
-            List<JSONObject> l = recentsOf("recents");
-            for (JSONObject x : l) if (u.equals(x.optString("u"))) { try { x.put("p", 0); } catch (Exception ignored) { } }
-            saveRecents("recents", l);
-            try { o.put("p", 0); } catch (Exception ignored) { }
-            openRecent(o);
-        }));
-        it.add(new Item("🔎  Averiguar qué anime es", false, () -> {
-            final File f = shotFile(u).exists() ? shotFile(u) : thumbFile(u);
-            if (!f.exists()) { airiSay(Airi.FAILED, "Todavía no tengo una foto de ese video.\nMíralo un ratito y lo intento.", 4500); return; }
-            airi.play(Airi.REVIEW, false, Airi.IDLE); airi.say("Déjame mirar bien esa imagen…", 0);
-            new Thread(() -> identify(u, f, true), "ident").start();
-        }));
-        it.add(new Item("✏  Ponerle nombre", false, () -> ask("Nombre del video", "Así aparecerá en tu historial", "Serie · capítulo", false, name -> {
-            try { JSONObject m = meta(u); m.put("s", name).remove("e"); m.put("src", "tú"); putMeta(u, m); } catch (Exception ignored) { }
-            fillHome(false);
-        })));
-        it.add(new Item("🗑  Quitar del historial", false, () -> {
-            List<JSONObject> l = recentsOf("recents"), n = new ArrayList<>();
-            for (JSONObject x : l) if (!FuenteWeb.serieDe(u).equals(FuenteWeb.serieDe(x.optString("u")))) n.add(x);   // la tarjeta es la serie: se van todos sus capítulos
-            saveRecents("recents", n);
-            shotFile(u).delete();
-            fillHome(false);
-        }));
-        sheet(videoName(u, o.optString("t", "")), it);
-    }
-
-    void openRecent(JSONObject o) {
-        String u = o.optString("u");
-        Map<String, String> hd = new LinkedHashMap<>();
-        JSONObject hj = o.optJSONObject("h");
-        if (hj != null) for (Iterator<String> it = hj.keys(); it.hasNext();) { String k = it.next(); hd.put(k, hj.optString(k)); }
-        open(u, o.optString("t", null), hd, "auto", 0, null);
-    }
-
     // ---------- llenar la portada
 
     void showHome() {
@@ -3972,7 +3357,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
         panel.setVisibility(View.GONE);
         infoView.setVisibility(View.GONE); infoOn = false;
         status(null, false);
-        browser.setVisibility(View.GONE);
         if (cine != null && cine.isOpen()) cine.hide();
         boolean wasHome = home.getVisibility() == View.VISIBLE;
         if (movil) Movil.modoVideo(this, false);
@@ -4010,89 +3394,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
         homeRows.removeAllViews();
         clockView.setText(new java.text.SimpleDateFormat("EEEE d · HH:mm", new Locale("es")).format(new java.util.Date()));
 
-        final List<JSONObject> vids = FuenteWeb.porSerie(recentsOf("recents")), chrec = recentsOf("chrecents");
-        final List<String> lists = listUrls();
-        final List<Iptv.Ch> favs = colList(FAV, null);
-        guia.favoritos = favs.size();
-        final List<Iptv.Ch> recCh = new ArrayList<>();
-        for (JSONObject o : chrec) {
-            Map<String, Iptv.Ch> ix = listIndex.get(o.optString("l"));
-            Iptv.Ch c = ix == null ? null : ix.get(o.optString("u"));
-            if (c != null && !recCh.contains(c)) recCh.add(c);
-        }
-
-        if (tab == 0) {
-            heroPlay = null;
-            fillInicio(vids, favs, recCh, lists);
-        } else if (tab == 1) {
-            if (!favs.isEmpty()) {
-                LinearLayout row = section("★ Favoritos", "de todas tus listas · mantén OK para quitar u ordenar");
-                action(row, "★", "Ver todos", favs.size() + " favoritos", () -> openCol(FAV), null, "Todos tus favoritos juntos");
-                for (int i = 0; i < favs.size() && i < 20; i++) { Iptv.Ch c = favs.get(i); chCard(row, c, favs, dead(c) ? "sin señal" : listName(c.list), dead(c) ? RED : SUB); }
-            }
-            if (!recCh.isEmpty()) {
-                LinearLayout row = section("Recientes", "los últimos canales que viste");
-                for (int i = 0; i < recCh.size() && i < 14; i++) { Iptv.Ch c = recCh.get(i); String ago = seenAgo(c.url); chCard(row, c, recCh, ago.isEmpty() ? "En vivo" : "visto " + ago, ACCENT); }
-            }
-            if (!lists.isEmpty()) {
-                LinearLayout row = section("Mis grupos", "arma los tuyos: mantén OK sobre cualquier canal");
-                for (final String g : myGroups()) {
-                    final int n = colList(g, null).size();
-                    action(row, groupIcon(g).equals("📺") ? "📁" : groupIcon(g), g, n + (n == 1 ? " canal" : " canales"), () -> openCol(g), () -> groupSheet(g), "Tu grupo «" + g + "»\nMantén OK para renombrar o borrar");
-                }
-                action(row, "＋", "Nuevo grupo", "Deportes, Noticias…", () -> ask("Nuevo grupo", "Después mantén OK sobre un canal para añadirlo", "Nombre del grupo", false, name -> {
-                    if (FAV.equals(name) || cols().has(name)) { toast("Ya existe un grupo con ese nombre"); return; }
-                    try { JSONObject o = cols(); o.put(name, new JSONArray()); saveCols(o); } catch (Exception ignored) { }
-                    airiSay(Airi.JUMP, "¡Grupo «" + name + "» creado!\nAhora mantén OK sobre un canal para añadirlo.", 5000);
-                    fillHome(false);
-                }), null, "Un grupo tuyo, con canales\nde cualquier lista");
-            }
-            for (final String u : lists) {
-                final List<Iptv.Ch> all = cachedList(u);
-                Checker.Result r = chkOf(u);
-                LinearLayout row = section("📡 " + listName(u), r.time == 0 ? all.size() + " canales · señal sin revisar" : alive(all) + " de " + all.size() + " con señal · revisada " + agoText(r.time));
-                // 6.0: sin «Buscar» en cada lista: el buscador de Explorar encuentra canales en todas tus listas
-                action(row, "☰", "Todos", alive(all) + " canales", () -> openList(u, null, false), () -> listSheet(u), "Toda la lista «" + listName(u) + "»");
-                final int nf = colList(FAV, u).size();
-                if (nf > 0) action(row, "★", "Favoritos", nf + " de esta lista", () -> openList(u, FAV, false), null, "Tus favoritos de «" + listName(u) + "»");
-                Map<String, Integer> gc = new LinkedHashMap<>();
-                for (Iptv.Ch c : all) if (!dead(c)) { Integer n = gc.get(c.group); gc.put(c.group, n == null ? 1 : n + 1); }
-                int shown = 0;
-                for (final Map.Entry<String, Integer> e : gc.entrySet()) {
-                    if (++shown > 40) break;
-                    action(row, groupIcon(e.getKey()), e.getKey(), e.getValue() + " canales", () -> openList(u, e.getKey(), false), null, e.getKey() + "\n" + e.getValue() + " canales con señal");
-                }
-                action(row, "⚙", "Opciones", "señal, nombre, borrar", () -> listSheet(u), null, "Revisar señal, actualizar,\nrenombrar o borrar la lista");
-            }
-            if (movil && lists.isEmpty() && guia.modo() != AiriGuia.SIN) homeRows.addView(guia.fila("Todavía no tienes listas de canales.\nAñade una y yo la ordeno.", Airi.WAITING), new LinearLayout.LayoutParams(-1, -2));
-            LinearLayout row = section(lists.isEmpty() ? "Empieza aquí" : "Más listas", null);
-            action(row, "＋", "Añadir lista", "enlace .m3u", () -> ask("Añadir lista IPTV", "Pega el enlace de la lista (.m3u). Puedes tener varias.", "https://…", true, u -> open(u, null, new LinkedHashMap<>(), "auto", 0, null)),
-                    null, "Puedes tener varias listas:\nChile, internacional, deportes…");
-        } else {
-            if (!vids.isEmpty()) {
-                LinearLayout row = section("Seguir viendo", "mantén OK para más opciones");
-                for (int i = 0; i < vids.size() && i < 6; i++) videoCard(row, vids.get(i));
-                if (vids.size() > 6) {
-                    LinearLayout row2 = section("Historial", "lo que viste antes");
-                    for (int i = 6; i < vids.size() && i < 30; i++) videoCard(row2, vids.get(i));
-                }
-            } else if (movil && guia.modo() != AiriGuia.SIN) homeRows.addView(guia.fila("Todavía no has visto nada.\nAbre un video y aquí queda dónde vas.", Airi.WAITING), new LinearLayout.LayoutParams(-1, -2));
-            else {
-                TextView e = label("Todavía no has visto ningún video.\nAbre un enlace y aquí quedará con su miniatura, su nombre y dónde te quedaste.", 14, SUB);
-                e.setPadding(dp(4), dp(10), 0, dp(10));
-                homeRows.addView(e);
-            }
-            if (queue.size() > 1) {
-                LinearLayout row = section("Tu lista de capítulos", queue.size() + " en cola");
-                for (int i = 0; i < queue.size(); i++) {
-                    final int ix = i;
-                    String qu = queue.get(i).optString("u");
-                    card(row, dp(176), dp(98), shot(qu), null, "▶", videoName(qu, entryTitle(i)), "Capítulo " + (i + 1) + " de la cola", SUB, 0, () -> playIndex(ix), null, "Capítulo " + (ix + 1) + " de tu cola");
-                }
-            }
-            // 6.0: se va la fila «Abrir»: un enlace se pega en el buscador de Explorar o se comparte, y la caché se borra
-            // en Ajustes › Respaldo › Liberar espacio
-        }
+        // 6.0: IPTV y Videos son de «En vivo y videos» (Biblioteca), y «Seguir viendo» del Inicio de Mochi Play
+        heroPlay = null;
+        fillInicio(FuenteWeb.porSerie(recentsOf("recents")));
 
         // filas que suben y aparecen, una tras otra, solo al llegar a la sección (al refrescar no se mueven)
         if (revealNext || focus) {
@@ -4116,7 +3420,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
         final int ks = focus ? 0 : keepScroll;
         homeScroll.post(() -> homeScroll.scrollTo(0, ks));
 
-        adminAll();
         if (focus && !homeGreeted) {
             homeGreeted = true;
             guia.llegar();
@@ -4180,13 +3483,12 @@ public class PlayerActivity extends Activity implements Player.Listener {
         }
     };
 
-    void fillInicio(List<JSONObject> vids, List<Iptv.Ch> favs, List<Iptv.Ch> recCh, List<String> lists) {
+    void fillInicio(List<JSONObject> vids) {
         // 1. Destacado: tendencias de TMDB (o la cartelera de Muvix si no hay TMDB)
         heroItems = new ArrayList<>(feed.list("trend"));
         if (heroItems.size() > 6) heroItems = heroItems.subList(0, 6);
         heroBox = null;
-        if (movil && !vids.isEmpty()) seguirGrande(vids.get(0));   // lo que ibas viendo manda sobre las tendencias
-        else if (!heroItems.isEmpty()) {
+        if (!heroItems.isEmpty()) {
             homeRows.addView(hero(), new LinearLayout.LayoutParams(-1, dp(330)));
             bindHero(Math.min(heroIx, heroItems.size() - 1));
         }
@@ -4194,11 +3496,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
         LinearLayout row;
         if (movil) guia.ponerTira(homeRows);
 
-        // 2. Seguir viendo: en el celular, lo primero que se busca (en la tele está en Videos)
-        if (movil && vids.size() > 1) {
-            row = section("Seguir viendo", null);
-            for (int i = 1; i < vids.size() && i < 9; i++) videoCard(row, vids.get(i));
-        }
         // 3. Capítulos nuevos de AnimeAV1: directo al reproductor
         if (!feed.anime.isEmpty()) {
             row = section("Capítulos nuevos", FuenteWeb.TODAS.length == 1 ? FuenteWeb.TODAS[0].nombre() : "anime");
@@ -4267,43 +3564,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
         action(row, "💜", "Airi", guia.modo() == AiriGuia.SIN ? "apagada" : "cuánto habla y look", () -> guia.menu(false), null, "Elige cuánto hablo\ny de qué color ando 💜");
     }
 
-    /** Celular: lo último que veías, a todo el ancho y con un toque para seguir. */
-    private void seguirGrande(final JSONObject o) {
-        final String u = o.optString("u"), t = videoName(u, o.optString("t", ""));
-        long p = o.optLong("p"), d = o.optLong("d");
-        FuenteWeb.leerAntes(u);
-        FrameLayout f = new FrameLayout(this);
-        f.setBackground(box(SURFACE, 24)); f.setClipToOutline(true);
-        ImageView iv = new ImageView(this); iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        Bitmap b = shot(u); if (b != null) iv.setImageBitmap(b); else if (!o.optString("im").isEmpty()) Images.into(iv, o.optString("im"), Images.POSTER);
-        f.addView(iv, new FrameLayout.LayoutParams(-1, -1));
-        View v = new View(this); v.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[] { 0xF5000000, 0x99000000, 0x1A000000 }));
-        f.addView(v, new FrameLayout.LayoutParams(-1, -1));
-        LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setPadding(dp(18), 0, dp(18), dp(18));
-        TextView n = label(t, 20, TEXT); n.setTypeface(monoB); n.setMaxLines(2); n.setEllipsize(TextUtils.TruncateAt.END); c.addView(n);
-        TextView s = label(p > 0 && d > p ? "Quedan " + Math.max(1, (d - p) / 60000) + " min" : o.optBoolean("sig") ? "Siguiente capítulo" : "Ver otra vez", Ui.LABEL, Ui.ON_IMAGE); s.setPadding(0, dp(4), 0, dp(12)); c.addView(s);
-        LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL);
-        TextView go = button(Ui.Icon.PLAY, p > 0 ? "Seguir" : "Ver", () -> openRecent(o), true);
-        ((GradientDrawable) go.getBackground()).setColor(Ui.INVERSE_SURFACE); go.setTextColor(Ui.INVERSE_ON); Ui.lead(go, Ui.Icon.PLAY, 20);
-        r.addView(go);
-        if (FuenteWeb.de(u) != null) {
-            final String slug = FuenteWeb.serieDe(u);
-            TextView cs = button(Ui.Icon.LIST, "Capítulos", () -> Motor.abrirSerie(this, slug));
-            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-2, -2); cl.leftMargin = dp(Ui.S); r.addView(cs, cl);
-        }
-        c.addView(r);
-        f.addView(c, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
-        if (p > 0 && d > 0) {
-            View riel = new View(this); riel.setBackgroundColor(0x4DFFFFFF); f.addView(riel, new FrameLayout.LayoutParams(-1, dp(4), Gravity.BOTTOM));
-            View av = new View(this); av.setBackgroundColor(ACCENT); av.setPivotX(0); av.setScaleX(Math.min(1f, p / (float) d)); f.addView(av, new FrameLayout.LayoutParams(-1, dp(4), Gravity.BOTTOM));
-        }
-        f.setClickable(true); Ui.hundir(f);
-        f.setOnClickListener(x -> openRecent(o)); f.setOnLongClickListener(x -> { videoSheet(o); return true; });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(226)); lp.setMargins(dp(8), dp(4), dp(20), dp(4));
-        homeRows.addView(f, lp);
-        if (backdrop != null) backdrop.show(null, Images.BACKDROP);
-    }
-
     void tmdbRow(String title, String hint, List<Catalog.Title> items, boolean ranked, boolean dates) {
         if (items.isEmpty()) return;
         LinearLayout row = section(title, hint);
@@ -4325,8 +3585,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
             return new java.text.SimpleDateFormat("EEE d MMM", new Locale("es")).format(d).replace(".", "");
         } catch (Exception e) { return iso; }
     }
-
-    void selectTabFocus(int i) { railItems[railOf(i)].requestFocus(); }
 
     /** Carátula 2:3 con insignia opcional (PREVENTA, nota) y número de ranking, al estilo de las tiendas de video. */
     View posterCard(LinearLayout row, String img, String t1, String t2, int t2color, String badge, int badgeColor, int rank,
@@ -4377,7 +3635,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         // su imagen pasa al fondo grande cuando el foco se queda quieto aquí
         if (img != null) c.setTag(ART_TAG, img);
         final View.OnFocusChangeListener base = c.getOnFocusChangeListener();
-        c.setOnFocusChangeListener((v, has) -> { base.onFocusChange(v, has); if (has && note != null && !adminBusy()) airiNote(note); });
+        c.setOnFocusChangeListener((v, has) -> { base.onFocusChange(v, has); if (has && note != null) airiNote(note); });
         c.setOnClickListener(v -> click.run());
         c.setContentDescription(t1 + (t2 == null ? "" : ", " + t2) + (badge == null ? "" : ", " + badge));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(w, -2);
@@ -4448,7 +3706,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         bindHero(heroIx + d);
         h.removeCallbacks(heroTick); h.postDelayed(heroTick, 9000);
         Catalog.Title t = heroNow();
-        if (t != null && !adminBusy()) airiNote(t.name + "\nOK para verla · mantén OK: ficha");
+        if (t != null) airiNote(t.name + "\nOK para verla · mantén OK: ficha");
     }
 
     void bindHero(int ix) {
@@ -4513,83 +3771,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
         return true;
     }
 
-    /** Lo que Airi cuenta al llegar a cada pestaña. */
-    String tabSummary(int t) {
-        List<JSONObject> vids = FuenteWeb.porSerie(recentsOf("recents"));
-        List<String> lists = listUrls();
-        int favs = colList(FAV, null).size();
-        if (t == 1) {
-            if (lists.isEmpty()) return "Todavía no tienes listas.\nAñade una y yo la ordeno.";
-            int total = 0, ok = 0;
-            for (String u : lists) { List<Iptv.Ch> l = listCache.get(u); if (l != null) { total += l.size(); ok += alive(l); } }
-            int g = myGroups().size();
-            return (lists.size() == 1 ? "1 lista" : lists.size() + " listas") + ": " + ok + " de " + total + " canales con señal."
-                    + "\n" + (favs == 0 ? "Aún sin favoritos: mantén OK sobre un canal." : favs + " favoritos" + (g > 0 ? " y " + g + (g == 1 ? " grupo tuyo." : " grupos tuyos.") : "."));
-        }
-        if (t == 2) {
-            if (vids.isEmpty()) return "Aquí guardo lo que vas viendo:\nminiatura, nombre y dónde quedaste.";
-            String sabe = guia.resumenVideos();
-            if (sabe != null) return sabe;
-            JSONObject o = vids.get(0);
-            long p = o.optLong("p", 0);
-            return (vids.size() == 1 ? "1 video" : vids.size() + " videos") + " en tu historial.\n" + AiriSabe.con("Lo último: ", videoName(o.optString("u"), o.optString("t", "")), p > 0 ? " (" + time(p) + ")" : "");
-        }
-        Muvix.Home mh = feed == null ? null : feed.muvix;
-        if (mh != null && !mh.now.isEmpty()) {
-            int pre = 0;
-            for (MuvixParse.Film f : mh.now) if (f.presale) pre++;
-            String mas = pre > 0 && !mh.soon.isEmpty() ? pre + " en preventa y " + mh.soon.size() + " por estrenar 🎬" : pre > 0 ? pre + " en preventa 🎟" : mh.soon.isEmpty() ? "" : mh.soon.size() + (mh.soon.size() == 1 ? " estreno" : " estrenos") + " en camino 🎬";
-            return "En Muvix Talca hay " + mh.now.size() + (mh.now.size() == 1 ? " película" : " películas") + (mas.isEmpty() ? "." : ",\n" + mas);
-        }
-        int half = 0;
-        for (JSONObject o : vids) if (o.optLong("p", 0) > 0) half++;
-        if (vids.isEmpty() && lists.isEmpty()) return "Abre un enlace o añade una lista IPTV\ny yo me encargo del resto.";
-        return (half > 0 ? "Tienes " + half + (half == 1 ? " video a medias." : " videos a medias.") : vids.isEmpty() ? "Sin videos pendientes." : "Nada a medias por ahora.")
-                + "\n" + (favs > 0 ? favs + " canales favoritos listos." : lists.isEmpty() ? "Añade una lista en IPTV." : "Tus canales están en IPTV.");
-    }
-
-    void listSheet(final String u) {
-        List<Item> it = new ArrayList<>();
-        it.add(new Item("🩺  Revisar la señal ahora", false, () -> {
-            if (Checker.running != null) { toast("Ya estoy revisando una lista"); return; }
-            Checker.file(this, u).delete();
-            adminAll();
-        }));
-        it.add(new Item("🔄  Actualizar la lista", false, () -> open(u, null, new LinkedHashMap<>(), "auto", 0, null)));
-        it.add(new Item("✏  Cambiarle el nombre", false, () -> ask("Nombre de la lista", "Por ejemplo: Chile, Internacional, Deportes…", listName(u), false, name -> { Iptv.rename(prefs, u, name); fillHome(false); })));
-        it.add(new Item("🗑  Borrar la lista", false, () -> {
-            List<Item> c = new ArrayList<>();
-            c.add(new Item("No, dejarla", false, null));
-            c.add(new Item("Sí, borrar «" + listName(u) + "»", false, () -> {
-                if (u.equals(Checker.running)) Checker.cancel();
-                Iptv.remove(this, prefs, u);
-                Checker.file(this, u).delete();
-                listCache.remove(u); listStamp.remove(u); listIndex.remove(u);
-                if (u.equals(listUrl)) { listUrl = null; chAll = new ArrayList<>(); }
-                if (u.equals(bList)) bList = null;
-                airiSay(Airi.IDLE, "Lista borrada.", 3000);
-                fillHome(true);
-            }));
-            sheet("¿Borrar la lista?", c);
-        }));
-        sheet("📡 " + listName(u), it);
-    }
-
-    void groupSheet(final String g) {
-        List<Item> it = new ArrayList<>();
-        it.add(new Item("✏  Cambiarle el nombre", false, () -> ask("Nombre del grupo", "", g, false, name -> {
-            if (FAV.equals(name) || cols().has(name)) { toast("Ya existe un grupo con ese nombre"); return; }
-            try { JSONObject o = cols(); o.put(name, o.optJSONArray(g)); o.remove(g); saveCols(o); } catch (Exception ignored) { }
-            fillHome(false);
-        })));
-        it.add(new Item("🗑  Borrar el grupo (los canales no se borran)", false, () -> {
-            JSONObject o = cols(); o.remove(g); saveCols(o);
-            airiSay(Airi.IDLE, "Grupo «" + g + "» borrado.", 3000);
-            fillHome(false);
-        }));
-        sheet("📁 " + g, it);
-    }
-
     final Runnable airiWait = () -> { airiBusy = true; airi.play(Airi.WAITING, false, Airi.IDLE); airi.say("Cargando…", 0); updateAiri(); };
 
     /** Lo que antes era la ruedita de carga: ahora lo dice Airi. */
@@ -4625,7 +3806,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (airi == null) return;
         if (movil) { airi.setVisibility(View.GONE); return; }
         boolean menu = overlay.getVisibility() == View.VISIBLE, hm = home.getVisibility() == View.VISIBLE,
-                top = hm || browser.getVisibility() == View.VISIBLE || (cine != null && cine.isOpen());
+                top = hm || (cine != null && cine.isOpen());
         airi.setBrowse(top);
         if (!top) airi.moveTo(-1); // con el video vuelve a su rincón
         boolean show = airiBusy || menu || top || System.currentTimeMillis() < airiHold;

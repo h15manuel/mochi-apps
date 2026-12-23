@@ -303,7 +303,7 @@ public final class Motor {
     public static boolean avisa(Context c, String clave) { return Avisos.sigue(c, clave); }
     public static boolean avisar(Context c, SerieAv1 s, boolean si) { Avisos.seguir(c, s.clave, s.titulo, s.ultimo, si); return Avisos.sigue(c, s.clave); }
 
-    /** Una película de Muvix Talca para Inicio. Solo datos para mostrar; se abre con {@link #abrirPelicula}. */
+    /** Una película de Muvix Talca para Inicio. Solo datos para mostrar; su ficha la da {@link Cine}. */
     public static final class Pelicula {
         public final String clave, titulo, imagen, fecha; public final boolean preventa;
         /** 6.0: día del estreno (epochDay) para el calendario; -1 si no tiene o no se entiende. */
@@ -328,11 +328,6 @@ public final class Motor {
             if (out.size() >= 20) break;
         }
         return out;
-    }
-
-    /** Abre la ficha de esa película (horarios y salas) en el reproductor. Atrás vuelve a donde estabas. */
-    public static void abrirPelicula(Context c, String clave) {
-        c.startActivity(new Intent(c, PlayerActivity.class).putExtra("cine_clave", clave).putExtra(PlayerActivity.DESDE_INICIO, true));
     }
 
     /** Ese capítulo todavía no llega a AnimeAV1 (la serie sí está). */

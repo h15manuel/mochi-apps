@@ -241,32 +241,13 @@ final class CineScreen {
         return a == b && x.days.size() == y.days.size();
     }
 
-    /** Días con funciones que todavía se pueden comprar (en «Hoy» se quitan las que ya pasaron). */
-    private static java.util.List<MuvixParse.Day> upcoming(MuvixParse.Detail d, java.util.Calendar now) {
-        String nowIso = String.format(java.util.Locale.ROOT, "%04d-%02d-%02dT%02d:%02d", now.get(java.util.Calendar.YEAR), now.get(java.util.Calendar.MONTH) + 1,
-                now.get(java.util.Calendar.DAY_OF_MONTH), now.get(java.util.Calendar.HOUR_OF_DAY), now.get(java.util.Calendar.MINUTE));
-        java.util.List<MuvixParse.Day> out = new java.util.ArrayList<>();
-        for (MuvixParse.Day day : d.days) {
-            MuvixParse.Day nd = new MuvixParse.Day();
-            nd.date = day.date; nd.label = day.label;
-            for (MuvixParse.Group g : day.groups) {
-                MuvixParse.Group ng = new MuvixParse.Group();
-                ng.room = g.room; ng.format = g.format;
-                for (MuvixParse.Show sh : g.shows) if (sh.iso.compareTo(nowIso) > 0) ng.shows.add(sh);
-                if (!ng.shows.isEmpty()) nd.groups.add(ng);
-            }
-            if (!nd.groups.isEmpty()) out.add(nd);
-        }
-        return out;
-    }
-
     private java.util.List<MuvixParse.Day> days = new java.util.ArrayList<>();
 
     private void show(MuvixParse.Detail d) {
         detail = d;
         MuvixParse.Film f = movie.main();
         java.util.Calendar now = java.util.Calendar.getInstance();
-        days = upcoming(d, now);
+        days = Cine.porVenir(d, now);
         // fondo y carátula de TMDB si se encontró la película (mejor calidad); si no, los de Muvix
         if (f.tBackdrop == null) Images.into(backdrop, d.backdrop, Images.BACKDROP);
         if (f.tPoster == null && d.poster != null) Images.into(poster, d.poster, Images.POSTER);
@@ -283,8 +264,8 @@ final class CineScreen {
         String rel = d.release == null ? movie.date : d.release;
         String sale;
         if (days.isEmpty()) sale = "Aún sin funciones a la venta en Talca" + (rel == null ? "" : " · Estreno: " + rel);
-        else if (movie.presale) sale = "🎟  Preventa abierta: ya puedes comprar · Estreno: " + (rel == null ? "" : rel) + "\nFunciones " + MuvixParse.range(rangeOf(days), now);
-        else sale = "🎟  Entradas a la venta · funciones " + MuvixParse.range(rangeOf(days), now);
+        else if (movie.presale) sale = "🎟  Preventa abierta: ya puedes comprar · Estreno: " + (rel == null ? "" : rel) + "\nFunciones " + MuvixParse.range(Cine.con(days), now);
+        else sale = "🎟  Entradas a la venta · funciones " + MuvixParse.range(Cine.con(days), now);
         release.setText(sale);
         synopsis.setText(d.synopsis != null && !d.synopsis.isEmpty() ? d.synopsis : f.tOverview == null ? "" : f.tOverview);
         String pl = (d.director == null || d.director.isEmpty() ? "" : "Dirección: " + d.director) + (d.actors == null || d.actors.isEmpty() ? "" : "   ·   Reparto: " + d.actors);
@@ -312,12 +293,10 @@ final class CineScreen {
         a.airiSay(Airi.JUMP, total + " funciones en Talca.\nElige una y te muestro el QR.", 4500);
     }
 
-    private static MuvixParse.Detail rangeOf(java.util.List<MuvixParse.Day> ds) { MuvixParse.Detail x = new MuvixParse.Detail(); x.days.addAll(ds); return x; }
-
     private static String dayText(MuvixParse.Day d, java.util.Calendar now) {
         int n = 0;
         for (MuvixParse.Group g : d.groups) n += g.shows.size();
-        return cap(MuvixParse.dayName(d.date, now)) + " · " + n;
+        return Cine.mayuscula(MuvixParse.dayName(d.date, now)) + " · " + n;
     }
 
     private void pickDay(int ix, boolean focusTimes) {
@@ -338,7 +317,7 @@ final class CineScreen {
         for (final MuvixParse.Group g : gs) {
             java.util.Collections.sort(g.shows, (x, y) -> x.iso.compareTo(y.iso));
             int color = g.room.startsWith("Aera") ? PlayerActivity.BLUE : g.room.startsWith("MX4D") ? PlayerActivity.PINK : PlayerActivity.SUB;
-            TextView head = a.label(groupName(g), 13, color);
+            TextView head = a.label(Cine.sala(g), 13, color);
             head.setTypeface(a.monoB);
             head.setPadding(a.dp(4), a.dp(10), 0, 0);
             timeRow.addView(head);
@@ -354,17 +333,6 @@ final class CineScreen {
         if (focusTimes && first != null) first.requestFocus();
     }
 
-    /** «Aera Dolby Atmos · 2D doblada · Infinity Vision». */
-    static String groupName(MuvixParse.Group g) {
-        String fmt = g.format == null ? "" : g.format.replace(" | ", " · ");
-        String[] p = fmt.split(" · ");
-        StringBuilder b = new StringBuilder(g.room);
-        if (p.length >= 2) b.append(" · ").append(p[0]).append(" ").append(p[1].toLowerCase(java.util.Locale.ROOT));
-        else if (!fmt.isEmpty()) b.append(" · ").append(fmt);
-        for (int i = 2; i < p.length; i++) b.append(" · ").append(p[i]);
-        return b.toString();
-    }
-
     /** Horario: la hora grande y debajo el formato y la sala (como en la boletería). */
     private View timeChip(MuvixParse.Show s, MuvixParse.Group g, Runnable click) {
         LinearLayout c = new LinearLayout(a);
@@ -378,11 +346,9 @@ final class CineScreen {
         c.addView(t);
         a.expressive(c, bg, PlayerActivity.CARD, 20, 14, 1.08f, new TextView[] { t }, new int[] { PlayerActivity.TEXT });
         c.setOnClickListener(v -> click.run());
-        c.setContentDescription(s.time + ", " + groupName(g));
+        c.setContentDescription(s.time + ", " + Cine.sala(g));
         return c;
     }
-
-    static String cap(String s) { return s == null || s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1); }
 
     // ---------------------------------------------------------------- QR de compra
 
@@ -393,7 +359,7 @@ final class CineScreen {
         try { b = Qr.of(s.buyUrl, a.dp(230)); } catch (Exception e) { a.toast("No pude crear el código QR"); return; }
         qrImg.setImageBitmap(b);
         qrTitle.setText(movie.title);
-        qrSub.setText(cap(MuvixParse.dayName(day.date, java.util.Calendar.getInstance())) + " · " + s.time + "\n" + groupName(g) + "\n" + Muvix.CINEMA_NAME);
+        qrSub.setText(Cine.mayuscula(MuvixParse.dayName(day.date, java.util.Calendar.getInstance())) + " · " + s.time + "\n" + Cine.sala(g) + "\n" + Muvix.CINEMA_NAME);
         content.setDescendantFocusability(android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         qrBox.setVisibility(View.VISIBLE);
         qrBox.bringToFront();

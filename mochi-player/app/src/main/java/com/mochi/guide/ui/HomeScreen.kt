@@ -94,7 +94,7 @@ private const val CAROUSEL_MAX = 6
 
 
 @Composable
-fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> Unit, onLibrary: () -> Unit) {
+fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> Unit, onLibrary: () -> Unit, onPelicula: (String) -> Unit) {
     val g = LocalGraph.current
     val store = g.store
     val context = LocalContext.current
@@ -223,7 +223,7 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
                 }
                 item(key = "cine-$titulo") {
                     LazyRow(contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(pelis, key = { it.clave }) { m -> Box(Modifier.appear(pelis.indexOf(m))) { PeliculaCard(m, if (primeroEn == "cine" && pelis === cines.first && pelis.indexOf(m) == 0) Modifier.focusRequester(primero) else Modifier) { com.mochi.player.Motor.abrirPelicula(context, m.clave) } } }
+                        items(pelis, key = { it.clave }) { m -> Box(Modifier.recordarFoco("cine-${m.clave}").appear(pelis.indexOf(m))) { PeliculaCard(m, if (primeroEn == "cine" && pelis === cines.first && pelis.indexOf(m) == 0) Modifier.focusRequester(primero) else Modifier) { onPelicula(m.clave) } } }
                     }
                 }
             }
@@ -559,17 +559,13 @@ private fun HeroPage(
                 val hayDejar = p.nextAiringAt != null && airedAntes != null && ep > airedAntes
                 if (hayMarcar) {
                     PrimaryButton("Marcar ep. ${ep + 1} visto", AppIcons.Check, modifier = Modifier.onFocusChanged { if (it.hasFocus) onFocoBoton(true, false) }, onClick = {
-                        scope.launch {
-                            g.biblioteca.marcar(p.id, ep + 1)
-                        }
+                        scope.conDeshacer(g.biblioteca, "Marcaste el ep. ${ep + 1}") { marcar(p.id, ep + 1) }
                     })
                 }
                 val aired = p.nextEpisode?.minus(1)
                 if (p.nextAiringAt != null && aired != null && ep > aired) {
                     GhostButton("Dejar en ep. $aired", null, modifier = Modifier.onFocusChanged { if (it.hasFocus) onFocoBoton(!hayMarcar, false) }, onClick = {
-                        scope.launch {
-                            g.biblioteca.corregir(p.id, aired)
-                        }
+                        scope.conDeshacer(g.biblioteca, "Quedaste en el ep. $aired") { corregir(p.id, aired) }
                     })
                 }
                 GhostButton("Ficha", null, onClick = { g.ui.produccionPedida = p.id; onOpen(f.id) },

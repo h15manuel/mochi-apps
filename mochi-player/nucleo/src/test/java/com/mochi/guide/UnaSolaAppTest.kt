@@ -20,7 +20,7 @@ class UnaSolaAppTest {
         .toList()
 
     /** Pantallas viejas que ya se rehicieron en Mochi Play. Al borrar otra, se agrega aquí. */
-    private val borradas = listOf("AnimeScreen", "CatalogScreen")
+    private val borradas = listOf("AnimeScreen", "CatalogScreen", "buildBrowser", "openBrowser", "ChanAdapter", "videoSheet", "listSheet")
 
     @Test fun lasPantallasBorradasNoVuelven() {
         val motor = fuentes("motor")
@@ -43,7 +43,7 @@ class UnaSolaAppTest {
 
     /** Saltos a pantallas del reproductor viejo que faltan: cine (etapa 2), y portada (3). */
     @Test fun losSaltosPendientesNoCrecen() {
-        val pendientes = mapOf("abrirPelicula" to 2, "abrirPortada" to 1)
+        val pendientes = mapOf("abrirPelicula" to 0, "abrirPortada" to 1)
         val app = fuentes("app")
         val hoy = pendientes.keys.associateWith { m -> app.sumOf { Regex("""Motor\.$m\s*\(""").findAll(it.second).count() } }
         val demas = hoy.filter { (m, n) -> n > pendientes.getValue(m) }

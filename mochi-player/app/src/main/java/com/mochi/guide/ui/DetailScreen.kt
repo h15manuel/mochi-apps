@@ -843,14 +843,14 @@ private fun ProductionCard(
                 }
                 var quitar by remember { mutableStateOf(false) }
                 if (menu) HojaMenu(p.title, buildList {
-                    Status.entries.forEach { s -> add(Accion(s.label, elegida = s == t?.status) { menu = false; scope.launch { biblioteca.cambiarEstado(p.id, s) } }) }
+                    Status.entries.forEach { s -> add(Accion(s.label, elegida = s == t?.status) { menu = false; scope.conDeshacer(biblioteca, "${p.title}: ${s.label}") { cambiarEstado(p.id, s) } }) }
                     if (t != null) {
                         add(Accion("Tu opinión (nota, favorito, notas)", AppIcons.Nota) { menu = false; opinion = true })
                         add(Accion("Quitar de la biblioteca", AppIcons.Borrar, peligro = true) { menu = false; quitar = true })
                     }
                 }) { menu = false }
                 if (quitar) HojaConfirmar("¿Quitar «${p.title}» de tu biblioteca?", "Se borran su avance, tu nota y tus apuntes.", "Sí, quitarla", { quitar = false }) {
-                    quitar = false; scope.launch { biblioteca.quitar(p.id) }
+                    quitar = false; scope.conDeshacer(biblioteca, "La quité de tu biblioteca") { quitar(p.id) }
                 }
             }
             Box(Modifier.weight(1f))
@@ -1005,10 +1005,10 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
                         val notOut = p.nextAiringAt != null && p.nextEpisode?.let { e.number >= it } == true
                         if (notOut && (t?.episode ?: 0) < e.number) {
                             toast(context, "Todavía no sale · el ep. ${p.nextEpisode} sale el ${chileTime(p.nextAiringAt!!)}")
-                        } else scope.launch {
+                        } else {
                             // Tocar uno ya visto lo desmarca (deja el anterior); uno nuevo marca hasta él.
-                            if ((t?.episode ?: 0) >= e.number) g.biblioteca.corregir(p.id, e.number - 1)
-                            else g.biblioteca.marcar(p.id, e.number, agregar = true)
+                            if ((t?.episode ?: 0) >= e.number) scope.conDeshacer(g.biblioteca, if (e.number > 1) "Quedaste en el ep. ${e.number - 1}" else "Quedó sin capítulos vistos") { corregir(p.id, e.number - 1) }
+                            else scope.conDeshacer(g.biblioteca, "Marcaste el ep. ${e.number}") { marcar(p.id, e.number, agregar = true) }
                         }
                     }
                     val fila: @Composable (Episode, Modifier) -> Unit = { e, m ->
