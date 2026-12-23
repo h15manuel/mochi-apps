@@ -35,6 +35,17 @@ final class Muvix {
 
     static synchronized Home cached() { return home; }
 
+    /** La última cartelera guardada (en memoria o en el teléfono), sin usar la red. null si nunca se leyó. */
+    static Home guardada(Context c) {
+        synchronized (Muvix.class) {
+            if (home == null) {
+                String html = readCache(c, "home");
+                if (html != null) home = parseHome(html, new File(dir(c), "home.html").lastModified());
+            }
+            return home;
+        }
+    }
+
     /** Portada (cartelera de Talca + próximos). force: ignora el tiempo mínimo entre pedidos. */
     static Home home(Context c, boolean force) throws Exception {
         synchronized (Muvix.class) {

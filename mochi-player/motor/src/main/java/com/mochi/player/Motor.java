@@ -72,4 +72,34 @@ public final class Motor {
             }
         }, "reproducir-anime").start();
     }
+
+    /** Una película de Muvix Talca para Inicio. Solo datos para mostrar; se abre con {@link #abrirPelicula}. */
+    public static final class Pelicula {
+        public final String clave, titulo, imagen, fecha; public final boolean preventa;
+        Pelicula(String clave, String titulo, String imagen, String fecha, boolean preventa) { this.clave = clave; this.titulo = titulo; this.imagen = imagen; this.fecha = fecha; this.preventa = preventa; }
+    }
+
+    /**
+     * Cartelera de hoy ([estrenos] false) o próximos estrenos (true) de Muvix Talca, la misma que usa la portada del
+     * reproductor. Sin [red], solo lo guardado (al instante). Con [red], la pone al día si pasaron 30 min; si falla,
+     * devuelve lo guardado. Nunca en el hilo principal.
+     */
+    public static java.util.List<Pelicula> cartelera(Context c, boolean estrenos, boolean red) {
+        Muvix.Home h = Muvix.guardada(c);
+        if (red) try { h = Muvix.home(c, false); } catch (Exception e) { android.util.Log.w("Motor", "cartelera: " + e.getMessage()); }
+        java.util.List<Pelicula> out = new java.util.ArrayList<>();
+        if (h == null) return out;
+        MuvixTmdb.apply(c, h);
+        for (MuvixParse.Movie m : MuvixParse.group(estrenos ? h.soon : h.now)) {
+            if (m.key == null || m.title == null) continue;
+            out.add(new Pelicula(m.key, m.title, m.poster(), m.date == null ? null : Muvix.shortDate(m.date), m.presale));
+            if (out.size() >= 20) break;
+        }
+        return out;
+    }
+
+    /** Abre la ficha de esa película (horarios y salas) en el reproductor. Atrás vuelve a donde estabas. */
+    public static void abrirPelicula(Context c, String clave) {
+        c.startActivity(new Intent(c, PlayerActivity.class).putExtra("cine_clave", clave));
+    }
 }

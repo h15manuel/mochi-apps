@@ -152,6 +152,13 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
     val seguir by androidx.compose.runtime.produceState(emptyList<com.mochi.player.Motor.Reciente>(), vuelta) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.mochi.player.Motor.seguirViendo(context, 12) }
     }
+    // Cartelera y próximos estrenos de Muvix Talca (los mismos del reproductor): primero lo guardado, al instante, y
+    // después puesto al día si pasaron 30 min. Sin internet queda lo guardado; si nunca se leyó, la fila no aparece.
+    val cines by androidx.compose.runtime.produceState(emptyList<com.mochi.player.Motor.Pelicula>() to emptyList<com.mochi.player.Motor.Pelicula>()) {
+        val io = kotlinx.coroutines.Dispatchers.IO
+        value = kotlinx.coroutines.withContext(io) { com.mochi.player.Motor.cartelera(context, false, false) to com.mochi.player.Motor.cartelera(context, true, false) }
+        value = kotlinx.coroutines.withContext(io) { com.mochi.player.Motor.cartelera(context, false, true) to com.mochi.player.Motor.cartelera(context, true, false) }
+    }
     // Margen a los costados: en la tele, el mismo de la barra de arriba (las teles recortan el borde).
     val tele = anchoTele()
     val margen = if (tele) 40.dp else 16.dp
@@ -197,6 +204,21 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
             item(key = "seguir") {
                 LazyRow(contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(seguir, key = { it.id }) { r -> Box(Modifier.appear(seguir.indexOf(r))) { SeguirCard(r) { com.mochi.player.Motor.abrirReciente(context, r.id) } } }
+                }
+            }
+        }
+        listOf("Hoy en cines 🎬" to cines.first, "Próximos estrenos" to cines.second).forEach { (titulo, pelis) ->
+            if (pelis.isNotEmpty()) {
+                item(key = "cine-t-$titulo") {
+                    Column(Modifier.padding(horizontal = margen)) {
+                        Text("MUVIX TALCA", color = Pal.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        Text(titulo, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                item(key = "cine-$titulo") {
+                    LazyRow(contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(pelis, key = { it.clave }) { m -> Box(Modifier.appear(pelis.indexOf(m))) { PeliculaCard(m) { com.mochi.player.Motor.abrirPelicula(context, m.clave) } } }
+                    }
                 }
             }
         }
@@ -642,5 +664,22 @@ private fun SeguirCard(r: com.mochi.player.Motor.Reciente, onClick: () -> Unit) 
         Text(r.titulo, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         val falta = if (r.durMs > r.posMs) (r.durMs - r.posMs) / 60000 else 0
         Text(if (falta > 0) "Quedan $falta min" else "Seguir", fontSize = 12.sp, color = Pal.Muted)
+    }
+}
+
+/** Una película de la cartelera: misma forma que las sugerencias. Tocar abre sus horarios. */
+@Composable
+private fun PeliculaCard(m: com.mochi.player.Motor.Pelicula, onClick: () -> Unit) {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Column(
+        Modifier.width(126.dp).tarjetaClic(source, RoundedCornerShape(20.dp), onClick),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        RemoteCover(m.imagen, null, m.titulo, Modifier.fillMaxWidth().height(172.dp).anilloPortada(source, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)))
+        Text(m.titulo, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(
+            when { m.fecha != null -> "Estreno ${m.fecha}"; m.preventa -> "Preventa"; else -> "En cines" },
+            fontSize = 12.sp, color = Pal.Muted, maxLines = 1,
+        )
     }
 }

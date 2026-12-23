@@ -425,10 +425,15 @@ final class CineScreen {
         close();
     }
 
+    /** Si se abrió desde Inicio de Mochi Play: qué hacer al cerrar (volver allá) en vez de mostrar la portada. */
+    Runnable alCerrar;
+
     void close() {
         gen++;
         root.setVisibility(View.GONE);
-        a.showHome();
+        Runnable r = alCerrar;
+        alCerrar = null;
+        if (r != null) r.run(); else a.showHome();
     }
 
     void hide() { gen++; root.setVisibility(View.GONE); qrBox.setVisibility(View.GONE); content.setDescendantFocusability(android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS); }

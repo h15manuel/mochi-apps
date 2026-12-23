@@ -284,7 +284,22 @@ public class PlayerActivity extends Activity implements Player.Listener {
         super.onDestroy();
     }
 
+    /** La ficha de cine de esa película; Atrás vuelve a Inicio si no hay nada sonando aquí. */
+    private void abrirPeliculaDeInicio(String clave) {
+        MuvixParse.Movie m = null;
+        if (clave.length() <= 300 && feed != null) {
+            for (MuvixParse.Movie x : feed.nowMovies) if (clave.equals(x.key)) { m = x; break; }
+            if (m == null) for (MuvixParse.Movie x : feed.soonMovies) if (clave.equals(x.key)) { m = x; break; }
+        }
+        if (m == null) { toast("Esa película ya no está en la cartelera"); if (url == null) finish(); return; }
+        cine.alCerrar = () -> { if (url == null) finish(); else showHome(); };
+        cine.open(m, feed.merged.get(m.key));
+    }
+
     void handleIntent(Intent i) {
+        // Mochi Play: una película de la cartelera tocada en Inicio. Solo una clave de la cartelera guardada: nada se abre con ella.
+        final String cineClave = i.getStringExtra("cine_clave");
+        if (cineClave != null) { abrirPeliculaDeInicio(cineClave); return; }
         // 4.3: la IA (Mochi Hija por shell) pide un canal o un «seguir viendo» por id opaco: nunca manda enlaces
         final String pid = i.getStringExtra("puente_id");
         if (pid != null) {

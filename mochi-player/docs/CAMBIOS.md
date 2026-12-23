@@ -85,3 +85,9 @@ Cada cambio dice qué cambió, por qué le sirve a Nacho y cómo se comprobó. �
 73. **IA: «el que me toca de X»** (`player_ver_anime` con `en_que_voy`): busca la serie en tu biblioteca, toma el capítulo siguiente al último visto y lo abre en AnimeAV1 por su número de MyAnimeList, igual que «Reproducir». Si ya viste todo o no ha salido, lo dice.
 74. **IA: «el 10 de la temporada 2 de X»** (`temporada`): la temporada sale de tu biblioteca, y las partes se resuelven con el mismo `dondeVer` de la ficha. Nunca por parecido de nombre.
 75. **La tele no cambia:** `player_ver_anime_tele` sigue con sus argumentos de antes (Mochi Hija y Mochi TV no se tocan); una prueba lo asegura. En el conector, `temporada` fuera de 1..50, con decimales o junto con `serie` se rechaza sin llegar al celular (2 pruebas nuevas, 82 en total).
+76. **«Hoy en cines 🎬» en Inicio** (Muvix Talca), con las tarjetas de Guide: la misma cartelera que ya leía el reproductor (`Motor.cartelera`), no una segunda copia. Muestra «Preventa» o «En cines».
+77. **«Próximos estrenos» en Inicio**, con la fecha de estreno de cada película.
+78. **Sin botón «Actualizar»:** Inicio muestra al instante lo guardado y lo pone al día solo si pasaron 30 minutos (la regla que ya tenía Muvix). Sin internet queda lo guardado; si nunca se leyó, la fila no aparece en vez de quedar vacía.
+79. **Tocar una película abre su ficha de siempre** (horarios, salas, QR) en el reproductor, con `cine_clave`: solo una clave de la cartelera ya guardada, nada se descarga ni se abre con ella. Si ya no está, lo dice.
+80. **Atrás desde esa ficha vuelve a Inicio**, no a la portada vieja (regla 4: Atrás deshace solo el último paso). Si había un video sonando en el reproductor, se comporta como antes.
+81. `Muvix.guardada()` lee la cartelera guardada sin red, para que Inicio no espere a muvix.cl.
