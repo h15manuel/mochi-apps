@@ -77,3 +77,5 @@ Cada cambio dice qué cambió, por qué le sirve a Nacho y cómo se comprobó. �
 65. **La IA puede marcar «el 8 de X»** (`player_marcar`). Solo sube, pasa por Biblioteca como todo, y respeta tu interruptor de la IA.
 66. **La IA no adivina la serie:** el nombre tiene que ser uno de sus títulos (sin importar tildes ni mayúsculas). Si dos series calzan, pregunta cuál; si hay varias temporadas y no dijiste cuál, pregunta. Con pruebas.
 67. **Estas tres solo van en el celular.** La tele no cambia: Mochi Hija y Mochi TV no se tocan.
+68. **«Seguir viendo ▶» en Inicio**, con el diseño de Guide: lo que dejaste a medias en el reproductor (anime, series, videos), uno por serie, con su imagen y cuánto falta. Tocar sigue donde quedaste, por el mismo camino que ya usaba la IA.
+69. **Se pone al día solo** al volver a la app, por ejemplo al salir de un video. Solo lee el historial: no lo cambia.

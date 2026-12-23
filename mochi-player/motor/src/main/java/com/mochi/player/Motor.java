@@ -13,6 +13,40 @@ public final class Motor {
      */
     public static void abrirPortada(Context c) { c.startActivity(new Intent(c, PlayerActivity.class)); }
 
+    /** Algo que quedó a medias en el reproductor, para «Seguir viendo» de Inicio. Solo datos para mostrar. */
+    public static final class Reciente {
+        public final String id, titulo, imagen; public final long posMs, durMs;
+        Reciente(String id, String titulo, String imagen, long posMs, long durMs) { this.id = id; this.titulo = titulo; this.imagen = imagen; this.posMs = posMs; this.durMs = durMs; }
+    }
+
+    /**
+     * Lo que dejaste a medias (videos, no canales), lo más reciente primero, uno por serie. Solo lee el historial del
+     * reproductor: no lo cambia. Puede tardar un poco (lee el archivo): llamarlo fuera del hilo de la pantalla.
+     */
+    public static java.util.List<Reciente> seguirViendo(Context c, int max) {
+        java.util.List<Reciente> out = new java.util.ArrayList<>();
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(c.getSharedPreferences("p", 0).getString("recents", "[]"));
+            java.util.Set<String> series = new java.util.HashSet<>();
+            for (int i = 0; i < a.length() && out.size() < max; i++) {
+                org.json.JSONObject x = a.optJSONObject(i);
+                if (x == null) continue;
+                String u = x.optString("u");
+                long p = x.optLong("p"), d = x.optLong("d");
+                if (u.isEmpty() || x.optBoolean("fin") || p <= 0 || !series.add(FuenteWeb.serieDe(u))) continue;   // terminado o sin empezar
+                String im = x.optString("im");
+                out.add(new Reciente(PuenteProvider.id("r", u), PuenteProvider.tituloSeguro(x.optString("t", "")), im.startsWith("https://") ? im : null, p, d));
+            }
+        } catch (Exception ignored) { }
+        return out;
+    }
+
+    /** Abre un «Seguir viendo» donde quedó, con el reproductor de siempre (el mismo camino que usa la IA, por id). */
+    public static void abrirReciente(Context c, String id) {
+        if (id == null || !id.matches("r[0-9a-f]{16}")) return;
+        c.startActivity(new Intent(c, PlayerActivity.class).putExtra("puente_id", id));
+    }
+
     /** Respuesta de {@link #reproducirAnime}, siempre en el hilo principal. */
     public interface AlAbrir { void listo(boolean abierto, String motivo); }
 

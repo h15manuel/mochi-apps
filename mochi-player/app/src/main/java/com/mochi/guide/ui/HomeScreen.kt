@@ -141,6 +141,18 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
         }
     }
 
+    // «Seguir viendo» del reproductor: se vuelve a leer al volver a la app (por ejemplo, al salir de un video).
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var vuelta by remember { mutableStateOf(0) }
+    val ciclo = (context as? androidx.activity.ComponentActivity)?.lifecycle
+    DisposableEffect(ciclo) {
+        val o = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) vuelta++ }
+        ciclo?.addObserver(o)
+        onDispose { ciclo?.removeObserver(o) }
+    }
+    val seguir by androidx.compose.runtime.produceState(emptyList<com.mochi.player.Motor.Reciente>(), vuelta) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.mochi.player.Motor.seguirViendo(context, 12) }
+    }
     // Margen a los costados: en la tele, el mismo de la barra de arriba (las teles recortan el borde).
     val tele = anchoTele()
     val margen = if (tele) 40.dp else 16.dp
@@ -177,6 +189,15 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
                             action = { PrimaryButton("Ir a Explorar", AppIcons.Explore, onExplore) },
                         )
                     }
+                }
+            }
+        }
+        // Mochi Play: lo que dejaste a medias en el reproductor (no solo anime). Tocar sigue donde quedaste.
+        if (seguir.isNotEmpty()) {
+            item(key = "seguir-title") { SectionTitle("Seguir viendo ▶", Modifier.padding(horizontal = margen)) }
+            item(key = "seguir") {
+                LazyRow(contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(seguir, key = { it.id }) { r -> Box(Modifier.appear(seguir.indexOf(r))) { SeguirCard(r) { com.mochi.player.Motor.abrirReciente(context, r.id) } } }
                 }
             }
         }
@@ -606,5 +627,21 @@ fun RecCard(m: SourceMedia, onClick: () -> Unit) {
             listOfNotNull(Franchising.kindOf(m.format).label, m.startYear?.toString()).joinToString(" · "),
             fontSize = 12.sp, color = Pal.Muted,
         )
+    }
+}
+
+/** Una tarjeta de «Seguir viendo»: imagen del capítulo, nombre y cuánto falta. Misma forma que las demás de Inicio. */
+@Composable
+private fun SeguirCard(r: com.mochi.player.Motor.Reciente, onClick: () -> Unit) {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Column(
+        Modifier.width(220.dp).tarjetaClic(source, RoundedCornerShape(20.dp), onClick),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        RemoteCover(r.imagen, null, r.titulo, Modifier.fillMaxWidth().height(124.dp).anilloPortada(source, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)))
+        if (r.durMs > 0) ProgressLine((r.posMs.toFloat() / r.durMs).coerceIn(0f, 1f), height = 3.dp)
+        Text(r.titulo, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        val falta = if (r.durMs > r.posMs) (r.durMs - r.posMs) / 60000 else 0
+        Text(if (falta > 0) "Quedan $falta min" else "Seguir", fontSize = 12.sp, color = Pal.Muted)
     }
 }
