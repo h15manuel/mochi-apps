@@ -46,7 +46,7 @@ jobs:
         working-directory: mochi-player
         run: |
           set -o pipefail
-          gradle --no-daemon --continue testReleaseUnitTest :app:compileReleaseKotlin :motor:compileReleaseJavaWithJavac :app:processReleaseMainManifest 2>&1 | tee "$RUNNER_TEMP/build.log"
+          gradle --no-daemon --continue testDebugUnitTest :app:compileReleaseKotlin :motor:compileReleaseJavaWithJavac :app:processReleaseMainManifest 2>&1 | tee "$RUNNER_TEMP/build.log"
 
       # Firma «mochi» (desde la 4.0, como las demás Mochi Apps): solo desde los secretos del repo (MOCHI_*).
       - name: Preparar firma

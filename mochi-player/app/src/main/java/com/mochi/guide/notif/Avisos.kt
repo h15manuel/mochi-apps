@@ -166,7 +166,7 @@ object Avisos {
         g.prefs.premiereWatch.forEach { id ->
             val p = g.store.productions.firstOrNull { it.id == id } ?: return@forEach g.prefs.setPremiereWatch(id, false)
             val firstAired = p.nextEpisode != null && p.nextEpisode > 1 ||
-                (p.nextEpisode == 1 && p.nextAiringAt != null && p.nextAiringAt * 1000 <= now)
+                (p.nextEpisode == 1 && p.nextAiringAt?.let { it * 1000 <= now } == true)
             if (p.airingStatus == "RELEASING" || p.airingStatus == "FINISHED" || firstAired) {
                 val f = g.store.franchise(p.franchiseId)
                 seasonOut(context, p.franchiseId, p.id, f?.title ?: p.title, p.title)

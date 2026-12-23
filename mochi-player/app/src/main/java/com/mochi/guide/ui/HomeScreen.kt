@@ -488,8 +488,8 @@ private fun HeroPage(
                         when {
                             // Marcado más allá de lo estrenado (un toque de más, por ejemplo): se avisa, no se corrige solo.
                             sinEstrenar -> "Se estrena el ${chileTime(at)} 🌸" + (total?.let { " · $it episodios" }).orEmpty()
-                            p.nextEpisode != null && ep >= p.nextEpisode -> "Ojo: marcaste el ep. $ep, pero el ep. ${p.nextEpisode} sale el ${chileTime(at)} 🤔"
-                            p.nextEpisode != null && ep + 1 >= p.nextEpisode -> "¡Estás al día! ✨ El ep. ${p.nextEpisode} sale el ${chileTime(at)}"
+                            p.nextEpisode?.let { ep >= it } == true -> "Ojo: marcaste el ep. $ep, pero el ep. ${p.nextEpisode} sale el ${chileTime(at)} 🤔"
+                            p.nextEpisode?.let { ep + 1 >= it } == true -> "¡Estás al día! ✨ El ep. ${p.nextEpisode} sale el ${chileTime(at)}"
                             else -> "Próximo: ep. ${p.nextEpisode ?: "?"} · ${chileTime(at)}"
                         },
                         style = TextStyle(color = dt.muted, fontSize = 12.sp, shadow = dt.shadow),
@@ -519,7 +519,7 @@ private fun HeroPage(
             // Botones: «Marcar visto», «Dejar en…» y «Ficha».
             val botones: @Composable () -> Unit = {
                 // No se ofrece marcar un episodio que todavía no se estrenó (ya estás al día).
-                val notOut = (p.nextAiringAt != null && p.nextEpisode != null && ep + 1 >= p.nextEpisode) ||
+                val notOut = (p.nextAiringAt != null && p.nextEpisode?.let { ep + 1 >= it } == true) ||
                     (p.airingStatus == "NOT_YET_RELEASED" && p.nextAiringAt == null)
                 val hayMarcar = (total == null || ep < total) && !notOut
                 val airedAntes = p.nextEpisode?.minus(1)
