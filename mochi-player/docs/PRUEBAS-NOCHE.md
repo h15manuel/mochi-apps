@@ -29,3 +29,17 @@
 - `PuenteProvider.java` e `Iptv.java` son **idénticos** a los de la 5.7 (`diff` contra `main` sin diferencias).
 - Sin búsqueda, `canales` solo devuelve los **favoritos**; vacío quiere decir que la tele no tiene canales marcados como favoritos.
   No es un error de la 6.0. Con búsqueda «tvn» responde TVN, TVN3 y TVN 24 Horas de la lista «CL»: las listas IPTV sobrevivieron a la actualización.
+
+## b110 y b112 (23/12, ~05:50–06:10)
+**Teléfono (A55), sin video:**
+- `install -r` sobre la b99: bien, sin cierres (`logcat -b crash` vacío).
+- Inicio: «Seguir viendo ▶» con imagen, nombre y minutos que quedan; «Hoy en cines 🎬» y «Próximos estrenos» de Muvix con carátulas.
+- Tocar una película abre su ficha de siempre (Jumanji: horarios, preventa, días). **Atrás vuelve a Inicio** (MainActivity), no a la portada vieja.
+- Explorar: buscar «tvn» muestra «Canales 📺» con TVN, TVN3 y TVN 24 Horas de la lista CL. No se abrió ninguno (sin video en el teléfono).
+- Al terminar: Termux al frente, brillo 1.
+
+**Tele (TCL), con la app sin permiso de sonar:**
+- Inicio en la tele: «Mochi Play ✦» arriba, «Seguir viendo» con las imágenes del historial. Memoria: 136 MB, sin WebView abierto (la cartelera salió de lo guardado). Hallazgo 10 del representante: sin problema en este caso; falta medir el día que Muvix se lea de nuevo.
+- **Error grave encontrado (b110):** con la biblioteca vacía, ↓ desde la barra de arriba no bajaba: el foco quedaba en las pestañas. Arreglado en la b112 (cambio 111) y comprobado: ↓ va a «Ir a Explorar» y otra ↓ a la primera tarjeta de «Seguir viendo».
+- Abrir el primero de «Seguir viendo» como lo hace Inicio (`puente_id` + `desde_inicio`): reprodujo Inuyasha T1 E2 desde el minuto 22:31, en doblado. **Atrás volvió a Inicio.** El historial quedó en el mismo orden.
+- Al terminar: la tele en la portada del reproductor, como estaba, y los permisos de audio repuestos (`PLAY_AUDIO default`, `TAKE_AUDIO_FOCUS allow`).
