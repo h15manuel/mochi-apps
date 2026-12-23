@@ -139,8 +139,15 @@ internal fun FuentesPage() {
 
 @Composable
 private fun TarjetaFuentes(titulo: String, fuentes: List<Fuente>, abierta: String?, abrir: (String?) -> Unit, controles: @Composable (String) -> Unit) {
-    Column(Modifier.fillMaxWidth().glass().padding(horizontal = 10.dp, vertical = 14.dp)) {
-        Text(titulo, fontWeight = FontWeight.Bold, fontSize = Letra.Titulo, modifier = Modifier.padding(start = 10.dp, bottom = 4.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Rotulo(titulo)
+        Column(Modifier.fillMaxWidth().glass().padding(horizontal = 10.dp, vertical = 10.dp)) { FilasFuentes(fuentes, abierta, abrir, controles) }
+    }
+}
+
+@Composable
+private fun FilasFuentes(fuentes: List<Fuente>, abierta: String?, abrir: (String?) -> Unit, controles: @Composable (String) -> Unit) {
+    Column {
         fuentes.forEach { f ->
             val e = Conexiones.estados[f.id] ?: Estado(Luz.REVISANDO, "Revisando…")
             val color = when (e.luz) { Luz.BIEN -> Pal.Ok; Luz.MAL -> Pal.Peligro; else -> Pal.Muted }
@@ -217,16 +224,18 @@ private fun Controles(id: String) {
 private fun PaginasWeb(context: Context) {
     val valores = listOf("auto", "si", "no")
     var v by remember { mutableStateOf(Motor.videosDePaginas(context)) }
-    SettingBlock {
-        Text("Videos de páginas web", fontWeight = FontWeight.Bold, fontSize = Letra.Titulo)
-        PillChoice(listOf("Automático", "Reproductor", "Navegador"), valores.indexOf(v).coerceAtLeast(0)) { v = Motor.ponerVideosDePaginas(context, valores[it]) }
-        Text(
-            when (v) {
-                "si" -> "Siempre en el reproductor de Mochi Play."
-                "no" -> "Siempre en el navegador de Mochi."
-                else -> "En el reproductor de Mochi Play; con datos medidos, en el navegador."
-            },
-            color = Pal.Muted, fontSize = Letra.Detalle,
-        )
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Rotulo("Videos de páginas web")
+        SettingBlock {
+            PillChoice(listOf("Automático", "Reproductor", "Navegador"), valores.indexOf(v).coerceAtLeast(0)) { v = Motor.ponerVideosDePaginas(context, valores[it]) }
+            Text(
+                when (v) {
+                    "si" -> "Siempre en el reproductor de Mochi Play."
+                    "no" -> "Siempre en el navegador de Mochi."
+                    else -> "En el reproductor de Mochi Play; con datos medidos, en el navegador."
+                },
+                color = Pal.Muted, fontSize = Letra.Detalle,
+            )
+        }
     }
 }

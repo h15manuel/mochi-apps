@@ -376,3 +376,16 @@ Son los SOBRA? que no están en la tabla del plan. No se quitan sin su permiso.
 | Tu lista de capítulos | Videos, al final |
 
 Lo viejo sigue en «Reproductor» hasta que Nacho lo revise. Los «SOBRA?» de estas filas se conservaron, salvo «Seguir viendo».
+
+## Cine (6.0): dónde quedó cada botón de la ficha vieja
+
+| Botón de `CineScreen` | Dónde queda |
+|---|---|
+| Tráiler | `FichaCine`, botón «Tráiler» (solo YouTube) |
+| Elegir día | `FichaCine`, filtros de días |
+| Elegir hora | `FichaCine`, tarjeta de cada sala |
+| QR y «Listo» | `FichaCine`, hoja de compra; en el celular suma «Comprar en Muvix» |
+| Volver (tele) | Atrás, igual que en las demás fichas |
+| Reintentar | `FichaCine`, tras un error |
+
+`CineScreen` sigue solo para la portada vieja, hasta el sí de Nacho.

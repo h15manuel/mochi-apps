@@ -1,20 +1,16 @@
 package com.mochi.guide.ui
 
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.widthIn
 
 import androidx.compose.foundation.layout.wrapContentWidth
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,13 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.key
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,6 +44,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.rounded.CloudSync
@@ -65,33 +61,35 @@ import androidx.compose.material.icons.rounded.SmartToy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-/** Tarjeta grande y oscura de Ajustes (estilo Mochy). */
-
-/** Un grupo de ajustes (como en Mochi Music): tarjeta en la portada y su propia página. */
+/** Un grupo de ajustes: su tarjeta en la portada y su propia página. */
 private data class Grupo(
     val id: String,
+    val seccion: String,
     val icono: androidx.compose.ui.graphics.vector.ImageVector,
-    /** Forma expresiva del contenedor del ícono (Material 3 Expressive). */
+    /** El dibujo de la esquina: una forma de la app con uno de los tonos de la paleta. */
     val forma: androidx.compose.ui.graphics.Shape,
+    val tono: Int,
     val titulo: String,
     val resumen: String,
     val claves: String,
+    /** Ocupa la fila entera. */
+    val ancha: Boolean = false,
 )
 
 private val GRUPOS = listOf(
-    Grupo("personalizacion", androidx.compose.material.icons.Icons.Rounded.Palette, Formas.Galleta, "Personalización", "Apodo, Explorar en lista o cuadrícula, colores y animaciones",
-        "apodo nombre saludo color tono fondo dinamico fijo paleta sakura intensidad desenfoque blur vidrio animaciones velocidad movimiento explorar busqueda lista cuadricula columnas 2x2 3x3"),
-    Grupo("botones", androidx.compose.material.icons.Icons.Rounded.SmartDisplay, Formas.Trebol, "Botones de la ficha", "TMPlayer y servicios como Crunchyroll o Netflix",
+    Grupo("personalizacion", "Apariencia", androidx.compose.material.icons.Icons.Rounded.Palette, Formas.Galleta, 0, "Personalización", "Apodo, Explorar en lista o cuadrícula, colores y animaciones",
+        "apodo nombre saludo color tono fondo dinamico fijo paleta sakura intensidad desenfoque blur vidrio animaciones velocidad movimiento explorar busqueda lista cuadricula columnas 2x2 3x3", ancha = true),
+    Grupo("botones", "Uso", androidx.compose.material.icons.Icons.Rounded.SmartDisplay, Formas.Trebol, 7, "Botones de la ficha", "TMPlayer y servicios como Crunchyroll o Netflix",
         "tmplayer netflix crunchyroll disney prime video max hbo paramount apple pluto servicios botones streaming"),
-    Grupo("avisos", androidx.compose.material.icons.Icons.Rounded.NotificationsActive, Formas.Sol, "Avisos", "Episodios nuevos y estrenos de la semana",
+    Grupo("avisos", "Uso", androidx.compose.material.icons.Icons.Rounded.NotificationsActive, Formas.Sol, 6, "Avisos", "Episodios nuevos y estrenos de la semana",
         "avisos notificaciones episodios nuevos estrenos semana probar"),
-    Grupo("respaldo", androidx.compose.material.icons.Icons.Rounded.CloudSync, Formas.Rafaga, "Respaldo", "Copia en Drive, exportar, importar y espacio",
+    Grupo("respaldo", "Datos y conexiones", androidx.compose.material.icons.Icons.Rounded.CloudSync, Formas.Rafaga, 5, "Respaldo", "Copia en Drive, exportar, importar y espacio",
         "respaldo copia seguridad nube drive google exportar importar zip json csv planilla restaurar espacio almacenamiento memoria megas liberar cache"),
-    Grupo("fuentes", androidx.compose.material.icons.Icons.Rounded.Key, Formas.Gema, "Fuentes y claves", "Si cada una está respondiendo, y tus claves",
+    Grupo("fuentes", "Datos y conexiones", androidx.compose.material.icons.Icons.Rounded.Key, Formas.Gema, 3, "Fuentes y claves", "Si cada una está respondiendo, y tus claves",
         "apis fuentes claves tmdb anilist kitsu myanimelist mal jikan deezer muvix animeav1 bingeapi datos conexion estado activa funciona paginas web navegador"),
     // 6.0: solo en el celular, que es donde llega Mochi Puente (en la tele mandan Mochi Hija y Mochi TV).
-    Grupo("ia", androidx.compose.material.icons.Icons.Rounded.SmartToy, Formas.Galleta, "IA", "Claude, ChatGPT o Gemini por Mochi Puente",
-        "ia inteligencia artificial claude chatgpt gemini mochi puente voz permitir controlar asistente"),
+    Grupo("ia", "Datos y conexiones", androidx.compose.material.icons.Icons.Rounded.SmartToy, Formas.Galleta, 4, "IA", "Claude, ChatGPT o Gemini por Mochi Puente",
+        "ia inteligencia artificial claude chatgpt gemini mochi puente voz permitir controlar asistente", ancha = true),
 )
 
 @Composable
@@ -129,26 +127,51 @@ private fun Portada(version: String, onBack: () -> Unit, onOpen: (String) -> Uni
     LazyColumn(
         // En la tele, centrado y con ancho de lectura (no estirado a 1920 px).
         modifier = Modifier.fillMaxSize().statusBarsPadding().wrapContentWidth().widthIn(max = 900.dp).fillMaxWidth(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = if (anchoTele()) 28.dp else 8.dp, bottom = 48.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = if (tele) 28.dp else 8.dp, bottom = 48.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item { RoundIconButton(AppIcons.Back, "Volver", onBack, background = Pal.Alta) }
         item { BigTitle("Ajustes") }
         item { SearchPill(query) { query = it } }
-        // Tele: los grupos en tres columnas (en el teléfono, uno debajo del otro).
-        if (tele) item { ColumnasAjustes(columnas = 2, porSecciones = false) { shown.forEach { g -> GroupCard(g) { onOpen(g.id) } } } }
-        else items(shown.size, key = { shown[it].id }) { i ->
-            val g = shown[i]
-            GroupCard(g) { onOpen(g.id) }
-        }
-        if (shown.isEmpty()) item {
-            Text("No encontré ningún ajuste con «$query»", color = Pal.Muted, fontSize = Letra.Texto, modifier = Modifier.padding(6.dp))
-        }
         if (q.isEmpty()) {
-            item { Hairline() }
-            item { VersionCard(version) }
+            shown.groupBy { it.seccion }.forEach { (seccion, suyos) ->
+                item(key = "s-$seccion") { Rotulo(seccion) }
+                filas(suyos).forEach { fila ->
+                    item(key = fila.first().id) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            fila.forEach { g -> GroupCard(g, Modifier.weight(1f)) { onOpen(g.id) } }
+                        }
+                    }
+                }
+            }
+            item(key = "version") {
+                Text(
+                    "Mochi Play $version · tu anime, tus canales y tus videos", color = Pal.Muted, fontSize = Letra.Detalle,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 26.dp),
+                )
+            }
+        } else if (shown.isEmpty()) item {
+            Text("No encontré ningún ajuste con «$query»", color = Pal.Muted, fontSize = Letra.Texto, modifier = Modifier.padding(6.dp))
+        } else item(key = "resultados") {
+            // Buscando: una lista con el detalle, para ver por qué apareció cada uno.
+            SettingBlock {
+                shown.forEachIndexed { i, g ->
+                    if (i > 0) Divider()
+                    FilaValor(g.titulo, g.resumen, icono = g.icono) { onOpen(g.id) }
+                }
+            }
         }
     }
+}
+
+/** De a dos por fila; las anchas van solas. */
+private fun filas(grupos: List<Grupo>): List<List<Grupo>> {
+    val r = mutableListOf<MutableList<Grupo>>()
+    grupos.forEach { g ->
+        val ultima = r.lastOrNull()
+        if (g.ancha || ultima == null || ultima.size == 2 || ultima[0].ancha) r.add(mutableListOf(g)) else ultima.add(g)
+    }
+    return r
 }
 
 /** Página de un grupo: volver, título grande y sus ajustes. */
@@ -169,13 +192,13 @@ private fun Pagina(g: Grupo, onBack: () -> Unit) {
             "botones" -> item { BotonesPage() }
             "avisos" -> item { AvisosPage() }
             "respaldo" -> {
-                item { ColumnasAjustes { NubeCard(); Hairline(); BackupBlock(); Hairline(); EspacioCard() } }
+                item { ColumnasAjustes { Rotulo("Copia automática"); NubeCard(); Hairline(); Rotulo("En un archivo"); BackupBlock(); Hairline(); Rotulo("Espacio"); EspacioCard() } }
             }
             "fuentes" -> {
                 item {
                     Text(
                         if (anchoTele()) "Tus datos quedan en este aparato y tus claves van cifradas" else "Tus datos quedan en este teléfono y tus claves van cifradas",
-                        color = Pal.Muted, fontSize = Letra.Detalle, modifier = Modifier.padding(horizontal = 6.dp),
+                        color = Pal.Muted, fontSize = Letra.Detalle, modifier = Modifier.padding(horizontal = 4.dp),
                     )
                 }
                 item { FuentesPage() }
@@ -227,15 +250,15 @@ private fun SearchPill(value: String, onChange: (String) -> Unit) = CampoTele(Fo
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
         keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { teclado?.hide() }),
         modifier = campoMod,
-        textStyle = letra(color = Pal.Text, fontSize = Letra.Titulo),
+        textStyle = letra(color = Pal.Text, fontSize = Letra.Texto),
         cursorBrush = androidx.compose.ui.graphics.SolidColor(Pal.Text),
         decorationBox = { inner ->
             Row(
-                Modifier.fillMaxWidth().glass(Forma.Tarjeta).padding(horizontal = 22.dp, vertical = 18.dp),
+                Modifier.fillMaxWidth().glass(Forma.Tarjeta).heightIn(min = 52.dp).padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.weight(1f)) {
-                    if (value.isEmpty()) Text("Buscar ajustes", color = Pal.Muted, fontSize = Letra.Titulo)
+                    if (value.isEmpty()) Text("Buscar ajustes", color = Pal.Muted, fontSize = Letra.Texto)
                     inner()
                 }
                 if (value.isNotEmpty()) Icon(AppIcons.Cerrar, contentDescription = "Borrar lo escrito", tint = Pal.Muted, modifier = Modifier.clickFoco(CircleShape) { onChange("") }.padding(12.dp).size(18.dp))
@@ -244,42 +267,48 @@ private fun SearchPill(value: String, onChange: (String) -> Unit) = CampoTele(Fo
     )
 }
 
+/** Tarjeta de un grupo: ícono y nombre abajo; en la esquina, una forma de la app con su tono, apagado. */
 @Composable
-private fun GroupCard(g: Grupo, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().glass().clickFoco(CardShape, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Box(
-            // Ícono en vidrio con un brillo rosado suave (no el lila relleno).
-            Modifier.size(56.dp).clip(g.forma)
-                .background(Brush.linearGradient(listOf(Color(0x47FFD9EA), Pal.CardStrong)))
-                .border(1.dp, Pal.Linea, g.forma),
-            contentAlignment = Alignment.Center,
-        ) {
-            androidx.compose.material3.Icon(g.icono, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
+private fun GroupCard(g: Grupo, modifier: Modifier, onClick: () -> Unit) {
+    val tono = Color(tonoLimpio(TONOS_FIJOS[g.tono].first, elegido = true))
+    Box(modifier.heightIn(min = 108.dp).glass().clickFoco(CardShape, onClick = onClick)) {
+        Box(Modifier.matchParentSize()) {
+            Box(Modifier.align(Alignment.TopEnd).offset(x = 26.dp, y = (-22).dp).size(if (g.ancha) 128.dp else 96.dp).clip(g.forma).background(tono))
         }
-        Column(Modifier.weight(1f)) {
-            Text(g.titulo, fontWeight = FontWeight.SemiBold, fontSize = Letra.Titulo)
-            Text(g.resumen, color = Pal.Muted, fontSize = Letra.Detalle)
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 18.dp, end = 14.dp, top = 40.dp, bottom = 16.dp)) {
+            Icon(g.icono, contentDescription = null, tint = Pal.Text, modifier = Modifier.size(20.dp))
+            Text(g.titulo, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto, modifier = Modifier.padding(top = 8.dp))
         }
-        androidx.compose.material3.Icon(AppIcons.Chevron, contentDescription = null, tint = Pal.Muted, modifier = Modifier.size(20.dp).rotate(-90f))
     }
 }
 
+/** Nombre de una sección, en gris y sin línea. */
 @Composable
-private fun VersionCard(version: String) {
+internal fun Rotulo(texto: String) {
+    Text(texto, color = Pal.Muted, fontWeight = FontWeight.SemiBold, fontSize = Letra.Detalle,
+        modifier = Modifier.padding(start = 4.dp, top = 12.dp).semantics { heading() })
+}
+
+/** Fila que abre algo: nombre, detalle, el valor de ahora y una flecha. */
+@Composable
+internal fun FilaValor(
+    title: String, body: String? = null, value: String? = null,
+    icono: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit,
+) {
     Row(
-        Modifier.fillMaxWidth().glass().padding(horizontal = 22.dp, vertical = 22.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        Modifier.fillMaxWidth().clickFoco(Forma.Chica, onClick = onClick).heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (icono != null) Icon(icono, contentDescription = null, tint = Pal.Text, modifier = Modifier.size(20.dp))
         Column(Modifier.weight(1f)) {
-            Text("Versión y acerca de la app", color = Pal.Muted, fontSize = Letra.Texto)
-            Text(version, fontSize = 44.sp, lineHeight = 50.sp, fontWeight = FontWeight.Bold)
-            Text("Mochi Play · tu anime, tus canales y tus videos", color = Pal.Muted, fontSize = Letra.Detalle)
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto)
+            if (body != null) Text(body, color = Pal.Muted, fontSize = Letra.Detalle)
         }
+        if (value != null) Text(
+            value, color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp),
+        )
+        Icon(AppIcons.Chevron, contentDescription = null, tint = Pal.Muted, modifier = Modifier.size(18.dp).rotate(-90f))
     }
 }
 
@@ -287,7 +316,7 @@ private fun VersionCard(version: String) {
 internal fun SettingBlock(content: @Composable () -> Unit) {
     Column(
         Modifier.fillMaxWidth().glass().padding(horizontal = 20.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) { content() }
 }
 
@@ -301,57 +330,23 @@ internal fun Divider() {
     Box(Modifier.fillMaxWidth().height(1.dp).background(Pal.CardStrong))
 }
 
+/** Fila con interruptor: se toca entera y con el control es un solo lugar (antes la fila y el interruptor eran dos). */
 @Composable
-internal fun ToggleRow(title: String, body: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickFoco(Forma.Chica) { onChange(!checked) }) {
+internal fun ToggleRow(title: String, body: String?, checked: Boolean, punto: Color? = null, onChange: (Boolean) -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().clickFoco(Forma.Chica) { onChange(!checked) }.heightIn(min = 48.dp)
+            .semantics(mergeDescendants = true) {
+                role = androidx.compose.ui.semantics.Role.Switch
+                toggleableState = androidx.compose.ui.state.ToggleableState(checked)
+            },
+    ) {
+        if (punto != null) Box(Modifier.padding(end = 12.dp).size(10.dp).clip(CircleShape).background(if (checked) punto else Pal.Alta))
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto)
             if (body != null) Text(body, color = Pal.Muted, fontSize = Letra.Detalle)
         }
-        Switch(
-            checked = checked, onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(
-                checkedTrackColor = Pal.Vidrio, checkedThumbColor = Pal.Bg,
-                uncheckedTrackColor = Pal.Alta, uncheckedBorderColor = Color.Transparent, uncheckedThumbColor = Pal.Muted,
-            ),
-        )
-    }
-}
-
-@Composable
-private fun LabeledSlider(
-    title: String, value: String, v: Float, onChange: (Float) -> Unit, range: ClosedFloatingPointRange<Float>,
-    startLabel: String? = null, endLabel: String? = null,
-) {
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto, modifier = Modifier.weight(1f))
-            Text(value, color = Pal.Text, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto)
-        }
-        Deslizador(v, onChange, range, Modifier.deslizadorConControl(v, range, onChange))
-        if (startLabel != null && endLabel != null) {
-            Row {
-                Text(startLabel, color = Pal.Muted, fontSize = Letra.Detalle, modifier = Modifier.weight(1f))
-                Text(endLabel, color = Pal.Muted, fontSize = Letra.Detalle)
-            }
-        }
-    }
-}
-
-@Composable
-private fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(Forma.Completa).background(Pal.CardStrong).padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        options.forEachIndexed { i, label ->
-            val bg by animateColorAsState(if (i == selected) elegidoFondo() else Color.Transparent, label = "seg")
-            val fg by animateColorAsState(if (i == selected) elegidoTexto() else Pal.Text, label = "segText")
-            Box(
-                Modifier.weight(1f).clip(Forma.Completa).background(bg).clickFoco(Forma.Completa) { onSelect(i) }.padding(vertical = 10.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text(label, color = fg, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto) }
-        }
+        MochiSwitch(checked, null)
     }
 }
 

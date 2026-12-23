@@ -319,3 +319,15 @@ rehace y se borra en la misma etapa.
 291. Solo se compra en la boletería de Muvix y solo se abre un tráiler de YouTube: cualquier otra dirección se ignora.
 292. **«Deshacer»** en el aviso al marcar o desmarcar un capítulo, cambiar el estado y quitar de la biblioteca. Dura 6 segundos y no pisa un cambio posterior.
 293. Pruebas nuevas: `CineTest`, y `UnaSolaAppTest` impide que vuelvan el navegador viejo y el salto a la ficha de cine vieja.
+
+## Ajustes, comparados con los de su Mochy Music
+
+294. **Portada de Ajustes en tarjetas de a dos**, agrupadas en «Apariencia», «Uso» y «Datos y conexiones». Cada una lleva su ícono, su nombre y una forma de la app en la esquina, con un tono apagado. Antes eran seis filas largas con íconos rosados.
+295. Al buscar, los resultados salen en una lista con el detalle de cada uno.
+296. Las páginas usan bloques grises con filas parejas: nombre, detalle y su interruptor, valor o flecha. Se fueron las tarjetas de 200 de alto con letra gigante.
+297. «Botones de la ficha»: los servicios son una lista, no ocho tarjetas.
+298. Las vistas previas quedaron solo donde ayudan a elegir: color, desenfoque y animaciones. La del color usa el mismo color limpio que el fondo de verdad.
+299. **En la tele, cada interruptor es un solo lugar.** Antes la fila y el interruptor se enfocaban por separado. TalkBack lee la fila entera como un interruptor.
+300. Los tonos fijos se tocan sin apuntar (48 de ancho) y se dice cuál está elegido.
+301. El respaldo muestra el estado de la copia en la misma fila del interruptor, y «Espacio» separa portadas, caché y videos.
+302. La versión quedó en una línea al final. Ninguna opción se quitó.

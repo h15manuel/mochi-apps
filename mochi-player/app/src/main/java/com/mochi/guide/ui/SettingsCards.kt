@@ -10,27 +10,21 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -51,35 +45,34 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
-// Ajustes al estilo de Mochi Music (tarjetas grandes con vista previa a la derecha), pero con el vidrio de Mochi Guide
-// sobre el color del anime, como el resto de la app.
+// Las páginas de Ajustes: bloques grises con filas parejas, y una vista previa solo donde ayuda a elegir.
 
 internal val CardShape = Forma.Tarjeta
 private val InnerShape = Forma.Portada
 private val InnerCard = Pal.CardStrong
 
-/** Vidrio de la app: translúcido sobre el fondo teñido, con borde fino. */
+/** La superficie gris de la app. */
 internal fun Modifier.glass(shape: Shape = CardShape): Modifier = clip(shape).background(Pal.Card)
 
+/** Separa secciones: aire en el teléfono; en la tele marca dónde puede empezar otra columna. */
 @Composable
 internal fun Hairline() {
-    Box(Modifier.layoutId("separador").fillMaxWidth().padding(vertical = 6.dp, horizontal = 4.dp).height(1.dp).background(Pal.CardStrong))
+    Box(Modifier.layoutId("separador").fillMaxWidth().height(2.dp))
 }
 
-/** Texto chiquito de ayuda debajo de una tarjeta («tocá para cambiarlo»). */
+/** Texto chico de ayuda debajo de un bloque. */
 @Composable
 internal fun Hint(text: String) {
     Text(text, color = Pal.Muted, fontSize = Letra.Detalle, modifier = Modifier.padding(start = 8.dp, top = 2.dp))
 }
 
 @Composable
-internal fun MochiSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun MochiSwitch(checked: Boolean, onChange: ((Boolean) -> Unit)?) {
     // Con el control remoto se ve un aro alrededor del interruptor elegido.
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Switch(
@@ -92,57 +85,18 @@ internal fun MochiSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
     )
 }
 
-/**
- * Tarjeta grande: título arriba, valor enorme abajo y una vista previa a la derecha (como «Bordes de portada» o
- * «Estilos de reproductor» en Mochi Music). Con [checked] lleva interruptor arriba a la derecha.
- */
+/** Deslizador con su nombre, su valor y los extremos («suave … intenso»). Va dentro de un bloque. */
 @Composable
-internal fun PreviewCard(
-    title: String,
-    value: String,
-    checked: Boolean? = null,
-    onCheck: (Boolean) -> Unit = {},
-    onClick: (() -> Unit)? = null,
-    height: Dp = 200.dp,
-    dim: Boolean = false,
-    preview: @Composable BoxScope.() -> Unit,
-) {
-    Row(
-        Modifier.fillMaxWidth().height(height).glass().let { if (onClick != null) it.clickFoco(CardShape, onClick = onClick) else it },
-    ) {
-        Column(Modifier.weight(1f).fillMaxHeight().padding(start = 22.dp, top = 20.dp, bottom = 18.dp, end = 8.dp)) {
-            Text(title, fontWeight = FontWeight.SemiBold, fontSize = Letra.Titulo, lineHeight = 22.sp)
-            Spacer(Modifier.weight(1f))
-            // Se achica sola (38 → 18 sp) en vez de partir una palabra («Activad / o» con la letra al 115 %).
-            androidx.compose.foundation.text.BasicText(
-                value, maxLines = if (' ' in value.trim()) 2 else 1,
-                style = letra(fontWeight = FontWeight.Bold, lineHeight = 42.sp, color = if (dim) Pal.Muted else Pal.Text),
-                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 18.sp, maxFontSize = 38.sp),
-            )
-        }
-        Box(Modifier.weight(0.85f).fillMaxHeight()) {
-            Box(
-                Modifier.fillMaxSize().padding(top = if (checked != null) 64.dp else 18.dp, end = 18.dp, bottom = 18.dp)
-                    .clip(InnerShape).background(InnerCard),
-                content = preview,
-            )
-            if (checked != null) Box(Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 14.dp)) { MochiSwitch(checked, onCheck) }
-        }
-    }
-}
-
-/** Deslizador en su propia tarjeta, con etiquetas chicas en los extremos («suave … intenso»). */
-@Composable
-internal fun SliderCard(
+private fun FilaDeslizador(
     title: String, valueText: String, value: Float, onChange: (Float) -> Unit, range: ClosedFloatingPointRange<Float>,
     startLabel: String, endLabel: String,
 ) {
-    // Tele: aro de foco en la tarjeta cuando el deslizador tiene el foco (antes no se veía dónde estabas).
+    // Tele: aro de foco en la fila cuando el deslizador tiene el foco (antes no se veía dónde estabas).
     val source = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    Column(Modifier.fillMaxWidth().focusRing(source, CardShape).glass().padding(horizontal = 22.dp, vertical = 16.dp)) {
+    Column(Modifier.fillMaxWidth().focusRing(source, Forma.Chica)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto, modifier = Modifier.weight(1f))
-            Text(valueText, fontWeight = FontWeight.Bold, fontSize = Letra.Texto, color = Pal.Muted)
+            Text(valueText, fontSize = Letra.Detalle, color = Pal.Muted)
         }
         Deslizador(value, onChange, range, Modifier.deslizadorConControl(value, range, onChange), source = source)
         Row {
@@ -152,17 +106,14 @@ internal fun SliderCard(
     }
 }
 
-/** Sub-tarjeta oscura dentro de una tarjeta, con un interruptor («Desenfoque progresivo»). */
+/** Nombre de una opción que se elige con píldoras o colores justo debajo. */
 @Composable
-private fun InnerToggle(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(InnerShape).background(InnerCard).clickFoco(InnerShape) { onChange(!checked) }
-            .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(title, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto, modifier = Modifier.weight(1f))
-        MochiSwitch(checked, onChange)
-    }
+private fun Opcion(texto: String) { Text(texto, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto) }
+
+/** El recuadro donde se ve cómo queda lo elegido. */
+@Composable
+private fun Muestra(alto: Dp, content: @Composable BoxScope.() -> Unit) {
+    Box(Modifier.fillMaxWidth().height(alto).clip(InnerShape).background(InnerCard), content = content)
 }
 
 /** Dos o tres opciones en píldora (la elegida en blanco), como «Bajo / Alto» de Mochi Music. */
@@ -185,123 +136,89 @@ internal fun PillChoice(options: List<String>, selected: Int, onSelect: (Int) ->
 @Composable
 internal fun PersonalizacionPage() {
     val prefs = LocalGraph.current.prefs
-    val tint = LocalGraph.current.ui.homeTint?.let { Color(it) } ?: Pal.Sakura
+    // El mismo tono que va a usar el fondo: el de lo que estás viendo, o el que elegiste.
+    val viendo = LocalGraph.current.store.coloresViendo()
+    val tint = Color(if (prefs.tonoModo == 2) prefs.tonoFijo else viendo.firstOrNull() ?: TONOS_FIJOS[0].first)
     var editingName by remember { mutableStateOf(false) }
 
     ColumnasAjustes {
-        // Saludo
-        PreviewCard("¿Cómo te llamo?", prefs.userName.ifBlank { "Sin apodo" }, onClick = { editingName = true }, dim = prefs.userName.isBlank()) {
-            Column(Modifier.align(Alignment.CenterStart).padding(14.dp)) {
-                val hoy = remember {
-                    java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", java.util.Locale.forLanguageTag("es-CL")))
-                        .replaceFirstChar { it.uppercase() }
-                }
-                Text(hoy, color = Pal.Muted, fontSize = Letra.Minimo, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    "¡Hola, ${prefs.userName.ifBlank { "otaku" }}!", fontWeight = FontWeight.Bold, fontSize = Letra.Texto,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis,
-                )
-                Text("¿Un capítulo más?", color = Pal.Muted, fontSize = Letra.Minimo)
-            }
+        Rotulo("Inicio y Explorar")
+        SettingBlock {
+            FilaValor("¿Cómo te llamo?", "El apodo del saludo de Inicio", prefs.userName.ifBlank { "Sin apodo" }) { editingName = true }
+            Divider()
+            val vistas = if (anchoTele()) listOf("Lista", "Grandes", "Pequeñas") else listOf("Lista", "2 × 2", "3 × 3")
+            Opcion("Cómo se ve Explorar")
+            PillChoice(vistas, prefs.explorarVista - 1) { prefs.updateExplorarVista(it + 1) }
         }
-        Hint(if (anchoTele()) "Aprieta OK para cambiar tu apodo del saludo de Inicio" else "Toca para cambiar tu apodo del saludo de Inicio")
         Hairline()
 
-        // Explorar: lista o cuadrícula
-        val vistas = if (anchoTele()) listOf("Lista", "Grandes", "Pequeñas") else listOf("Lista", "2 × 2", "3 × 3")
-        val vista = prefs.explorarVista
-        PreviewCard("Explorar", vistas[vista - 1], height = 150.dp) {
-            Column(Modifier.align(Alignment.Center).width(if (vista == 1) 92.dp else 78.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                repeat(if (vista == 1) 3 else vista) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (vista == 1) {
-                            Box(Modifier.size(width = 16.dp, height = 22.dp).clip(RoundedCornerShape(percent = 18)).background(tint.copy(alpha = 0.8f)))
-                            Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(Color(0x99FFFFFF)))
-                        } else repeat(vista) {
-                            Box(Modifier.weight(1f).height(if (vista == 2) 44.dp else 28.dp).clip(RoundedCornerShape(percent = 18)).background(tint.copy(alpha = 0.8f)))
-                        }
+        Rotulo("Color")
+        SettingBlock {
+            ToggleRow("Color del anime", "Tiñe la parte de arriba y baja hasta el negro", prefs.tintEnabled, onChange = prefs::updateTint)
+            Expand(prefs.tintEnabled) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Muestra(84.dp) {
+                        val c = Color(tonoLimpio(tint.toArgb(), elegido = prefs.tonoModo == 2))
+                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(c.copy(alpha = (prefs.intensity * 1.4f).coerceIn(0f, 1f)), Color.Transparent))))
+                        MiniLines(Modifier.align(Alignment.BottomStart).padding(14.dp))
                     }
+                    FilaDeslizador(
+                        "Intensidad", "${(prefs.intensity * 100).toInt()} %", prefs.intensity, prefs::updateIntensity, 0.05f..0.7f,
+                        "suave", "intenso",
+                    )
+                    Divider()
+                    Tono()
                 }
             }
         }
-        PillChoice(vistas, vista - 1) { prefs.updateExplorarVista(it + 1) }
-        Hint("Cómo se ven los resultados y los estrenos en Explorar")
         Hairline()
 
-        // Color del anime
-        PreviewCard(
-            "Color del anime", if (prefs.tintEnabled) "${(prefs.intensity * 100).toInt()} %" else "Apagado",
-            checked = prefs.tintEnabled, onCheck = prefs::updateTint, dim = !prefs.tintEnabled,
-        ) {
-            val a = if (prefs.tintEnabled) (prefs.intensity * 1.3f).coerceIn(0f, 1f) else 0f
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(tint.copy(alpha = a), Color.Transparent))))
-            MiniLines(Modifier.align(Alignment.BottomStart).padding(14.dp))
-        }
-        if (prefs.tintEnabled) {
-            SliderCard(
-                "Intensidad del color", "${(prefs.intensity * 100).toInt()} %", prefs.intensity, prefs::updateIntensity, 0.05f..0.7f,
-                "suave", "intenso",
-            )
-            TonoCard()
-        }
-        Hairline()
-
-        // Desenfoque
-        Column(Modifier.fillMaxWidth().glass().padding(start = 22.dp, end = 14.dp, top = 12.dp, bottom = 18.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Desenfoque", fontWeight = FontWeight.SemiBold, fontSize = Letra.Titulo, modifier = Modifier.weight(1f))
-                MochiSwitch(prefs.blurEnabled, prefs::updateBlur)
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.weight(1.25f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    InnerToggle("Desenfoque progresivo", prefs.blurProgressive && prefs.blurEnabled) { if (prefs.blurEnabled) prefs.updateBlurProgressive(it) }
-                    Column(
-                        Modifier.fillMaxWidth().clip(InnerShape).background(InnerCard).padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text("Calidad", fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto)
-                        PillChoice(listOf("Bajo", "Alto"), if (prefs.blurHigh) 1 else 0) { prefs.updateBlurHigh(it == 1) }
-                    }
-                }
-                Box(Modifier.weight(1f).height(176.dp).clip(InnerShape).background(InnerCard)) {
-                    // Figuras de colores detrás del vidrio: con desenfoque se ven borrosas, sin él, nítidas.
-                    val r = if (prefs.blurEnabled) (prefs.blurRadius / 2f).dp else 0.dp
-                    Box(Modifier.padding(12.dp).fillMaxWidth().height(96.dp).clip(Forma.Chica).background(Pal.Alta)) {
-                        Box(Modifier.fillMaxSize().blur(r)) {
-                            Box(Modifier.offset(8.dp, 10.dp).size(44.dp).clip(CircleShape).background(tint))
-                            Box(Modifier.align(Alignment.TopEnd).offset((-6).dp, 26.dp).size(38.dp).clip(CircleShape).background(Color(0xFFFFE3B3)))
-                            Box(Modifier.align(Alignment.BottomCenter).offset(y = (-6).dp).size(width = 70.dp, height = 20.dp).clip(CircleShape).background(Color(0xFFE6A6D8)))
+        Rotulo("Desenfoque")
+        SettingBlock {
+            ToggleRow("Desenfoque", "En la imagen de Inicio y de las fichas", prefs.blurEnabled, onChange = prefs::updateBlur)
+            Expand(prefs.blurEnabled) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Muestra(84.dp) {
+                        // Figuras detrás del vidrio: con más desenfoque se ven más borrosas.
+                        val otros = TONOS_FIJOS
+                        Box(Modifier.fillMaxSize().blur((prefs.effectiveBlur / 2f).dp)) {
+                            Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(44.dp).clip(CircleShape).background(tint))
+                                Box(Modifier.size(width = 70.dp, height = 24.dp).clip(CircleShape).background(Color(otros[1].first)))
+                                Box(Modifier.size(38.dp).clip(CircleShape).background(Color(otros[5].first)))
+                            }
                         }
-                        if (prefs.blurEnabled && prefs.blurProgressive) {
-                            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x66000000)))))
-                        }
+                        if (prefs.blurProgressive) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Pal.SobreImagen))))
                     }
-                    MiniLines(Modifier.align(Alignment.BottomStart).padding(14.dp))
+                    FilaDeslizador(
+                        "Intensidad", "${prefs.blurRadius.toInt()}", prefs.blurRadius,
+                        { prefs.updateBlurRadius(it.toInt().toFloat()) }, 4f..40f, "suave", "intenso",
+                    )
+                    Divider()
+                    ToggleRow("Progresivo", "Aparece de a poco hacia abajo", prefs.blurProgressive, onChange = prefs::updateBlurProgressive)
+                    Divider()
+                    Opcion("Calidad")
+                    PillChoice(listOf("Bajo", "Alto"), if (prefs.blurHigh) 1 else 0) { prefs.updateBlurHigh(it == 1) }
                 }
             }
         }
-        if (prefs.blurEnabled) {
-            SliderCard(
-                "Intensidad del desenfoque", "${prefs.blurRadius.toInt()}px", prefs.blurRadius,
-                { prefs.updateBlurRadius(it.toInt().toFloat()) }, 4f..40f, "4px", "40px",
-            )
-        }
         Hairline()
 
-        // Animaciones
+        Rotulo("Movimiento")
         val anim = !prefs.reduceMotion
-        PreviewCard(
-            "Animaciones", if (anim) "${"%.1f".format(prefs.animSpeed).replace('.', ',')}×" else "Quietas",
-            checked = anim, onCheck = { prefs.updateReduceMotion(!it) }, dim = !anim,
-        ) { BouncingDot(anim, prefs.animSpeed) }
-        if (anim) {
-            SliderCard(
-                "Velocidad de animación", "${"%.1f".format(prefs.animSpeed).replace('.', ',')}×", prefs.animSpeed,
-                { prefs.updateAnimSpeed((it * 10).toInt() / 10f) }, 0.5f..2f, "más lento", "más rápido",
-            )
+        val veces = "${"%.1f".format(prefs.animSpeed).replace('.', ',')}×"
+        SettingBlock {
+            ToggleRow("Animaciones", "Carrusel, transiciones y cambios de color", anim) { prefs.updateReduceMotion(!it) }
+            Expand(anim) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Muestra(84.dp) { BouncingDot(anim, prefs.animSpeed) }
+                    FilaDeslizador(
+                        "Velocidad", veces, prefs.animSpeed,
+                        { prefs.updateAnimSpeed((it * 10).toInt() / 10f) }, 0.5f..2f, "más lento", "más rápido",
+                    )
+                }
+            }
         }
-        Hint("Muelles, carrusel animado y cambios de color")
     }
 
     if (editingName) {
@@ -328,46 +245,56 @@ internal fun PersonalizacionPage() {
  * viendo) o uno fijo elegido de la paleta. En la ficha de una serie manda siempre su color.
  */
 @Composable
-private fun TonoCard() {
+private fun Tono() {
     val g = LocalGraph.current
     val prefs = g.prefs
     val modos = listOf("Del anime", "Dinámico", "Fijo")
     val colores = g.store.coloresViendo()
-    PreviewCard("Tono del fondo", modos[prefs.tonoModo.coerceIn(0, 2)], height = 150.dp) {
-        // Vista previa: las bolitas de color que va a usar.
-        val muestra = when (prefs.tonoModo) {
-            1 -> colores.ifEmpty { listOf(0xFFF7CFE0.toInt()) }
+    val modo = prefs.tonoModo.coerceIn(0, 2)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Tono del fondo", fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto, modifier = Modifier.weight(1f))
+        // Las bolitas de color que va a usar.
+        val muestra = when (modo) {
+            1 -> colores.ifEmpty { listOf(TONOS_FIJOS[0].first) }.take(6)
             2 -> listOf(prefs.tonoFijo)
-            else -> listOfNotNull(g.ui.homeTint ?: colores.firstOrNull())
+            else -> colores.take(1)
         }
-        Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            muestra.forEach { c -> Box(Modifier.size(24.dp).clip(CircleShape).background(Color(c)).border(1.dp, Pal.Linea, CircleShape)) }
-        }
+        muestra.forEach { c -> Box(Modifier.size(16.dp).clip(CircleShape).background(Color(c))) }
     }
-    PillChoice(modos, prefs.tonoModo.coerceIn(0, 2), prefs::updateTonoModo)
-    when (prefs.tonoModo) {
+    PillChoice(modos, modo, prefs::updateTonoModo)
+    when (modo) {
         1 -> {
             val pasos = listOf(1, 5, 10, 20)
+            Opcion("Cambia cada")
             PillChoice(pasos.map { "$it min" }, pasos.indexOf(prefs.tonoCada).coerceAtLeast(0)) { prefs.updateTonoCada(pasos[it]) }
-            Hint("Va pasando por los colores de las portadas de lo que estás viendo")
+            Ayuda("Va pasando por los colores de las portadas de lo que estás viendo")
         }
         2 -> {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TONOS_FIJOS.forEach { (c, nombre) ->
-                    val elegido = prefs.tonoFijo == c
-                    Box(
-                        Modifier.size(34.dp).clip(CircleShape).background(Color(c))
-                            .border(if (elegido) 3.dp else 1.dp, if (elegido) Color.White else Pal.Linea, CircleShape)
-                            .clickFoco(CircleShape) { prefs.updateTonoFijo(c) }
-                            .semantics { contentDescription = nombre },
-                    )
+            // Dos filas de cuatro: cada color se puede tocar sin apuntar.
+            TONOS_FIJOS.chunked(4).forEach { fila ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    fila.forEach { (c, nombre) ->
+                        val elegido = prefs.tonoFijo == c
+                        Box(
+                            Modifier.size(48.dp).clickFoco(CircleShape) { prefs.updateTonoFijo(c) }
+                                .semantics { contentDescription = nombre; selected = elegido },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (elegido) Box(Modifier.size(42.dp).border(2.dp, Pal.Text, CircleShape))
+                            Box(Modifier.size(32.dp).clip(CircleShape).background(Color(c)))
+                        }
+                    }
                 }
             }
-            Hint(TONOS_FIJOS.firstOrNull { it.first == prefs.tonoFijo }?.second?.let { "Tono $it" } ?: "Elige un tono")
+            Ayuda(TONOS_FIJOS.firstOrNull { it.first == prefs.tonoFijo }?.second?.let { "Tono $it" } ?: "Elige un tono")
         }
-        else -> Hint("El color de la portada del anime que estás mirando, como siempre")
+        else -> Ayuda("El color de la portada del anime que estás mirando")
     }
 }
+
+/** Ayuda dentro de un bloque (sin el margen de [Hint], que va por fuera). */
+@Composable
+private fun Ayuda(texto: String) { Text(texto, color = Pal.Muted, fontSize = Letra.Detalle) }
 
 /** Renglones de mentira, para que la vista previa parezca una pantalla. */
 @Composable
@@ -388,15 +315,15 @@ private fun BoxScope.BouncingDot(on: Boolean, speed: Float) {
         0f, 1f, infiniteRepeatable(tween((900 / speed.coerceAtLeast(0.3f)).toInt(), easing = LinearEasing), RepeatMode.Reverse),
         label = "p",
     )
-    Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp).width(70.dp).height(4.dp).clip(CircleShape).background(Pal.Alta))
+    Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).width(70.dp).height(4.dp).clip(CircleShape).background(Pal.Alta))
     Box(
-        Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp)
+        Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp)
             .graphicsLayer {
                 val v = p.value
                 val y = if (on) (1f - 4f * (v - 0.5f) * (v - 0.5f)) else 0f // parábola: sube y baja
-                translationY = -70.dp.toPx() * y
+                translationY = -40.dp.toPx() * y
             }
-            .size(26.dp).clip(CircleShape).background(Pal.Vidrio),
+            .size(22.dp).clip(CircleShape).background(Pal.Vidrio),
     )
 }
 
@@ -412,48 +339,22 @@ private val MARCAS = mapOf(
 internal fun BotonesPage() {
     val prefs = LocalGraph.current.prefs
     ColumnasAjustes {
-        PreviewCard(
-            "TMPlayer", if (prefs.showTmPlayer) "Visible" else "Escondido",
-            checked = prefs.showTmPlayer, onCheck = prefs::updateShowTmPlayer, dim = !prefs.showTmPlayer, height = 180.dp,
-        ) {
-            Row(
-                Modifier.align(Alignment.Center).clip(CircleShape).background(if (prefs.showTmPlayer) Pal.Text else Pal.Alta)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("TMPlayer", color = if (prefs.showTmPlayer) Pal.Bg else Pal.Muted, fontWeight = FontWeight.Bold, fontSize = Letra.Detalle)
-            }
+        Rotulo("Buscar en Telegram")
+        SettingBlock {
+            ToggleRow(
+                "TMPlayer", if (anchoTele()) "Copia el título y abre su buscador para que lo pegues" else "Copia el título y abre su buscador: mantén apretado y toca Pegar",
+                prefs.showTmPlayer, onChange = prefs::updateShowTmPlayer,
+            )
         }
-        Hint(if (anchoTele()) "Copia el título y abre TMPlayer en su buscador para que lo pegues" else "Copia el título y abre TMPlayer en su buscador: mantén apretado y toca Pegar")
         Hairline()
-        Text("Servicios", fontWeight = FontWeight.Bold, fontSize = Letra.Seccion, modifier = Modifier.padding(start = 6.dp))
-        com.mochi.guide.domain.Servicios.TODOS.chunked(2).forEach { fila ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                fila.forEach { s ->
-                    val on = s.id !in prefs.hiddenServices
-                    val color = MARCAS[s.id] ?: Pal.Sakura
-                    Column(
-                        Modifier.weight(1f).height(132.dp).glass().clickFoco(CardShape) { prefs.setServiceShown(s.id, !on) }
-                            .background(Brush.verticalGradient(listOf(color.copy(alpha = if (on) 0.28f else 0.06f), Color.Transparent)))
-                            .padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 16.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(12.dp).clip(CircleShape).background(if (on) color else Color(0x55FFFFFF)))
-                            Spacer(Modifier.weight(1f))
-                            MochiSwitch(on) { prefs.setServiceShown(s.id, it) }
-                        }
-                        Spacer(Modifier.weight(1f))
-                        androidx.compose.foundation.text.BasicText(
-                            s.nombre, maxLines = 1,
-                            style = letra(color = if (on) Pal.Text else Pal.Muted, fontWeight = FontWeight.Bold),
-                            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = 20.sp),
-                        )
-                    }
-                }
-                if (fila.size == 1) Spacer(Modifier.weight(1f))
+        Rotulo("Servicios")
+        SettingBlock {
+            com.mochi.guide.domain.Servicios.TODOS.forEachIndexed { i, s ->
+                if (i > 0) Divider()
+                ToggleRow(s.nombre, null, s.id !in prefs.hiddenServices, punto = MARCAS[s.id] ?: Pal.Sakura) { prefs.setServiceShown(s.id, it) }
             }
         }
-        Hint("Aparece en la ficha solo si el anime está en ese servicio en Chile")
+        Hint("Aparece en la ficha solo si está en ese servicio en Chile")
     }
 }
 
@@ -464,54 +365,26 @@ internal fun AvisosPage() {
     val prefs = LocalGraph.current.prefs
     val context = LocalContext.current
     ColumnasAjustes {
-        PreviewCard(
-            "Episodios nuevos", if (prefs.notifyEpisodes) "Activado" else "Apagado",
-            checked = prefs.notifyEpisodes, onCheck = prefs::updateNotifyEpisodes, dim = !prefs.notifyEpisodes,
-        ) { MiniAviso("¡Salió el ep. 10!", "La Boticaria", prefs.notifyEpisodes) }
-        Hint("Cuando sale un capítulo de algo que tienes en «Viendo»")
-        PreviewCard(
-            "Estrenos de la semana", if (prefs.notifyPremieres) "Activado" else "Apagado",
-            checked = prefs.notifyPremieres, onCheck = prefs::updateNotifyPremieres, dim = !prefs.notifyPremieres,
-        ) { MiniAviso("Estrenos", "5 animes nuevos", prefs.notifyPremieres) }
-        Hint("Una vez por semana, los animes nuevos que empiezan esos días")
+        SettingBlock {
+            ToggleRow("Episodios nuevos", "Cuando sale un capítulo de algo que tienes en «Viendo»", prefs.notifyEpisodes, onChange = prefs::updateNotifyEpisodes)
+            Divider()
+            ToggleRow("Estrenos de la semana", "Una vez por semana, los animes nuevos que empiezan esos días", prefs.notifyPremieres, onChange = prefs::updateNotifyPremieres)
+        }
         Hairline()
         val canNotify = com.mochi.guide.notif.Avisos.canNotify(context)
         if (!canNotify) Text(
             "Los avisos están bloqueados para Mochi Play: actívalos en Ajustes de Android → Apps → Mochi Play → Notificaciones.",
             color = Pal.Peligro, fontSize = Letra.Detalle, modifier = Modifier.padding(horizontal = 8.dp),
         )
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 64.dp).glass().clickFoco(CardShape) {
-                val g = com.mochi.guide.data.AppGraph.get(context)
-                val p = g.store.continueWatching()
-                val f = p?.let { g.store.franchise(it.franchiseId) }
-                com.mochi.guide.notif.Avisos.episode(
-                    context, f?.id ?: 0, p?.id ?: 0, f?.title ?: "tu anime", p?.title ?: "Así se ve un aviso",
-                    (p?.tracking?.episode ?: 0) + 1,
-                )
-                if (!canNotify) toast(context, "Activa los avisos en Android primero")
-            }.padding(horizontal = 22.dp, vertical = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Probar aviso", fontWeight = FontWeight.SemiBold, fontSize = Letra.Titulo, modifier = Modifier.weight(1f))
-            androidx.compose.material3.Icon(AppIcons.Campana, contentDescription = null, modifier = Modifier.size(20.dp))
-        }
-    }
-}
-
-@Composable
-private fun BoxScope.MiniAviso(title: String, body: String, on: Boolean) {
-    Row(
-        Modifier.align(Alignment.Center).padding(10.dp).fillMaxWidth().clip(Forma.Portada)
-            .background(if (on) Pal.Alta else Pal.CardStrong).padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        // Puntito chico y texto en hasta dos renglones: con letra grande ya no queda «¡Ep. …» / «La».
-        Box(Modifier.size(14.dp).clip(CircleShape).background(if (on) Pal.Sakura else Pal.Alta))
-        Column {
-            Text(title, fontSize = Letra.Minimo, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (on) Pal.Text else Pal.Muted)
-            Text(body, fontSize = Letra.Minimo, color = Pal.Muted, maxLines = 2)
+        NubeBoton("Probar aviso", AppIcons.Campana, Modifier.fillMaxWidth()) {
+            val g = com.mochi.guide.data.AppGraph.get(context)
+            val p = g.store.continueWatching()
+            val f = p?.let { g.store.franchise(it.franchiseId) }
+            com.mochi.guide.notif.Avisos.episode(
+                context, f?.id ?: 0, p?.id ?: 0, f?.title ?: "tu anime", p?.title ?: "Así se ve un aviso",
+                (p?.tracking?.episode ?: 0) + 1,
+            )
+            if (!canNotify) toast(context, "Activa los avisos en Android primero")
         }
     }
 }
@@ -537,10 +410,18 @@ internal fun EspacioCard() {
     LaunchedEffect(Unit) { usado = g.covers.espacio(); videos = leerVideos() }
     val mb = { b: Long -> if (b < 1024 * 1024) "${b / 1024} KB" else "${b / (1024 * 1024)} MB" }
     val total = usado?.let { it.first + it.second + (videos ?: 0L) }
-    PreviewCard("Espacio", total?.let { mb(it) } ?: "…", height = 150.dp) {
-        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-            androidx.compose.material3.Icon(AppIcons.Guardado, contentDescription = null, modifier = Modifier.size(34.dp))
-            usado?.let { (img, cache) -> Text("Imágenes ${mb(img)} · caché ${mb(cache)} · videos ${videos?.let(mb) ?: "…"}", color = Pal.Muted, fontSize = Letra.Minimo) }
+    SettingBlock {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Ocupa en este aparato", fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto, modifier = Modifier.weight(1f))
+            Text(total?.let { mb(it) } ?: "Midiendo…", fontWeight = FontWeight.Bold, fontSize = Letra.Seccion)
+        }
+        usado?.let { (img, cache) ->
+            listOf("Portadas y logos" to mb(img), "Caché de imágenes" to mb(cache), "Videos guardados" to (videos?.let(mb) ?: "…")).forEach { (n, v) ->
+                Row {
+                    Text(n, color = Pal.Muted, fontSize = Letra.Detalle, modifier = Modifier.weight(1f))
+                    Text(v, color = Pal.Muted, fontSize = Letra.Detalle)
+                }
+            }
         }
     }
     NubeBoton("Liberar espacio", AppIcons.Limpiar, Modifier.fillMaxWidth()) {
@@ -613,17 +494,9 @@ internal fun NubeCard() {
         prefs.cloudAt == 0L -> "Pendiente"
         else -> ago(prefs.cloudAt).replaceFirstChar { it.uppercase() }
     }
-    PreviewCard(
-        "Copia en Google Drive", estado, checked = on,
-        onCheck = { if (it) abrirSelector(context) { crear.launch("MochiGuide-copia.json") } else com.mochi.guide.data.CopiaNube.quitar(context) },
-        dim = !on, height = 190.dp,
-    ) {
-        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-            androidx.compose.material3.Icon(AppIcons.Nube, contentDescription = null, tint = if (on) Pal.Text else Pal.Muted, modifier = Modifier.size(40.dp))
-            Text(
-                if (!on) "sin copia" else if (prefs.cloudError != null) "revisa abajo" else "al día",
-                color = Pal.Muted, fontSize = Letra.Minimo,
-            )
+    SettingBlock {
+        ToggleRow("Copia en Google Drive", estado, on) {
+            if (it) abrirSelector(context) { crear.launch("MochiGuide-copia.json") } else com.mochi.guide.data.CopiaNube.quitar(context)
         }
     }
     prefs.cloudError?.let {
