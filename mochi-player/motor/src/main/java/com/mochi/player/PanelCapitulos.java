@@ -127,10 +127,10 @@ final class PanelCapitulos {
                 if (yo != vuelta) return;
                 cargando = false;
                 if (fx != null) { mirada = fx; if (esLaDelVideo) { sitio = fx; a.guia.vioFicha(fx); } }
-                else if (!esLaDelVideo) a.toast("No pude leer esa temporada");
+                else if (!esLaDelVideo) { a.toast("No pude leer esa temporada"); alDia(); return; }   // sigue la que estaba, con sus nombres
+                sueltos.clear();
                 alDia();
                 final long m = fx != null && fx.mal > 0 ? fx.mal : esLaDelVideo ? mal : 0;
-                sueltos.clear();
                 if (m > 0) datos().sueltosLuego((int) m, l -> a.h.post(() -> {
                     if (yo != vuelta || mirada != fx) return;
                     for (Capitulos.Capitulo c : l) sueltos.put(c.getNumero(), c);
@@ -351,7 +351,7 @@ final class PanelCapitulos {
     }
     private void otra(String clave) {
         if (mirada != null && mirada.id.equals(clave)) return;
-        inicio = -1; ubicar = true; sueltos.clear();
+        inicio = -1; ubicar = true;
         cargarSitio(clave, clave.equals(sitio.id));
     }
 
