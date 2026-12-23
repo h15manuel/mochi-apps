@@ -146,7 +146,7 @@ object AppIcons {
     val Library = icon("library", "M4 4h4v16H4zM10 4h4v16h-4zM16 5l3.5-1 2 15.5-3.5 1z")
     val Search = icon("search", "M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14z", "M20 20l-3.5-3.5")
     val Plus = icon("plus", "M12 5v14M5 12h14")
-    val More = icon("more", "M12 5h.01M12 12h.01M12 19h.01")
+    val More = icon("more", "M12 3.3a1.7 1.7 0 1 0 0 3.4a1.7 1.7 0 1 0 0-3.4zM12 10.3a1.7 1.7 0 1 0 0 3.4a1.7 1.7 0 1 0 0-3.4zM12 17.3a1.7 1.7 0 1 0 0 3.4a1.7 1.7 0 1 0 0-3.4z", filled = true)
     val Minus = icon("minus", "M5 12h14")
     val Check = icon("check", "M5 12l5 5 9-10")
     val Back = icon("back", "M15 5l-7 7 7 7")

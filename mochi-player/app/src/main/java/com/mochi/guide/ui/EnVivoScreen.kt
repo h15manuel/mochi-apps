@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -134,16 +135,22 @@ fun EnVivoScreen(onBack: () -> Unit, onPagina: (String) -> Unit) {
                 Pill(t, pestana == i, onClick = { pestana = i }, alEnfocar = true, modifier = Modifier.focusRequester(focos[i]))
             }
         }
-        val listo = if (pestana == 0) resumen != null else videos != null
-        // La lista solo aparece con datos: si se dibujara vacía, al volver perdería la posición.
-        if (!listo) Cargando(if (pestana == 0) "Leyendo tus canales…" else "Leyendo tu historial…")
-        else LazyColumn(state = posiciones[pestana], modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (pestana == 0) canales(resumen!!, revision, context, onPagina, onMenu = { menu = it }, cerrar = { menu = null }, alCambiar = { cambio++ })
-            else videos(videos!!.first, videos!!.second, context, onMenu = { menu = it }, cerrar = { menu = null }, alCambiar = { cambio++ })
+        // Copias fijas: la lista se arma aparte de la pantalla y, al cambiar de pestaña, alcanzaba a leer los videos todavía
+        // sin cargar (se cerraba la app). Y solo aparece con datos: si se dibujara vacía, al volver perdería la posición.
+        val r = resumen
+        val v = videos
+        when {
+            pestana == 0 && r != null -> Lista(posiciones[0]) { canales(r, revision, context, onPagina, onMenu = { menu = it }, cerrar = { menu = null }, alCambiar = { cambio++ }) }
+            pestana == 1 && v != null -> Lista(posiciones[1]) { videos(v.first, v.second, context, onMenu = { menu = it }, cerrar = { menu = null }, alCambiar = { cambio++ }) }
+            else -> Cargando(if (pestana == 0) "Leyendo tus canales…" else "Leyendo tu historial…")
         }
     }
     menu?.invoke()
 }
+
+@Composable
+private fun Lista(estado: LazyListState, contenido: LazyListScope.() -> Unit) =
+    LazyColumn(state = estado, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = contenido)
 
 private fun LazyListScope.canales(
     r: Canales.Resumen, revision: Canales.Revision?, context: Context, onPagina: (String) -> Unit,
