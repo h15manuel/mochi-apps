@@ -190,6 +190,18 @@ object AniList {
         return out
     }
 
+    /** 6.0: el ID de AniList de un anime por su número de MyAnimeList; null si AniList no lo tiene. */
+    suspend fun idPorMal(mal: Int): Int? {
+        if (mal <= 0) return null
+        val data = try {
+            query("query (\$m: Int) { Media(idMal: \$m, type: ANIME) { id } }", JSONObject().put("m", mal))
+        } catch (e: Exception) {
+            if (e.message?.contains("404") == true || e.message?.contains("Not Found", ignoreCase = true) == true) return null
+            throw e
+        }
+        return data.optJSONObject("Media")?.optInt("id")?.takeIf { it > 0 }
+    }
+
     suspend fun byIds(ids: List<Int>): List<SourceMedia> {
         if (ids.isEmpty()) return emptyList()
         val out = ArrayList<SourceMedia>()

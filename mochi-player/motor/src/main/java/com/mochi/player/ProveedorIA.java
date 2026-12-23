@@ -246,21 +246,14 @@ public class ProveedorIA extends ContentProvider {
         return new JSONObject().put("abrir", id).put("titulo", t).put("sin_doblaje", faltaDoblado);
     }
 
-    /** Activa o quita el aviso de capítulos nuevos de una serie. */
+    /**
+     * 6.0, un solo sistema de avisos: avisa de lo que está en «Viendo» en la biblioteca. Activar = poner la serie en
+     * Viendo (por su número de MyAnimeList; la IA no importa, así que tiene que estar en la biblioteca). Quitar no cambia
+     * el estado de una serie por su cuenta: lo explica.
+     */
     private static JSONObject avisarme(Context c, JSONObject a) throws Exception {
         boolean on = a.optBoolean("activar", true);
-        if (!on) {   // quitar no usa la red: funciona aunque el sitio ya no tenga la serie
-            List<String[]> con = new ArrayList<>();
-            for (String[] x : Avisos.lista(c)) {
-                boolean es = x[0].equals(a.optString("serie"));
-                if (a.optString("serie").isEmpty()) for (String n : nombres(a)) es |= calza(x[1], n);
-                if (es) con.add(x);
-            }
-            if (con.isEmpty()) throw new IllegalArgumentException("No tenías un aviso con ese nombre");
-            StringBuilder t = new StringBuilder();
-            for (String[] x : con) { Avisos.seguir(c, x[0], x[1], 0, false); t.append(t.length() > 0 ? ", " : "").append(x[1]); }
-            return new JSONObject().put("titulo", t.toString()).put("activo", false);
-        }
+        if (!on) throw new IllegalArgumentException("Mochi Play avisa de lo que está en «Viendo». Para dejar de recibir avisos de una serie, cámbiale el estado en su ficha");
         FuenteWeb.Serie s = null;
         if (!a.optString("serie").isEmpty()) s = FuenteWeb.serie(a.optString("serie"));
         else {   // sirven las que están saliendo o por estrenar, no la última que ya terminó
@@ -272,9 +265,12 @@ public class ProveedorIA extends ContentProvider {
         if (s == null) throw new IllegalArgumentException("No lo encontré. Prueba con el nombre japonés en letras latinas");
         if (!s.emision && !s.capitulos.isEmpty()) throw new IllegalArgumentException("«" + s.titulo + "» ya terminó y no veo una temporada nueva anunciada");
         if (android.os.Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
-            throw new IllegalStateException("Falta el permiso de notificaciones: en Mochi Player abre la ficha de un anime en emisión y toca «Avisarme» una vez");
-        Avisos.seguir(c, s.id, s.titulo, s.ultimo(), true);
-        return new JSONObject().put("titulo", s.titulo).put("activo", true);
+            throw new IllegalStateException("Falta el permiso de notificaciones: abre Mochi Play y acepta los avisos una vez");
+        long mal = AnimeAv1.malDeSlug(FuenteWeb.nombreDe(s.id));
+        if (mal <= 0) throw new IllegalArgumentException("No pude saber qué serie es «" + s.titulo + "» en MyAnimeList");
+        String t = com.mochi.guide.data.GuiaIA.seguirPorMal(c, mal, false);
+        if (t == null) throw new IllegalArgumentException("«" + s.titulo + "» no está en tu biblioteca: agrégala en Mochi Play y te aviso");
+        return new JSONObject().put("titulo", t).put("activo", true);
     }
 
     // ---------------------------------------------------------------- lo que se está viendo

@@ -34,6 +34,9 @@ final class AnimeScreen {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private FuenteWeb.Serie serie;
     private String slug;
+    /** 6.0: «Avisarme» = la serie en «Viendo» (un solo sistema). Lo que muestra el botón lo dice la Biblioteca. */
+    private long malSerie = -1;
+    private boolean siguiendo;
     private int gen;
     private boolean desdeBuscar;
     /** true = se está viendo un capítulo abierto desde aquí: Atrás vuelve a esta ficha. */
@@ -126,7 +129,7 @@ final class AnimeScreen {
     }
 
     private void cargar(final String s, String titulo, String imagen) {
-        slug = s; serie = null; lista = new ArrayList<>(); caps.notifyDataSetChanged();
+        slug = s; serie = null; lista = new ArrayList<>(); caps.notifyDataSetChanged(); malSerie = -1; siguiendo = false;
         nombre.setText(titulo == null ? "" : titulo); meta.setText(""); resumen.setText(""); resumen.setVisibility(View.GONE); resumen.setMaxLines(2);
         for (View b : new View[] { verBtn, tempBtn, avisoBtn, ordenBtn }) b.setVisibility(View.GONE);
         if (imagen != null) Images.into(fondo, imagen, Images.POSTER); else fondo.setImageDrawable(null);
@@ -158,7 +161,8 @@ final class AnimeScreen {
         estado.setVisibility(n == 0 ? View.VISIBLE : View.GONE);
         estado.setText(n == 0 ? "Cuando salga el primero, aparece aquí." : "");
         tempBtn.setVisibility(x.otras.isEmpty() ? View.GONE : View.VISIBLE);
-        avisoBtn.setVisibility(a.movil && (x.emision || n == 0 || Avisos.sigue(a, slug)) ? View.VISIBLE : View.GONE);
+        avisoBtn.setVisibility(a.movil && (x.emision || n == 0) ? View.VISIBLE : View.GONE);
+        if (a.movil) leerAviso();
         ordenBtn.setVisibility(n > 6 ? View.VISIBLE : View.GONE);
         lista = new ArrayList<>(x.capitulos);
         ordenLista(); textoAviso(); principal();
@@ -231,14 +235,43 @@ final class AnimeScreen {
         a.sheet("Otras temporadas", it);
     }
 
-    private void textoAviso() { avisoBtn.setText(Avisos.sigue(a, slug) ? "✓ Te aviso" : "Avisarme"); }
+    private void textoAviso() { avisoBtn.setText(siguiendo ? "✓ En Viendo" : "Avisarme"); }
+
+    /** Pregunta a la Biblioteca (por el número de MyAnimeList, nunca por nombre) si ya se avisa de esta serie. */
+    private void leerAviso() {
+        final int g = gen; final String s = slug;
+        io.execute(() -> {
+            long mal = -1; boolean sig = false;
+            try { mal = AnimeAv1.malDeSlug(FuenteWeb.nombreDe(s)); sig = mal > 0 && com.mochi.guide.data.GuiaIA.siguePorMal(a, mal); }
+            catch (Exception ignored) { }   // sin red: queda «Avisarme», y al tocarlo se vuelve a intentar
+            final long fm = mal; final boolean fs = sig;
+            a.h.post(() -> {
+                if (g != gen) return;
+                malSerie = fm; siguiendo = fs; textoAviso();
+                if (fs) avisoBtn.setVisibility(View.VISIBLE);
+            });
+        });
+    }
+
     private void avisar() {
         if (serie == null) return;
-        boolean on = !Avisos.sigue(a, slug);
-        if (on && !Avisos.permiso(a)) return;   // Android pregunta; al aceptar se toca de nuevo
-        Avisos.seguir(a, slug, serie.titulo, serie.ultimo(), on);
-        textoAviso();
-        a.toast(on ? "Te aviso cuando salga un capítulo nuevo" : "Ya no te aviso de esta serie");
+        if (siguiendo) { a.toast("Ya te aviso: está en «Viendo». Para dejar de recibir avisos, cámbiale el estado en su ficha."); return; }
+        if (!Avisos.permiso(a)) return;   // Android pregunta; al aceptar se toca de nuevo
+        final int g = gen; final String s = slug; final long conocido = malSerie;
+        avisoBtn.setText("Un momento…");
+        io.execute(() -> {
+            String titulo = null, error = null;
+            try {
+                long mal = conocido > 0 ? conocido : AnimeAv1.malDeSlug(FuenteWeb.nombreDe(s));
+                if (mal > 0) titulo = com.mochi.guide.data.GuiaIA.seguirPorMal(a, mal, true);
+                if (titulo == null) error = "No pude ubicar esta serie en AniList. Prueba más tarde.";
+            } catch (Exception e) { error = "No pude agregarla: revisa la conexión y prueba de nuevo."; }
+            final String ft = titulo, fe = error;
+            a.h.post(() -> {
+                if (g == gen) { siguiendo = ft != null; textoAviso(); }
+                a.toast(ft != null ? "Listo: «" + ft + "» quedó en «Viendo». Te aviso cuando el capítulo ya esté en AnimeAV1." : fe);
+            });
+        });
     }
 
     void back() { close(); }

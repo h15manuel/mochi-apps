@@ -114,7 +114,7 @@ export const herramientas = [
     description: "Maneja lo que se está viendo en Mochi Player en el CELULAR: pausa, seguir, siguiente o anterior (capítulo o canal), adelantar, retroceder, ir_a un minuto, cambiar el audio a doblado o subtitulado, o el temporizador para dormir (dormir con minutos; 0 lo apaga; dormir_al_terminar), saltar el opening o ending que está sonando, o la velocidad.",
     inputSchema: { type: "object", required: ["accion"], properties: PROPS_CONTROL } },
   { name: "player_avisarme", title: "Avisar capítulos nuevos de un anime",
-    description: "Activa (o quita, con activar=false) el aviso en el celular cuando salga un capítulo nuevo de un anime en emisión: «avísame cuando salga X».",
+    description: "«Avísame cuando salga X»: deja ese anime en «Viendo» en la biblioteca de Mochi Play, que avisa en el celular cuando el capítulo nuevo ya se puede ver. Tiene que estar en su biblioteca (si no, dile que lo agregue en la app). Para dejar de recibir avisos no hay que llamarla: se cambia el estado en la ficha.",
     inputSchema: { type: "object", properties: { nombres: NOMBRES, serie: { type: "string", maxLength: 120 }, activar: { type: "boolean" } } } },
   { name: "player_viendo", title: "Qué está viendo Nacho (Mochi Play)",
     description: "Las series que Nacho tiene en «Viendo» en su biblioteca de Mochi Play (celular): en qué capítulo va, cuántos tiene y cuándo sale el siguiente. Para «¿qué estoy viendo?» o «¿en qué voy de X?».",
@@ -183,7 +183,7 @@ export async function usar(nombre, a, ctx) {
       else if (n.length) args.nombres = n; else throw new Error("Dime de qué anime.");
       const r = await pedir(ctx, "avisarme", args);
       if (r.elegir) return "Hay más de una posible; no activé nada. Vuelve a llamar con su serie:\n" + r.elegir.map(linea).join("\n");
-      return r.activo ? `Listo: te aviso en el celular cuando salga un capítulo de ${r.titulo}.` : `Ya no te aviso de ${r.titulo}.`;
+      return r.activo ? `Listo: ${r.titulo} quedó en «Viendo»; te aviso en el celular cuando el capítulo nuevo ya se pueda ver.` : `Ya no te aviso de ${r.titulo}.`;
     }
     case "player_viendo": {
       const l = (await pedir(ctx, "guia_viendo")).viendo || [];

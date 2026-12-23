@@ -124,7 +124,7 @@
 > | `player_canales`, `player_ver_canal` | canales IPTV por nombre |
 > | `player_seguir` | lo último que veías, o algo del historial |
 > | `player_control` | pausa, seguir, siguiente, anterior, adelantar, retroceder, ir_a, doblado, subtitulado, dormir, dormir_al_terminar, saltar, velocidad |
-> | `player_avisarme` | activar o quitar el aviso de capítulos de una serie |
+> | `player_avisarme` | 6.0: deja la serie en «Viendo» (tiene que estar en la biblioteca); Mochi Play avisa de lo que está en Viendo. Quitar: se cambia el estado en la ficha |
 > | `player_cartelera` | Muvix Talca |
 >
 > **Falta probar (22/12):** la 5.0 en la TCL real (AV1 por hardware, arranque en frío). Probado en el A55 y en emuladores.

@@ -80,6 +80,20 @@ object GuiaIA {
     }
 
     /** Marca hasta el capítulo [episodio] (de esa temporada). Solo sube. */
+    /**
+     * 6.0: «Avisarme» (reproductor e IA) = la serie en «Viendo», por su número de MyAnimeList. La IA no importa
+     * ([importar] false): si no está en tu biblioteca, lo dice. Bloquea: llamar en un hilo de fondo.
+     */
+    @JvmStatic fun seguirPorMal(c: Context, mal: Long, importar: Boolean): String? {
+        val g = grafo(c)
+        return runBlocking { g.sync.seguirPorMal(mal.toInt(), importar) }
+    }
+
+    @JvmStatic fun siguePorMal(c: Context, mal: Long): Boolean {
+        val g = grafo(c)
+        return runBlocking { g.sync.siguePorMal(mal.toInt()) }
+    }
+
     @JvmStatic fun marcar(c: Context, nombres: List<String>, temporada: Int?, episodio: Int): JSONObject {
         val g = grafo(c)
         if (episodio < 1 || episodio > 3000) throw IllegalArgumentException("Falta el capítulo")

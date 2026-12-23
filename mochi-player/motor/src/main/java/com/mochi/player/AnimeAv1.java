@@ -279,6 +279,15 @@ final class AnimeAv1 {
     }
 
     /** null si la página no existe (404). */
+    /** 6.0: el número de MyAnimeList de una serie de AnimeAV1 (lo trae su página); -1 si no aparece. Usa la red. */
+    static long malDeSlug(String slug) throws Catalog.CatalogException {
+        if (slug == null || !slug.matches("[a-z0-9-]{1,120}")) return -1;
+        String html = bajar("/media/" + slug);
+        if (html == null) return -1;
+        Matcher m = Pattern.compile("slug:\"" + Pattern.quote(slug) + "\",malId:(\\d+)").matcher(html);
+        return m.find() ? Long.parseLong(m.group(1)) : -1;
+    }
+
     static String bajar(String ruta) throws Catalog.CatalogException {
         return http(WEB + ruta, null, "AnimeAV1");
     }
