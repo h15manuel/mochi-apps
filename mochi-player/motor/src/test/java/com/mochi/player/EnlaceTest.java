@@ -1,17 +1,17 @@
 package com.mochi.player;
 
-/** Pruebas de Enlace sin Android: javac -d /tmp/x src/com/mochi/player/Enlace.java qa/PruebaEnlace.java && java -cp /tmp/x com.mochi.player.PruebaEnlace [red] */
-final class PruebaEnlace {
-    static int mal, van;
-    static void es(String que, Object quiero, Object sale) {
-        van++;
-        if (!String.valueOf(quiero).equals(String.valueOf(sale))) { mal++; System.out.println("MAL " + que + "\n   quería " + quiero + "\n   salió  " + sale); }
-    }
+import static org.junit.Assert.assertEquals;
+
+import org.junit.Test;
+
+/** Enlaces compartidos de redes: cuáles se reconocen y cuáles se rechazan. Sin red. */
+public class EnlaceTest {
+    private static void es(String que, Object quiero, Object sale) { assertEquals(que, String.valueOf(quiero), String.valueOf(sale)); }
     static void video(String u, Enlace.Red r, String id) { Enlace e = Enlace.de(u); es(u, r + " " + id, e == null ? null : e.red + " " + e.id); if (e != null && !e.falta()) es("reproductor de " + u, true, e.reproductor.startsWith("https://") && e.reproductor.contains(id)); }
     static void corto(String u, Enlace.Red r) { Enlace e = Enlace.de(u); es(u, r + " corto", e == null ? null : e.red + (e.falta() ? " corto" : " " + e.id)); }
     static void no(String u) { Enlace e = Enlace.de(u); es(u, null, e == null ? null : e.red + " " + e.pagina); }
 
-    public static void main(String[] a) throws Exception {
+    @Test public void enlacesDeRedes() throws Exception {
         Enlace.Red F = Enlace.Red.FACEBOOK, T = Enlace.Red.TIKTOK, I = Enlace.Red.INSTAGRAM;
         corto("https://www.facebook.com/share/v/1EHo9MC5Fk/", F); corto("https://facebook.com/share/r/1EHo9MC5Fk", F); corto("https://m.facebook.com/share/1EHo9MC5Fk/?mibextid=x", F);
         corto("https://fb.watch/abCD_12-x/", F); corto("http://fb.watch/abCD_12-x/", F);
@@ -58,9 +58,5 @@ final class PruebaEnlace {
         for (String u : new String[] { "https://proxy.cl/https://b.cl/a.m3u8", "https://a.cl/x?url=https://b.cl/a.m3u8", "https://a.cl/Mi video.mp4", "https://a.cl/a.m3u8|User-Agent=Uno (dos) https://x", "rtsp://a.cl/1", "udp://@239.0.0.1:1234", "www.a.cl/v.mp4", "ftp://a.cl/Mi video.mkv" }) es("no se toca", u, Enlace.limpiar(u));
         for (String u : new String[] { "https://a.cl/get?http://b.cl/x.m3u8", "https://a.cl/timeshift/https://a.cl/x", "https://a.cl/p?x=1,http://b.cl" }) es("enlace adentro", u, Enlace.limpiar(u));
         es("dos directos pegados", "https://a.cl/a.m3u8", Enlace.limpiar("https://a.cl/a.m3u8https://b.cl/b.m3u8"));
-
-        if (a.length > 0) for (String c : new String[] { "1EHo9MC5Fk", "1CeLBhASWk", "1Ebjo3c6n3", "1AvrJxqDmj" }) { Enlace e = Enlace.resolver(Enlace.de("https://www.facebook.com/share/v/" + c + "/")); System.out.println(c + " → " + (e == null ? null : e.pagina) + "   [" + Enlace.rastro + "]"); es(c, false, e == null || e.falta()); }
-        System.out.println(van - mal + " de " + van + " bien");
-        if (mal > 0) System.exit(1);
     }
 }

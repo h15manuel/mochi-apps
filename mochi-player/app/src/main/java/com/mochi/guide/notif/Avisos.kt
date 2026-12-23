@@ -92,7 +92,7 @@ object Avisos {
             NotificationManagerCompat.from(context).areNotificationsEnabled()
 
     private fun openIntent(context: Context, what: String, req: Int): PendingIntent {
-        val i = Intent(context, MainActivity::class.java).putExtra(EXTRA_OPEN, what).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val i = Intent(context, MainActivity::class.java).putExtra(EXTRA_OPEN, what).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         return PendingIntent.getActivity(context, req, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
@@ -165,7 +165,7 @@ object Avisos {
         // Temporadas que esperabas: ¿ya se estrenaron?
         g.prefs.premiereWatch.forEach { id ->
             val p = g.store.productions.firstOrNull { it.id == id } ?: return@forEach g.prefs.setPremiereWatch(id, false)
-            val firstAired = p.nextEpisode != null && p.nextEpisode > 1 ||
+            val firstAired = (p.nextEpisode ?: 0) > 1 ||
                 (p.nextEpisode == 1 && p.nextAiringAt?.let { it * 1000 <= now } == true)
             if (p.airingStatus == "RELEASING" || p.airingStatus == "FINISHED" || firstAired) {
                 val f = g.store.franchise(p.franchiseId)

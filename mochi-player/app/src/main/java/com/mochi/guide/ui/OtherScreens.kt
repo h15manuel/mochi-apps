@@ -104,6 +104,19 @@ fun LibraryScreen(onOpen: (Long) -> Unit, onRecap: () -> Unit = {}) {
                 Text("Biblioteca", style = MaterialTheme.typography.headlineMedium)
             }
         }
+        // Provisional (se retira en la etapa 5): mientras Canales y Videos no estén aquí, esta es la entrada a todo lo del Player.
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            val context = LocalContext.current
+            GlassCard(Modifier.fillMaxWidth(), radius = 22.dp, onClick = { com.mochi.player.Motor.abrirPortada(context) }) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Reproductor", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                        Text("Tus canales, la cartelera, anime y enlaces.", color = Pal.Muted, fontSize = 12.sp)
+                    }
+                    Text("▶", fontSize = 22.sp, color = acento())
+                }
+            }
+        }
         if (tracked.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
             GlassCard(Modifier.fillMaxWidth(), radius = 22.dp, onClick = onRecap) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -4,6 +4,8 @@ import android.app.Application;
 import android.content.Context;
 import android.util.Log;
 
+import androidx.work.Configuration;
+
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -19,8 +21,16 @@ import java.io.OutputStream;
  * escribir ahí. Corre en attachBaseContext, antes de que nada lea las preferencias. Al terminar borra «importar».
  * No importa «secrets.xml»: va cifrada con la llave de la app vieja; la clave de TMDB se vuelve a cargar.
  */
-public final class App extends Application {
+public final class App extends Application implements Configuration.Provider {
     private static final String TAG = "Importar";
+
+    /**
+     * WorkManager (avisos y copias) comparte el programador de Android con {@link Avisos}, que usa el trabajo 51. Se le
+     * da su propio rango para que nunca se pisen: en Android 11 (la TCL) los números son de toda la app.
+     */
+    @Override public Configuration getWorkManagerConfiguration() {
+        return new Configuration.Builder().setJobSchedulerJobIdRange(10_000, Integer.MAX_VALUE).build();
+    }
 
     @Override protected void attachBaseContext(Context base) {
         super.attachBaseContext(base);

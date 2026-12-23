@@ -325,7 +325,7 @@ private fun WeekTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia) -
 @Composable
 private fun AiringCard(a: AniList.Airing, mine: Boolean, onAdd: () -> Unit, onClick: () -> Unit) {
     val m = a.media
-    val last = m.episodes != null && a.episode >= m.episodes
+    val last = m.episodes?.let { a.episode >= it } == true
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.width(50.dp).padding(top = 14.dp), horizontalAlignment = Alignment.End) {
             Text(timeLabel(a.airingAt), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)

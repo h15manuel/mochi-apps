@@ -917,7 +917,7 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
         // Se vuelve a buscar si no hay nada o si quedaron episodios «por confirmar» (otra fuente puede tenerlos ya).
         val today = java.time.LocalDate.now().toString()
         // Sin fecha no cuenta como faltante (si no, una parte sin estrenar haría buscar todo cada vez que abrís).
-        val missing = cached.any { it.title.isBlank() && it.airDate != null && it.airDate <= today } ||
+        val missing = cached.any { it.title.isBlank() && it.airDate?.let { d -> d <= today } == true } ||
             cached.none { it.title.isNotBlank() } ||
             // Quedaron guardados episodios de una parte que todavía no empieza (versiones anteriores): se rehace.
             (p.parts.size > 1 && cached.size > p.parts.filter { (it.startDate ?: "9999").let { d -> (if (d.length == 7) "$d-01" else d) <= today } }.sumOf { it.episodes ?: 0 } &&
@@ -983,7 +983,7 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
                 else -> {
                     val alternar: (Episode) -> Unit = { e ->
                         val t = p.tracking
-                        val notOut = p.nextAiringAt != null && p.nextEpisode != null && e.number >= p.nextEpisode
+                        val notOut = p.nextAiringAt != null && p.nextEpisode?.let { e.number >= it } == true
                         if (notOut && (t?.episode ?: 0) < e.number) {
                             toast(context, "Todavía no sale 🍵 · el ep. ${p.nextEpisode} sale el ${chileTime(p.nextAiringAt!!)}")
                         } else scope.launch {
@@ -1044,7 +1044,7 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
         }
         // Si quedaron títulos por confirmar, qué respondió cada fuente (para saber por qué).
         val today = java.time.LocalDate.now().toString()
-        val missing = episodes.orEmpty().any { it.title.isBlank() && (it.airDate == null || it.airDate <= today) }
+        val missing = episodes.orEmpty().any { it.title.isBlank() && (it.airDate?.let { d -> d <= today } ?: true) }
         g.sync.episodeReport[p.id]?.takeIf { missing && !refreshing && it.isNotBlank() }?.let {
             Text("Fuentes: $it", color = Pal.Muted, fontSize = 11.sp, lineHeight = 15.sp)
         }
@@ -1095,7 +1095,7 @@ private fun EpisodeRow(e: Episode, watched: Boolean, accent: Color, modifier: Mo
             if (watched) Box(Modifier.fillMaxSize().background(Color(0x660D0E13)))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            val upcoming = e.airDate != null && e.airDate > java.time.LocalDate.now().toString()
+            val upcoming = e.airDate?.let { it > java.time.LocalDate.now().toString() } == true
             Text("Episodio ${e.number}", color = if (watched) accent else Pal.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Text(
                 e.title.ifBlank { "Título por confirmar" },
