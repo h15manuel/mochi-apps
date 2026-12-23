@@ -40,3 +40,6 @@ comprobar en un aparato), **a medias**, **falta**.
 | Sincronizar con Google Drive | falta; necesita su proyecto de Google Cloud |
 | Un solo sistema de avisos | falta; espera que elija cómo silenciar una serie |
 | Airi más viva y el resto de las acciones por IA | falta |
+| Diseño más como Mochy Music, que no parezca de Nokia antiguo | escrito; falta verlo en el celular y en la tele |
+| El color de la portada arriba, bajando de a poco al negro | escrito; falta verlo |
+| Después del diseño, seguir con cine | falta |

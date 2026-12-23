@@ -368,11 +368,10 @@ fun ExploreScreen(onOpen: (Long) -> Unit, onTitulo: (String) -> Unit) {
             item(key = "gustar") { SectionTitle("Te puede gustar") }
             sugerencias.forEach { (title, list) ->
                 item(key = "gustar-t-$title") {
-                    Text("Porque viste $title", color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 6.dp))
+                    Text("Porque viste $title", color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 item(key = "gustar-$title") {
-                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    androidx.compose.foundation.lazy.LazyRow(Modifier.hastaElBorde(20.dp), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(list, key = { it.id }) { m -> Box(Modifier.appear(list.indexOf(m))) { RecCard(m) { openGroup(listOf(m)) } } }
                     }
                 }

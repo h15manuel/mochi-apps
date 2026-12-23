@@ -72,6 +72,24 @@ Cualquier otra cosa se rechaza (`PreferenciasTest`).
 | Desconectar Drive | se detiene la sincronización; la biblioteca local queda intacta | etapa 6 |
 | Borrar una lista IPTV | favoritos, recientes y resultados de esa lista; si está sonando, sigue hasta salir | **hecho**: `Canales.borrar` (vuelven si se agrega la misma lista) |
 
+## Diseño
+
+Todo sale de `app/.../ui/Theme.kt`; `motor/Ui.java` usa los mismos valores y `DisenoTest` lo comprueba.
+
+| Qué | Dónde | Regla |
+|---|---|---|
+| Colores | `Pal` | negro, tres grises, texto y rosado. El blanco lleno es del botón principal y del foco |
+| Letra | `Letra`, `letra()` | seis tamaños; en la tele, nunca menos de 14. Un `TextStyle` suelto pierde la fuente: usar `letra()` |
+| Esquinas | `Forma` | Chica 12, Portada 20, Tarjeta 28, Completa |
+| Color de la portada | `tonoLimpio` + `AnimeBackground` | se limpia al dibujar, nunca al guardar; una sola capa, desde arriba |
+| Menús, preguntas y formularios | `Hoja`, `HojaMenu`, `HojaConfirmar` | nada de `AlertDialog` ni menús de Material. Con algo que escribir, `escribe = true` |
+| Avisos cortos | `toast()` → `Aviso.kt` | propio si la app está a la vista; si no, el de Android |
+| Botones | `PrimaryButton`, `GhostButton`, `BotonTexto`, `RoundIconButton` | uno blanco por pantalla; `peligro = true` para lo que borra, que siempre pregunta |
+| Filtros | `Pill` | elegido = `elegidoFondo()` / `elegidoTexto()` |
+| Cargando | `Siluetas` | con la forma de lo que viene |
+
+Mochy Music es GPL-3: se tomaron ideas y proporciones, no su código ni sus dibujos. Quicksand es OFL (`assets/fuentes`).
+
 ## Lo que no se toca
 
 - El motor del reproductor: `PuenteWeb`, `FuenteWeb`, `FuenteAv1`, `AnimeAv1`, `Media`, `Prefetcher`, reconexión, reanudar y saltos. Lo que se centraliza lo envuelve, no lo reescribe.

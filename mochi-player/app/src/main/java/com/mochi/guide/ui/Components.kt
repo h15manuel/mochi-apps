@@ -11,6 +11,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -63,6 +64,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -284,6 +286,13 @@ fun PillRow(modifier: Modifier = Modifier, padding: PaddingValues = PaddingValue
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         content = content,
     )
+}
+
+/** Una fila que se desliza llega hasta el borde de la pantalla, aunque la lista donde está tenga margen. */
+fun Modifier.hastaElBorde(margen: Dp): Modifier = this.layout { medible, c ->
+    val m = margen.roundToPx()
+    val p = medible.measure(c.copy(minWidth = 0, maxWidth = c.maxWidth + 2 * m))
+    layout(c.maxWidth, p.height) { p.place(-m, 0) }
 }
 
 @Composable

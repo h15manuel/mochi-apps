@@ -139,7 +139,7 @@ fun LibraryScreen(onOpen: (Long) -> Unit, onRecap: () -> Unit = {}, onEnVivo: ()
             val focoFav = remember { androidx.compose.ui.focus.FocusRequester() }
             val focosEstado = remember { Status.entries.associateWith { androidx.compose.ui.focus.FocusRequester() } }
             val focoSueltas = remember { androidx.compose.ui.focus.FocusRequester() }
-            PillRow(modifier = Modifier.volverAlElegido(if (sinEstado) focoSueltas else if (favOnly) focoFav else focosEstado.getValue(status))) {
+            PillRow(modifier = Modifier.hastaElBorde(20.dp).volverAlElegido(if (sinEstado) focoSueltas else if (favOnly) focoFav else focosEstado.getValue(status)), padding = PaddingValues(horizontal = 20.dp)) {
                 val favs = tracked.count { it.tracking!!.favorite }
                 if (!teleFiltros || favs > 0 || favOnly) Pill("Favoritos", favOnly && !sinEstado, icono = AppIcons.EstrellaLlena, onClick = { sinEstado = false; favOnly = !favOnly }, count = favs, modifier = Modifier.focusRequester(focoFav))
                 Status.entries.forEach { s ->

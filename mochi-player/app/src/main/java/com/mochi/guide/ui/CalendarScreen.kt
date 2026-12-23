@@ -306,7 +306,7 @@ private fun WeekTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia) -
                 EmptyNote("Ningún estreno de cine este día", "Son los próximos estrenos de Muvix Talca. La cartelera de hoy está en Inicio.")
             }
             cine -> item {
-                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                androidx.compose.foundation.lazy.LazyRow(Modifier.hastaElBorde(20.dp), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(pelisDelDia, key = { it.clave }) { m -> PeliculaCard(m) { com.mochi.player.Motor.abrirPelicula(ctx, m.clave) } }
                 }
             }
@@ -410,7 +410,7 @@ private fun SeasonsTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            LazyRow(state = yearsState, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(Modifier.hastaElBorde(20.dp), state = yearsState, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(years, key = { it }) { y -> Chip(y.toString(), y == year) { year = y } }
             }
         }
@@ -424,7 +424,7 @@ private fun SeasonsTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia
             }
         }
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(Modifier.hastaElBorde(20.dp), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val names = listOf("Todo", "Series", "Películas", "OVAs y especiales")
                 items(names.size) { i -> Chip(names[i], filter == i, alEnfocar = true) { filter = i } }
             }

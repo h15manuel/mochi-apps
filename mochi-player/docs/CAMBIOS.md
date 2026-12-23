@@ -272,3 +272,28 @@ rehace y se borra en la misma etapa.
 250. Las listas se leen una vez para toda la app, no una por pantalla. Si falta memoria, se sueltan solas.
 251. Las pantallas nunca reciben la dirección de una lista o de un canal, y los errores no la muestran.
 252. Pruebas nuevas: `CanalesTest`, `EnVivoTest`, `canalesEHistorialSoloPorSusDuenos` y `lasListasNoSeAbrenEnElReproductor`.
+
+## Diseño nuevo, inspirado en Mochy Music
+
+253. **Letra Quicksand**, la redondeada de su Mochy Music, en la app y en el reproductor. Material separaba las letras: eso era lo que más la hacía ver antigua.
+254. **Fondo negro con un poco del color de la portada arriba**, que baja de a poco. Antes eran tres capas en toda la pantalla y quedaba café.
+255. **El color de la portada se limpia al dibujarlo**: oscuro, sin saturar de más, y los cafés y oliva corridos a coral. El guardado no cambia, y un tono elegido a mano conserva el suyo.
+256. Al bajar por la pantalla el color se apaga; al llegar arriba vuelve.
+257. **Seis tamaños de letra** en vez de 19, **cuatro formas** en vez de más de 15 y una sola lista de colores.
+258. Tarjetas y botones grises lisos, sin bordes finos.
+259. **Un botón blanco** (el principal) por pantalla. Lo elegido va en gris claro, igual en filtros, días, pestañas y opciones.
+260. **Íconos dibujados** en botones, menús, filtros y títulos. Los emojis quedan en el saludo, Tu Recap y los avisos de Android.
+261. **Hojas que suben desde abajo** en vez de 14 ventanas del sistema. En la tele van centradas y el foco no se escapa.
+262. Una hoja donde se escribe no se cierra al tocar afuera ni al arrastrarla: no se pierde lo escrito.
+263. El mismo menú para ⋮ y para mantener apretado, con lo que borra al final y en rojo suave.
+264. **«Quitar de la biblioteca» y «Quitar del historial» ahora preguntan**, como todo lo que borra.
+265. **Barra de abajo** con ícono y nombre, y una píldora que se desliza. Nada se lee detrás de ella.
+266. **Biblioteca más corta**: dos tarjetas con número y portadas inclinadas, una fila de estados y el orden en un solo botón.
+267. Avisos cortos propios, arriba, también con una hoja abierta. Si encima hay un video u otra app, avisa Android.
+268. Siluetas mientras cargan canales, videos y calendario.
+269. El saludo de Inicio se lee sobre cualquier portada.
+270. «Quitar animaciones» de Android se respeta igual que el ajuste de la app.
+271. Una vibración corta al elegir, si la vibración al tocar está activa en Android.
+272. Las filas que se deslizan llegan hasta el borde de la pantalla.
+273. Un nombre largo en la ficha de película se achica en vez de cortarse.
+274. Prueba nueva `DisenoTest`: si una pantalla inventa un color, un tamaño, una ventana o un emoji en un control, no compila.

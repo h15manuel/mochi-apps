@@ -153,7 +153,11 @@ fun FichaTitulo(clave: String, onBack: () -> Unit) {
                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Bottom) {
                             RemoteCover(titulo.imagen, null, titulo.nombre, Modifier.width(96.dp).height(144.dp).clip(Forma.Portada))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(titulo.nombre, style = MaterialTheme.typography.headlineMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                                // Un nombre largo se achica en vez de cortarse.
+                                androidx.compose.foundation.text.BasicText(
+                                    titulo.nombre, style = MaterialTheme.typography.headlineMedium.copy(color = Pal.Text, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified), maxLines = 3, overflow = TextOverflow.Ellipsis,
+                                    autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = Letra.Seccion, maxFontSize = Letra.Pantalla),
+                                )
                                 Text(datos(titulo, ficha), color = Pal.Muted, fontSize = Letra.Detalle, lineHeight = 18.sp)
                             }
                         }
