@@ -102,4 +102,25 @@ public final class Motor {
     public static void abrirPelicula(Context c, String clave) {
         c.startActivity(new Intent(c, PlayerActivity.class).putExtra("cine_clave", clave));
     }
+
+    /** Ese capítulo todavía no llega a AnimeAV1 (la serie sí está). */
+    public static final class Todavia extends Exception { Todavia(String m) { super(m); } }
+
+    /**
+     * Para los avisos: el enlace del capítulo [numero] de la serie [mal] (MyAnimeList) si AnimeAV1 ya lo tiene.
+     * {@link Todavia} si la serie está pero el capítulo no; otra Exception si no se pudo saber (red, sin certeza).
+     * Usa la red: nunca en el hilo principal.
+     */
+    public static String enAnimeAv1(long mal, int numero) throws Exception {
+        try {
+            return AnimeAv1.enlacePorMal(mal, numero, () -> { });
+        } catch (AnimeAv1.Todavia e) {
+            throw new Todavia(e.getMessage());
+        }
+    }
+
+    /** Abre ese capítulo en el reproductor (el enlace viene de {@link #enAnimeAv1}): para «Ver ahora» de un aviso. */
+    public static Intent verAhora(Context c, String enlace) {
+        return new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(enlace)).setClass(c, PlayerActivity.class);
+    }
 }

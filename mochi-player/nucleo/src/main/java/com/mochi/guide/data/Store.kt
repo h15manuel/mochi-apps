@@ -176,6 +176,10 @@ class Prefs(context: Context) {
         val lista = (avisados() - key + key).takeLast(300)
         sp.edit().putString("notified_orden", lista.joinToString("\n")).apply()
     }
+    /** Capítulos que salieron en Japón y esperan llegar a AnimeAV1 para avisar (ver domain/Espera). Solo lo usa Avisos. */
+    var esperaAv1: String
+        get() = sp.getString("espera_av1", "")!!
+        set(v) { sp.edit().putString("espera_av1", v).apply() }
     /** Temporadas sin estrenar de las que querés aviso cuando salgan (ids de producción). */
     var premiereWatch by mutableStateOf(sp.getStringSet("premiere_watch", emptySet())!!.mapNotNull { it.toLongOrNull() }.toSet())
         private set

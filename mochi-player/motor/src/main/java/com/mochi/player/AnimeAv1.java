@@ -45,6 +45,9 @@ final class AnimeAv1 {
     /** Lanza CatalogException si ya no interesa la respuesta (el usuario pidió otra cosa). */
     interface Sigue { void revisar() throws Catalog.CatalogException; }
 
+    /** La serie está en AnimeAV1, pero ese capítulo todavía no llega (los avisos esperan y vuelven a mirar). */
+    static final class Todavia extends Catalog.CatalogException { Todavia(String m) { super(m); } }
+
     /** Enlace del capítulo (o de la película) en AnimeAV1. Si no hay certeza, CatalogException con el motivo. */
     static String enlace(Catalog.Tmdb tmdb, Catalog.Title t, Catalog.Episode ep, Sigue sigue) throws Catalog.CatalogException {
         boolean peli = ep == null;
@@ -269,7 +272,7 @@ final class AnimeAv1 {
             if (!m.find() || !m.group(1).equals(String.valueOf(f.mal))) continue;
             SLUGS.put(f.mal, s);
             if (!html.contains("href=\"/media/" + s + "/" + numero + "\"") && !Pattern.compile("[{,]number:" + numero + "[},]").matcher(html).find())
-                throw error("AnimeAV1 todavía no tiene el capítulo " + numero + " de «" + f.romaji + "».");
+                throw new Todavia("AnimeAV1 todavía no tiene el capítulo " + numero + " de «" + f.romaji + "».");
             return WEB + "/media/" + s + "/" + numero;
         }
         return null;

@@ -91,3 +91,11 @@ Cada cambio dice qué cambió, por qué le sirve a Nacho y cómo se comprobó. �
 79. **Tocar una película abre su ficha de siempre** (horarios, salas, QR) en el reproductor, con `cine_clave`: solo una clave de la cartelera ya guardada, nada se descarga ni se abre con ella. Si ya no está, lo dice.
 80. **Atrás desde esa ficha vuelve a Inicio**, no a la portada vieja (regla 4: Atrás deshace solo el último paso). Si había un video sonando en el reproductor, se comporta como antes.
 81. `Muvix.guardada()` lee la cartelera guardada sin red, para que Inicio no espere a muvix.cl.
+82. **El aviso de capítulo nuevo sale cuando ya se puede ver en AnimeAV1** (regla de Nacho), no a la hora de Japón. Se ubica por número de MyAnimeList, igual que «Reproducir».
+83. **Si todavía no llega, espera y vuelve a mirar**: cada 30 min las primeras 6 horas y cada 3 horas hasta 48 horas (`domain/Espera`, 7 pruebas). La revisión se programa a esa hora, no solo cada hora.
+84. **«Ver ahora» en el aviso**: abre ese capítulo directo en el reproductor. Tocar el aviso sigue abriendo la ficha.
+85. **Si a las 48 horas no llegó, lo dice una vez** y lleva a la ficha, donde están los demás servicios.
+86. **No avisa lo que ya viste** (si lo marcaste mientras esperaba) **ni lo que dejaste de seguir.**
+87. **Si la serie no se puede ubicar en AnimeAV1** (falta su número de MyAnimeList), queda el aviso de siempre a la hora de Japón: nunca se pierde un aviso.
+88. La lista de espera se guarda en un solo lugar (`Prefs.esperaAv1`, máximo 60, los más viejos salen primero) y solo la escribe Avisos. DuenosTest sube Store.kt de 24 a 25 escrituras, a propósito.
+89. `AnimeAv1` distingue «la serie está pero el capítulo todavía no» (`Todavia`) de «no se pudo saber». En el reproductor el mensaje es el mismo de antes.

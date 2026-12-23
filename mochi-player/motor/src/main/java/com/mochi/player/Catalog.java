@@ -81,7 +81,7 @@ final class Catalog {
     }
 
     /** Error para mostrar en pantalla. */
-    static final class CatalogException extends Exception {
+    static class CatalogException extends Exception {   // AnimeAv1.Todavia la extiende
         CatalogException(String userMessage) { super(userMessage); }
         CatalogException(String userMessage, Throwable cause) { super(userMessage, cause); }
     }

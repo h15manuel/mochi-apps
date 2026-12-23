@@ -35,7 +35,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Avisos de Mochi Guide:
- *  - 🎉 Episodio nuevo de lo que tenés en «Viendo», a la hora en que sale (según AniList).
+ *  - 🎉 Episodio nuevo de lo que tienes en «Viendo», cuando ya se puede ver en AnimeAV1 (sale en Japón según AniList;
+ *    después se mira cada 30 min las primeras 6 h y cada 3 h hasta 48 h). Si la serie no se puede ubicar ahí, a la hora de Japón.
  *  - 🌸 Una vez por semana, los animes que se estrenan en los próximos 7 días (para sumarlos a «Viendo» si querés).
  * Revisa cada hora y además a la hora exacta del próximo episodio. No manda nada de tu seguimiento a ninguna parte.
  */
@@ -96,18 +97,84 @@ object Avisos {
         return PendingIntent.getActivity(context, req, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
+    /**
+     * Capítulo nuevo. Con [enlace] (ya está en AnimeAV1) dice «ya puedes verlo» y trae «Ver ahora», que lo abre en el
+     * reproductor. Sin enlace es el aviso de siempre (no hay cómo revisar AnimeAV1 para esa serie).
+     */
     @android.annotation.SuppressLint("MissingPermission")
-    fun episode(context: Context, franchiseId: Long, productionId: Long, title: String, detail: String, episode: Int) {
+    fun episode(context: Context, franchiseId: Long, productionId: Long, title: String, detail: String, episode: Int, enlace: String? = null) {
         if (!canNotify(context)) return
-        val n = NotificationCompat.Builder(context, CH_EPISODES)
+        val b = NotificationCompat.Builder(context, CH_EPISODES)
             .setSmallIcon(R.drawable.ic_aviso)
-            .setContentTitle("🎉 ¡Salió el ep. $episode de $title!")
+            .setContentTitle(if (enlace != null) "🎉 ¡Ya puedes ver el ep. $episode de $title!" else "🎉 ¡Salió el ep. $episode de $title!")
             .setContentText("$detail · ¿Lo vemos? 🍿")
             .setContentIntent(openIntent(context, "ficha:$franchiseId:$productionId", productionId.toInt()))
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
+        if (enlace != null) {
+            val ver = PendingIntent.getActivity(context, "ver-$productionId-$episode".hashCode(),
+                com.mochi.player.Motor.verAhora(context, enlace), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            b.addAction(0, "Ver ahora", ver)
+        }
+        NotificationManagerCompat.from(context).notify("ep-$productionId-$episode".hashCode(), b.build())
+    }
+
+    /** Pasaron 48 horas y el capítulo no llegó a AnimeAV1: se dice una vez, con la ficha (ahí están los demás servicios). */
+    @android.annotation.SuppressLint("MissingPermission")
+    fun noLlego(context: Context, franchiseId: Long, productionId: Long, title: String, episode: Int) {
+        if (!canNotify(context)) return
+        val n = NotificationCompat.Builder(context, CH_EPISODES)
+            .setSmallIcon(R.drawable.ic_aviso)
+            .setContentTitle("El ep. $episode de $title no llegó a AnimeAV1")
+            .setContentText("Salió en Japón hace 2 días. En su ficha están los otros servicios.")
+            .setContentIntent(openIntent(context, "ficha:$franchiseId:$productionId", productionId.toInt() + 200_000))
+            .setAutoCancel(true)
             .build()
         NotificationManagerCompat.from(context).notify("ep-$productionId-$episode".hashCode(), n)
+    }
+
+    /**
+     * Lo que salió en Japón se avisa cuando AnimeAV1 ya lo tiene (regla de Nacho). Mientras no esté, espera y vuelve a
+     * mirar (domain/Espera). Si ya lo viste o dejaste de seguir la serie, no avisa. Devuelve cuándo volver a mirar.
+     */
+    private suspend fun revisarEspera(context: Context, g: AppGraph, now: Long): Long? {
+        var pend = com.mochi.guide.domain.Espera.leer(g.prefs.esperaAv1)
+        g.store.productions.filter { p ->
+            val st = p.tracking?.status
+            (st == Status.WATCHING || st == Status.REWATCHING) && p.nextAiringAt != null && p.nextEpisode != null && p.nextAiringAt!! * 1000 <= now
+        }.forEach { p ->
+            if (!g.prefs.notified("${p.id}-${p.nextEpisode}"))
+                pend = com.mochi.guide.domain.Espera.sumar(pend, p.id, p.nextEpisode!!, p.nextAiringAt!! * 1000, now)
+        }
+        val siguen = mutableListOf<com.mochi.guide.domain.Espera.Pendiente>()
+        for (x in pend) {
+            if (g.prefs.notified(x.clave)) continue
+            val p = g.store.productions.firstOrNull { it.id == x.produccion } ?: continue
+            val st = p.tracking?.status
+            if (st != Status.WATCHING && st != Status.REWATCHING) continue      // ya no la sigues: no se avisa
+            if ((p.tracking?.episode ?: 0) >= x.episodio) { g.prefs.markNotified(x.clave); continue }   // ya lo viste
+            if (x.proxima > now) { siguen += x; continue }
+            val titulo = g.store.franchise(p.franchiseId)?.title ?: p.title
+            val donde = intentar { g.biblioteca.dondeVer(p.id, x.episodio) }.getOrNull()
+            if (donde == null) {   // no hay cómo ubicarlo en AnimeAV1: el aviso de siempre
+                episode(context, p.franchiseId, p.id, titulo, p.title, x.episodio)
+                g.prefs.markNotified(x.clave)
+                continue
+            }
+            val enlace = try {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.mochi.player.Motor.enAnimeAv1(donde.mal.toLong(), donde.numero) }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }   // todavía no, o sin red: esperar
+            if (enlace != null) {
+                episode(context, p.franchiseId, p.id, titulo, p.title, x.episodio, enlace)
+                g.prefs.markNotified(x.clave)
+            } else {
+                val prox = com.mochi.guide.domain.Espera.proxima(x.salio, now)
+                if (prox != null) siguen += x.copy(proxima = prox)
+                else { noLlego(context, p.franchiseId, p.id, titulo, x.episodio); g.prefs.markNotified(x.clave) }
+            }
+        }
+        g.prefs.esperaAv1 = com.mochi.guide.domain.Espera.codificar(siguen)
+        return siguen.minOfOrNull { it.proxima }
     }
 
     @android.annotation.SuppressLint("MissingPermission")
@@ -149,16 +216,7 @@ object Avisos {
             val st = p.tracking?.status
             (st == Status.WATCHING || st == Status.REWATCHING) && p.nextAiringAt != null && p.nextEpisode != null
         } }
-        if (g.prefs.notifyEpisodes) {
-            watching().filter { it.nextAiringAt!! * 1000 <= now }.forEach { p ->
-                val key = "${p.id}-${p.nextEpisode}"
-                if (!g.prefs.notified(key)) {
-                    val f = g.store.franchise(p.franchiseId)
-                    episode(context, p.franchiseId, p.id, f?.title ?: p.title, p.title, p.nextEpisode!!)
-                    g.prefs.markNotified(key)
-                }
-            }
-        }
+        val volver = if (g.prefs.notifyEpisodes) revisarEspera(context, g, now) else null
         intentar { g.sync.refreshAiring(force = true) }
         g.store.refresh()
 
@@ -175,7 +233,8 @@ object Avisos {
         }
 
         val waiting = g.store.productions.filter { it.id in g.prefs.premiereWatch }
-        (watching() + waiting).mapNotNull { it.nextAiringAt }.filter { it * 1000 > now }.minOrNull()?.let { scheduleAt(context, it * 1000 + 90_000) }
+        val salida = (watching() + waiting).mapNotNull { it.nextAiringAt }.filter { it * 1000 > now }.minOrNull()?.let { it * 1000 + 90_000 }
+        listOfNotNull(salida, volver).minOrNull()?.let { scheduleAt(context, it) }
 
         if (g.prefs.notifyPremieres && now - g.prefs.lastPremiereDigest > 6 * 24 * 3600_000L) {
             val today = LocalDate.now(ZONE)
