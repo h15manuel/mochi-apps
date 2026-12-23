@@ -1349,7 +1349,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (sv == null && x.headerFields != null) sv = x.headerFields.get("Server");
             if (x.responseCode == 403 && sv != null && sv.toString().toLowerCase(Locale.ROOT).contains("cloudflare"))
                 return "El sitio protege el video con Cloudflare: solo se ve en su página, en un navegador";
-            if (!live && (x.responseCode == 403 || x.responseCode == 410)) return "Este enlace ya no deja ver el video: puede haber vencido (" + x.responseCode + ")";
+            if (x.responseCode == 403 || x.responseCode == 410) return "Este enlace ya no deja ver el video: puede haber vencido (" + x.responseCode + ")";
             return "El servidor respondió " + x.responseCode;
         }
         switch (e.errorCode) {

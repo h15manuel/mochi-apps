@@ -17,7 +17,7 @@ class EnVivoTest {
         assertEquals("Vas en 12:05 de 24:00", detalleDe(725_000, 1_440_000, terminado = false, siguiente = false))
         assertEquals("Vas en 0:40", detalleDe(40_000, 0, terminado = false, siguiente = false))
         assertEquals("Siguiente capítulo", detalleDe(0, 0, terminado = false, siguiente = true))
-        assertEquals("Desde el comienzo · dura 1:02:05", detalleDe(0, 3_725_000, terminado = false, siguiente = false))
+        assertEquals("Dura 1:02:05", detalleDe(0, 3_725_000, terminado = false, siguiente = false))
         assertEquals("Ver otra vez", detalleDe(0, 0, terminado = false, siguiente = false))
     }
 }
