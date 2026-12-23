@@ -577,6 +577,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                     return;
                 }
                 webVideo = fv;
+                if (fv.id != null && fv.mal > 0) biblioteca().recordarMal(fv.id, fv.mal);   // para unir con tu biblioteca por MyAnimeList
                 if (arte == null && fv.imagen != null) { arte = fv.imagen; if (tactil != null) tactil.imagenCarga(arte); }
                 headers.putAll(fv.headers);
                 if (sinTitulo && fv.titulo != null) { title = fv.titulo; titleView.setText(title); ponerTituloEnLista(title); if (tactil != null) tactil.tituloCarga(title); }
@@ -739,20 +740,11 @@ public class PlayerActivity extends Activity implements Player.Listener {
     /** Vuelve a la ficha desde donde se abrió el video: la del anime o la del catálogo. */
     void volverAFicha() { if (anime.espera) anime.volver(); else catalog.volver(); }
 
-    // ---- 5.1: capítulos vistos, por serie (no se borran al limpiar el historial)
-    private JSONObject vistosTodos;
-    java.util.Set<String> vistos(String slug) {
-        if (vistosTodos == null) try { vistosTodos = new JSONObject(prefs.getString("vistos", "{}")); } catch (Exception e) { vistosTodos = new JSONObject(); }
-        java.util.Set<String> s = new java.util.HashSet<>();
-        JSONArray a = vistosTodos.optJSONArray(slug);
-        for (int i = 0; a != null && i < a.length(); i++) s.add(a.optString(i));
-        return s;
-    }
-    void marcarVisto(String slug, double n, boolean si) {
-        java.util.Set<String> s = vistos(slug);
-        if (si ? !s.add(FuenteWeb.numero(n)) : !s.remove(FuenteWeb.numero(n))) return;
-        try { vistosTodos.put(slug, new JSONArray(s)); prefs.edit().putString("vistos", vistosTodos.toString()).apply(); } catch (Exception ignored) { }
-    }
+    // ---- Capítulos vistos en cada sitio, por serie (no se borran al limpiar el historial). Su dueño es la Biblioteca:
+    // desde Mochi Play viven en su base, junto a tu seguimiento. Los de la 5.x los pasa VistosViejos una vez.
+    private com.mochi.guide.data.Biblioteca biblioteca() { return com.mochi.guide.data.AppGraph.Companion.get(this).getBiblioteca(); }
+    java.util.Set<String> vistos(String slug) { return new java.util.HashSet<>(biblioteca().vistosEnSitio(slug)); }
+    void marcarVisto(String slug, double n, boolean si) { biblioteca().marcarEnSitio(slug, FuenteWeb.numero(n), si); }
 
     @Override public void onRequestPermissionsResult(int req, String[] p, int[] r) {
         super.onRequestPermissionsResult(req, p, r);

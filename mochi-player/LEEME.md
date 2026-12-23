@@ -19,7 +19,7 @@
 > - Una página web cualquiera va directo al navegador de Mochi (antes se intentaba dos veces como video).
 > - Quedan en «Seguir viendo» con nombre e imagen si la red los da. Lo sacado de una página se guarda con la página, no con el enlace que vence.
 > - Por IA no cambia nada: no hay herramienta para abrir enlaces.
-> - Registro: `adb logcat -s VideoRed MochiPlayer`. Prueba en emulador: `mochi-player-emulador.yml` con `que=enlaces`.
+> - Registro: `adb logcat -s VideoRed MochiPlayer`. Prueba sin Android: `motor/src/test/.../EnlaceTest.java` (corre en GitHub con `que=revisar`).
 >
 > **5.5 (22/12/2026) — una sola lógica de diseño:**
 > - Lo que sube al desplazarse se desvanece bajo la cabecera, sin la franja con corte duro que había en la tele, en todas las pantallas.
@@ -110,7 +110,6 @@
 >
 > **Falta probar (22/12):** la 5.0 en la TCL real (AV1 por hardware, arranque en frío). Probado en el A55 y en emuladores.
 >
-> **Pruebas:** cambiar algo en `qa/` en una rama corre `mochi-player-emulador.yml` (teléfono y Android TV 11) y deja capturas.
 
 > **4.6 (22/12/2026) — AnimeAV1 en el catálogo, y sin PlayLatin:**
 > - **AnimeAV1 es fuente del catálogo** junto a BingeAPI (Fuente → AnimeAV1): solo anime japonés, subtitulado. Ubica el capítulo por su fecha
@@ -392,11 +391,11 @@ La norma es `Ui.java`: colores, letras, espacios, radios, foco y movimiento sale
 10. **Airi** nunca tapa lo elegido, y su globo busca el lugar que no tape letras.
 
 ## Compilar y firmar
-Se compila sola con GitHub Actions (`.github/workflows/mochi-player.yml`) en cada cambio dentro de `mochi-player/`
-y queda en Releases como `mochi-player-<versión>-b<n>`. Si falla, el registro queda en la release `fallo-mochi-player`.
-**Cada cambio debe subir `versionName` y `versionCode`** en `AndroidManifest.xml`.
-
-A mano: `SDK=<android-34.jar> BT=<build-tools/36.0.0> sh build.sh` → `out/Player.apk`.
+Desde la 6.0 (Mochi Play) es un proyecto Gradle de tres módulos (`nucleo`, `motor`, `app`; ver `docs/ARQUITECTURA.md`).
+Compila y firma GitHub Actions (`.github/workflows/mochi-player.yml`): en `main` queda en Releases como `mochi-player-<versión>-b<n>`;
+en una rama, como `prueba-mochi-player-…`. A mano desde Actions: `que=revisar` corre las pruebas y revisa los tipos sin armar el APK;
+`que=apk` arma y firma. **Cada versión sube `versionName` y `versionCode`** en `app/build.gradle.kts`.
+Se prueba en los aparatos de Nacho (A55 y TCL), no en emuladores. Ya no hay `build.sh` ni `libs/`: Media3 1.11.1 viene de Maven.
 
 **Firma:** desde la 4.0, la llave `mochi` de todas las Mochi Apps (solo secretos `MOCHI_*`).
 Hasta la 3.2.2 usaba una llave propia (`firma/player.keystore`, alias `app`, SHA-256 `B6:B1:11:BD:…:3B:14:7D`); queda guardada solo como historia.

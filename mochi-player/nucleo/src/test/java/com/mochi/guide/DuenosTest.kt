@@ -25,11 +25,23 @@ class DuenosTest {
 
     private fun donde(re: Regex) = fuentes.filter { re.containsMatchIn(it.second) }.map { it.first.substringAfterLast('/') }.toSet()
 
-    @Test fun seLeyoElCodigo() = assertTrue("no encontré el código en $raiz (${fuentes.size} archivos)", fuentes.size > 100)
+    @Test fun seLeyoElCodigo() {
+        // Cada módulo tiene que aportar archivos: si una carpeta no se encuentra, las demás reglas pasarían sin revisar nada.
+        for ((modulo, minimo) in listOf("nucleo/" to 15, "motor/" to 40, "app/" to 10)) {
+            val n = fuentes.count { it.first.startsWith(modulo) }
+            assertTrue("encontré $n archivos en $modulo (en $raiz); esperaba al menos $minimo", n >= minimo)
+        }
+    }
 
     @Test fun elSeguimientoSoloLoEscribeBiblioteca() {
-        val fuera = donde(Regex("""\b(saveTracking|ponerSeguimiento|insertHistoryUnica|borrarHistorial)\s*\(""")) - setOf("Db.kt", "Biblioteca.kt")
+        val fuera = donde(Regex("""\b(saveTracking|ponerSeguimiento|insertHistoryUnica|borrarHistorial|ponerVistoEnSitio|importarVistosSitio)\s*\(""")) - setOf("Db.kt", "Biblioteca.kt")
         assertTrue("escriben el seguimiento sin pasar por Biblioteca: $fuera", fuera.isEmpty())
+    }
+
+    /** Los vistos de cada sitio viven en la Biblioteca: las preferencias viejas («vistos») solo se leen para pasarlas. */
+    @Test fun losVistosViejosNoSeEscriben() {
+        val fuera = donde(Regex("""put\w*\(\s*"vistos"""")).toSet()
+        assertTrue("escriben los vistos viejos: $fuera", fuera.isEmpty())
     }
 
     @Test fun laBaseSoloLaTocaDb() {
@@ -40,7 +52,7 @@ class DuenosTest {
     /** Escrituras de preferencias por archivo, contadas el 23/12. Bajan a medida que cada dueño las absorbe. */
     private val congeladas = mapOf(
         "Store.kt" to 24, "Net.kt" to 2, "MainActivity.kt" to 3,
-        "PlayerActivity.java" to 18, "CatalogScreen.java" to 7, "AiriGuia.java" to 4, "Iptv.java" to 3,
+        "PlayerActivity.java" to 17, "CatalogScreen.java" to 7, "AiriGuia.java" to 4, "Iptv.java" to 3,
         "Avisos.java" to 2, "ClaveVieja.java" to 1, "AnimeScreen.java" to 1, "EmbedActivity.java" to 1,
         "Preferencias.java" to 2,
     )

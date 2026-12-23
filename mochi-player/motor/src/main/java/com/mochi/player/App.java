@@ -37,6 +37,7 @@ public final class App extends Application implements Configuration.Provider {
         // Solo en el proceso principal: «:web» (navegador de Mochi) no toca datos.
         if (!principal()) return;
         try { ClaveVieja.migrar(this); } catch (Throwable t) { Log.w(TAG, "Clave: " + t.getClass().getSimpleName()); }
+        VistosViejos.pasar(this);
     }
 
     /** ¿Es el proceso principal? (getProcessName es de Android 9; la TCL y minSdk 26 necesitan leerlo así). */

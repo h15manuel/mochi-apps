@@ -48,6 +48,9 @@ class Store(context: Context) {
 
     fun production(id: Long): Production? = productions.firstOrNull { it.id == id }
 
+    /** Para datos que no se muestran en las listas de Store (lo visto en cada sitio): sin volver a cargar todo. Bloquea. */
+    internal fun <T> directo(block: (Db) -> T): T = block(db)
+
     /** Lee en segundo plano sin volver a cargar todo. */
     suspend fun <T> read(block: (Db) -> T): T = withContext(Dispatchers.IO) { block(db) }
 

@@ -19,9 +19,10 @@ import android.util.Log;
  * puerta interna: no está exportada, así que ninguna otra app puede usarla.
  */
 public final class Preferencias extends ContentProvider {
-    static final Uri PUERTA = Uri.parse("content://com.mochi.player.interno");
-    static final String SUB = "SUB", DUB = "DUB";
-    private static final String AUDIO_LEER = "audio_leer", AUDIO_PONER = "audio_poner", MONITOR_LEER = "monitor_leer", MONITOR_PONER = "monitor_poner";
+    private static final String PUERTA = "content://com.mochi.player.interno";
+    static final String SUB = ReglasPreferencias.SUB, DUB = ReglasPreferencias.DUB;
+    private static final String AUDIO_LEER = ReglasPreferencias.AUDIO_LEER, AUDIO_PONER = ReglasPreferencias.AUDIO_PONER,
+        MONITOR_LEER = ReglasPreferencias.MONITOR_LEER, MONITOR_PONER = ReglasPreferencias.MONITOR_PONER;
 
     // ---------------------------------------------------------------- lo que usa el resto de la app
 
@@ -48,34 +49,15 @@ public final class Preferencias extends ContentProvider {
     }
 
     private static Bundle pedir(Context c, String metodo, String arg, Bundle x) {
-        try { return c.getContentResolver().call(PUERTA, metodo, arg, x); }
+        try { return c.getContentResolver().call(Uri.parse(PUERTA), metodo, arg, x); }
         catch (Exception e) { Log.w(PlayerActivity.TAG, "preferencias: " + metodo + " " + e.getClass().getSimpleName()); return null; }
     }
-
-    // ---------------------------------------------------------------- reglas (sin Android: PreferenciasTest)
-
-    /** Solo claves de audio conocidas: «av1_audio» o «audio_<sitio>». */
-    static boolean prefValida(String pref) { return pref != null && pref.matches("av1_audio|audio_[a-z0-9_]{1,24}"); }
-
-    /** ¿Se acepta este pedido tal como viene? */
-    static boolean valido(String metodo, String arg, Bundle x) {
-        if (metodo == null) return false;
-        switch (metodo) {
-            case AUDIO_LEER: return prefValida(arg);
-            case AUDIO_PONER: return prefValida(arg) && x != null && audioValido(x.getString("v"));
-            case MONITOR_LEER: return true;
-            case MONITOR_PONER: return x != null && x.containsKey("v");
-            default: return false;
-        }
-    }
-
-    static boolean audioValido(String v) { return SUB.equals(v) || DUB.equals(v); }
 
     // ---------------------------------------------------------------- la puerta (corre en el proceso principal)
 
     @Override public Bundle call(String metodo, String arg, Bundle x) {
         Context c = getContext();
-        if (c == null || !valido(metodo, arg, x)) return null;
+        if (c == null || !ReglasPreferencias.valido(metodo, arg, x != null, x != null && x.containsKey("v"), x == null ? null : x.getString("v"))) return null;
         SharedPreferences web = c.getSharedPreferences("web", 0), p = c.getSharedPreferences("p", 0);
         Bundle r = new Bundle();
         switch (metodo) {

@@ -12,7 +12,7 @@ import com.mochi.guide.domain.RemoteProduction
  * Base local (fuente principal de datos, «local-first»).
  * Fase 1: SQLite directo, sin generación de código. Ver docs/DECISIONES.md.
  */
-class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 8) {
+class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 9) {
 
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
@@ -64,6 +64,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 8) {
         createEpisodes(db)
         createExternalIds(db)
         createScores(db)
+        createVistosSitio(db)
         db.execSQL(
             """CREATE TABLE tracking (
                 production_id INTEGER PRIMARY KEY REFERENCES production(id) ON DELETE CASCADE,
@@ -138,6 +139,29 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 8) {
             // Se vuelve a pedir lo importado para unir las temporadas divididas en partes.
             db.execSQL("UPDATE franchise SET synced_at = 0 WHERE anilist_id IS NOT NULL")
         }
+        if (oldVersion < 9) createVistosSitio(db)
+    }
+
+    /**
+     * Mochi Play: lo visto en cada sitio (antes en las preferencias del reproductor, «vistos»), el número de MyAnimeList
+     * de cada serie de un sitio (para unirla con tu biblioteca, nunca por nombre) y marcas de migraciones hechas.
+     * «serie» es la clave del sitio (`FuenteWeb.clave`), «numero» el capítulo como texto («12», «12.5»).
+     */
+    private fun createVistosSitio(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS visto_sitio (
+                serie TEXT NOT NULL,
+                numero TEXT NOT NULL,
+                at INTEGER NOT NULL,
+                PRIMARY KEY (serie, numero))"""
+        )
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS sitio_mal (
+                serie TEXT PRIMARY KEY,
+                mal INTEGER NOT NULL,
+                at INTEGER NOT NULL)"""
+        )
+        db.execSQL("CREATE TABLE IF NOT EXISTS meta (clave TEXT PRIMARY KEY, valor TEXT NOT NULL)")
     }
 
     /**
@@ -472,6 +496,47 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 8) {
         })
         return true
     }
+
+    // ───────────── Lo visto en cada sitio: solo lo usa Biblioteca ─────────────
+
+    internal fun vistosEnSitio(serie: String): Set<String> =
+        readableDatabase.rawQuery("SELECT numero FROM visto_sitio WHERE serie = ?", arrayOf(serie)).use { c ->
+            buildSet { while (c.moveToNext()) add(c.getString(0)) }
+        }
+
+    /** Marca o desmarca un capítulo de un sitio. true si cambió algo. */
+    internal fun ponerVistoEnSitio(serie: String, numero: String, si: Boolean, at: Long): Boolean {
+        val w = writableDatabase
+        return if (si) w.insertWithOnConflict("visto_sitio", null, ContentValues().apply {
+            put("serie", serie); put("numero", numero); put("at", at)
+        }, SQLiteDatabase.CONFLICT_IGNORE) != -1L
+        else w.delete("visto_sitio", "serie = ? AND numero = ?", arrayOf(serie, numero)) > 0
+    }
+
+    /**
+     * Copia una sola vez lo visto que venía de otro lado. [marca] identifica la migración: si ya se hizo, no hace nada
+     * y devuelve -1. Lo que ya estaba no se toca. Devuelve cuántos capítulos se agregaron.
+     */
+    internal fun importarVistosSitio(marca: String, vistos: Map<String, Collection<String>>, at: Long): Int = enTransaccion {
+        val w = writableDatabase
+        val hecha = w.rawQuery("SELECT 1 FROM meta WHERE clave = ?", arrayOf(marca)).use { it.moveToFirst() }
+        if (hecha) return@enTransaccion -1
+        var n = 0
+        for ((serie, numeros) in vistos) for (num in numeros) if (ponerVistoEnSitio(serie, num, true, at)) n++
+        w.insertOrThrow("meta", null, ContentValues().apply { put("clave", marca); put("valor", "$n|$at") })
+        n
+    }
+
+    internal fun recordarMal(serie: String, mal: Long, at: Long) {
+        writableDatabase.insertWithOnConflict("sitio_mal", null, ContentValues().apply {
+            put("serie", serie); put("mal", mal); put("at", at)
+        }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    internal fun malDeSerie(serie: String): Long? =
+        readableDatabase.rawQuery("SELECT mal FROM sitio_mal WHERE serie = ?", arrayOf(serie)).use { c ->
+            if (c.moveToFirst()) c.getLong(0) else null
+        }
 
     private fun escribirSeguimiento(w: SQLiteDatabase, productionId: Long, t: Tracking?) {
         if (t == null) {

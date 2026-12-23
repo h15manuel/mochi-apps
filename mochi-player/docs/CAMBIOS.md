@@ -50,4 +50,9 @@ Cada cambio dice qué cambió, por qué le sirve a Nacho y cómo se comprobó. �
 38. **El navegador de Mochi pide por una puerta interna no exportada**: ninguna otra app puede usarla, y solo acepta claves y valores conocidos (SUB o DUB). Tiene sus pruebas.
 39. **El monitor de FPS ahora se guarda también desde el navegador de Mochi.** Antes se activaba solo mientras la pantalla estaba abierta, y en otra pantalla se veía apagado.
 40. **El aviso de maratón del navegador va en su propio archivo**: al guardarlo ya no puede borrar el audio que elegiste.
-41. **La prueba de dueños encuentra el código esté donde esté Gradle.** Antes, en GitHub, leía 0 archivos y sus otras reglas pasaban sin revisar nada.
+41. **La prueba de dueños exige código de los tres módulos y busca la carpeta del proyecto esté donde esté Gradle.** Así, si un día no encuentra una carpeta, falla en vez de pasar sin revisar nada.
+42. **Los capítulos vistos de AnimeAV1 y los demás sitios pasan a la Biblioteca**, junto a tu seguimiento. Antes vivían sueltos en las preferencias del reproductor y no se conocían. La ficha del sitio muestra el ✓ igual que antes.
+43. **Tus vistos de la 5.7 se copian una sola vez**, en segundo plano, y el original queda intacto por si hubiera que volver. La base anota que ya se hizo, así no se repite ni duplica. Tiene pruebas con datos raros.
+44. **Cada serie de un sitio recuerda su número de MyAnimeList** al abrir un capítulo. Es la base para marcar tu biblioteca sola sin adivinar por el nombre (etapa 3).
+45. **La base sube a la versión 9 sin borrar nada:** solo agrega tablas nuevas.
+46. **La puerta interna tiene sus reglas en una clase aparte, sin Android**, para probarlas de verdad.

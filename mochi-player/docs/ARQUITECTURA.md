@@ -1,0 +1,70 @@
+# Mochi Play: arquitectura
+
+**Regla de Nacho:** cada dato tiene un solo dueño, cada acción un solo camino, y todas las pantallas solo muestran lo que dice el dueño. Si dos documentos o agentes se contradicen, manda este.
+
+## Módulos
+
+```
+nucleo/  Kotlin: dueños del estado, reglas, base de datos y fuentes. Sin pantallas
+motor/   Java de Player: reproductor, sitios, IPTV, Muvix, enlaces y providers. Usa nucleo
+app/     Compose, desde Guide: pantallas y componentes. Usa nucleo y motor
+```
+
+Las dependencias van en un solo sentido: `app` → `motor` → `nucleo`. Las pantallas no tocan la base, las preferencias ni ExoPlayer.
+
+## Dueños del estado
+
+| Dueño | Dónde | De qué responde | Estado |
+|---|---|---|---|
+| `Biblioteca` | nucleo/data/Biblioteca.kt | series, progreso, notas, favoritos e historial de seguimiento | **hecho**: es el único que escribe (prueba `DuenosTest`) |
+| `Db` | nucleo/data/Db.kt | la base SQLite; solo la usan los dueños | **hecho**: nadie más abre la base |
+| `Secrets` (Claves) | nucleo/net/Net.kt, `Secrets.de(c)` | claves de las fuentes, cifradas | **hecho**: una sola instancia; la clave vieja de Player se migra con `ClaveVieja` |
+| `Preferencias` | motor/Preferencias.java | audio preferido por sitio y monitor de FPS | **hecho**: el proceso `:web` pide por la puerta interna |
+| `Reproduccion` | motor (pendiente) | qué suena, pausa, minuto, velocidad, calidad, temporizador y continuar | pendiente; es lo más delicado y va al final |
+| `Canales` | motor (pendiente) | listas IPTV, favoritos, grupos y último canal | pendiente |
+| `Avisos` | nucleo (pendiente) | qué se avisa y qué ya se avisó | en parte: `notified` ya guarda el orden; falta unir los dos revisores (etapa 7) |
+| `Ajustes` | nucleo (pendiente) | las demás preferencias, incluidos el permiso de la IA y Airi | pendiente |
+| `Sincronizacion` | nucleo (pendiente) | cuenta de Drive, última vez, pendientes y errores | etapa 6; espera el proyecto de Google Cloud |
+
+Mientras un dueño no exista, `DuenosTest` congela cuántas escrituras de preferencias hay en cada archivo: ese número puede bajar, nunca subir.
+
+## Acciones de Biblioteca
+
+`marcar`, `corregir`, `paso`, `cambiarEstado`, `verViendo`, `agregar`, `quitar`, `opinar`, `editarProduccion` y `deshacer`. Cada una:
+1. lee el dato actual dentro de la transacción (`store.transaccion`);
+2. decide con una función pura de `domain/Marcar.kt`, que tiene sus pruebas;
+3. guarda el seguimiento y el historial juntos;
+4. corre los efectos (`efectos()`): por ahora la copia a la nube.
+
+`Marcar.subir` nunca baja. Lo automático (`Origen.AUTOMATICO`) solo marca el siguiente capítulo; si hay un salto, pregunta (`Visto.paso`).
+
+## La puerta interna
+
+`Preferencias` es un `ContentProvider` **no exportado** (`com.mochi.player.interno`) que corre en el proceso principal. Los reproductores web (`WebVideoActivity`, `EmbedActivity`, proceso `:web`) leen y piden cambios por ahí; nunca escriben el archivo. Solo acepta:
+
+| Método | Argumento | Valor |
+|---|---|---|
+| `audio_leer` | `av1_audio` o `audio_<sitio>` | — |
+| `audio_poner` | igual | `SUB` o `DUB` |
+| `monitor_leer` | — | — |
+| `monitor_poner` | — | sí o no |
+
+Cualquier otra cosa se rechaza (`PreferenciasTest`).
+
+## Efectos de cada acción
+
+| Acción | Qué más tiene que cambiar | Estado |
+|---|---|---|
+| Terminar o marcar un capítulo | progreso, historial, «Seguir viendo» pasa al siguiente, se retira su aviso, Recap, Drive | progreso, historial y copia: hecho; aviso e Inicio: etapa 3 |
+| Desmarcar o Deshacer | lo mismo hacia atrás, sin borrar el minuto guardado | `deshacer` hecho |
+| Quitar una serie de la biblioteca | sus avisos, Inicio, sugerencias, Drive (con fecha de borrado) | etapa 6 y 7 |
+| Apagar avisos | se cancelan los programados; el botón de cada ficha lo refleja | etapa 7 |
+| Cambiar audio | el video actual, la preferencia, la ficha y lo que responde la IA | preferencia única: hecho |
+| Apagar la IA | se rechaza todo pedido desde ese momento, en celular y tele | celular sí; en la tele lo decide Nacho |
+| Desconectar Drive | se detiene la sincronización; la biblioteca local queda intacta | etapa 6 |
+| Borrar una lista IPTV | favoritos, recientes y resultados de esa lista; si está sonando, sigue hasta salir | con `Canales` |
+
+## Lo que no se toca
+
+- El motor del reproductor: `PuenteWeb`, `FuenteWeb`, `FuenteAv1`, `AnimeAv1`, `Media`, `Prefetcher`, reconexión, reanudar y saltos. Lo que se centraliza lo envuelve, no lo reescribe.
+- Compartir enlaces del teléfono a la tele: el paquete, `PlayerActivity`, `SetupReceiver` (`DESPIERTA`), `PuenteProvider` con sus acciones y los enlaces que acepta.
