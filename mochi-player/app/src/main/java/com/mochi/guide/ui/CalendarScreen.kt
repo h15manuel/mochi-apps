@@ -125,7 +125,8 @@ fun CalendarScreen(onOpen: (Long) -> Unit) {
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Hora de Chile · todo el anime", color = Pal.Muted, fontSize = 13.sp)
+            // 6.0: el filtro ya no es solo anime (también «Cine 🎬»): el subtítulo no promete «todo el anime»
+            Text("Hora de Chile · anime y estrenos de cine", color = Pal.Muted, fontSize = 13.sp)
             Text("Calendario", style = androidx.compose.material3.MaterialTheme.typography.headlineMedium)
             Tabs(listOf("Semana", "Temporadas", "Próximamente"), tab) { tab = it }
         }

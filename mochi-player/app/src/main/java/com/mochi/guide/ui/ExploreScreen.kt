@@ -295,7 +295,8 @@ fun ExploreScreen(onOpen: (Long) -> Unit) {
             item(key = "favs") { SectionTitle("Tus canales ⭐") }
             items(favoritos, key = { "f${it.id}" }) { ch -> CanalFila(ch) { com.mochi.player.Motor.abrirCanal(context, ch.id) } }
         }
-        item {
+        // 6.0: con un enlace escrito no se busca anime, así que no ofrece agregarlo a mano (un control solo si sirve)
+        if (enlace == null) item {
             BotonTexto(onClick = { adding = query.trim() }) {
                 Text("¿No está en AniList? Agrégalo a mano", color = Pal.Muted, fontSize = 13.sp)
             }

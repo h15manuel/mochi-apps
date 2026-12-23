@@ -177,3 +177,5 @@ Cada cambio dice qué cambió, por qué le sirve a Nacho y cómo se comprobó. �
 167. **Calendario › Cine: «Reintentar» muestra «Buscando…» mientras trabaja**, en vez de quedar quieto.
 168. **Biblioteca › «Sin estado» no muestra los botones de orden**: ahí siempre va por nombre y no harían nada (regla 3: un control solo aparece si sirve).
 169. «Sin estado» vacío explica qué aparece ahí («Lo que abras en Explorar sin ponerle estado»), en vez del texto de los estados.
+170. **Explorar con un enlace escrito ya no ofrece «Agrégalo a mano»**: con un enlace no se busca anime, así que ese botón no hacía nada útil (regla 3). Visto en la b124 en el teléfono.
+171. **El subtítulo del Calendario dice «Hora de Chile · anime y estrenos de cine»**, porque el filtro ahora también tiene «Cine 🎬». Visto en la b124.

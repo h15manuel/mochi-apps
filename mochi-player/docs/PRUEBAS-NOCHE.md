@@ -43,3 +43,28 @@
 - **Error grave encontrado (b110):** con la biblioteca vacía, ↓ desde la barra de arriba no bajaba: el foco quedaba en las pestañas. Arreglado en la b112 (cambio 111) y comprobado: ↓ va a «Ir a Explorar» y otra ↓ a la primera tarjeta de «Seguir viendo».
 - Abrir el primero de «Seguir viendo» como lo hace Inicio (`puente_id` + `desde_inicio`): reprodujo Inuyasha T1 E2 desde el minuto 22:31, en doblado. **Atrás volvió a Inicio.** El historial quedó en el mismo orden.
 - Al terminar: la tele en la portada del reproductor, como estaba, y los permisos de audio repuestos (`PLAY_AUDIO default`, `TAKE_AUDIO_FOCUS allow`).
+
+## b124 (23/12, ~06:44–07:00)
+**Teléfono (A55), sin video y con la música de Nacho sonando todo el rato:**
+- `install -r` encima: bien. Mochi Play sigue sin permiso para sonar ni tomar el audio.
+- Explorar: escribir «www.example.com» ofrece «Abrir este enlace · example.com». Al tocarlo abre el navegador de Mochi (no es un video, igual que en la 5.7). **Atrás vuelve a Explorar.**
+- Al volver del navegador el teléfono quedó en horizontal (tiene la rotación automática y estaba quieto). No se cambió ningún ajuste; se probó así.
+- Calendario › Cine: esta semana sale «Ningún estreno de cine este día» (Muvix no anunció ninguno). En la semana siguiente el jueves 31 marca **1** y muestra **Sanguine**, igual que «Próximos estrenos» de Inicio.
+- Biblioteca: «Canales» muestra la lista «CL · 371 canales». Al abrirla sale la lista y **Atrás vuelve a Biblioteca**. «Videos» muestra el historial con «Vas en 0:35 de 2:41:47». Anime está vacío porque falta importar la biblioteca de Guide.
+- Al terminar: Termux al frente, brillo 1, la música siguió sonando.
+
+**Tele (TCL), con la app sin permiso de sonar** (nadie la usaba desde hacía 50 min):
+- `install -r` encima: bien. En Ajustes **no aparece «IA»**, como corresponde a la tele.
+- Biblioteca › Canales › CL › Rewind: reproduce. La barra dice «Canales · Idioma · Más · Ir al directo».
+- **Más › Información** muestra «Datos del video» y «Monitor de FPS y cortes» en un solo lugar. **Atrás vuelve a «Más».**
+- **Canales › Atrás vuelve al video** (antes cerraba el reproductor). Atrás desde el video vuelve a la lista y otro Atrás a **Biblioteca**; el sonido del reproductor se detiene.
+- Con Información abierta se dejaron ocultar los controles; después Idioma › Atrás **cierra el panel sin mostrar «Más»**.
+- El APK mantiene `PlayerActivity`, `SetupReceiver` y `PuenteProvider` (lo que usan Mochi Hija y Mochi TV).
+- Al terminar: la tele en la Biblioteca de Mochi Play y los permisos de audio repuestos (`PLAY_AUDIO default`, `TAKE_AUDIO_FOCUS allow`).
+
+**Hallazgos para el lote siguiente**
+1. Con un enlace escrito, Explorar seguía ofreciendo «¿No está en AniList? Agrégalo a mano». Ahora se oculta (CAMBIOS 170).
+2. El subtítulo del Calendario decía «todo el anime» también con el filtro Cine (CAMBIOS 171).
+3. En la tele, ↓ desde el último ítem de «Más» salta a la barra («Ir al directo»). Viene de la 5.7; se revisa en la etapa 4 (rediseño del reproductor).
+4. El filtro del Calendario vuelve a «Todo el anime» al cambiar de sección. Viene de Guide; se deja anotado.
+5. Falta probar «Liberar espacio» y que «Avisarme» siga como en la 5.7: no se hizo para no borrar caché ni crear avisos de noche.
