@@ -2308,6 +2308,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     void playChannel(int i) {
         if (i < 0 || i >= chShown.size()) return;
+        listaDeBiblioteca = false;   // ya hay un canal: Atrás desde «Canales» vuelve a él, no a Biblioteca
         chPlaying = new ArrayList<>(chShown); chIdx = i;
         fromBrowser = true;
         tune();
@@ -4807,8 +4808,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
     private boolean panelDesdeMas;
 
     void showPanel(String t, List<Item> items) {
-        boolean eraMas = panel.getVisibility() == View.VISIBLE && "Más".contentEquals(panelTitle.getText());
-        if ("Más".equals(t)) panelDesdeMas = false; else if (eraMas) panelDesdeMas = true;
+        boolean visible = panel.getVisibility() == View.VISIBLE, eraMas = visible && "Más".contentEquals(panelTitle.getText());
+        if ("Más".equals(t) || !visible) panelDesdeMas = false;   // oculto sin closePanel (controles escondidos): se parte de cero
+        if (eraMas && !"Más".equals(t)) panelDesdeMas = true;
         int keep = -1;
         if (panel.getVisibility() == View.VISIBLE && t.contentEquals(panelTitle.getText())) {
             View f = panelList.getFocusedChild();

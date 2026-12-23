@@ -56,3 +56,24 @@ Sobre la decisión 7: marcar solo usa el número de MyAnimeList de la parte. Si 
 - LEEME.
 **Queda para la etapa 4:** Más › Información › Atrás cierra todo el panel en vez de volver a «Más».
 **Duda para Nacho:** la tabla decía «Actualizar (cartelera y estrenos)», y también se quitó el «Actualizar» del calendario de anime. La función sigue: se renueva sola pasada una hora y hay «Reintentar» si falla.
+
+## Ronda 4 (lote 147–162, ~06:50)
+
+**Respuesta del representante:** no. Hubo tres fallas graves.
+- La unión de avisos podía dejar en conflicto el respaldo de Guide.
+- Podía apagar todos los avisos si tras actualizar no se abre el ícono.
+- Atrás desde «Canales» cerraba el reproductor.
+
+**Decisión:** se deshizo la unión de avisos (155–161, revert 9897d22). El «Avisarme» de la 5.7 sigue igual y se arregló Atrás (163–164). No se puede cerrar sin Nacho, porque perdería una función que no está en ninguna tabla: silenciar los avisos de una serie sin sacarla de «Viendo».
+
+**Pregunta para Nacho:** ¿quieres poder silenciar los avisos de una serie sin sacarla de «Viendo», con el botón y por voz?
+- (A, recomendada) Sí, con «silenciar» por serie.
+- (B) Basta con ponerla en Pausa.
+
+**Al rehacerlo:**
+- Programar el revisor al actualizar (MY_PACKAGE_REPLACED).
+- Que el respaldo gane sobre una serie migrada vacía (Respaldo.plan, con prueba).
+- Éxito solo si la serie queda en Viendo (no tocar «Volviendo a ver»).
+- Buscar también por id de AniList.
+- Decir qué no se pudo migrar.
+- Airi no debe contar el registro viejo.
