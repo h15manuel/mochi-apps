@@ -108,3 +108,6 @@ Cada cambio dice qué cambió, por qué le sirve a Nacho y cómo se comprobó. �
 96. **Una sola regla de «todavía no sale»**: «el capítulo que toca» usa `Marcar.noSale`, la misma de marcar; ya no ofrece el 1 de algo sin estrenar (prueba nueva).
 97. **Si ves dos temporadas a la vez, la IA pregunta cuál** en vez de tomar la más reciente, y las películas en «Viendo» no cuentan como temporada (2 pruebas). Corrige lo que decía el 66.
 98. **La cartelera de Inicio se pone al día también al volver a la app**, no solo al abrirla (Muvix sigue respetando sus 30 minutos).
+99. **Explorar encuentra también tus canales** («Canales 📺»): buscar «tvn» muestra TVN, TVN 3 y TVN 24 Horas de tus listas, favoritos primero. Es la misma búsqueda de la IA (`PuenteProvider.canales`), no una segunda, y no usa internet.
+100. **Tocar un canal lo pone en el reproductor** por su id (el camino de la IA y de «Seguir viendo»); Atrás vuelve a Explorar.
+101. El buscador dice «Buscar anime o canales», y «Sin resultados» solo sale si no hay nada en ninguna parte. Los estrenos de la temporada se muestran solo sin escribir, como antes.

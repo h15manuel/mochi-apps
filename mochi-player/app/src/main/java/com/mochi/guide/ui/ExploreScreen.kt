@@ -95,6 +95,15 @@ fun ExploreScreen(onOpen: (Long) -> Unit) {
     // IDs de AniList que ya están en el catálogo → franquicia local.
     val known = store.productions.mapNotNull { p -> p.anilistId?.let { it to p.franchiseId } }.toMap()
 
+    // Canales IPTV de tus listas: la misma búsqueda que usa la IA (Motor.buscarCanales). Sin red.
+    var canales by remember { mutableStateOf(emptyList<com.mochi.player.Motor.Canal>()) }
+    LaunchedEffect(query) {
+        val text = query.trim()
+        canales = if (text.length < 2) emptyList() else {
+            delay(300)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.mochi.player.Motor.buscarCanales(context, text) }
+        }
+    }
     LaunchedEffect(query) {
         val text = query.trim()
         error = null
@@ -157,7 +166,7 @@ fun ExploreScreen(onOpen: (Long) -> Unit) {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Buscar anime en AniList") },
+                placeholder = { Text("Buscar anime o canales") },
                 leadingIcon = { Icon(AppIcons.Search, contentDescription = null, tint = Pal.Muted) },
                 trailingIcon = {
                     if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -201,7 +210,7 @@ fun ExploreScreen(onOpen: (Long) -> Unit) {
                 items(fresh.chunked(cols), key = { "r${it.first().first().id}" }) { row ->
                     FilaDe(cols, row) { group -> Box(Modifier.appear(fresh.indexOf(group))) { SourceCard(group, onClick = { openGroup(group) }) } }
                 }
-            } else if (!loading && err == null && local.isEmpty()) {
+            } else if (!loading && err == null && local.isEmpty() && canales.isEmpty()) {
                 item {
                     EmptyNote("Sin resultados", "No encontré «${query.trim()}» en AniList. Prueba con el nombre en japonés (romaji) o en inglés.")
                 }
@@ -214,7 +223,12 @@ fun ExploreScreen(onOpen: (Long) -> Unit) {
                     )
                 }
             }
-        } else if (season.isNotEmpty()) {
+        }
+        if (query.trim().length >= 2 && canales.isNotEmpty()) {
+            item { SectionTitle("Canales 📺") }
+            items(canales, key = { "c${it.id}" }) { ch -> CanalFila(ch) { com.mochi.player.Motor.abrirCanal(context, ch.id) } }
+        }
+        if (query.trim().length < 2 && season.isNotEmpty()) {
             item {
                 val today = LocalDate.now()
                 SectionTitle("Estrenos de " + (Franchising.seasonLabel(currentSeasonCode(today), today.year) ?: "esta temporada"))
@@ -320,3 +334,16 @@ private fun LocalCard(f: Franchise, onOpen: (Long) -> Unit) {
     }
 }
 
+/** Un canal de tus listas: tocar lo pone en el reproductor. */
+@Composable
+private fun CanalFila(ch: com.mochi.player.Motor.Canal, onClick: () -> Unit) {
+    GlassCard(Modifier.fillMaxWidth(), onClick = onClick) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text((if (ch.favorito) "★ " else "") + ch.nombre, style = androidx.compose.material3.MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(listOf(ch.grupo, ch.lista).filter { it.isNotBlank() }.joinToString(" · "), color = Pal.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Icon(AppIcons.Play, contentDescription = null, tint = Pal.Muted)
+        }
+    }
+}

@@ -139,4 +139,33 @@ public final class Motor {
     public static Intent verAhora(Context c, String enlace) {
         return new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(enlace)).setClass(c, PlayerActivity.class).putExtra(PlayerActivity.DESDE_INICIO, true);
     }
+
+    /** Un canal IPTV encontrado en tus listas, para Explorar. Solo datos para mostrar; se abre con {@link #abrirCanal}. */
+    public static final class Canal {
+        public final String id, nombre, grupo, lista; public final boolean favorito;
+        Canal(String id, String nombre, String grupo, String lista, boolean favorito) { this.id = id; this.nombre = nombre; this.grupo = grupo; this.lista = lista; this.favorito = favorito; }
+    }
+
+    /**
+     * Canales de todas tus listas cuyo nombre contiene [q] (máx. 20, favoritos y nombre exacto primero). Es la misma
+     * búsqueda que usa la IA ({@link PuenteProvider#canales}), no otra. Lee las listas guardadas: fuera del hilo principal.
+     */
+    public static java.util.List<Canal> buscarCanales(Context c, String q) {
+        java.util.List<Canal> out = new java.util.ArrayList<>();
+        if (q == null || q.trim().length() < 2) return out;
+        try {
+            org.json.JSONArray a = PuenteProvider.canales(c, q);
+            for (int i = 0; i < a.length(); i++) {
+                org.json.JSONObject o = a.getJSONObject(i);
+                out.add(new Canal(o.getString("id"), o.optString("nombre"), o.optString("grupo"), o.optString("lista"), o.optBoolean("favorito")));
+            }
+        } catch (Exception e) { android.util.Log.w("Motor", "canales: " + e.getMessage()); }
+        return out;
+    }
+
+    /** Pone ese canal en el reproductor (por id, el mismo camino que la IA). Atrás vuelve a Mochi Play. */
+    public static void abrirCanal(Context c, String id) {
+        if (id == null || !id.matches("c[0-9a-f]{16}")) return;
+        c.startActivity(new Intent(c, PlayerActivity.class).putExtra("puente_id", id).putExtra(PlayerActivity.DESDE_INICIO, true));
+    }
 }
