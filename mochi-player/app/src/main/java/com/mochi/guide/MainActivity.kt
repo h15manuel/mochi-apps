@@ -20,7 +20,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.first
 import androidx.lifecycle.lifecycleScope
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -90,34 +89,7 @@ class MainActivity : ComponentActivity() {
     /** Un aviso tocado pide abrir algo (una ficha o «Próximamente»). */
     private fun handleOpen(i: android.content.Intent?) {
         val pedido = i?.getStringExtra(com.mochi.guide.notif.Avisos.EXTRA_OPEN) ?: return
-        if (pedido == "importar") { importarQa(); return }
         AppGraph.get(this).ui.pendingOpen = pedido
-    }
-
-    /**
-     * Capturas automáticas y pruebas: importa el respaldo que se dejó en la carpeta PRIVADA de la app
-     * (`qa-import.json`; ninguna otra app puede escribir ahí) por el MISMO camino que «Importar» de Respaldo: en segundo
-     * plano, con aviso. No necesita la pantalla (funciona con la tele apagada). Al terminar deja `qa-import.done`.
-     * Solo existe en depuración y en la APK de los emuladores de las capturas (`QA_IMPORTAR`): la de los aparatos no lo hace.
-     */
-    private fun importarQa() {
-        if (!BuildConfig.DEBUG && !BuildConfig.QA_IMPORTAR) return
-        val ctx = applicationContext
-        val dir = ctx.getExternalFilesDir(null) ?: return
-        val f = java.io.File(dir, "qa-import.json")
-        if (!f.exists()) return
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO).launch {
-            val bytes = f.readBytes()
-            f.delete()
-            java.io.File(dir, "qa-import.done").delete()
-            if (!com.mochi.guide.data.Importar.empezar(ctx, bytes)) return@launch
-            kotlinx.coroutines.delay(1500)
-            // Espera el final del trabajo y deja la marca con el resumen.
-            val fin = com.mochi.guide.data.Importar.estado(ctx).first { it != null && it.state.isFinished }!!
-            val resumen = fin.outputData.getString(com.mochi.guide.data.Importar.RESUMEN)
-                ?: ("error: " + (fin.outputData.getString(com.mochi.guide.data.Importar.ERROR) ?: fin.state.name))
-            java.io.File(dir, "qa-import.done").writeText(resumen)
-        }
     }
 
     override fun onNewIntent(intent: android.content.Intent) {

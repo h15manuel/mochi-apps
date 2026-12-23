@@ -17,13 +17,9 @@ android {
         targetSdk = 34
         versionCode = 60
         versionName = "6.0"
-        // Importar `qa-import.json` (capturas automáticas): solo en depuración y en la APK de los emuladores de GitHub
-        // (la que se compila con ABIS x86 y nunca se publica). La APK de los aparatos (ARM) no lo trae.
-        val qaImportar = (System.getenv("ABIS") ?: "").contains("x86")
-        buildConfigField("boolean", "QA_IMPORTAR", qaImportar.toString())
         // Solo los procesadores reales (teléfono A55 de 64 bits y TV-Box de 32 bits): el traductor trae su parte nativa
-        // para cada uno y con los cuatro la app pesaba 65 MB. Los emuladores de las capturas reciben su propia APK (ABIS).
-        ndk { abiFilters += (System.getenv("ABIS") ?: "armeabi-v7a,arm64-v8a").split(",").map { it.trim() } }
+        // para cada uno y con los cuatro la app pesaba 65 MB.
+        ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
     }
     signingConfigs {
         create("mochi") {
