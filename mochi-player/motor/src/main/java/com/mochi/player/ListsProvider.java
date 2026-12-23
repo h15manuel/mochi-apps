@@ -61,7 +61,7 @@ public class ListsProvider extends ContentProvider {
             String g = uri.getQueryParameter("g");
             MatrixCursor c = new MatrixCursor(new String[] { "name", "grp", "url" });
             Checker.Result r = Checker.load(getContext(), u); // los canales sin señal no se muestran
-            for (Iptv.Ch ch : channels(u)) if ((g == null || g.equals(ch.group)) && !r.dead(ch.url)) c.addRow(new Object[] { PlayerActivity.cleanName(ch.name), ch.group, ch.url });
+            for (Iptv.Ch ch : channels(u)) if ((g == null || g.equals(ch.group)) && !r.dead(ch.url)) c.addRow(new Object[] { Canales.limpio(ch.name), ch.group, ch.url });
             return c;
         }
         return null;

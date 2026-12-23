@@ -83,7 +83,7 @@ public class PuenteProvider extends ContentProvider {
     private static Set<String> favoritos(Context c) {
         Set<String> s = new HashSet<>();
         try {
-            JSONArray a = new JSONObject(prefs(c).getString("cols", "{}")).optJSONArray(PlayerActivity.FAV);
+            JSONArray a = new JSONObject(prefs(c).getString("cols", "{}")).optJSONArray(Canales.FAV);
             if (a != null) for (int i = 0; i < a.length(); i++) { JSONObject e = a.optJSONObject(i); if (e != null) s.add(e.optString("l") + "\n" + e.optString("u")); }
         } catch (Exception ignored) { }
         return s;
@@ -104,7 +104,7 @@ public class PuenteProvider extends ContentProvider {
 
     /** Sin texto: los favoritos. Con texto: los canales cuyo nombre lo contiene (favoritos primero). Máx. 20. */
     static JSONArray canales(Context c, String buscar) throws Exception {
-        String q = buscar == null ? "" : PlayerActivity.norm(buscar.trim());
+        String q = buscar == null ? "" : Canales.norm(buscar.trim());
         if (q.length() > 60) q = q.substring(0, 60);
         Set<String> fav = favoritos(c);
         if (q.isEmpty() && fav.isEmpty()) return new JSONArray();   // 6.0: sin favoritos no hay nada que leer (la TCL tiene poca memoria)
@@ -112,15 +112,15 @@ public class PuenteProvider extends ContentProvider {
         Set<String> vistos = new HashSet<>();
         for (String l : listas(c)) {
             String ln = nombreLista(c, l);
-            for (Iptv.Ch ch : Iptv.load(c, l)) {
+            for (Iptv.Ch ch : Canales.leer(c, l).canales) {
                 boolean esFav = fav.contains(l + "\n" + ch.url);
-                String nombre = PlayerActivity.cleanName(ch.name);
-                if (q.isEmpty() ? !esFav : !PlayerActivity.norm(nombre).contains(q)) continue;
+                String nombre = Canales.limpio(ch.name);
+                if (q.isEmpty() ? !esFav : !Canales.norm(nombre).contains(q)) continue;
                 String id = id("c", l + "\n" + ch.url);
                 if (!vistos.add(id)) continue;
                 JSONObject o = new JSONObject().put("id", id).put("nombre", recortar(nombre, 60)).put("grupo", recortar(ch.group, 40))
                         .put("lista", recortar(ln, 40)).put("favorito", esFav);
-                if (!q.isEmpty() && PlayerActivity.norm(nombre).equals(q)) primero.add(0, o);   // el nombre exacto, antes que los parecidos
+                if (!q.isEmpty() && Canales.norm(nombre).equals(q)) primero.add(0, o);   // el nombre exacto, antes que los parecidos
                 else (esFav ? primero : resto).add(o);
                 if (primero.size() >= 20) break;
             }
@@ -175,9 +175,9 @@ public class PuenteProvider extends ContentProvider {
             return null;
         }
         for (String l : listas(c))
-            for (Iptv.Ch ch : Iptv.load(c, l))
+            for (Iptv.Ch ch : Canales.leer(c, l).canales)
                 if (id.equals(id("c", l + "\n" + ch.url)))
-                    return new JSONObject().put("url", ch.url).put("title", PlayerActivity.cleanName(ch.name)).put("iptv_list", l).put("iptv_group", ch.group);
+                    return new JSONObject().put("url", ch.url).put("title", Canales.limpio(ch.name)).put("iptv_list", l).put("iptv_group", ch.group);
         return null;
     }
 

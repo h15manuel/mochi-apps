@@ -278,7 +278,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     @Override protected void onDestroy() {
         h.removeCallbacksAndMessages(null);
-        Checker.cancel(); // que la revisión de señal no siga andando sin nadie mirando
+        if (revisoYo != null && revisoYo.equals(Checker.running)) Checker.cancel(); // la suya; la de «En vivo y videos» sigue
         stopPlayback();
         if (sesion != null) sesion.cerrar();
         guia.cerrar();
@@ -314,33 +314,25 @@ public class PlayerActivity extends Activity implements Player.Listener {
         cine.open(m, feed.merged.get(m.key));
     }
 
-    /** Biblioteca › Canales: abre esa lista (o los favoritos) en el navegador de canales; Atrás vuelve a Mochi Play. */
-    /** La lista a la vista se abrió desde Biblioteca: Atrás vuelve allá aunque haya un video pausado debajo (regla 4). */
-    private boolean listaDeBiblioteca;
-
-    private void abrirListaDeInicio(Intent i, String id) {
-        if (!trustedCaller(i)) { if (url == null) showHome(); return; }
-        listaDeBiblioteca = true;
-        if ("fav".equals(id)) { openCol(FAV); return; }
-        String u = null;
-        if (id.matches("l[0-9a-f]{16}")) for (String l : PuenteProvider.listas(this)) if (id.equals(PuenteProvider.id("l", l))) { u = l; break; }
-        if (u == null) { toast("Ya no encuentro esa lista"); if (url == null && !irAInicio()) showHome(); return; }
-        openList(u, null, false);
-    }
-
     void handleIntent(Intent i) {
         // Mochi Play: una película de la cartelera tocada en Inicio. Solo una clave de la cartelera guardada: nada se abre con ella.
         final String cineClave = i.getStringExtra("cine_clave");
         if (cineClave != null) { abrirPeliculaDeInicio(cineClave); return; }
-        // 6.0: una lista IPTV (o tus favoritos) tocada en Biblioteca › Canales. Solo un id opaco de una lista guardada.
-        final String listaId = i.getStringExtra("lista_id");
-        listaDeBiblioteca = false;
-        if (listaId != null) { abrirListaDeInicio(i, listaId); return; }
+        // 6.0: un enlace de tu lista de capítulos, tocado en «En vivo y videos». Solo un id: el enlace ya está en la cola.
+        final String colaId = i.getStringExtra("cola_id");
+        if (colaId != null) {
+            if (trustedCaller(i)) for (int k = 0; k < queue.size(); k++) if (colaId.equals(PuenteProvider.id("r", queue.get(k).optString("u")))) { puenteGen++; playIndex(k); return; }
+            if (url == null && !irAInicio()) showHome();
+            return;
+        }
         // 4.3: la IA (Mochi Hija por shell) pide un canal o un «seguir viendo» por id opaco: nunca manda enlaces
         final String pid = i.getStringExtra("puente_id");
         if (pid != null) {
             if (!trustedCaller(i) || !pid.matches("[acr][0-9a-f]{16}")) { if (url == null) showHome(); return; }
             final int s0 = session; final long g0 = ++puenteGen;
+            // 6.0: tocado en «En vivo y videos»: ya se sabe cuál es y con cuáles se cambia de canal
+            final Canales.Pedido cp = Canales.tomar(pid);
+            if (cp != null) { loadedUrl = null; playSet(cp.conjunto, cp.ch); return; }
             new Thread(() -> {
                 JSONObject r = null;
                 try { r = PuenteProvider.resolver(this, pid); } catch (Exception e) { Log.w(TAG, "puente_id", e); }
@@ -405,7 +397,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             final String ig = i.getStringExtra("iptv_group"), fu = u.trim(), ft = i.getStringExtra("title");
             final Map<String, String> fhd = hd;
             new Thread(() -> {
-                final List<Iptv.Ch> all = Iptv.load(this, il);
+                final List<Iptv.Ch> all = Canales.leer(this, il).canales;
                 h.post(() -> {
                     List<Iptv.Ch> sel = new ArrayList<>();
                     int ix = -1;
@@ -1057,7 +1049,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 String ou = old.getJSONObject(i).optString("u");
                 if (!cu.equals(ou) && !ou.equals(sigU)) neu.put(old.getJSONObject(i));
             }
-            prefs.edit().putString(key, neu.toString()).apply();
+            Historial.guardar(prefs, key, neu);
         } catch (Exception e) { Log.w(TAG, "recents", e); }
     }
 
@@ -1331,7 +1323,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (!im.isEmpty()) me.put("im", im);
             neu.put(me);
             for (int i = 0; i < old.length() && neu.length() < 80; i++) if (!webUrl.equals(old.getJSONObject(i).optString("u"))) neu.put(old.getJSONObject(i));
-            prefs.edit().putString("recents", neu.toString()).apply();
+            Historial.guardar(prefs, "recents", neu);
             FuenteWeb fw = FuenteWeb.de(webUrl);
             if (fin && fw != null) marcarVisto(FuenteWeb.serieDe(webUrl), fw.capituloDelEnlace(webUrl), true);
             if (!visible) portadaVieja = true; else if (home.getVisibility() == View.VISIBLE) fillHome(false);
@@ -1784,19 +1776,10 @@ public class PlayerActivity extends Activity implements Player.Listener {
         String err = null;
         int count = 0;
         try {
-            String text = Iptv.download(u, hd);
             // 4.2: si no es una lista de canales (por ejemplo, un HLS que falló o una página web), no se guarda como lista
-            if (!text.contains("#EXTINF") || text.contains("#EXT-X-TARGETDURATION") || text.contains("#EXT-X-STREAM-INF"))
-                throw new Exception("el enlace no es un video que se pueda reproducir ni una lista de canales");
-            List<Iptv.Ch> chs = Iptv.parse(text);
-            count = chs.size();
-            if (count == 0) err = "Ese enlace no trae canales ni video";
-            else {
-                Uri x = Uri.parse(u);
-                String name = x.getLastPathSegment() != null && x.getLastPathSegment().toLowerCase().contains(".m3u") ? x.getLastPathSegment().replaceAll("(?i)\\.m3u8?$", "") : String.valueOf(x.getHost());
-                Iptv.save(this, prefs, u, name, text, count);
-            }
-        } catch (Exception e) { err = "No pude bajar la lista: " + e.getMessage(); }
+            count = Canales.bajar(this, u, hd);
+        } catch (Canales.NoEsLista e) { err = "Ese enlace no trae canales ni un video que se pueda ver";
+        } catch (Exception e) { err = Canales.motivo(e); }
         final String ferr = err; final int n = count;
         h.post(() -> {
             if (s != session) return;
@@ -1807,38 +1790,34 @@ public class PlayerActivity extends Activity implements Player.Listener {
             stopPlayback(false);
             queue.clear(); saveQueue();
             listUrl = null; loadedUrl = null;
-            showBrowser(u);
-            toast("Lista guardada: " + n + " canales");
+            // 6.0: la lista recién guardada se abre en Mochi Play, no en el navegador viejo
+            android.widget.Toast.makeText(getApplicationContext(), "Lista guardada: " + n + " canales", android.widget.Toast.LENGTH_LONG).show();
+            volverAInicio = false;
+            Motor.abrirCanales(this, PuenteProvider.id("l", u));
+            finish();
         });
     }
 
     // ---------------------------------------------------------------- datos de canales: listas, señal, favoritos y grupos propios
 
-    static final String FAV = "★";
+    static final String FAV = Canales.FAV;
     final Map<String, List<Iptv.Ch>> listCache = new HashMap<>();
     final Map<String, Long> listStamp = new HashMap<>();
     final Map<String, Map<String, Iptv.Ch>> listIndex = new HashMap<>();
-    final Map<String, Checker.Result> chkCache = new HashMap<>();
-    final Map<String, Long> chkStamp = new HashMap<>();
+    /** La lista cuya señal revisa esta pantalla. */
+    String revisoYo;
 
     List<String> listUrls() {
-        List<String> out = new ArrayList<>();
-        JSONArray a = Iptv.saved(prefs);
-        for (int i = 0; i < a.length(); i++) { JSONObject o = a.optJSONObject(i); if (o != null) out.add(o.optString("u")); }
-        return out;
+        return PuenteProvider.listas(this);
     }
 
-    void putList(String u, List<Iptv.Ch> l, long st) {
-        Map<String, Iptv.Ch> ix = new HashMap<>();
-        for (Iptv.Ch c : l) ix.put(c.url, c);
-        listCache.put(u, l); listStamp.put(u, st); listIndex.put(u, ix);
-    }
+    void putList(String u, Canales.Leida l) { listCache.put(u, l.canales); listStamp.put(u, l.sello); listIndex.put(u, l.porUrl); }
 
     /** La lista leída del disco; queda en memoria mientras el archivo no cambie. */
     List<Iptv.Ch> cachedList(String u) {
         long st = Iptv.file(this, u).lastModified();
         Long had = listStamp.get(u);
-        if (had == null || had != st) putList(u, Iptv.load(this, u), st);
+        if (had == null || had != st) putList(u, Canales.leer(this, u));
         return listCache.get(u);
     }
 
@@ -1848,19 +1827,13 @@ public class PlayerActivity extends Activity implements Player.Listener {
         for (String u : listUrls()) { Long had = listStamp.get(u); if (had == null || had != Iptv.file(this, u).lastModified()) need.add(u); }
         if (need.isEmpty()) { then.run(); return; }
         new Thread(() -> {
-            final List<List<Iptv.Ch>> got = new ArrayList<>();
-            final List<Long> st = new ArrayList<>();
-            for (String u : need) { st.add(Iptv.file(this, u).lastModified()); got.add(Iptv.load(this, u)); }
-            h.post(() -> { for (int i = 0; i < need.size(); i++) putList(need.get(i), got.get(i), st.get(i)); then.run(); });
+            final List<Canales.Leida> got = new ArrayList<>();
+            for (String u : need) got.add(Canales.leer(this, u));
+            h.post(() -> { for (int i = 0; i < need.size(); i++) putList(need.get(i), got.get(i)); then.run(); });
         }, "iptv-lists").start();
     }
 
-    Checker.Result chkOf(String u) {
-        long st = Checker.file(this, u).lastModified();
-        Long had = chkStamp.get(u);
-        if (had == null || had != st) { chkCache.put(u, Checker.load(this, u)); chkStamp.put(u, st); }
-        return chkCache.get(u);
-    }
+    Checker.Result chkOf(String u) { return Canales.senal(this, u); }
 
     boolean dead(Iptv.Ch c) { return c.list != null && chkOf(c.list).dead(c.url); }
 
@@ -1873,49 +1846,19 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     // Colecciones: "★" (favoritos) y los grupos que arma el usuario. prefs "cols" = {nombre: [{l: lista, u: canal}]}
 
-    JSONObject cols() { try { return new JSONObject(prefs.getString("cols", "{}")); } catch (Exception e) { return new JSONObject(); } }
+    JSONObject cols() { return Canales.colecciones(prefs); }
 
-    void saveCols(JSONObject o) { prefs.edit().putString("cols", o.toString()).apply(); }
+    void saveCols(JSONObject o) { Canales.guardarColecciones(prefs, o); }
 
-    List<String> myGroups() {
-        List<String> out = new ArrayList<>();
-        for (Iterator<String> it = cols().keys(); it.hasNext();) { String k = it.next(); if (!FAV.equals(k)) out.add(k); }
-        return out;
-    }
+    List<String> myGroups() { return Canales.nombresDeGrupos(cols()); }
 
-    int colIndex(JSONArray a, Iptv.Ch c) {
-        for (int i = 0; i < a.length(); i++) { JSONObject e = a.optJSONObject(i); if (e != null && c.url.equals(e.optString("u")) && String.valueOf(c.list).equals(e.optString("l"))) return i; }
-        return -1;
-    }
-
-    boolean inCol(String name, Iptv.Ch c) { JSONArray a = cols().optJSONArray(name); return a != null && colIndex(a, c) >= 0; }
+    boolean inCol(String name, Iptv.Ch c) { return Canales.lugar(cols().optJSONArray(name), c.list, c.url) >= 0; }
 
     /** Pone o quita el canal de la colección. Devuelve true si quedó dentro. */
-    boolean toggleCol(String name, Iptv.Ch c) {
-        try {
-            JSONObject o = cols();
-            JSONArray a = o.optJSONArray(name);
-            if (a == null) a = new JSONArray();
-            int i = colIndex(a, c);
-            if (i >= 0) a.remove(i); else a.put(new JSONObject().put("l", c.list).put("u", c.url));
-            o.put(name, a);
-            saveCols(o);
-            return i < 0;
-        } catch (Exception e) { return false; }
-    }
+    boolean toggleCol(String name, Iptv.Ch c) { return Canales.alternarEn(this, name, c); }
 
     void colToFront(String name, Iptv.Ch c) {
-        try {
-            JSONObject o = cols();
-            JSONArray a = o.optJSONArray(name), n = new JSONArray();
-            if (a == null) return;
-            int i = colIndex(a, c);
-            if (i < 0) return;
-            n.put(a.get(i));
-            for (int k = 0; k < a.length(); k++) if (k != i) n.put(a.get(k));
-            o.put(name, n);
-            saveCols(o);
-        } catch (Exception ignored) { }
+        try { JSONObject o = cols(); Canales.alFrente(o, name, c.list, c.url); saveCols(o); } catch (Exception ignored) { }
     }
 
     /** Canales de una colección (solo de una lista si onlyList no es null). Necesita las listas ya leídas. */
@@ -1982,21 +1925,11 @@ public class PlayerActivity extends Activity implements Player.Listener {
     }
 
     /** Nombre limpio para mostrar: sin estrellitas ni el «| CL» del final. */
-    static String cleanName(String n) {
-        String s = n.replaceAll("[✪★☆✦✧]", " ").replaceAll("\\s*\\|\\s*[A-Z]{2,3}\\s*$", "").replaceAll("\\s+", " ").trim();
-        return s.isEmpty() ? n : s;
-    }
+    static String cleanName(String n) { return Canales.limpio(n); }
 
-    static String norm(String s) {
-        return java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT);
-    }
+    static String norm(String s) { return Canales.norm(s); }
 
-    static String groupIcon(String g) {
-        String n = norm(g);
-        return n.contains("deport") || n.contains("sport") ? "⚽" : n.contains("notic") || n.contains("news") ? "📰" : n.contains("infantil") || n.contains("kids") || n.contains("anime") ? "🧸"
-                : n.contains("cine") || n.contains("serie") || n.contains("movie") || n.contains("pelicul") ? "🎬" : n.contains("relig") ? "⛪" : n.contains("radio") ? "📻"
-                : n.contains("music") ? "🎵" : n.contains("cultur") || n.contains("document") ? "🎓" : "📺";
-    }
+    static String groupIcon(String g) { return Canales.icono(g); }
 
     static final class Tile { ImageView iv; TextView name, sub; }
 
@@ -2216,8 +2149,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
         deadBtn.setVisibility(deadAll > 0 ? View.VISIBLE : View.GONE);
     }
 
-    void showBrowser(String u) { openList(u, null, false); }
-
     /** Abre una lista guardada; group: nombre de un grupo, FAV para sus favoritos, o null para todos. */
     void openList(String u, String group, boolean search) {
         if (u == null) return;
@@ -2291,13 +2222,11 @@ public class PlayerActivity extends Activity implements Player.Listener {
     void closeBrowser() {
         ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(searchBox.getWindowToken(), 0);
         browser.setVisibility(View.GONE);
-        if (listaDeBiblioteca) { listaDeBiblioteca = false; if (irAInicio()) return; }
         if (url == null) { if (!irAInicio()) showHome(); } else { if (movil) { Movil.modoVideo(this, true); tactil.taparse(false); } updateAiri(); }
     }
 
     void playChannel(int i) {
         if (i < 0 || i >= chShown.size()) return;
-        listaDeBiblioteca = false;   // ya hay un canal: Atrás desde «Canales» vuelve a él, no a Biblioteca
         chPlaying = new ArrayList<>(chShown); chIdx = i;
         fromBrowser = true;
         tune();
@@ -2374,21 +2303,10 @@ public class PlayerActivity extends Activity implements Player.Listener {
     // ---------------------------------------------------------------- canales vistos
 
     void markSeen(String u) {
-        try { JSONObject o = new JSONObject(prefs.getString("seen", "{}")); o.put(u, System.currentTimeMillis()); prefs.edit().putString("seen", o.toString()).apply(); } catch (Exception ignored) { }
+        Canales.visto(prefs, u);
     }
 
-    String seenAgo(String u) {
-        try {
-            long t = new JSONObject(prefs.getString("seen", "{}")).optLong(u, 0);
-            if (t == 0) return "";
-            long m = (System.currentTimeMillis() - t) / 60000;
-            if (m < 1) return "recién";
-            if (m < 60) return "hace " + m + " min";
-            if (m < 24 * 60) return "hace " + (m / 60) + " h";
-            if (m < 48 * 60) return "ayer";
-            return "hace " + (m / 1440) + " días";
-        } catch (Exception e) { return ""; }
-    }
+    String seenAgo(String u) { return Canales.hace(Canales.vistos(prefs).optLong(u, 0), System.currentTimeMillis()); }
 
     // ---------------------------------------------------------------- Airi administra: señal y logotipos
 
@@ -2430,10 +2348,11 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (Checker.running == null && Checker.stale(this, u)) {
             chkDone = 0; chkTotal = chs.size(); chkAlive = 0;
             final String name = listName(u);
+            revisoYo = u;
             Checker.run(this, u, chs, new Checker.Listener() {
                 @Override public void progress(int d, int t, int a) { chkDone = d; chkTotal = t; chkAlive = a; adminProgress(); }
                 @Override public void finished(Checker.Result r) {
-                    chkStamp.remove(u);
+                    revisoYo = null;
                     int dd = 0;
                     for (Iptv.Ch c : chs) if (r.dead(c.url)) dd++;
                     adminDone("¡Listo con «" + name + "»! " + (chs.size() - dd) + " de " + chs.size() + " canales tienen señal."
@@ -2508,9 +2427,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     }
 
     File thumbFile(String u) {
-        File d = new File(getCacheDir(), "thumbs");
-        d.mkdirs();
-        return new File(d, Integer.toHexString(u.hashCode()) + ".jpg");
+        return Historial.miniatura(this, u);
     }
 
     void saveQueue() {
@@ -2978,8 +2895,21 @@ public class PlayerActivity extends Activity implements Player.Listener {
     /** Celular: cambiar de canal sin salir del video. */
     void panelCanales() {
         if (chPlaying == null) return;
+        ensureLists(() -> { if (chPlaying != null) panelCanalesListo(); });   // los favoritos pueden ser de otra lista, todavía sin leer
+    }
+    /** La lista del canal que suena, en Mochi Play (deja el video). Desde el navegador viejo, vuelve a él mientras exista. */
+    private void listaCompleta() {
+        closePanel();
+        String l = playingCh != null && playingCh.list != null ? playingCh.list : listUrl;
+        if (fromBrowser || l == null) { reopenBrowser(); return; }
+        stopPlayback();
+        volverAInicio = false;
+        Motor.abrirCanales(this, PuenteProvider.id("l", l));
+        finish();
+    }
+    private void panelCanalesListo() {
         List<Item> it = new ArrayList<>();
-        it.add(new Item("Ver la lista completa", false, () -> { closePanel(); reopenBrowser(); }));
+        it.add(new Item("Ver la lista completa", false, this::listaCompleta));
         List<Iptv.Ch> favs = colList(FAV, null);
         if (!favs.isEmpty()) {
             it.add(new Item("FAVORITOS", false, null));
@@ -3177,7 +3107,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         buttons = new LinearLayout(this);
         buttons.setGravity(Gravity.CENTER_VERTICAL);
         buttons.setPadding(dp(6), dp(10), dp(6), dp(8));
-        bFirst = button(Ui.Icon.LIST, "Capítulos", () -> { if (chPlaying != null) reopenBrowser(); else menuCapitulos(); }); addBtn(bFirst);
+        bFirst = button(Ui.Icon.LIST, "Capítulos", () -> { if (chPlaying != null) panelCanales(); else menuCapitulos(); }); addBtn(bFirst);
         addBtn(button(Ui.Icon.SUBS, "Idioma", this::menuLang));
         bSpeed = button(Ui.Icon.SPEED, "Velocidad", this::menuSpeed); addBtn(bSpeed);
         addBtn(button(Ui.Icon.FIT, "Imagen", this::menuFit));
@@ -3884,9 +3814,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     // ---------- videos: historial, miniaturas y qué serie es
 
     File shotFile(String u) {
-        File d = new File(getFilesDir(), "shots");
-        d.mkdirs();
-        return new File(d, Integer.toHexString(u.hashCode()) + ".jpg");
+        return Historial.foto(this, u);
     }
 
     /** Una vez: borra las fotos con ruido que dejaron las versiones anteriores en la tele. */
@@ -3902,32 +3830,19 @@ public class PlayerActivity extends Activity implements Player.Listener {
     }
 
     Bitmap shot(String u) {
-        BitmapFactory.Options o = new BitmapFactory.Options();
-        o.inPreferredConfig = Bitmap.Config.RGB_565;
-        for (File f : new File[] { shotFile(u), thumbFile(u) }) {
-            Bitmap b = f.exists() ? BitmapFactory.decodeFile(f.getPath(), o) : null;
-            if (b != null && !Images.oscura(b)) return b;
-        }
-        return null;
+        return Historial.imagen(this, u);
     }
 
-    JSONObject metaAll() { try { return new JSONObject(prefs.getString("meta", "{}")); } catch (Exception e) { return new JSONObject(); } }
-
-    JSONObject meta(String u) { JSONObject m = metaAll().optJSONObject(u); return m == null ? new JSONObject() : m; }
+    JSONObject meta(String u) { return Historial.datos(prefs, u); }
 
     void putMeta(String u, JSONObject m) {
-        try { JSONObject all = metaAll(); all.put(u, m); prefs.edit().putString("meta", all.toString()).apply(); } catch (Exception ignored) { }
+        Historial.ponerDatos(prefs, u, m);
     }
 
     /** Nombre para mostrar de un video: serie y capítulo si se sabe; si no, su título. */
     String videoName(String u, String fallback) {
-        if (FuenteWeb.de(u) != null && fallback != null && !fallback.isEmpty()) return FuenteWeb.titulo(u, fallback);   // 5.0: el sitio ya dice serie y capítulo
-        JSONObject m = meta(u);
-        String s = m.optString("s", "");
-        if (!s.isEmpty()) return s + (m.optInt("e", 0) > 0 ? " · Cap. " + m.optInt("e") : "");
-        String t = m.optString("t", "");
-        if (!t.isEmpty()) return t;
-        return fallback == null || fallback.isEmpty() ? niceName(u) : fallback;
+        String n = Historial.nombre(prefs, u, fallback);
+        return n == null ? niceName(u) : n;
     }
 
     /** Saca una foto del video que se está viendo: es su miniatura y sirve para reconocer la serie. */
@@ -3958,12 +3873,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (!asked && (!m.optString("s", "").isEmpty() || m.optInt("tries", 0) >= 3)) return;
         final JSONObject r = Ident.fromShot(f);
         h.post(() -> {
-            try {
-                JSONObject mm = meta(u);
-                mm.put("tries", mm.optInt("tries", 0) + 1);
-                if (r != null) { mm.put("s", r.optString("s")).put("src", "trace.moe"); if (r.has("e")) mm.put("e", r.optInt("e")); else mm.remove("e"); }
-                putMeta(u, mm);
-            } catch (Exception ignored) { }
+            Historial.anotarReconocido(prefs, u, r);
             if (r != null) {
                 String name = videoName(u, null);
                 Log.i(TAG, "reconocido: " + name);
@@ -3974,15 +3884,11 @@ public class PlayerActivity extends Activity implements Player.Listener {
     }
 
     List<JSONObject> recentsOf(String key) {
-        List<JSONObject> out = new ArrayList<>();
-        try { JSONArray a = new JSONArray(prefs.getString(key, "[]")); for (int i = 0; i < a.length(); i++) out.add(a.getJSONObject(i)); } catch (Exception ignored) { }
-        return out;
+        return Historial.leer(prefs, key);
     }
 
     void saveRecents(String key, List<JSONObject> l) {
-        JSONArray a = new JSONArray();
-        for (JSONObject o : l) a.put(o);
-        prefs.edit().putString(key, a.toString()).apply();
+        Historial.guardar(prefs, key, l);
     }
 
     /** Una vez: lo que antes estaba todo junto en «recientes» se reparte entre videos y canales. */
@@ -4645,7 +4551,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         List<Item> it = new ArrayList<>();
         it.add(new Item("🩺  Revisar la señal ahora", false, () -> {
             if (Checker.running != null) { toast("Ya estoy revisando una lista"); return; }
-            Checker.file(this, u).delete(); chkStamp.remove(u);
+            Checker.file(this, u).delete();
             adminAll();
         }));
         it.add(new Item("🔄  Actualizar la lista", false, () -> open(u, null, new LinkedHashMap<>(), "auto", 0, null)));

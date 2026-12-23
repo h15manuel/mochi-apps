@@ -65,6 +65,10 @@ class Destinos internal constructor(inicial: List<String>, val guardado: Saveabl
         const val AV1 = "av1:"
         /** Película o serie: «titulo:pelicula:299536», «titulo:serie:1396». */
         const val TITULO = "titulo:"
+        /** Tus canales y los videos que has visto. */
+        const val EN_VIVO = "envivo"
+        /** Una lista, tus favoritos o un grupo: «canales:l…», «canales:fav», «canales:g…». */
+        const val CANALES = "canales:"
         const val RECAP = "recap"
         const val AJUSTES = "ajustes"
 

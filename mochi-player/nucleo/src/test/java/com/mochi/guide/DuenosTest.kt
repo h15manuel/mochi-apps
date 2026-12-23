@@ -53,7 +53,7 @@ class DuenosTest {
     private val congeladas = mapOf(
         // 28: cómo se ve Explorar (lista o cuadrícula)
         "Store.kt" to 28, "Net.kt" to 2, "MainActivity.kt" to 3,
-        "PlayerActivity.java" to 16, "AiriGuia.java" to 4, "Iptv.java" to 3,
+        "PlayerActivity.java" to 10, "AiriGuia.java" to 4, "Iptv.java" to 3,
         "Avisos.java" to 2, "ClaveVieja.java" to 1, "EmbedActivity.java" to 1,
         // 3: «videos de páginas web», que escribía la búsqueda vieja
         "Preferencias.java" to 3,
@@ -61,6 +61,8 @@ class DuenosTest {
         "ProveedorIA.java" to 1,
         // 6.0: fuente, servidor, subtítulos y último capítulo de películas y series (antes en CatalogScreen, ya borrada)
         "Reproducir.java" to 4,
+        // 6.0: favoritos, grupos y vistos; historial y nombres de los videos (los escribía PlayerActivity, que baja de 16 a 10)
+        "Canales.java" to 2, "Historial.java" to 2,
     )
 
     /** Audio preferido y monitor: los cambian dos procesos, así que solo los escribe Preferencias (por su puerta interna). */
@@ -72,6 +74,16 @@ class DuenosTest {
         assertTrue("abren el archivo del audio sin pasar por Preferencias: $web", web.isEmpty())
         val embed = fuentes.first { it.first.endsWith("/EmbedActivity.java") }.second
         assertTrue("EmbedActivity no debe escribir en «web»", !Regex("""getSharedPreferences\(\s*"web"\s*,\s*0\s*\)\.edit""").containsMatchIn(embed))
+    }
+
+    /** Tus canales y tu historial: un solo dueño cada uno, use quien use el reproductor, las pantallas o la IA. */
+    @Test fun canalesEHistorialSoloPorSusDuenos() {
+        for ((clave, dueno) in listOf("cols" to "Canales.java", "seen" to "Canales.java", "recents" to "Historial.java", "chrecents" to "Historial.java", "meta" to "Historial.java")) {
+            val fuera = donde(Regex("""putString\(\s*"$clave"""")) - setOf(dueno)
+            assertTrue("guardan «$clave» sin pasar por $dueno: $fuera", fuera.isEmpty())
+        }
+        val listas = donde(Regex("""putString\(\s*"lists"""")) - setOf("Iptv.java")
+        assertTrue("guardan las listas sin pasar por Iptv: $listas", listas.isEmpty())
     }
 
     /** Con qué se ven las películas y series y por dónde vas: solo Reproducir. */

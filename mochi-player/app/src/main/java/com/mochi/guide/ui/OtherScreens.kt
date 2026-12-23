@@ -68,27 +68,8 @@ private val esCL: Locale = Locale.forLanguageTag("es-CL")
 // ───────────────────────────── Biblioteca ─────────────────────────────
 
 @Composable
-fun LibraryScreen(onOpen: (Long) -> Unit, onRecap: () -> Unit = {}) {
+fun LibraryScreen(onOpen: (Long) -> Unit, onRecap: () -> Unit = {}, onEnVivo: () -> Unit = {}) {
     val store = LocalGraph.current.store
-    val context = LocalContext.current
-    // 6.0: Biblioteca es «¿qué es mío?»: tu anime, tus canales y tus videos, con un filtro arriba.
-    var seccion by rememberSaveable { mutableStateOf(0) }   // 0 Anime · 1 Canales · 2 Videos
-    var vuelta by remember { mutableStateOf(0) }
-    val ciclo = (context as? androidx.activity.ComponentActivity)?.lifecycle
-    androidx.compose.runtime.DisposableEffect(ciclo) {
-        val o = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) vuelta++ }
-        ciclo?.addObserver(o)
-        onDispose { ciclo?.removeObserver(o) }
-    }
-    val listas by androidx.compose.runtime.produceState<List<com.mochi.player.Motor.Lista>?>(null, seccion, vuelta) {
-        if (seccion == 1) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.mochi.player.Motor.listas(context) }
-    }
-    val favoritos by androidx.compose.runtime.produceState(emptyList<com.mochi.player.Motor.Canal>(), seccion, vuelta) {
-        if (seccion == 1) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.mochi.player.Motor.canalesFavoritos(context) }
-    }
-    val historial by androidx.compose.runtime.produceState<List<com.mochi.player.Motor.Visto>?>(null, seccion, vuelta) {
-        if (seccion == 2) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.mochi.player.Motor.historial(context, 60) }
-    }
     var status by rememberSaveable { mutableStateOf(Status.WATCHING) }
     var favOnly by rememberSaveable { mutableStateOf(false) }
     var sort by rememberSaveable { mutableStateOf(0) }
@@ -126,65 +107,15 @@ fun LibraryScreen(onOpen: (Long) -> Unit, onRecap: () -> Unit = {}) {
                 Text("Biblioteca", style = MaterialTheme.typography.headlineMedium)
             }
         }
-        // Provisional: entrada a lo del reproductor que todavía no se mudó (agregar listas IPTV, películas y series de TMDB).
-        // Se retira cuando eso tenga su lugar; Canales y Videos ya están en el filtro de abajo.
+        // 6.0: Biblioteca es tu anime; lo demás tuyo (canales y videos) tiene su propia pantalla, con un solo botón.
         item(span = { GridItemSpan(maxLineSpan) }) {
-            val context = LocalContext.current
-            GlassCard(Modifier.fillMaxWidth(), radius = 22.dp, onClick = { com.mochi.player.Motor.abrirPortada(context) }) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Reproductor", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
-                        Text("Agregar listas IPTV, videos guardados y lo que falta mudar.", color = Pal.Muted, fontSize = 12.sp)
-                    }
-                    Text("▶", fontSize = 22.sp, color = acento())
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                TarjetaEntrada("📺", EN_VIVO_Y_VIDEOS, "Tus canales, favoritos y listas, y los videos que has visto.", Modifier.recordarFoco("envivo"), onEnVivo)
+                // Provisional: lo del reproductor que todavía no se muda (cartelera y sus ajustes).
+                val context = LocalContext.current
+                TarjetaEntrada("▶", "Reproductor", "Lo que falta mudar: cartelera y ajustes del reproductor.", Modifier) { com.mochi.player.Motor.abrirPortada(context) }
             }
         }
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            val focos = remember { List(3) { androidx.compose.ui.focus.FocusRequester() } }
-            PillRow(modifier = Modifier.volverAlElegido(focos[seccion.coerceIn(0, 2)])) {
-                listOf("🌸 Anime", "📺 Canales", "🎞 Videos").forEachIndexed { i, label ->
-                    Pill(label, seccion == i, onClick = { seccion = i }, alEnfocar = true, modifier = Modifier.focusRequester(focos[i]))
-                }
-            }
-        }
-        if (seccion == 1) {
-            val ls = listas
-            if (ls == null) item(span = { GridItemSpan(maxLineSpan) }) { Text("Leyendo tus listas…", color = Pal.Muted, fontSize = 13.sp) }
-            else if (ls.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                EmptyNote("Todavía no tienes listas de canales 📺", "Agrega una lista IPTV en «Reproductor», aquí arriba, y aparecen tus canales.")
-            } else {
-                item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("Tus listas") }
-                if (favoritos.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                    FilaBiblioteca("★ Favoritos", "${favoritos.size}${if (favoritos.size >= 20) "+" else ""} de todas tus listas") { com.mochi.player.Motor.abrirLista(context, "fav") }
-                }
-                items(ls.size, key = { "l" + ls[it].id }, span = { GridItemSpan(maxLineSpan) }) { i ->
-                    val l = ls[i]
-                    FilaBiblioteca("📡 " + l.nombre, if (l.canales == 0) "sin canales guardados todavía" else "${l.canales} canales") { com.mochi.player.Motor.abrirLista(context, l.id) }
-                }
-                if (favoritos.isNotEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("Tus canales ⭐") }
-                    items(favoritos.size, key = { "f" + favoritos[it].id }, span = { GridItemSpan(maxLineSpan) }) { i ->
-                        CanalFila(favoritos[i]) { com.mochi.player.Motor.abrirCanal(context, favoritos[i].id) }
-                    }
-                }
-            }
-        }
-        if (seccion == 2) {
-            val hs = historial
-            if (hs == null) item(span = { GridItemSpan(maxLineSpan) }) { Text("Leyendo tu historial…", color = Pal.Muted, fontSize = 13.sp) }
-            else if (hs.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                EmptyNote("Todavía no has visto videos 🎞", "Pega un enlace en Explorar o compártelo desde otra app, y aquí queda dónde vas.")
-            } else items(hs.size, key = { "v" + hs[it].id }, span = { GridItemSpan(maxLineSpan) }) { i ->
-                val v = hs[i]
-                val minuto = { ms: Long -> val s = ms / 1000; if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60) }
-                FilaBiblioteca(
-                    v.titulo,
-                    when { v.terminado -> "Visto ✓"; v.posMs > 0 && v.durMs > 0 -> "Vas en ${minuto(v.posMs)} de ${minuto(v.durMs)}"; v.posMs > 0 -> "Vas en ${minuto(v.posMs)}"; else -> "Sin empezar" },
-                ) { com.mochi.player.Motor.abrirReciente(context, v.id) }
-            }
-        }
-        if (seccion == 0) {
         if (tracked.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
             GlassCard(Modifier.fillMaxWidth(), radius = 22.dp, onClick = onRecap) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -236,20 +167,19 @@ fun LibraryScreen(onOpen: (Long) -> Unit, onRecap: () -> Unit = {}) {
         } else {
             items(shown, key = { it.id }) { p -> Box(Modifier.recordarFoco("p${p.id}").appear(shown.indexOf(p))) { LibraryCard(p, onOpen) } }
         }
-        }
     }
 }
 
-/** Biblioteca › Canales y Videos: una fila con nombre y detalle; tocar abre en el reproductor de siempre. */
+/** Entrada a otra pantalla de lo tuyo. */
 @Composable
-private fun FilaBiblioteca(titulo: String, detalle: String, onClick: () -> Unit) {
-    GlassCard(Modifier.fillMaxWidth(), radius = 22.dp, onClick = onClick) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun TarjetaEntrada(icono: String, titulo: String, detalle: String, modifier: Modifier, onClick: () -> Unit) {
+    GlassCard(modifier.fillMaxWidth(), radius = 22.dp, onClick = onClick) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text(icono, fontSize = 24.sp, color = acento())
             Column(Modifier.weight(1f)) {
-                Text(titulo, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                Text(detalle, color = Pal.Muted, fontSize = 12.sp, maxLines = 1)
+                Text(titulo, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                Text(detalle, color = Pal.Muted, fontSize = 12.sp, lineHeight = 17.sp)
             }
-            Text("▶", fontSize = 18.sp, color = acento())
         }
     }
 }

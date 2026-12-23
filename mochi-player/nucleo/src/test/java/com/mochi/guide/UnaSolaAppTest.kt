@@ -29,14 +29,21 @@ class UnaSolaAppTest {
         assertTrue("volvieron pantallas viejas: $vuelven", vuelven.isEmpty())
     }
 
+    /** «En vivo y videos» es de Mochi Play: una lista ya no se abre en el navegador de canales del reproductor. */
+    @Test fun lasListasNoSeAbrenEnElReproductor() {
+        val todo = fuentes("app") + fuentes("motor")
+        val vuelven = todo.filter { (_, s) -> "lista_id" in s || Regex("""\babrirLista\b""").containsMatchIn(s) }.map { it.first }
+        assertTrue("abren una lista en el reproductor: $vuelven", vuelven.isEmpty())
+    }
+
     @Test fun lasPantallasNoAbrenElReproductorDirecto() {
         val fuera = fuentes("app").filter { Regex("""\bPlayerActivity\b""").containsMatchIn(it.second) }.map { it.first }
         assertTrue("abren PlayerActivity sin pasar por Motor: $fuera", fuera.isEmpty())
     }
 
-    /** Saltos a pantallas del reproductor viejo que faltan: cine (etapa 2), listas y portada (3). */
+    /** Saltos a pantallas del reproductor viejo que faltan: cine (etapa 2), y portada (3). */
     @Test fun losSaltosPendientesNoCrecen() {
-        val pendientes = mapOf("abrirPelicula" to 2, "abrirLista" to 2, "abrirPortada" to 1)
+        val pendientes = mapOf("abrirPelicula" to 2, "abrirPortada" to 1)
         val app = fuentes("app")
         val hoy = pendientes.keys.associateWith { m -> app.sumOf { Regex("""Motor\.$m\s*\(""").findAll(it.second).count() } }
         val demas = hoy.filter { (m, n) -> n > pendientes.getValue(m) }

@@ -77,6 +77,8 @@ import com.mochi.guide.ui.RecapScreen
 import com.mochi.guide.ui.SyncProgressDialog
 import com.mochi.guide.ui.Destinos
 import com.mochi.guide.ui.DetailScreen
+import com.mochi.guide.ui.CanalesScreen
+import com.mochi.guide.ui.EnVivoScreen
 import com.mochi.guide.ui.FichaAv1
 import com.mochi.guide.ui.FichaTitulo
 import com.mochi.guide.ui.Focos
@@ -113,6 +115,11 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         // Al salir de la app: copia en Drive en un minuto, por si cambiaste algo (si nada cambió, no escribe).
         com.mochi.guide.data.CopiaNube.pronto(this)
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) com.mochi.player.Canales.dejarDeRevisar()
+        super.onDestroy()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -245,6 +252,12 @@ fun AnimeApp(graph: AppGraph) {
             pending.startsWith(Destinos.AV1) -> pending.takeIf { com.mochi.player.Motor.claveDeSerie(it.removePrefix(Destinos.AV1)) }?.let { abrirDestino(it) }
             // Una película o serie desde la portada anterior del reproductor.
             pending.startsWith(Destinos.TITULO) -> pending.takeIf { com.mochi.player.Titulos.claveValida(it.removePrefix(Destinos.TITULO)) }?.let { abrirDestino(it) }
+            // Una lista de canales (desde el reproductor o recién agregada): Atrás pasa por «En vivo y videos» y Biblioteca.
+            pending.startsWith(Destinos.CANALES) -> pending.takeIf { com.mochi.player.Canales.idValido(it.removePrefix(Destinos.CANALES)) }?.let {
+                if (it !in destinos.pila) { destinos.cerrarTodo(); tab = Tab.LIBRARY; destinos.abrir(Destinos.EN_VIVO) }
+                destinos.abrir(it)
+            }
+            pending == Destinos.EN_VIVO -> { destinos.cerrarTodo(); tab = Tab.LIBRARY; destinos.abrir(Destinos.EN_VIVO) }
             pending == "proximamente" -> { destinos.cerrarTodo(); graph.ui.calendarTab = 2; tab = Tab.CALENDAR }
             // Para las capturas automáticas (y accesos directos): abrir una pestaña, un grupo de Ajustes o el Calendario.
             pending.startsWith("tab:") -> Tab.entries.firstOrNull { it.name == pending.removePrefix("tab:") }?.let {
@@ -355,13 +368,17 @@ fun AnimeApp(graph: AppGraph) {
                         onBuscar = { graph.ui.pendingOpen = "buscar:$it" },
                     )
                     s.startsWith(Destinos.TITULO) -> FichaTitulo(s.removePrefix(Destinos.TITULO), onBack = { if (destinos.cima == s) atras() })
+                    s == Destinos.EN_VIVO -> EnVivoScreen(onBack = { if (destinos.cima == s) atras() }, onPagina = { if (destinos.cima == s) abrirDestino(Destinos.CANALES + it) })
+                    s.startsWith(Destinos.CANALES) -> CanalesScreen(
+                        s.removePrefix(Destinos.CANALES), onBack = { if (destinos.cima == s) atras() }, onOtroId = { if (destinos.cima == s) destinos.reemplazar(Destinos.CANALES + it) },
+                    )
                     s == Tab.HOME.name -> HomeScreen(onOpen = open, onExplore = { tab = Tab.EXPLORE }, onSettings = { abrirDestino(Destinos.AJUSTES) }, onLibrary = { tab = Tab.LIBRARY })
                     s == Tab.EXPLORE.name -> ExploreScreen(
                         // Dos toques casi juntos: el segundo cae mientras se abre la primera ficha y no debe abrir otra encima.
                         onOpen = { if (destinos.cima == null) open(it) }, onTitulo = { if (destinos.cima == null) abrirDestino(Destinos.TITULO + it) },
                     )
                     s == Tab.CALENDAR.name -> CalendarScreen(onOpen = open)
-                    else -> LibraryScreen(onOpen = open, onRecap = { abrirDestino(Destinos.RECAP) })
+                    else -> LibraryScreen(onOpen = open, onRecap = { abrirDestino(Destinos.RECAP) }, onEnVivo = { abrirDestino(Destinos.EN_VIVO) })
                 }
             }
         }

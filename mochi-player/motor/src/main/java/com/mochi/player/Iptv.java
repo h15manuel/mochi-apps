@@ -35,6 +35,9 @@ final class Iptv {
                 && !head.contains("#EXT-X-MEDIA-SEQUENCE");
     }
 
+    /** Con la lista entera ya bajada: ¿son canales y no los trozos de un solo video? */
+    static boolean esListaDeCanales(String text) { return text.contains("#EXTINF") && !text.contains("#EXT-X-TARGETDURATION") && !text.contains("#EXT-X-STREAM-INF"); }
+
     static List<Ch> parse(String text) {
         List<Ch> out = new ArrayList<>();
         Ch cur = null;
@@ -128,8 +131,11 @@ final class Iptv {
         try { return new JSONArray(p.getString("lists", "[]")); } catch (Exception e) { return new JSONArray(); }
     }
 
-    static void save(Context c, SharedPreferences p, String u, String name, String text, int count) throws Exception {
-        try (FileOutputStream o = new FileOutputStream(file(c, u))) { o.write(text.getBytes("UTF-8")); }
+    static synchronized void save(Context c, SharedPreferences p, String u, String name, String text, int count) throws Exception {
+        // 6.0: primero a un archivo aparte: si se corta a medias, la lista de antes sigue entera
+        File f = file(c, u), tmp = new File(f.getPath() + ".tmp");
+        try (FileOutputStream o = new FileOutputStream(tmp)) { o.write(text.getBytes("UTF-8")); }
+        if (!tmp.renameTo(f)) throw new java.io.IOException("No pude guardar la lista");
         JSONArray old = saved(p), neu = new JSONArray();
         String keepName = name;
         for (int i = 0; i < old.length(); i++) if (u.equals(old.getJSONObject(i).optString("u"))) keepName = old.getJSONObject(i).optString("n", name);
@@ -138,7 +144,7 @@ final class Iptv {
         p.edit().putString("lists", neu.toString()).apply();
     }
 
-    static void rename(SharedPreferences p, String u, String name) {
+    static synchronized void rename(SharedPreferences p, String u, String name) {
         try {
             JSONArray a = saved(p);
             for (int i = 0; i < a.length(); i++) if (u.equals(a.getJSONObject(i).optString("u"))) a.getJSONObject(i).put("n", name);
@@ -146,7 +152,7 @@ final class Iptv {
         } catch (Exception ignored) {}
     }
 
-    static void remove(Context c, SharedPreferences p, String u) {
+    static synchronized void remove(Context c, SharedPreferences p, String u) {
         try {
             JSONArray old = saved(p), neu = new JSONArray();
             for (int i = 0; i < old.length(); i++) if (!u.equals(old.getJSONObject(i).optString("u"))) neu.put(old.getJSONObject(i));

@@ -50,7 +50,7 @@ public final class Motor {
                 if (out.size() >= max) break;
                 String u = x.optString("u"), im = x.optString("im");
                 long p = x.optLong("p");
-                out.add(new Reciente(PuenteProvider.id("r", u), tituloDe(u, x.optString("t", "")), im.startsWith("https://") ? im : null,
+                out.add(new Reciente(PuenteProvider.id("r", u), tituloDe(c, u, x.optString("t", "")), im.startsWith("https://") ? im : null,
                         p, x.optLong("d"), p <= 0 && x.optBoolean("sig")));
             }
         } catch (Exception ignored) { }
@@ -58,8 +58,8 @@ public final class Motor {
     }
 
     /** El nombre de la tarjeta: el de la portada si es de un sitio conocido; si no, el guardado o el sitio del enlace. */
-    private static String tituloDe(String u, String t) {
-        String s = FuenteWeb.titulo(u, t);
+    static String tituloDe(Context c, String u, String t) {
+        String s = FuenteWeb.titulo(u, Historial.nombre(PuenteProvider.prefs(c), u, t));
         if (s != null && !s.trim().isEmpty()) return s;
         String h = android.net.Uri.parse(u).getHost();
         return h == null || h.isEmpty() ? "Video" : h.replaceFirst("^www\\.", "");
@@ -427,60 +427,6 @@ public final class Motor {
         return ProveedorIA.permitida(c);
     }
 
-    // ---------------------------------------------------------------- 6.0: Biblioteca › Canales y Videos
-
-    /** Una lista IPTV guardada: id opaco (nunca la dirección, que puede traer usuario y clave), nombre y cuántos canales. */
-    public static final class Lista {
-        public final String id, nombre; public final int canales;
-        Lista(String id, String nombre, int canales) { this.id = id; this.nombre = nombre; this.canales = canales; }
-    }
-
-    /** Tus listas IPTV, en el orden en que las guardaste. Lee las copias en el aparato: fuera del hilo de la pantalla. */
-    public static java.util.List<Lista> listas(Context c) {
-        java.util.List<Lista> out = new java.util.ArrayList<>();
-        for (String u : PuenteProvider.listas(c)) {
-            String n = PuenteProvider.nombreLista(c, u);
-            int k = cuantosCanales(c, u);
-            out.add(new Lista(PuenteProvider.id("l", u), n == null || n.trim().isEmpty() ? "Lista sin nombre" : n, k));
-        }
-        return out;
-    }
-
-    /** Cuántos canales tiene: el número que guardó la lista al bajarse («c»), sin leerla entera (la TCL tiene poca memoria). */
-    private static int cuantosCanales(Context c, String u) {
-        org.json.JSONArray a = Iptv.saved(PuenteProvider.prefs(c));
-        for (int i = 0; i < a.length(); i++) { org.json.JSONObject x = a.optJSONObject(i); if (x != null && u.equals(x.optString("u"))) return x.optInt("c"); }
-        return 0;
-    }
-
-    /** Abre esa lista (o «fav»: tus favoritos de todas) en el navegador de canales de siempre. Atrás vuelve a Mochi Play. */
-    public static void abrirLista(Context c, String id) {
-        if (id == null || !(id.equals("fav") || id.matches("l[0-9a-f]{16}"))) return;
-        c.startActivity(new Intent(c, PlayerActivity.class).putExtra("lista_id", id).putExtra(PlayerActivity.DESDE_INICIO, true));
-    }
-
-    /** Un video del historial: el mismo id que «Seguir viendo»; terminado = lo viste completo. */
-    public static final class Visto {
-        public final String id, titulo, imagen; public final long posMs, durMs; public final boolean terminado;
-        Visto(String id, String titulo, String imagen, long posMs, long durMs, boolean terminado) { this.id = id; this.titulo = titulo; this.imagen = imagen; this.posMs = posMs; this.durMs = durMs; this.terminado = terminado; }
-    }
-
-    /** Tu historial de videos (no canales), lo último primero, sin repetir. Solo lee. Fuera del hilo de la pantalla. */
-    public static java.util.List<Visto> historial(Context c, int max) {
-        java.util.List<Visto> out = new java.util.ArrayList<>();
-        java.util.Set<String> vistos = new java.util.HashSet<>();
-        try {
-            org.json.JSONArray a = new org.json.JSONArray(c.getSharedPreferences("p", 0).getString("recents", "[]"));
-            for (int i = 0; i < a.length() && out.size() < max; i++) {
-                org.json.JSONObject x = a.optJSONObject(i);
-                if (x == null) continue;
-                String u = x.optString("u");
-                if (u.isEmpty() || !vistos.add(u)) continue;
-                String im = x.optString("im");
-                out.add(new Visto(PuenteProvider.id("r", u), tituloDe(u, x.optString("t", "")), im.startsWith("https://") ? im : null,
-                        x.optLong("p"), x.optLong("d"), x.optBoolean("fin")));
-            }
-        } catch (Exception ignored) { }
-        return out;
-    }
+    /** 6.0: la página de una lista (o de tus favoritos) en Mochi Play, desde el reproductor. */
+    static void abrirCanales(Context c, String id) { enMochiPlay(c, "canales:" + id); }
 }
