@@ -2833,7 +2833,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         boolean ok = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER;
         if (panel.getVisibility() == View.VISIBLE) {
             bump();
-            if (k == KeyEvent.KEYCODE_BACK) { if (!down) closePanel(); return true; }
+            if (k == KeyEvent.KEYCODE_BACK) { if (!down) { if (panelDesdeMas) menuMas(); else closePanel(); } return true; }
             return super.dispatchKeyEvent(e);
         }
         if (overlay.getVisibility() != View.VISIBLE) {
@@ -4803,7 +4803,12 @@ public class PlayerActivity extends Activity implements Player.Listener {
         }
     }
 
+    /** 6.0: el panel a la vista se abrió desde «Más»: Atrás vuelve a «Más» y no cierra todo (regla 4: un paso). */
+    private boolean panelDesdeMas;
+
     void showPanel(String t, List<Item> items) {
+        boolean eraMas = panel.getVisibility() == View.VISIBLE && "Más".contentEquals(panelTitle.getText());
+        if ("Más".equals(t)) panelDesdeMas = false; else if (eraMas) panelDesdeMas = true;
         int keep = -1;
         if (panel.getVisibility() == View.VISIBLE && t.contentEquals(panelTitle.getText())) {
             View f = panelList.getFocusedChild();
@@ -4843,6 +4848,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     }
 
     void closePanel() {
+        panelDesdeMas = false;
         panel.setVisibility(View.GONE);
         if (movil) overlay.animate().alpha(1f).setDuration(150).start();
         if (overlay.getVisibility() == View.VISIBLE) (lastBtn != null && lastBtn.getVisibility() == View.VISIBLE ? lastBtn : bFirst).requestFocus();
