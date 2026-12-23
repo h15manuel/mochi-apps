@@ -405,7 +405,7 @@ private fun TvTopBar(current: Tab, solid: Boolean, onSelect: (Tab) -> Unit, onSe
             .padding(start = 40.dp, end = 40.dp, top = 16.dp, bottom = 22.dp),
     ) {
         Text(
-            "Mochi Guide ✦", fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, color = Pal.Text,
+            "Mochi Play ✦", fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, color = Pal.Text,
             modifier = Modifier.align(Alignment.CenterStart),
         )
         // Las pestañas van en una cápsula de vidrio, como la barra de abajo del teléfono.

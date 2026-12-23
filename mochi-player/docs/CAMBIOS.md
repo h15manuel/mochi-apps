@@ -69,3 +69,6 @@ Cada cambio dice qué cambió, por qué le sirve a Nacho y cómo se comprobó. �
 57. **Lo que ves en privado no se marca en tu biblioteca** ni guarda su número de MyAnimeList (hallazgo del representante).
 58. **Una parte sin empezar no inventa capítulos vistos al unir**: parte 1 en el 5 y parte 2 «pendiente» queda en 5, no en 12.
 59. **Después de marcar solo, lo visto del capítulo se reinicia**: al reabrirlo cerca del final, o tras «Deshacer», no se vuelve a marcar solo.
+60. **La app se llama Mochi Play en todas partes**: cabecera, Ajustes, avisos y respaldos. Importar sigue aceptando los respaldos de Mochi Guide. (Visto en la tele.)
+61. **Todos los textos hablan de «tú»**, como Nacho: 79 cambios de «vos» (Buscá → Busca, tenés → tienes, Acá → Aquí…), solo dentro de los textos.
+62. **«1 estrenos» pasa a «Un estreno»**: el aviso de estrenos ya no dice plural con uno.

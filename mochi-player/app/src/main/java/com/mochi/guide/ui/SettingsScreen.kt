@@ -247,7 +247,7 @@ private fun VersionCard(version: String) {
         Column(Modifier.weight(1f)) {
             Text("Versión y acerca de la app", color = Pal.Muted, fontSize = 14.sp)
             Text(version, fontSize = 44.sp, lineHeight = 50.sp, fontWeight = FontWeight.Bold)
-            Text("Mochi Guide ✦ tu guía de anime", color = Pal.Muted, fontSize = 12.sp)
+            Text("Mochi Play ✦ tu anime, tus canales y tus videos", color = Pal.Muted, fontSize = 12.sp)
         }
     }
 }
@@ -368,7 +368,7 @@ private fun ApiCards() {
         SettingBlock {
             ProviderHeader(
                 Providers.TMDB, hasKey, if (!hasKey) "Falta tu clave" else if (sync.tmdbPropia()) "Activa" else "Incluida ✨",
-                nota = if (hasKey && !sync.tmdbPropia()) "Para ver todo en español y saber dónde mirarlo en Chile. Ya viene con la app: no tenés que cargar nada." else Providers.TMDB.note,
+                nota = if (hasKey && !sync.tmdbPropia()) "Para ver todo en español y saber dónde mirarlo en Chile. Ya viene con la app: no tienes que cargar nada." else Providers.TMDB.note,
             )
             if (hasKey) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -399,7 +399,7 @@ private fun ApiCards() {
         SettingBlock {
             ProviderHeader(
                 Providers.MAL, hasMal, if (!hasMal) "Falta tu client ID" else if (sync.malPropio()) "Activa" else "Incluida ✨",
-                nota = if (hasMal && !sync.malPropio()) "Nota, ranking y estudio de cada temporada. Ya viene con la app: no tenés que cargar nada." else Providers.MAL.note,
+                nota = if (hasMal && !sync.malPropio()) "Nota, ranking y estudio de cada temporada. Ya viene con la app: no tienes que cargar nada." else Providers.MAL.note,
             )
             if (hasMal) {
                 if (sync.malPropio()) GhostButton("Borrar client ID", null, onClick = { sync.saveMalClientId(null); hasMal = sync.hasMal() })
@@ -408,7 +408,7 @@ private fun ApiCards() {
                 PrimaryButton("Guardar client ID", null, onClick = {
                     if (malText.length >= 16 && sync.saveMalClientId(malText)) {
                         hasMal = true; malText = ""; toast(context, "Client ID guardado")
-                    } else toast(context, "Revisá el client ID")
+                    } else toast(context, "Revisa el client ID")
                 })
             }
         }
@@ -487,7 +487,7 @@ private fun BackupBlock() {
                 report = com.mochi.guide.data.Importar.mensajeInicio(com.mochi.guide.data.Importar.empezar(context, bytes))
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                report = "No pude leer ese archivo 😵 Tiene que ser un respaldo de Mochi Guide (ZIP o JSON) o una planilla CSV."
+                report = "No pude leer ese archivo 😵 Tiene que ser un respaldo de Mochi Play o Mochi Guide (ZIP o JSON) o una planilla CSV."
             } finally { busy = null }
         }
     }
@@ -503,7 +503,7 @@ private fun BackupBlock() {
         }
         Divider()
         GhostButton("📥 Importar (ZIP, JSON o CSV)", null, onClick = { abrirSelector(context) { importIn.launch(arrayOf("*/*")) } }, modifier = Modifier.fillMaxWidth())
-        Text("Importar combina con lo que ya tenés: agrega lo que falta y, si algo tiene otro progreso acá, te avisa y deja el tuyo.",
+        Text("Importar combina con lo que ya tienes: agrega lo que falta y, si algo tiene otro progreso aquí, te avisa y deja el tuyo.",
             color = Pal.Muted, fontSize = 11.sp, lineHeight = 15.sp)
         busy?.let { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Text(it, fontSize = 12.sp, color = Pal.Muted)

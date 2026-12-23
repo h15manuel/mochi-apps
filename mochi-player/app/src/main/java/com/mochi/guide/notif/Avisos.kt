@@ -116,7 +116,7 @@ object Avisos {
         val n = NotificationCompat.Builder(context, CH_EPISODES)
             .setSmallIcon(R.drawable.ic_aviso)
             .setContentTitle("🎬 ¡Ya salió $title!")
-            .setContentText("$detail se estrenó. ¿La sumás a «Viendo»? 💖")
+            .setContentText("$detail se estrenó. ¿La sumas a «Viendo»? 💖")
             .setContentIntent(openIntent(context, "ficha:$franchiseId:$productionId", productionId.toInt() + 100_000))
             .setAutoCancel(true)
             .build()
@@ -128,11 +128,11 @@ object Avisos {
         if (!canNotify(context) || lines.isEmpty()) return
         val style = NotificationCompat.InboxStyle()
         lines.take(6).forEach { style.addLine(it) }
-        if (lines.size > 6) style.setSummaryText("y ${lines.size - 6} más · tocá para verlos")
+        if (lines.size > 6) style.setSummaryText("y ${lines.size - 6} más · toca para verlos")
         val n = NotificationCompat.Builder(context, CH_PREMIERES)
             .setSmallIcon(R.drawable.ic_aviso)
             .setContentTitle("🌸 Animes nuevos esta semana")
-            .setContentText("${lines.size} estrenos para estos días. ¿Sumás alguno a «Viendo»? 👀")
+            .setContentText((if (lines.size == 1) "Un estreno para estos días" else "${lines.size} estrenos para estos días") + ". ¿Sumas alguno a «Viendo»? 👀")
             .setStyle(style)
             .setContentIntent(openIntent(context, "proximamente", 7))
             .setAutoCancel(true)

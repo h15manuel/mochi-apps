@@ -140,7 +140,7 @@ object AniList {
                 }
                 return json.getJSONObject("data")
             } catch (e: Http.RateLimited) {
-                if (++attempt > 1) throw SourceException("AniList está limitando las consultas; probá en un minuto")
+                if (++attempt > 1) throw SourceException("AniList está limitando las consultas; prueba en un minuto")
                 delay(e.seconds.coerceIn(1, 65) * 1000)
             }
         }

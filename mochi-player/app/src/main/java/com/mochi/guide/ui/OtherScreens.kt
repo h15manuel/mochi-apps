@@ -156,9 +156,9 @@ fun LibraryScreen(onOpen: (Long) -> Unit, onRecap: () -> Unit = {}) {
         if (shown.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 EmptyNote(
-                    if (favOnly) "Todavía no tenés favoritos ⭐" else "Nada en «${status.label}» 🍵",
-                    if (tracked.isEmpty()) "Agregá producciones desde la ficha de cada anime para empezar tu biblioteca."
-                    else "Cuando cambies el estado de una producción a «${status.label}», aparece acá.",
+                    if (favOnly) "Todavía no tienes favoritos ⭐" else "Nada en «${status.label}» 🍵",
+                    if (tracked.isEmpty()) "Agrega producciones desde la ficha de cada anime para empezar tu biblioteca."
+                    else "Cuando cambies el estado de una producción a «${status.label}», aparece aquí.",
                 )
             }
         } else {

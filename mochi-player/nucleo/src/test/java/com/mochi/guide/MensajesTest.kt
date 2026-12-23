@@ -15,7 +15,7 @@ class MensajesTest {
 
     @Test fun casosConocidos() {
         assertEquals("No encontré ese anime 🤔", Mensajes.amable("AniList no encontró esa obra"))
-        assertEquals("Parece que no hay conexión 📡 Probá de nuevo en un ratito.", Mensajes.amable("sin conexión (se reintenta en unos minutos)"))
+        assertEquals("Parece que no hay conexión 📡 Prueba de nuevo en un ratito.", Mensajes.amable("sin conexión (se reintenta en unos minutos)"))
         assertEquals("Mensaje propio", Mensajes.amable("Mensaje propio"))
     }
 }

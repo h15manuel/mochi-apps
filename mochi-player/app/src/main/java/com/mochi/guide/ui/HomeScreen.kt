@@ -172,8 +172,8 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
                     if (store.loaded) {
                         EmptyNote(
                             title = "¿Todavía nada en tu lista? 🥺",
-                            body = if (tele) "Buscá un anime en Explorar y marcá la temporada que estés viendo. Acá vas a tener tus series a un OK de distancia 🌸"
-                            else "Buscá un anime en Explorar y marcá la temporada que estés viendo. Acá vas a tener tus series para seguir con un deslizón.",
+                            body = if (tele) "Busca un anime en Explorar y marca la temporada que estés viendo. Aquí vas a tener tus series a un OK de distancia 🌸"
+                            else "Busca un anime en Explorar y marca la temporada que estés viendo. Aquí vas a tener tus series para seguir con un deslizón.",
                             action = { PrimaryButton("Ir a Explorar", AppIcons.Explore, onExplore) },
                         )
                     }

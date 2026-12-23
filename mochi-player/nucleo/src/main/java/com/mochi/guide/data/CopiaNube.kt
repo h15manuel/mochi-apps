@@ -115,7 +115,7 @@ object CopiaNube {
             g.prefs.cloudDone(hash)
             return true
         } catch (e: SecurityException) {
-            g.prefs.cloudFailed("Perdí el permiso al archivo: elegilo de nuevo")
+            g.prefs.cloudFailed("Perdí el permiso al archivo: elígelo de nuevo")
             throw e
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e

@@ -825,8 +825,8 @@ class Sync(
         val msg = when (e) {
             // Mensajes simples, sin nombres técnicos (los ve Nacho en avisos y ventanas).
             is SourceException -> com.mochi.guide.domain.Mensajes.amable(e.message)
-            is IOException -> "Parece que no hay conexión 📡 Probá de nuevo en un ratito."
-            else -> "Algo salió mal 😵 Probá de nuevo."
+            is IOException -> "Parece que no hay conexión 📡 Prueba de nuevo en un ratito."
+            else -> "Algo salió mal 😵 Prueba de nuevo."
         }
         lastError = msg
         return SourceException(msg)

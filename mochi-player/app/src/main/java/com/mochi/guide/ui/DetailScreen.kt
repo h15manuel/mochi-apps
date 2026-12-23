@@ -307,7 +307,7 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
                             if (tm && g.prefs.showTmPlayer) GhostButton("TMPlayer", AppIcons.Play, onClick = {
                                 copyText(context, f.title)
                                 if (!com.mochi.guide.integration.TmPlayer.openSearch(context)) toast(context, "No pude abrir TMPlayer")
-                                else toast(context, "Copié «${f.title}»: mantené apretado el buscador y tocá Pegar 🔎")
+                                else toast(context, "Copié «${f.title}»: mantén apretado el buscador y toca Pegar 🔎")
                             })
                         } else if (tm && !g.prefs.showTmPlayer) {
                             if (!anchoBotones) Box(Modifier.weight(1f))
@@ -315,7 +315,7 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
                             PrimaryButton("TMPlayer", AppIcons.Play, onClick = {
                                 copyText(context, f.title)
                                 if (com.mochi.guide.integration.TmPlayer.openSearch(context)) {
-                                    toast(context, "Copié «${f.title}»: mantené apretado el buscador y tocá Pegar 🔎")
+                                    toast(context, "Copié «${f.title}»: mantén apretado el buscador y toca Pegar 🔎")
                                 } else toast(context, "No pude abrir TMPlayer")
                             }, modifier = principal)
                         } else {
@@ -681,7 +681,7 @@ private fun Hero(
             if (f.genres.isNotBlank()) {
                 Text(f.genres, style = TextStyle(color = legible.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, shadow = legible.shadow), maxLines = 1)
             }
-            if (f.coverPath == null) Text((if (anchoTele()) "Elegí" else "Tocá") + " el ícono de imagen para ponerle portada o logo", color = Pal.Muted, fontSize = 12.sp)
+            if (f.coverPath == null) Text((if (anchoTele()) "Elige" else "Toca") + " el ícono de imagen para ponerle portada o logo", color = Pal.Muted, fontSize = 12.sp)
             if (extra != null) {
                 // Tele: la cabecera aprovecha la pantalla: sinopsis, lo que estás viendo y los botones, al lado de la portada.
                 if (f.synopsis.isNotBlank()) {
@@ -998,7 +998,7 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
                 error != null -> Text("$error.", color = Color(0xFFFFB4B4), fontSize = 12.sp)
                 list.isNullOrEmpty() -> Text(
                     // Texto simple, sin nombres de fuentes ni claves.
-                    "Todavía no hay episodios publicados de esta temporada 🍵 Apenas salgan, aparecen acá.",
+                    "Todavía no hay episodios publicados de esta temporada 🍵 Apenas salgan, aparecen aquí.",
                     color = Pal.Muted, fontSize = 12.sp, lineHeight = 17.sp,
                 )
                 else -> {
@@ -1135,7 +1135,7 @@ private fun EpisodeRow(e: Episode, watched: Boolean, accent: Color, modifier: Mo
             shape = CircleShape,
             color = if (watched) accent else Color(0x14FFFFFF),
             contentColor = if (watched) Pal.OnAccent else Pal.Muted,
-            modifier = Modifier.size(36.dp).semantics { contentDescription = if (watched) "Visto (tocá para desmarcar)" else "Marcar como visto" },
+            modifier = Modifier.size(36.dp).semantics { contentDescription = if (watched) "Visto (toca para desmarcar)" else "Marcar como visto" },
         ) {
             Box(contentAlignment = Alignment.Center) { Icon(AppIcons.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
         }
@@ -1467,7 +1467,7 @@ private fun PremiereCard(p: Production, accent: Color) {
                 g.prefs.setPremiereWatch(p.id, true)
                 com.mochi.guide.notif.Avisos.schedule(context)
                 p.nextAiringAt?.let { com.mochi.guide.notif.Avisos.scheduleAt(context, it * 1000 + 90_000) }
-                if (!com.mochi.guide.notif.Avisos.canNotify(context)) toast(context, "Activá los avisos de Mochi Guide en Android 🙏")
+                if (!com.mochi.guide.notif.Avisos.canNotify(context)) toast(context, "Activa los avisos de Mochi Play en Android 🙏")
                 else toast(context, "¡Listo! Te aviso cuando salga 🔔")
             })
         }

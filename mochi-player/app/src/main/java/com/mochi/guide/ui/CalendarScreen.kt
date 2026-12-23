@@ -298,12 +298,12 @@ private fun WeekTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia) -
         when {
             state.loading && state.data == null -> item { Loading("Buscando qué sale esta semana… ⏳") }
             state.error != null && state.data == null -> item {
-                EmptyNote("Uy, no pude cargar el calendario 😵", "Puede ser la conexión. Probá de nuevo en un ratito.", action = { PrimaryButton("Reintentar", AppIcons.Refresh, retry) })
+                EmptyNote("Uy, no pude cargar el calendario 😵", "Puede ser la conexión. Prueba de nuevo en un ratito.", action = { PrimaryButton("Reintentar", AppIcons.Refresh, retry) })
             }
             ofDay.isEmpty() -> item {
                 EmptyNote(
                     if (onlyMine) "Hoy no sale nada de tu lista 🍵" else "Día tranquilo… ¿maratón de algo viejo? 🍿",
-                    if (onlyMine) (if (anchoTele()) "Elegí" else "Tocá") + " «Todo el anime» para ver todo lo que se emite este día." else "No hay episodios confirmados para este día.",
+                    if (onlyMine) (if (anchoTele()) "Elige" else "Toca") + " «Todo el anime» para ver todo lo que se emite este día." else "No hay episodios confirmados para este día.",
                 )
             }
             else -> {
@@ -430,9 +430,9 @@ private fun SeasonsTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia
         when {
             state.loading && state.data == null -> item { Loading("Buscando el anime de ${Franchising.seasonLabel(season, year)}… ⏳") }
             state.error != null && state.data == null -> item {
-                EmptyNote("Uy, no pude cargar el calendario 😵", "Puede ser la conexión. Probá de nuevo en un ratito.", action = { PrimaryButton("Reintentar", AppIcons.Refresh, retry) })
+                EmptyNote("Uy, no pude cargar el calendario 😵", "Puede ser la conexión. Prueba de nuevo en un ratito.", action = { PrimaryButton("Reintentar", AppIcons.Refresh, retry) })
             }
-            list.isEmpty() -> item { EmptyNote("No encontré nada acá 🥺", "Probá con otra temporada o sacá el filtro.") }
+            list.isEmpty() -> item { EmptyNote("No encontré nada aquí 🥺", "Prueba con otra temporada o saca el filtro.") }
             else -> {
                 item { Text("${list.size} títulos · de más a menos popular", color = Pal.Muted, fontSize = 12.sp) }
                 items(list.chunked(porFila), key = { row -> row.first().id }) { row ->
@@ -529,7 +529,7 @@ private fun UpcomingTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedi
         when {
             state.loading && state.data == null -> item { Loading("Espiando lo que viene… 👀") }
             state.error != null && state.data == null -> item {
-                EmptyNote("Uy, no pude cargar el calendario 😵", "Puede ser la conexión. Probá de nuevo en un ratito.", action = { PrimaryButton("Reintentar", AppIcons.Refresh, retry) })
+                EmptyNote("Uy, no pude cargar el calendario 😵", "Puede ser la conexión. Prueba de nuevo en un ratito.", action = { PrimaryButton("Reintentar", AppIcons.Refresh, retry) })
             }
             else -> {
                 if (ending.isNotEmpty()) {
@@ -554,7 +554,7 @@ private fun UpcomingTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedi
                         color = Pal.Muted, fontSize = 12.sp,
                     )
                 }
-                if (upcoming.isEmpty()) item { EmptyNote("Todavía no hay anuncios 🍵", "Cuando se confirmen estrenos, aparecen acá.") }
+                if (upcoming.isEmpty()) item { EmptyNote("Todavía no hay anuncios 🍵", "Cuando se confirmen estrenos, aparecen aquí.") }
                 dated.groupBy { Calendario.startDate(it)!! }.toSortedMap().forEach { (date, ms) ->
                     item(key = "d-$date") {
                         val label = if (date == today) "Hoy 🎉" else date.format(DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", ES)).replaceFirstChar { it.uppercase() }

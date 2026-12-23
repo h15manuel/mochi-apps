@@ -32,12 +32,12 @@ object AbrirServicio {
                     val lanzar = context.packageManager.getLaunchIntentForPackage(pkg) ?: error("sin lanzador")
                     (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(titulo, titulo))
                     context.startActivity(lanzar.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    "Copié «$titulo»: buscalo en ${s.nombre} y pegalo 🔎"
+                    "Copié «$titulo»: búscalo en ${s.nombre} y pégalo 🔎"
                 }
             } else {
                 val web = Intent(Intent.ACTION_VIEW, url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 // En la tele muchas veces no hay navegador: mejor decirlo que no hacer nada.
-                if (web.resolveActivity(context.packageManager) == null) return "No tenés ${s.nombre} en este aparato 😿"
+                if (web.resolveActivity(context.packageManager) == null) return "No tienes ${s.nombre} en este aparato 😿"
                 context.startActivity(web); null
             }
         } catch (e: Exception) {

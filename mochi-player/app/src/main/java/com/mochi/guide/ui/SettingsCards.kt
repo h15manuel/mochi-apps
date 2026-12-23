@@ -211,7 +211,7 @@ internal fun PersonalizacionPage() {
                 Text("¿Un capítulo más? ✨", color = Pal.Muted, fontSize = 10.sp)
             }
         }
-        Hint(if (anchoTele()) "Apretá OK para cambiar tu apodo del saludo de Inicio" else "Tocá para cambiar tu apodo del saludo de Inicio")
+        Hint(if (anchoTele()) "Aprieta OK para cambiar tu apodo del saludo de Inicio" else "Toca para cambiar tu apodo del saludo de Inicio")
         Hairline()
 
         // Color del anime
@@ -349,7 +349,7 @@ private fun TonoCard() {
                     )
                 }
             }
-            Hint(TONOS_FIJOS.firstOrNull { it.first == prefs.tonoFijo }?.second?.let { "Tono $it 🎨" } ?: "Elegí un tono 🎨")
+            Hint(TONOS_FIJOS.firstOrNull { it.first == prefs.tonoFijo }?.second?.let { "Tono $it 🎨" } ?: "Elige un tono 🎨")
         }
         else -> Hint("El color de la portada del anime que estás mirando, como siempre")
     }
@@ -410,7 +410,7 @@ internal fun BotonesPage() {
                 Text("▶  TMPlayer", color = if (prefs.showTmPlayer) Pal.Bg else Pal.Muted, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             }
         }
-        Hint(if (anchoTele()) "Copia el título y abre TMPlayer en su buscador para que lo pegues" else "Copia el título y abre TMPlayer en su buscador: mantené apretado y tocá Pegar")
+        Hint(if (anchoTele()) "Copia el título y abre TMPlayer en su buscador para que lo pegues" else "Copia el título y abre TMPlayer en su buscador: mantén apretado y toca Pegar")
         Hairline()
         Text("Servicios", fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.padding(start = 6.dp))
         com.mochi.guide.domain.Servicios.TODOS.chunked(2).forEach { fila ->
@@ -454,7 +454,7 @@ internal fun AvisosPage() {
             "Episodios nuevos", if (prefs.notifyEpisodes) "Activado" else "Apagado",
             checked = prefs.notifyEpisodes, onCheck = prefs::updateNotifyEpisodes, dim = !prefs.notifyEpisodes,
         ) { MiniAviso("🎉 ¡Salió el ep. 10!", "La Boticaria", prefs.notifyEpisodes) }
-        Hint("Cuando sale un capítulo de algo que tenés en «Viendo»")
+        Hint("Cuando sale un capítulo de algo que tienes en «Viendo»")
         PreviewCard(
             "Estrenos de la semana", if (prefs.notifyPremieres) "Activado" else "Apagado",
             checked = prefs.notifyPremieres, onCheck = prefs::updateNotifyPremieres, dim = !prefs.notifyPremieres,
@@ -463,7 +463,7 @@ internal fun AvisosPage() {
         Hairline()
         val canNotify = com.mochi.guide.notif.Avisos.canNotify(context)
         if (!canNotify) Text(
-            "Los avisos están bloqueados para Mochi Guide: activalos en Ajustes de Android → Apps → Mochi Guide → Notificaciones.",
+            "Los avisos están bloqueados para Mochi Play: actívalos en Ajustes de Android → Apps → Mochi Play → Notificaciones.",
             color = Color(0xFFFFB4B4), fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(horizontal = 8.dp),
         )
         Row(
@@ -475,7 +475,7 @@ internal fun AvisosPage() {
                     context, f?.id ?: 0, p?.id ?: 0, f?.title ?: "tu anime", p?.title ?: "Así se ve un aviso",
                     (p?.tracking?.episode ?: 0) + 1,
                 )
-                if (!canNotify) toast(context, "Activá los avisos en Android primero 🙏")
+                if (!canNotify) toast(context, "Activa los avisos en Android primero 🙏")
             }.padding(horizontal = 22.dp, vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -598,7 +598,7 @@ internal fun NubeCard() {
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(if (on) "☁️" else "🌥️", fontSize = 40.sp)
             Text(
-                if (!on) "sin copia" else if (prefs.cloudError != null) "revisá abajo" else "al día ✓",
+                if (!on) "sin copia" else if (prefs.cloudError != null) "revisa abajo" else "al día ✓",
                 color = Pal.Muted, fontSize = 11.sp,
             )
         }
@@ -607,9 +607,9 @@ internal fun NubeCard() {
         Text(it, color = Color(0xFFFFB4B4), fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(horizontal = 8.dp))
     }
     Hint(
-        if (on) "Se actualiza sola una vez al día y un minuto después de que salís de la app (solo si cambió algo). Nunca lleva tus claves."
-        else if (anchoTele()) "Activala y elegí dónde guardarla en Drive. Si este aparato no tiene selector de archivos, activala desde el teléfono 📱. Nunca lleva tus claves."
-        else "Activala y elegí dónde guardarla: en el selector tocá ☰ → Drive y una carpeta. Nunca lleva tus claves.",
+        if (on) "Se actualiza sola una vez al día y un minuto después de que sales de la app (solo si cambió algo). Nunca lleva tus claves."
+        else if (anchoTele()) "Actívala y elige dónde guardarla en Drive. Si este aparato no tiene selector de archivos, actívala desde el teléfono 📱. Nunca lleva tus claves."
+        else "Actívala y elige dónde guardarla: en el selector toca ☰ → Drive y una carpeta. Nunca lleva tus claves.",
     )
     if (on) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

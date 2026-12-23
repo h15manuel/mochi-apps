@@ -184,7 +184,7 @@ fun ExploreScreen(onOpen: (Long) -> Unit) {
         }
         val err = error
         if (err != null) {
-            item { Text("$err. Lo que ya tenés guardado sigue disponible.", color = Color(0xFFFFB4B4), fontSize = 12.sp) }
+            item { Text("$err. Lo que ya tienes guardado sigue disponible.", color = Color(0xFFFFB4B4), fontSize = 12.sp) }
         }
 
         if (local.isNotEmpty()) {
@@ -203,7 +203,7 @@ fun ExploreScreen(onOpen: (Long) -> Unit) {
                 }
             } else if (!loading && err == null && local.isEmpty()) {
                 item {
-                    EmptyNote("Sin resultados", "No encontré «${query.trim()}» en AniList. Probá con el nombre en japonés (romaji) o en inglés.")
+                    EmptyNote("Sin resultados", "No encontré «${query.trim()}» en AniList. Prueba con el nombre en japonés (romaji) o en inglés.")
                 }
             } else if (!loading && err == null && online.isNotEmpty()) {
                 // Hubo resultados, pero ya están todos en tu catálogo: decirlo, en vez de no mostrar nada.
@@ -230,7 +230,7 @@ fun ExploreScreen(onOpen: (Long) -> Unit) {
 
         item {
             BotonTexto(onClick = { adding = query.trim() }) {
-                Text("¿No está en AniList? Agregalo a mano", color = Pal.Muted, fontSize = 13.sp)
+                Text("¿No está en AniList? Agrégalo a mano", color = Pal.Muted, fontSize = 13.sp)
             }
         }
         item { Text("Datos de anime: AniList (anilist.co).", color = Pal.Muted, fontSize = 11.sp) }

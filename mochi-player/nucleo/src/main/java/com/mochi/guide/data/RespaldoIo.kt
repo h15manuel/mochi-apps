@@ -49,7 +49,7 @@ class RespaldoIo(private val g: AppGraph) {
         val keyById = g.store.productions.zip(list).associate { (p, e) -> p.id to e.key }
         val history = g.store.read { it.history() }
         return JSONObject()
-            .put("app", "Mochi Guide").put("formato", 1).put("exportado", System.currentTimeMillis())
+            .put("app", "Mochi Play").put("formato", 1).put("exportado", System.currentTimeMillis())
             .put("apodo", g.prefs.userName)
             .put("entradas", JSONArray(list.map { e ->
                 JSONObject().put("franquicia", e.franchise).put("produccion", e.production).put("tipo", e.kind)
@@ -70,7 +70,7 @@ class RespaldoIo(private val g: AppGraph) {
         val json = toJson()
         ZipOutputStream(out).use { z ->
             fun put(name: String, bytes: ByteArray) { z.putNextEntry(ZipEntry(name)); z.write(bytes); z.closeEntry() }
-            put("manifest.json", JSONObject().put("app", "Mochi Guide").put("formato", 1).put("contenido", JSONArray(listOf("datos.json", "biblioteca.csv") + if (withCovers) listOf("portadas/") else emptyList()))
+            put("manifest.json", JSONObject().put("app", "Mochi Play").put("formato", 1).put("contenido", JSONArray(listOf("datos.json", "biblioteca.csv") + if (withCovers) listOf("portadas/") else emptyList()))
                 .toString(1).toByteArray())
             put("datos.json", json.toByteArray())
             put("biblioteca.csv", ("﻿" + toCsv()).toByteArray())
@@ -122,7 +122,7 @@ class RespaldoIo(private val g: AppGraph) {
             }
             json?.let { return parseJson(it) }
             csv?.let { return Parsed(Respaldo.fromCsv(it), emptyList()) }
-            throw IllegalArgumentException("El ZIP no tiene datos de Mochi Guide")
+            throw IllegalArgumentException("El ZIP no tiene datos de Mochi Play ni de Mochi Guide")
         }
         val text = bytes.toString(Charsets.UTF_8).trimStart('﻿', ' ', '\n', '\r')
         return if (text.startsWith("{")) parseJson(text) else Parsed(Respaldo.fromCsv(text), emptyList())

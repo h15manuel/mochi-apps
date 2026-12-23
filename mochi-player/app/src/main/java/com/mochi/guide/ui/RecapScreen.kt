@@ -371,7 +371,7 @@ private fun IntroPage(name: String, label: String, labels: List<String>, selecte
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Small("¡Hola, $name! 🍡", size = 20)
         Big(if (label == "siempre") "Tu Recap de siempre ✨" else "Tu Recap de $label ✨", 46)
-        Small(if (anchoTele()) "Mirá todo el anime que viste. Apretá → para seguir 👉" else "Mirá todo el anime que viste. Tocá a la derecha para seguir 👉")
+        Small(if (anchoTele()) "Mira todo el anime que viste. Aprieta → para seguir 👉" else "Mira todo el anime que viste. Toca a la derecha para seguir 👉")
         Spacer(Modifier.height(8.dp))
         PeriodChips(labels, selected, onSelect)
     }
@@ -382,7 +382,7 @@ private fun EmptyPage(name: String, label: String, labels: List<String>, selecte
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Big("🥺", 72)
         Big("Todavía no hay mucho para tu Recap${if (label == "siempre") "" else " de $label"}", 34)
-        Small("$name, marcá episodios en tus series y volvé: acá te espero~")
+        Small("$name, marca episodios en tus series y vuelve: aquí te espero~")
         PeriodChips(labels, selected, onSelect)
     }
 }

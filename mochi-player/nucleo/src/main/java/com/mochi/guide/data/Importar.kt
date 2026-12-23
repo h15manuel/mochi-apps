@@ -62,8 +62,8 @@ object Importar {
 
     /** Texto para mostrar al empezar. */
     fun mensajeInicio(ok: Boolean) =
-        if (ok) "Empecé a importar 🌸 Podés seguir usando la app o salir: sigo solita y te aviso cuando termine."
-        else "Ya estoy importando otro respaldo ⏳ Esperá a que termine."
+        if (ok) "Empecé a importar 🌸 Puedes seguir usando la app o salir: sigo solita y te aviso cuando termine."
+        else "Ya estoy importando otro respaldo ⏳ Espera a que termine."
 
     /** Estado de la última importación (para mostrar el avance y el resultado en Respaldo). */
     fun estado(context: Context): Flow<WorkInfo?> =
@@ -143,7 +143,7 @@ class ImportarWorker(context: Context, params: WorkerParameters) : CoroutineWork
         } catch (e: RespaldoIlegible) {
             // El archivo no sirve: se descarta (reintentar daría lo mismo).
             Importar.borrar(ctx)
-            val msg = "No pude leer ese archivo 😵 Tiene que ser un respaldo de Mochi Guide (ZIP o JSON) o una planilla CSV."
+            val msg = "No pude leer ese archivo 😵 Tiene que ser un respaldo de Mochi Play o Mochi Guide (ZIP o JSON) o una planilla CSV."
             Importar.avisoFinal(ctx, "No se pudo importar", msg)
             Result.failure(workDataOf(Importar.ERROR to msg))
         } catch (e: Exception) {
