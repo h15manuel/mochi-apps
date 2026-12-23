@@ -62,7 +62,7 @@ import kotlinx.coroutines.launch
 
 internal val CardShape = Forma.Tarjeta
 private val InnerShape = Forma.Portada
-private val InnerCard = Color(0x22000000)
+private val InnerCard = Pal.CardStrong
 
 /** Vidrio de la app: translúcido sobre el fondo teñido, con borde fino. */
 internal fun Modifier.glass(shape: Shape = CardShape): Modifier = clip(shape).background(Pal.Card)
@@ -175,7 +175,7 @@ private fun InnerToggle(title: String, checked: Boolean, onChange: (Boolean) -> 
 /** Dos o tres opciones en píldora (la elegida en blanco), como «Bajo / Alto» de Mochi Music. */
 @Composable
 internal fun PillChoice(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(CircleShape).background(Color(0x33000000)).padding(4.dp)) {
+    Row(Modifier.fillMaxWidth().clip(CircleShape).background(Pal.CardStrong).padding(4.dp)) {
         options.forEachIndexed { i, o ->
             val on = i == selected
             Box(

@@ -24,6 +24,9 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -111,12 +114,12 @@ fun LibraryScreen(onOpen: (Long) -> Unit, onRecap: () -> Unit = {}, onEnVivo: ()
             val context = LocalContext.current
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Acceso(AppIcons.Tv, EN_VIVO_Y_VIDEOS, Modifier.weight(1f).recordarFoco("envivo"), onEnVivo) { LogosDeCanales() }
-                    if (tracked.isNotEmpty()) Acceso(AppIcons.Historia, "Tu Recap", Modifier.weight(1f), onRecap) {
-                        tracked.sortedByDescending { it.tracking!!.updatedAt }.mapNotNull { it.coverPath ?: store.franchise(it.franchiseId)?.coverPath }.distinct().take(2).forEach { c ->
-                            Cover(c, null, "", Modifier.size(width = 34.dp, height = 46.dp).clip(Forma.Chica))
-                        }
+                    val vivo = rememberVivo()
+                    Acceso(EN_VIVO_Y_VIDEOS, vivo.canales.takeIf { it > 0 }?.toString(), Modifier.weight(1f).recordarFoco("envivo"), onEnVivo) { i, m ->
+                        vivo.logos.getOrNull(i)?.let { b -> androidx.compose.foundation.Image(b, contentDescription = null, modifier = m.background(Pal.Alta).padding(8.dp)) }
                     }
+                    val portadas = remember(tracked) { tracked.sortedByDescending { it.tracking!!.updatedAt }.mapNotNull { it.coverPath ?: store.franchise(it.franchiseId)?.coverPath }.distinct().take(2) }
+                    if (tracked.isNotEmpty()) Acceso("Tu Recap", LocalDate.now().year.toString(), Modifier.weight(1f), onRecap) { i, m -> portadas.getOrNull(i)?.let { Cover(it, null, "", m) } }
                 }
                 // Provisional: lo del reproductor que todavía no se muda (cartelera y sus ajustes).
                 FocoSurface(onClick = { com.mochi.player.Motor.abrirPortada(context) }, shape = Forma.Portada, color = Pal.Card, modifier = Modifier.fillMaxWidth()) {
@@ -174,34 +177,37 @@ fun LibraryScreen(onOpen: (Long) -> Unit, onRecap: () -> Unit = {}, onEnVivo: ()
 
 private val ORDENES = listOf("Recientes" to AppIcons.Reloj, "Mi nota" to AppIcons.Estrella, "A–Z" to AppIcons.Letras, "Progreso" to AppIcons.Avance)
 
-/** Entrada a otra pantalla de lo tuyo, con una muestra de lo que hay adentro. */
+/** Entrada a otra pantalla de lo tuyo: su nombre, un número grande y dos muestras inclinadas que asoman por la esquina. */
 @Composable
-private fun Acceso(icono: androidx.compose.ui.graphics.vector.ImageVector, titulo: String, modifier: Modifier, onClick: () -> Unit, muestra: @Composable () -> Unit) {
+private fun Acceso(titulo: String, numero: String?, modifier: Modifier, onClick: () -> Unit, muestra: @Composable (Int, Modifier) -> Unit) {
     GlassCard(modifier, onClick = onClick) {
-        Column(Modifier.fillMaxWidth().height(124.dp).padding(16.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                Icon(icono, contentDescription = null, modifier = Modifier.size(24.dp))
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)) { muestra() }
+        Box(Modifier.fillMaxWidth().height(96.dp)) {
+            listOf(Triple(1, (-26).dp, -8f), Triple(0, 10.dp, 7f)).forEach { (i, x, giro) ->
+                muestra(i, Modifier.align(Alignment.BottomEnd).offset(x = x, y = 16.dp).size(width = 46.dp, height = 60.dp).graphicsLayer { rotationZ = giro }.clip(Forma.Chica))
             }
-            Box(Modifier.weight(1f))
-            Text(titulo, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.fillMaxHeight().padding(start = 16.dp, top = 14.dp, end = 12.dp, bottom = 10.dp)) {
+                Text(titulo, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Box(Modifier.weight(1f))
+                if (numero != null) Text(numero, style = MaterialTheme.typography.headlineMedium, color = Pal.Muted, maxLines = 1)
+            }
         }
     }
 }
 
-/** Los logos de los últimos canales que viste. */
+private class Vivo(val canales: Int, val logos: List<androidx.compose.ui.graphics.ImageBitmap>)
+
+/** Cuántos canales tienes y los logos de los últimos que viste. Se lee de nuevo al volver a la pantalla. */
 @Composable
-private fun LogosDeCanales() {
+private fun rememberVivo(): Vivo {
     val context = LocalContext.current
-    val logos by androidx.compose.runtime.produceState(emptyList<androidx.compose.ui.graphics.ImageBitmap>()) {
+    val v by androidx.compose.runtime.produceState(Vivo(0, emptyList())) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val r = com.mochi.player.Canales.resumen(context)
-            (r.favoritos + r.recientes).distinctBy { it.clave }.take(4).mapNotNull { k -> (com.mochi.player.Canales.logoListo(k) ?: com.mochi.player.Canales.logo(context, k))?.asImageBitmap() }.take(2)
+            val ks = (r.favoritos + r.recientes).distinctBy { it.clave }.take(4)
+            Vivo(r.listas.sumOf { it.canales }, ks.mapNotNull { k -> (com.mochi.player.Canales.logoListo(k) ?: com.mochi.player.Canales.logo(context, k))?.asImageBitmap() }.take(2))
         }
     }
-    logos.forEach { b ->
-        androidx.compose.foundation.Image(b, contentDescription = null, modifier = Modifier.size(46.dp).clip(Forma.Chica).background(Pal.Alta).padding(5.dp))
-    }
+    return v
 }
 
 @Composable

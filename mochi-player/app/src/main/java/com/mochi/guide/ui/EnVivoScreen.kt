@@ -141,7 +141,7 @@ fun EnVivoScreen(onBack: () -> Unit, onPagina: (String) -> Unit) {
         when {
             pestana == 0 && r != null -> Lista(posiciones[0]) { canales(r, revision, context, onPagina, onMenu = { menu = it }, cerrar = { menu = null }, alCambiar = { cambio++ }) }
             pestana == 1 && v != null -> Lista(posiciones[1]) { videos(v.first, v.second, context, onMenu = { menu = it }, cerrar = { menu = null }, alCambiar = { cambio++ }) }
-            else -> Cargando(if (pestana == 0) "Leyendo tus canales…" else "Leyendo tu historial…")
+            else -> Siluetas(if (pestana == 0) "Leyendo tus canales" else "Leyendo tu historial", Modifier.padding(horizontal = margenFicha(), vertical = 8.dp))
         }
     }
     menu?.invoke()
@@ -289,7 +289,7 @@ fun CanalesScreen(id: String, onBack: () -> Unit, onOtroId: (String) -> Unit) {
         val v = aLaVista
         when {
             noEsta -> EmptyNote("Ya no está", "Esa lista o ese grupo se borró.", margen.padding(top = 16.dp))
-            p == null || v == null -> Cargando("Leyendo los canales…")
+            p == null || v == null -> Siluetas("Leyendo los canales", margen.padding(top = 20.dp))
             p.canales.isEmpty() -> EmptyNote(
                 "Todavía no hay canales aquí",
                 if (p.lista != null) "Esta lista no trae canales." else "Mantén ${if (tele) "OK sobre" else "apretado"} un canal de cualquiera de tus listas para agregarlo.", margen.padding(top = 16.dp),

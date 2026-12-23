@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -174,13 +175,7 @@ private fun Chip(text: String, on: Boolean, alEnfocar: Boolean = false, icono: a
     Pill(text, on, onClick, icono = icono, alEnfocar = alEnfocar)
 
 @Composable
-private fun Loading(text: String) {
-    Row(Modifier.fillMaxWidth().padding(24.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-        Spacer(Modifier.width(12.dp))
-        Text(text, color = Pal.Muted, fontSize = Letra.Detalle)
-    }
-}
+private fun Loading(text: String) = Siluetas(text, Modifier.padding(vertical = 8.dp), ancho = 62.dp, alto = 84.dp)
 
 /** Carga con estado: lista, cargando y error, que se rehace al cambiar [key]. */
 private class Loaded<T>(val data: T?, val loading: Boolean, val error: String?)

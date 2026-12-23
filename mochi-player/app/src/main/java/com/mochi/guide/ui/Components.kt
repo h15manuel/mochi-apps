@@ -328,6 +328,28 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, action: String? = 
     }
 }
 
+/** Mientras carga: siluetas con la forma de lo que viene, latiendo suave. [texto] lo dice el lector de pantalla. */
+@Composable
+fun Siluetas(texto: String, modifier: Modifier = Modifier, filas: Int = 5, ancho: Dp = 128.dp, alto: Dp = 72.dp) {
+    val quieto = LocalMotion.current.reduce
+    val late = androidx.compose.animation.core.rememberInfiniteTransition(label = "siluetas")
+    val a by late.animateFloat(
+        0.5f, if (quieto) 0.5f else 1f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(900), androidx.compose.animation.core.RepeatMode.Reverse), label = "late",
+    )
+    Column(modifier.fillMaxWidth().semantics { contentDescription = texto }.graphicsLayer { alpha = a }, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        repeat(filas) { i ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Box(Modifier.size(width = ancho, height = alto).clip(Forma.Chica).background(Pal.CardStrong))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Box(Modifier.fillMaxWidth(if (i % 2 == 0) 0.85f else 0.65f).height(13.dp).clip(Forma.Completa).background(Pal.CardStrong))
+                    Box(Modifier.fillMaxWidth(0.4f).height(11.dp).clip(Forma.Completa).background(Pal.Card))
+                }
+            }
+        }
+    }
+}
+
 /** Mensaje para cuando no hay nada que mostrar. */
 @Composable
 fun EmptyNote(title: String, body: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
