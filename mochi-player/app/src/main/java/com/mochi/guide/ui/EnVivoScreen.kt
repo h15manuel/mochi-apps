@@ -379,7 +379,7 @@ internal fun detalleDe(posMs: Long, durMs: Long, terminado: Boolean, siguiente: 
     posMs > 0 && durMs > 0 -> "Vas en ${minutos(posMs)} de ${minutos(durMs)}"
     posMs > 0 -> "Vas en ${minutos(posMs)}"
     siguiente -> "Siguiente capítulo"
-    durMs > 0 -> "Desde el comienzo · dura ${minutos(durMs)}"
+    durMs > 0 -> "Dura ${minutos(durMs)}"
     else -> "Ver otra vez"
 }
 

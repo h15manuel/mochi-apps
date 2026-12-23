@@ -25,7 +25,7 @@ comprobar en un aparato), **a medias**, **falta**.
 | Pedido | Estado |
 |---|---|
 | Cartelera y películas de cine sin saltar a la app vieja | falta (etapa 2) |
-| IPTV y Videos en una sola sección, con un solo botón | escrito: «En vivo y videos», en Biblioteca |
+| IPTV y Videos en una sola sección, con un solo botón | visto en el celular (b135): «En vivo y videos», en Biblioteca; falta la tele y tu visto bueno para borrar lo viejo |
 | Borrar el navegador de canales y las pestañas IPTV y Videos viejas | falta: espera el visto bueno de Nacho |
 | Películas y series dentro de Explorar, con su ficha y sus temporadas | visto en el celular (b131); falta la tele |
 | La fuente (servidor y subtítulos) dentro de la ficha, solo en películas y series | visto en el celular (b131); falta la tele |
