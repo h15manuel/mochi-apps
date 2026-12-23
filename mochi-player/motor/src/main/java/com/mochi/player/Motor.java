@@ -187,14 +187,17 @@ public final class Motor {
         c.startActivity(new Intent(c, PlayerActivity.class).putExtra("puente_id", id).putExtra(PlayerActivity.DESDE_INICIO, true));
     }
 
-    /** 6.0: el enlace http(s) que hay en lo escrito o pegado en Explorar; null si no hay. Lo mismo que hace compartir. */
+    /**
+     * 6.0: el enlace que hay en lo escrito o pegado en Explorar; null si no hay. Los mismos esquemas que «Abrir enlace»
+     * aceptaba y que el reproductor deja abrir a cualquiera (http, https, rtsp, ftp: cámaras y servidores de la casa).
+     */
     public static String enlaceEn(String texto) {
         String u = Enlace.primero(texto);
         if (u == null) return null;
         int bar = u.indexOf('|');   // lo pegado nunca trae cabeceras ocultas, aunque la app sea de confianza
         if (bar >= 0) u = u.substring(0, bar);
         String l = u.toLowerCase(java.util.Locale.ROOT);
-        return l.startsWith("http://") || l.startsWith("https://") ? u : null;
+        return l.startsWith("http://") || l.startsWith("https://") || l.startsWith("rtsp://") || l.startsWith("ftp://") ? u : null;
     }
 
     /** Abre un enlace en el reproductor por el mismo camino que «compartir» (VIEW); Atrás vuelve a Explorar. */

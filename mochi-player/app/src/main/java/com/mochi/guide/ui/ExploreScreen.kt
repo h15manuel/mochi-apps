@@ -79,7 +79,8 @@ fun ExploreScreen(onOpen: (Long) -> Unit) {
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    // 6.0: pegar un enlace aquí ofrece abrirlo (reemplaza «Abrir enlace» y «Pegar y ver»). Mismo camino que compartir.
+    // 6.0: pegar un enlace aquí ofrece abrirlo (reemplaza «Abrir enlace» y «Pegar y ver»): video, lista IPTV (.m3u),
+    // rtsp o ftp. Mismo camino que compartir.
     val enlace = remember(query) { com.mochi.player.Motor.enlaceEn(query) }
     val q = if (enlace != null) "" else normalize(query.trim())
     // Orden: primero lo que estás viendo, después lo que tocaste hace menos (con cientos de series, lo que buscás queda

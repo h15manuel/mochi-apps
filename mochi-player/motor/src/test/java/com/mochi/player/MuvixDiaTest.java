@@ -23,7 +23,8 @@ public class MuvixDiaTest {
     @Test public void enlacePegado() {
         assertEquals("https://animeav1.com/media/frieren", Motor.enlaceEn("mira esto https://animeav1.com/media/frieren"));
         assertNull(Motor.enlaceEn("frieren"));
-        assertNull(Motor.enlaceEn("rtsp://camara/1"));          // solo http(s) desde el buscador
+        assertEquals("rtsp://camara.local/1", Motor.enlaceEn("rtsp://camara.local/1"));   // como «Abrir enlace»
+        assertNull(Motor.enlaceEn("file:///sdcard/x.mp4"));      // nunca archivos del equipo
         assertNull(Motor.enlaceEn(null));
     }
 
