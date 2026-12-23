@@ -66,3 +66,6 @@ Cada cambio dice qué cambió, por qué le sirve a Nacho y cómo se comprobó. �
 54. **TMPlayer queda al lado de Reproducir**, como un servicio más, sin dos botones principales.
 55. **De tu biblioteca a AnimeAV1 sin adivinar:** el episodio 15 de una temporada partida se busca como el 3 de la parte 2, por su número de MyAnimeList. Hay una prueba que comprueba que ida y vuelta dan lo mismo en los 25 capítulos.
 56. **`AnimeAv1.enlacePorMal`** reutiliza la búsqueda y la comprobación que ya existían: AnimeAV1 tiene que publicar el mismo número de MAL, y si todavía no tiene el capítulo, lo dice.
+57. **Lo que ves en privado no se marca en tu biblioteca** ni guarda su número de MyAnimeList (hallazgo del representante).
+58. **Una parte sin empezar no inventa capítulos vistos al unir**: parte 1 en el 5 y parte 2 «pendiente» queda en 5, no en 12.
+59. **Después de marcar solo, lo visto del capítulo se reinicia**: al reabrirlo cerca del final, o tras «Deshacer», no se vuelve a marcar solo.

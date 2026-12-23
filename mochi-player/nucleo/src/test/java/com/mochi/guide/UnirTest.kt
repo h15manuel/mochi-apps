@@ -53,6 +53,16 @@ class UnirTest {
         assertEquals(5, r.episode); assertEquals(Status.PAUSED, r.status)
     }
 
+    @Test fun parteSiguienteSinEmpezarNoInventaVistos() {
+        val r = Unir.progreso(listOf(12, 13), listOf(Unir.Fila(0, t(Status.WATCHING, 5), false), Unir.Fila(1, t(Status.PENDING, 0), false)))!!
+        assertEquals(5, r.episode); assertEquals(Status.WATCHING, r.status)
+    }
+
+    @Test fun soloLaSegundaPendiente() {
+        val r = Unir.progreso(listOf(12, 13), listOf(Unir.Fila(1, t(Status.PENDING, 0), false)))!!
+        assertEquals(0, r.episode); assertEquals(Status.PENDING, r.status)
+    }
+
     @Test fun ganaLoMasAvanzado() {
         val r = Unir.progreso(listOf(12, 13), listOf(Unir.Fila(0, t(Status.WATCHING, 7), false), Unir.Fila(1, t(Status.WATCHING, 2), false)))!!
         assertEquals(14, r.episode)

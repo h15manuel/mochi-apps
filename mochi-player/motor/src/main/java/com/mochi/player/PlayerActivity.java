@@ -582,7 +582,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                     return;
                 }
                 webVideo = fv;
-                if (fv.id != null && fv.mal > 0) biblioteca().recordarMal(fv.id, fv.mal);   // para unir con tu biblioteca por MyAnimeList
+                if (!privateNow && fv.id != null && fv.mal > 0) biblioteca().recordarMal(fv.id, fv.mal);   // para unir con tu biblioteca por MyAnimeList
                 if (arte == null && fv.imagen != null) { arte = fv.imagen; if (tactil != null) tactil.imagenCarga(arte); }
                 headers.putAll(fv.headers);
                 if (sinTitulo && fv.titulo != null) { title = fv.titulo; titleView.setText(title); ponerTituloEnLista(title); if (tactil != null) tactil.tituloCarga(title); }
@@ -745,7 +745,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     // ---- Mochi Play, etapa 3: marcar solo en tu biblioteca al terminar un capítulo (por MyAnimeList, nunca por nombre)
     void seguirVisto() {
         FuenteWeb.Video v = webVideo;
-        if (v == null || v.mal <= 0 || v.numero < 1 || vistoListo || visto == null) return;
+        if (privateNow || v == null || v.mal <= 0 || v.numero < 1 || vistoListo || visto == null) return;   // en privado no queda rastro
         long dur = player.getDuration();
         if (dur == C.TIME_UNSET || dur <= 0) return;
         long pos = player.getCurrentPosition();
@@ -754,6 +754,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         for (Saltos.Tramo t : saltos.tramos) if (t.ed()) { ending = t.ini; break; }
         if (!com.mochi.guide.domain.Visto.INSTANCE.terminado(pos, dur, ending, visto.getVistoMs())) return;
         vistoListo = true;
+        visto = new com.mochi.guide.domain.Reproducido(null);   // así al reabrirlo (o tras «Deshacer») no se vuelve a marcar solo
         final String u = url;
         biblioteca().alTerminarLuego((int) v.mal, v.numero, r -> h.post(() -> { if (!isDestroyed()) alTerminar(r, u); }));
     }

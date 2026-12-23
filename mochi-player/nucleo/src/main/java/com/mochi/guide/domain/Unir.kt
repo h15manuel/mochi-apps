@@ -24,6 +24,8 @@ object Unir {
         val total = antes(episodios.size)
         // Episodio contado desde el inicio de la temporada; null si falta el total de una parte anterior.
         val desdeInicio = filas.map { f ->
+            // Una parte sin empezar no dice que viste las anteriores: no suma (si no, «pendiente» daría 12 vistos).
+            if (!f.yaUnida && f.indice > 0 && f.t.episode == 0 && f.t.status != Status.COMPLETED) return@map f to null
             val base = if (f.yaUnida) 0 else antes(f.indice)
             val propio = if (!f.yaUnida && f.t.status == Status.COMPLETED) episodios.getOrNull(f.indice) ?: f.t.episode else f.t.episode
             f to base?.let { it + propio }
