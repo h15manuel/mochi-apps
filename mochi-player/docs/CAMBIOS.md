@@ -79,3 +79,4 @@ Cada cambio dice qué cambió, por qué le sirve a Nacho y cómo se comprobó. �
 67. **Estas tres solo van en el celular.** La tele no cambia: Mochi Hija y Mochi TV no se tocan.
 68. **«Seguir viendo ▶» en Inicio**, con el diseño de Guide: lo que dejaste a medias en el reproductor (anime, series, videos), uno por serie, con su imagen y cuánto falta. Tocar sigue donde quedaste, por el mismo camino que ya usaba la IA.
 69. **Se pone al día solo** al volver a la app, por ejemplo al salir de un video. Solo lee el historial: no lo cambia.
+70. **LEEME al día con la 6.0** y sus tres herramientas nuevas de IA (`player_viendo`, `player_proximos`, `player_marcar`), como pide la regla MCP: qué hace cada una y qué no puede hacer.

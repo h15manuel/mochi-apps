@@ -1,5 +1,23 @@
-# Mochi Player — reproductor de streams para la tele y el celular (com.mochi.player)
+# Mochi Play (antes Mochi Player) — anime, canales y videos de streams para la tele y el celular (com.mochi.player)
 
+> **6.0 (en preparación, rama `claude/mochi-play`) — Mochi Player y Mochi Guide en una sola app:**
+> - Se instala encima de la 5.7 (mismo paquete `com.mochi.player` y misma llave). El ícono abre la app con el diseño de Guide:
+>   Inicio, Explorar, Calendario y Biblioteca. El reproductor es el mismo de la 5.7.
+> - Los capítulos vistos en cada sitio pasan a la Biblioteca (un solo lugar). Al terminar un capítulo se marca solo, por número
+>   de MyAnimeList; en privado no se marca. Avisa con «Deshacer».
+> - Inicio muestra «Seguir viendo ▶» con lo que dejaste a medias en el reproductor. La ficha tiene «Reproducir ep. N».
+> - Detalle de los cambios: `docs/CAMBIOS.md`. Cómo está ordenado: `docs/ARQUITECTURA.md`.
+>
+> **IA nueva en la 6.0 (solo celular; necesita la 6.0 en `main` y una versión nueva de Mochi Puente):**
+>
+> | Herramienta | Qué hace |
+> |---|---|
+> | `player_viendo` | las series que estás viendo y en qué capítulo vas |
+> | `player_proximos` | qué capítulos salen en los próximos días (1 a 14) |
+> | `player_marcar` | marca hasta el capítulo N de una serie; solo sube, nunca baja. Si el nombre es dudoso, no marca y pregunta |
+>
+> Se apagan con el mismo interruptor de siempre. No borran, no importan, no sincronizan, no cambian ajustes ni ven claves.
+>
 > **5.7 (22/12/2026) — la IA también maneja Mochi Player en la tele:**
 > - Por Mochi Hija 3.12 (`PuenteProvider`, permiso DUMP): anime, qué se ve y controles, igual que en el celular. Se apaga sacando
 >   Mochi Player de «Apps que Claude puede abrir» en Mochi TV. Herramientas: `player_ver_anime_tele`, `player_control_tele`,
