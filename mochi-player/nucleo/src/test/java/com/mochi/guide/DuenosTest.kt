@@ -52,9 +52,11 @@ class DuenosTest {
     /** Escrituras de preferencias por archivo, contadas el 23/12. Bajan a medida que cada dueño las absorbe. */
     private val congeladas = mapOf(
         "Store.kt" to 26, "Net.kt" to 2, "MainActivity.kt" to 3,
-        "PlayerActivity.java" to 17, "CatalogScreen.java" to 7, "AiriGuia.java" to 4, "Iptv.java" to 3,
+        "PlayerActivity.java" to 16, "CatalogScreen.java" to 7, "AiriGuia.java" to 4, "Iptv.java" to 3,
         "Avisos.java" to 2, "ClaveVieja.java" to 1, "AnimeScreen.java" to 1, "EmbedActivity.java" to 1,
         "Preferencias.java" to 2,
+        // 6.0: el permiso de la IA lo escribe solo su dueño (antes lo escribía PlayerActivity, que baja a 16)
+        "ProveedorIA.java" to 1,
     )
 
     /** Audio preferido y monitor: los cambian dos procesos, así que solo los escribe Preferencias (por su puerta interna). */

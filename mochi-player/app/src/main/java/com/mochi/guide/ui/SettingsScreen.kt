@@ -60,6 +60,7 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.SmartDisplay
+import androidx.compose.material.icons.rounded.SmartToy
 import com.mochi.guide.net.ProviderInfo
 import com.mochi.guide.net.Providers
 import kotlinx.coroutines.CancellationException

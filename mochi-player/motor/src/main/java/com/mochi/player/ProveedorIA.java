@@ -39,6 +39,9 @@ public class ProveedorIA extends ContentProvider {
     static JSONObject preparado(String id) { synchronized (PREPARADO) { return PREPARADO.get(id); } }
     static boolean permitida(Context c) { return PuenteProvider.prefs(c).getBoolean(IA, false); }
 
+    /** 6.0: el permiso lo escribe solo su dueño (este proveedor); Ajustes › IA llega aquí por Motor.ponerIa. */
+    static boolean poner(Context c, boolean si) { return PuenteProvider.prefs(c).edit().putBoolean(IA, si).commit(); }
+
     @Override public boolean onCreate() { return true; }
 
     @Override public Bundle call(String metodo, String arg, Bundle extras) {

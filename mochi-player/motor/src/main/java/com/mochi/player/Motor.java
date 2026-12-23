@@ -216,7 +216,7 @@ public final class Motor {
 
     /** Cambia el permiso y devuelve lo que quedó guardado de verdad (el interruptor muestra eso, no lo que se pidió). */
     public static boolean ponerIa(Context c, boolean si) {
-        PuenteProvider.prefs(c).edit().putBoolean(ProveedorIA.IA, si).commit();
+        ProveedorIA.poner(c, si);
         return ProveedorIA.permitida(c);
     }
 }
