@@ -189,9 +189,71 @@ public final class Motor {
     /** Abre la ficha de una serie de AnimeAV1 en Mochi Play: la de tu catálogo si está, o la simple. */
     static void abrirSerie(Context c, String clave) {
         if (!FuenteWeb.claveValida(clave)) return;
-        c.startActivity(new Intent().setClassName(c, "com.mochi.guide.MainActivity").putExtra(com.mochi.guide.data.ImportarKt.EXTRA_ABRIR, "av1:" + clave)
+        enMochiPlay(c, "av1:" + clave);
+    }
+
+    /** Abre en Mochi Play la ficha de una película o serie de la portada anterior. */
+    static void abrirTitulo(Context c, Catalog.Title t) {
+        String clave = Titulos.recordar(t);
+        if (clave != null) enMochiPlay(c, "titulo:" + clave);
+    }
+
+    /** «Buscar»: el único buscador es Explorar. */
+    static void abrirExplorar(Context c) { enMochiPlay(c, "tab:EXPLORE"); }
+
+    private static void enMochiPlay(Context c, String que) {
+        c.startActivity(new Intent().setClassName(c, "com.mochi.guide.MainActivity").putExtra(com.mochi.guide.data.ImportarKt.EXTRA_ABRIR, que)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
     }
+
+    // ───────────── ¿funcionan de verdad las fuentes para ver? (Ajustes › Fuentes) ─────────────
+
+    /**
+     * AnimeAV1: lee la portada, abre un capítulo recién publicado y revisa que traiga video, con el mismo lector que usa el
+     * reproductor. null = funciona; si no, el motivo corto. Usa la red.
+     */
+    public static String probarAnimeAv1() {
+        FuenteWeb f = FuenteWeb.TODAS[0];
+        java.util.List<FuenteWeb.Serie> l;
+        try { l = f.recientes(); } catch (java.io.IOException e) { return "No responde"; }
+        if (l.isEmpty()) return "Cambió su página";
+        String motivo = null;
+        for (int i = 0; i < l.size() && i < 3; i++) {   // el más nuevo puede no tener el video subido todavía
+            try { if (!f.leer(f.pagina(l.get(i).id, l.get(i).numero)).audios.isEmpty()) return null; }
+            catch (FuenteWeb.SinVideo e) { motivo = "Sin video"; }
+            catch (java.io.IOException e) { if (motivo == null) motivo = "No responde"; }
+        }
+        return motivo == null ? "Sin video" : motivo;
+    }
+
+    /** BingeAPI: pide la página de una película conocida. null = responde; no asegura que tenga cada título. Usa la red. */
+    public static String probarBinge() {
+        java.net.HttpURLConnection c = null;
+        try {
+            c = (java.net.HttpURLConnection) new java.net.URL(BingeApi.BASE + "movie/24428").openConnection();
+            c.setConnectTimeout(8000); c.setReadTimeout(10000);
+            int n = c.getResponseCode();
+            return n == 200 ? null : "Error " + n;
+        } catch (java.io.IOException e) { return "No responde"; }
+        finally { if (c != null) c.disconnect(); }
+    }
+
+    /** Muvix (cartelera de Talca): que su sitio responda. null = responde. Usa la red. */
+    public static String probarMuvix() {
+        java.net.HttpURLConnection c = null;
+        try {
+            c = (java.net.HttpURLConnection) new java.net.URL("https://muvix.cl/").openConnection();
+            c.setConnectTimeout(8000); c.setReadTimeout(10000);
+            int n = c.getResponseCode();
+            return n < 400 ? null : "Error " + n;
+        } catch (java.io.IOException e) { return "No responde"; }
+        finally { if (c != null) c.disconnect(); }
+    }
+
+    /** Videos de páginas web en el reproductor: «auto» (según la red), «si» o «no». */
+    public static String videosDePaginas(Context c) { return Preferencias.paginas(c); }
+    /** Lo cambia y devuelve lo que quedó guardado. */
+    public static String ponerVideosDePaginas(Context c, String v) { Preferencias.ponerPaginas(c, v); return Preferencias.paginas(c); }
 
     /** ¿Es la clave de una serie que sabemos leer? Lo que llega en un pedido de abrir se revisa antes de usarlo. */
     public static boolean claveDeSerie(String clave) { return FuenteWeb.claveValida(clave); }

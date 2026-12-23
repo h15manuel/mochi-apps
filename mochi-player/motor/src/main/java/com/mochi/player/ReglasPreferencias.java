@@ -10,6 +10,8 @@ final class ReglasPreferencias {
     /** Solo claves de audio conocidas: «av1_audio» o «audio_<sitio>». */
     static boolean prefValida(String pref) { return pref != null && pref.matches("av1_audio|audio_[a-z0-9_]{1,24}"); }
 
+    static boolean paginasValida(String v) { return "auto".equals(v) || "si".equals(v) || "no".equals(v); }
+
     static boolean audioValido(String v) { return SUB.equals(v) || DUB.equals(v); }
 
     /**

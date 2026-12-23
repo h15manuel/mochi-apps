@@ -27,13 +27,6 @@ public class ReproducirTest {
         assertArrayEquals(new int[] { 1, 2 }, Reproducir.ultimoEn(Reproducir.conUltimo("no es json", "1", 1, 2), "1"));
     }
 
-    @Test public void soloElAnimeVaPorAnimeAv1() {
-        assertTrue(Reproducir.porAnimeAv1(true, Reproducir.AUTO));
-        assertFalse(Reproducir.porAnimeAv1(true, Reproducir.BINGE));
-        assertFalse(Reproducir.porAnimeAv1(false, Reproducir.AUTO));
-        assertFalse(Reproducir.porAnimeAv1(false, AnimeAv1.SRC));   // una película no está ahí aunque quede elegida de antes
-    }
-
     @Test public void queEsAnime() throws Exception {
         assertTrue(Catalog.Tmdb.esAnime(new JSONObject("{\"original_language\":\"ja\",\"genre_ids\":[10759,16]}")));
         assertTrue(Catalog.Tmdb.esAnime(new JSONObject("{\"original_language\":\"ja\",\"genres\":[{\"id\":16,\"name\":\"Animación\"}]}")));

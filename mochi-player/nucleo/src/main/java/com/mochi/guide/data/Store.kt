@@ -85,6 +85,11 @@ class Prefs(context: Context) {
 
     var tintEnabled by mutableStateOf(sp.getBoolean("tint", true))
         private set
+    /** Explorar: 1 = lista, 2 o 3 = cuadrícula de esas columnas (en la tele caben más). */
+    var explorarVista by mutableStateOf(sp.getInt("explorar_vista", 3).coerceIn(1, 3))
+        private set
+    fun updateExplorarVista(v: Int) { explorarVista = v.coerceIn(1, 3); sp.edit().putInt("explorar_vista", explorarVista).apply() }
+
     /** Tono del fondo: 0 = el del anime (como siempre), 1 = dinámico (pasa por los colores de tus portadas), 2 = fijo. */
     var tonoModo by mutableStateOf(sp.getInt("tono_modo", 0))
         private set

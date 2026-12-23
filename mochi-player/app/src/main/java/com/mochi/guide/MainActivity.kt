@@ -243,6 +243,8 @@ fun AnimeApp(graph: AppGraph) {
             }
             // Una serie de AnimeAV1 (desde el reproductor): su ficha de siempre, o la simple si no está en tu catálogo.
             pending.startsWith(Destinos.AV1) -> pending.takeIf { com.mochi.player.Motor.claveDeSerie(it.removePrefix(Destinos.AV1)) }?.let { abrirDestino(it) }
+            // Una película o serie desde la portada anterior del reproductor.
+            pending.startsWith(Destinos.TITULO) -> pending.takeIf { com.mochi.player.Titulos.claveValida(it.removePrefix(Destinos.TITULO)) }?.let { abrirDestino(it) }
             pending == "proximamente" -> { destinos.cerrarTodo(); graph.ui.calendarTab = 2; tab = Tab.CALENDAR }
             // Para las capturas automáticas (y accesos directos): abrir una pestaña, un grupo de Ajustes o el Calendario.
             pending.startsWith("tab:") -> Tab.entries.firstOrNull { it.name == pending.removePrefix("tab:") }?.let {

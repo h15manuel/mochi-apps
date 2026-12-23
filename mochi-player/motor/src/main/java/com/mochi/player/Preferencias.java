@@ -38,6 +38,18 @@ public final class Preferencias extends ContentProvider {
         return pedir(c, AUDIO_PONER, pref, x) != null;
     }
 
+    /**
+     * Videos de páginas web en el reproductor de Mochi Play: «auto» (sí, salvo con datos medidos), «si» o «no» (se ven en
+     * el navegador de Mochi). Se elige en Ajustes › Fuentes; solo se lee y se escribe en el proceso principal.
+     */
+    static String paginas(Context c) {
+        String v = c.getSharedPreferences("p", 0).getString("extraer", "auto");
+        return ReglasPreferencias.paginasValida(v) ? v : "auto";
+    }
+    static void ponerPaginas(Context c, String v) {
+        if (ReglasPreferencias.paginasValida(v)) c.getSharedPreferences("p", 0).edit().putString("extraer", v).apply();
+    }
+
     static boolean monitor(Context c) {
         Bundle r = pedir(c, MONITOR_LEER, null, null);
         return r != null && r.getBoolean("v", false);

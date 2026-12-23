@@ -207,6 +207,10 @@ class Sync(
         return added
     }
 
+    /** Prueban la fuente con tu clave, sin mostrarla a la pantalla. Lanzan el motivo si no funciona. */
+    suspend fun probarTmdb() = Tmdb.probar(secrets.get(Secrets.TMDB) ?: throw SourceException("Falta la clave"))
+    suspend fun probarMal() { Mal.anime(secrets.get(Secrets.MAL) ?: throw SourceException("Falta el client ID"), 1) }
+
     fun saveTmdbKey(key: String?): Boolean = secrets.put(Secrets.TMDB, key)
 
     fun hasMal() = secrets.has(Secrets.MAL)

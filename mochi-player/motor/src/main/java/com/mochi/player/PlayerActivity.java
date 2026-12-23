@@ -117,8 +117,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
     boolean viaIptv;
     /** Pedidos por el Panel Casita para la cámara: RTSP por TCP de entrada y sin dejar rastro en recientes. */
     boolean nextTcp, nextPrivate, privateNow, nextExternal, external;
-    /** Películas y series (CatalogScreen): busca y abre el embed de BingeAPI en EmbedActivity. */
-    CatalogScreen catalog;
     /** Ficha de cine (Muvix Talca) y datos del inicio (TMDB + cartelera). */
     CineScreen cine;
     HomeFeed feed;
@@ -257,7 +255,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 retomar = new JSONObject().put("u", url).put("t", title == null ? "" : title)
                         .put("p", !live && player != null ? Math.max(0, player.getCurrentPosition()) : 0);
                 if (!headers.isEmpty()) retomar.put("h", new JSONObject(headers));
-                retomar.put("cat", volverACatalogo);
                 if (paginaOrigen != null) retomar.put("pagina", paginaOrigen);
             } catch (Exception e) { retomar = null; }
             stopPlayback(false); showHome();
@@ -276,7 +273,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
             fromQueue = qi >= 0 && qi < queue.size() && r.optString("u").equals(queue.get(qi).optString("u"));   // la lista sigue igual
             if (r.has("pagina")) paginaProxima = r.optString("pagina");   // 5.7: si no, «Seguir viendo» guardaba el stream, que vence
             open(r.optString("u"), r.optString("t", null), hd, "auto", r.optLong("p"), null);
-            volverACatalogo = r.optBoolean("cat");
         });
     }
 
@@ -476,7 +472,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         { final String fu = u.trim(); playingCh = chPlaying != null && chIdx >= 0 && chIdx < chPlaying.size() && fu.equals(chPlaying.get(chIdx).url) ? chPlaying.get(chIdx) : null; }
         if (u.toLowerCase().startsWith("www.")) u = "http://" + u;
         url = u; headers = hd; mode = m;
-        arte = arteProximo; arteProximo = null; volverACatalogo = false; abiertoA = android.os.SystemClock.uptimeMillis(); leidoAntes = false; zoom.quitar(); saltos.reiniciar(); fuente = null; webVideo = null; webAudio = null; medio = null; panelCaps.limpiar(); audioCambiado = false;
+        arte = arteProximo; arteProximo = null; abiertoA = android.os.SystemClock.uptimeMillis(); leidoAntes = false; zoom.quitar(); saltos.reiniciar(); fuente = null; webVideo = null; webAudio = null; medio = null; panelCaps.limpiar(); audioCambiado = false;
         title = t != null && !t.isEmpty() ? t : nombreLimpio(niceName(u));
         live = "live".equals(m);
         rtspTcp = nextTcp; nextTcp = false; privateNow = nextPrivate; nextPrivate = false;
@@ -504,7 +500,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
         prefs.edit().putString("cached_url", privateNow ? "" : u).apply();
         final int s = ++session;
         home.setVisibility(View.GONE);
-        if (catalog != null) catalog.hide();
         if (cine != null) cine.hide();
         hideOverlay();
         greeted = false; dlCheered = false; airiHold = 0; sinRed = false;
@@ -521,7 +516,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         ponerTitulo();
         if (movil) { Movil.modoVideo(this, true); tactil.taparse(false); }
         // 5.0: páginas que sabemos leer: el video se ve aquí, no en el navegador
-        final FuenteWeb fw = "no".equals(prefs.getString("extraer", "auto")) ? null : FuenteWeb.de(u);
+        final FuenteWeb fw = "no".equals(Preferencias.paginas(this)) ? null : FuenteWeb.de(u);
         if (fw != null) { abrirFuente(fw, u, t == null || t.isEmpty(), s, leido != null ? leido : FuenteWeb.tomar(u)); return; }
         // 4.5: sitios que solo abren en un navegador: directo ahí, sin el intento que siempre falla
         if (u.startsWith("https://") && WebVideoActivity.soloNavegador(Uri.parse(u).getHost())) { abrirEnNavegador(!WebVideoActivity.esStream(Uri.parse(u))); return; }
@@ -685,9 +680,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
         String p = url, t0 = title;
         webPrivado = privateNow;
         long pos = resumePos > 0 ? resumePos : player == null ? 0 : player.getCurrentPosition();
-        boolean cat = volverACatalogo;
         stopPlayback(false);
-        if (cat) { volverACatalogo = false; if (movil) Movil.modoVideo(this, false); volverAFicha(); } else showHome();
+        showHome();
         aWeb(p, t0, new Intent(this, WebVideoActivity.class).putExtra("url", p).putExtra("title", t0).putExtra("pagina", true)
                 .putExtra("sin_nativo", true).putExtra("pos", pos).putExtra("extraer", extraerOn()));
     }
@@ -792,10 +786,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
     void otroCapitulo(int d) {
         String p = webVideo == null ? null : d > 0 ? webVideo.siguiente : webVideo.anterior;
         if (p == null) { toast(d > 0 ? "No hay un capítulo después de este" : "Este es el primero"); return; }
-        boolean cat = volverACatalogo; arteProximo = arte; nextPrivate = privateNow;   // en privado, el que sigue también
+        arteProximo = arte; nextPrivate = privateNow;   // en privado, el que sigue también
         conservarCache = proximo != null && p.equals(proximo.pagina);
         open(p, null, new LinkedHashMap<>(), "auto", 0, null);
-        volverACatalogo = cat;
     }
 
     // ---- Mochi Play, etapa 3: marcar solo en tu biblioteca al terminar un capítulo (por MyAnimeList, nunca por nombre)
@@ -837,9 +830,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
         biblioteca().deshacerLuego(m, ok -> h.post(() -> toast(ok ? "Listo: " + txt + " ya no está marcado" : "No pude deshacerlo: cambió después. Corrígelo en su ficha")));
     }
 
-    /** Vuelve a la ficha del catálogo desde donde se abrió el video. */
-    void volverAFicha() { catalog.volver(); }
-
     // ---- Capítulos vistos en cada sitio, por serie (no se borran al limpiar el historial). Su dueño es la Biblioteca:
     // desde Mochi Play viven en su base, junto a tu seguimiento. Los de la 5.x los pasa VistosViejos una vez.
     private com.mochi.guide.data.Biblioteca biblioteca() { return com.mochi.guide.data.AppGraph.Companion.get(this).getBiblioteca(); }
@@ -870,9 +860,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (dormirAlFinal || dormirA > 0) it.add(new Item("Apagar el temporizador (" + textoDormir() + ")", false, () -> { closePanel(); ponerDormir(0); }));
         showPanel("Temporizador para dormir", it);
     }
-
-    /** true = se abrió desde la ficha del catálogo: Atrás vuelve ahí y no a la portada. */
-    boolean volverACatalogo;
 
     /** «Mi.video_01.mp4» → «Mi video 01». */
     static String nombreLimpio(String n) {
@@ -1124,7 +1111,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (live || kind == RTSP) recover("terminó el directo");
             else if (qi + 1 < queue.size() && !saltos.ocultas.contains("sig")) { toast("Siguiente: " + entryTitle(qi + 1)); playIndex(qi + 1); }
             else if (webVideo != null && webVideo.siguiente != null && !saltos.ocultas.contains("sig")) sigueSolo();
-            else { String t = guia.alTerminar(); if (t == null || movil) toast(t == null ? "Fin del video" : t.replace('\n', ' ')); else airiCharla(Airi.JUMP, t, 9000); h.postDelayed(() -> { if (player != null && player.getPlaybackState() == Player.STATE_ENDED) { boolean cat = volverACatalogo; stopPlayback(); if (cat) { volverACatalogo = false; if (movil) Movil.modoVideo(this, false); volverAFicha(); } else if (!irAInicio()) showHome(); } }, 2500); }
+            else { String t = guia.alTerminar(); if (t == null || movil) toast(t == null ? "Fin del video" : t.replace('\n', ' ')); else airiCharla(Airi.JUMP, t, 9000); h.postDelayed(() -> { if (player != null && player.getPlaybackState() == Player.STATE_ENDED) { stopPlayback(); if (!irAInicio()) showHome(); } }, 2500); }
         }
         pantalla();
         refreshButtons();
@@ -1246,7 +1233,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     /** 4.5: ¿sacar el video de las páginas para verlo en este reproductor? «auto»: sí, salvo en una red de uso medido. */
     boolean extraerOn() {
-        String m = prefs.getString("extraer", "auto");
+        String m = Preferencias.paginas(this);
         if (!"auto".equals(m)) return "si".equals(m);
         try { return !((android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).isActiveNetworkMetered(); }
         catch (Exception e) { return true; }
@@ -1423,12 +1410,11 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     void retryNow() {
         if (player == null && url != null) {   // falló antes de tener reproductor (leyendo la página): se abre de nuevo
-            String u = url, t = title; long p = resumePos; boolean cat = volverACatalogo; Map<String, String> hd = new LinkedHashMap<>(headers);
+            String u = url, t = title; long p = resumePos; Map<String, String> hd = new LinkedHashMap<>(headers);
             arteProximo = arte; nextPrivate = privateNow; nextExternal = external;
             fromQueue = qi >= 0 && qi < queue.size() && u.equals(queue.get(qi).optString("u"));
             paginaProxima = paginaOrigen;
             open(u, t, hd, mode, p, null);
-            volverACatalogo = cat;
             return;
         }
         failed = false; attempts = 0; recovering = false;
@@ -2762,16 +2748,12 @@ public class PlayerActivity extends Activity implements Player.Listener {
             return super.dispatchKeyEvent(e);
         }
         // barra lateral de la portada: ↑ ↓ dentro de la barra, → al contenido
-        if (home.getVisibility() == View.VISIBLE && !catalog.isOpen() && !cine.isOpen() && (railKey(e) || homeVKey(e))) return true;
+        if (home.getVisibility() == View.VISIBLE && !cine.isOpen() && (railKey(e) || homeVKey(e))) return true;
         // filas horizontales en las pantallas (no en el video sin menú, donde ←/→ adelantan)
-        if ((home.getVisibility() == View.VISIBLE || cine.isOpen() || catalog.isOpen() || browser.getVisibility() == View.VISIBLE
+        if ((home.getVisibility() == View.VISIBLE || cine.isOpen() || browser.getVisibility() == View.VISIBLE
                 || overlay.getVisibility() == View.VISIBLE) && rowKey(e)) return true;
         if (cine.isOpen()) {
             if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) { if (e.getAction() == KeyEvent.ACTION_UP) cine.back(); return true; }
-            return super.dispatchKeyEvent(e);
-        }
-        if (catalog.isOpen()) {
-            if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) { if (e.getAction() == KeyEvent.ACTION_UP) catalog.back(); return true; }
             return super.dispatchKeyEvent(e);
         }
         if (browser.getVisibility() == View.VISIBLE) {
@@ -2871,12 +2853,11 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     /** Sale del video: abierto desde la ficha, la portada o los canales, vuelve ahí; desde afuera, se cierra. */
     void atrasVideo() {
-        boolean ch = chPlaying != null && listUrl != null, cat = volverACatalogo;
+        boolean ch = chPlaying != null && listUrl != null;
         dormirAlFinal = false;   // «al terminar» era para este video
         grabShot();
         stopPlayback();
-        if (cat) { volverACatalogo = false; if (movil) Movil.modoVideo(this, false); volverAFicha(); }
-        else if (external && !movil) { if (!irAInicio()) finish(); }
+        if (external && !movil) { if (!irAInicio()) finish(); }
         else if (ch && fromBrowser) { if (movil) Movil.modoVideo(this, false); reopenBrowser(); }
         else if (!irAInicio()) showHome();
     }
@@ -2899,7 +2880,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     }
 
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
-        if (movil && url != null && home.getVisibility() != View.VISIBLE && !catalog.isOpen() && !cine.isOpen() && browser.getVisibility() != View.VISIBLE
+        if (movil && url != null && home.getVisibility() != View.VISIBLE && !cine.isOpen() && browser.getVisibility() != View.VISIBLE
                 && addBox.getVisibility() != View.VISIBLE && !isSheetOpen()) {
             if (panel.getVisibility() == View.VISIBLE) {
                 android.graphics.Rect r = new android.graphics.Rect(); panel.getGlobalVisibleRect(r);
@@ -2971,10 +2952,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
     }
     /** Pasa a la página de otro capítulo sin perder a dónde se vuelve al salir. */
     void abrirPagina(String p, String imagen) {
-        boolean cat = volverACatalogo; arteProximo = imagen; nextPrivate = privateNow;
+        arteProximo = imagen; nextPrivate = privateNow;
         conservarCache = proximo != null && p.equals(proximo.pagina);
         open(p, null, new LinkedHashMap<>(), "auto", 0, null);
-        volverACatalogo = cat;
     }
 
     private void ajustesAvisos() {
@@ -2987,7 +2967,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     void ajustes() {
         List<Item> it = new ArrayList<>();
         // 6.0: «Permitir que la IA controle esta app» pasó a Ajustes › IA de Mochi Play (un solo interruptor)
-        it.add(new Item("Fuente de películas y series", false, () -> { catalog.open(false); catalog.settings(); }));
+        // 6.0: servidor y subtítulos de películas y series se eligen en su ficha; «videos de páginas web», en Ajustes › Fuentes
         int av = Avisos.cuantas(this);
         if (av > 0) it.add(new Item("Avisos de capítulos nuevos: " + av + (av == 1 ? " serie" : " series"), false, this::ajustesAvisos));
         // 6.0: el monitor de FPS se cambia en un solo lugar del reproductor: Más › Información
@@ -3033,7 +3013,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         it.add(new Item("Calidad", false, this::menuQuality));
         it.add(new Item("Caché y descarga", false, this::menuCache));
         it.add(new Item("Lista de enlaces", false, this::menuQueue));
-        if (!movil) it.add(new Item("Buscar películas y series", false, () -> { closePanel(); catalog.open(true); }));
+        if (!movil) it.add(new Item("Buscar en Explorar", false, () -> { closePanel(); Motor.abrirExplorar(this); }));
         if (ultimaMarca != null && System.currentTimeMillis() < ultimaMarcaHasta) it.add(new Item("Deshacer: " + ultimaMarcaTexto, false, () -> { closePanel(); deshacerMarca(); }));
         it.add(new Item("Información", infoOn || prefs.getBoolean("monitor", false), this::menuInfo));
         if (webVideo != null) it.add(new Item("Ver en el navegador de Mochi", false, this::alNavegador));
@@ -3274,7 +3254,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         airi.setVisibility(View.INVISIBLE);
         airi.ideas = guia::idea;
         airi.pantalla = () -> cine != null && cine.isOpen() ? cine.view()
-                : catalog != null && catalog.isOpen() ? catalog.view() : browser != null && browser.getVisibility() == View.VISIBLE ? browser : home;
+                : browser != null && browser.getVisibility() == View.VISIBLE ? browser : home;
         root.addView(airi, new FrameLayout.LayoutParams(-1, -1));
 
         // Miniaturas: un segundo reproductor mudo dibuja aquí y se le saca una foto
@@ -3310,8 +3290,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
         buildHome();
         buildBrowser();
-        catalog = new CatalogScreen(this);
-        root.addView(catalog.view(), new FrameLayout.LayoutParams(-1, -1));
         cine = new CineScreen(this);
         root.addView(cine.view(), new FrameLayout.LayoutParams(-1, -1));
         feed = new HomeFeed(this);
@@ -3335,7 +3313,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     /** Margen de abajo del contenido (Airi camina encima del contenido, no se le reserva franja). */
     static final int STRIP = 24;
     static final String[] TABS = { "Inicio", "IPTV", "Videos" };
-    /** Destinos de la barra lateral: pestaña de la portada (0..2) o -1 = Buscar (abre Películas y series). */
+    /** Destinos de la barra lateral: pestaña de la portada (0..2) o -1 = Buscar (abre Explorar de Mochi Play). */
     static final int[] RAIL_TAB = { 0, -1, 1, 2 };
     static final String[] RAIL_NAME = { "Inicio", "Buscar", "IPTV", "Videos" };
     static final String[] RAIL_ICON = { Ui.Icon.HOME, Ui.Icon.SEARCH, Ui.Icon.TV, Ui.Icon.VIDEOS };
@@ -3505,7 +3483,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         });
         it.setOnClickListener(v -> {
             bump();
-            if (RAIL_TAB[i] < 0) { catalog.open(false); return; }
+            if (RAIL_TAB[i] < 0) { Motor.abrirExplorar(this); return; }
             View f = firstCard(); if (f != null) f.requestFocus();
         });
         railStyle(i);
@@ -3697,7 +3675,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
         int m = on ? ViewGroup.FOCUS_BLOCK_DESCENDANTS : ViewGroup.FOCUS_AFTER_DESCENDANTS;
         ((ViewGroup) home).setDescendantFocusability(m);
         ((ViewGroup) browser).setDescendantFocusability(m);
-        if (catalog != null) ((ViewGroup) catalog.view()).setDescendantFocusability(m);
         if (cine != null) ((ViewGroup) cine.view()).setDescendantFocusability(m);
     }
 
@@ -3741,11 +3718,11 @@ public class PlayerActivity extends Activity implements Player.Listener {
     }
 
     /**
-     * Velo esmerilado: lo de atrás, desenfocado y oscurecido. Solo sobre la portada, el buscador o la cartelera (sobre
+     * Velo esmerilado: lo de atrás, desenfocado y oscurecido. Solo sobre la portada o la cartelera (sobre
      * un video la foto saldría negra: ahí queda el velo oscuro de siempre).
      */
     void frost() {
-        boolean menus = home.getVisibility() == View.VISIBLE || (catalog != null && catalog.isOpen()) || (cine != null && cine.isOpen());
+        boolean menus = home.getVisibility() == View.VISIBLE || (cine != null && cine.isOpen());
         Bitmap b = menus ? Ui.frosted(root) : null;
         if (b == null) { scrim.setBackgroundColor(Ui.SCRIM); return; }
         android.graphics.drawable.BitmapDrawable bd = new android.graphics.drawable.BitmapDrawable(getResources(), b);
@@ -4089,7 +4066,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
         infoView.setVisibility(View.GONE); infoOn = false;
         status(null, false);
         browser.setVisibility(View.GONE);
-        if (catalog != null && catalog.isOpen()) catalog.hide();
         if (cine != null && cine.isOpen()) cine.hide();
         boolean wasHome = home.getVisibility() == View.VISIBLE;
         if (movil) Movil.modoVideo(this, false);
@@ -4426,10 +4402,10 @@ public class PlayerActivity extends Activity implements Player.Listener {
         LinearLayout row = section(title, hint);
         for (int i = 0; i < items.size() && i < 20; i++) {
             final Catalog.Title t = items.get(i);
-            String sub = dates && t.date != null ? "Estreno " + niceDate(t.date) : CatalogScreen.metaLine(t);
+            String sub = dates && t.date != null ? "Estreno " + niceDate(t.date) : Catalog.linea(t);
             View pc = posterCard(row, t.imageUrl, t.name, sub, dates ? PEACH : t.kind == Catalog.Kind.SERIES ? PINK : SUB,
                     t.rating >= 7.5 ? "★ " + String.format(Locale.ROOT, "%.1f", t.rating) : null, PEACH, ranked && i < 10 ? i + 1 : 0,
-                    () -> catalog.openTitleFromHome(t), t.name + "\n" + CatalogScreen.metaLine(t));
+                    () -> Motor.abrirTitulo(this, t), t.name + "\n" + Catalog.linea(t));
             // en TMDB hay imagen de fondo apaisada: mejor que la carátula estirada
             if (t.backdropUrl != null) { pc.setTag(ART_TAG, t.backdropUrl); pc.setTag(ART_TAG + 1, t.backdropUrl); }
         }
@@ -4533,8 +4509,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
         btns.setGravity(Gravity.CENTER_VERTICAL);
         btns.setClipChildren(false);
         btns.setPadding(0, dp(Ui.L), 0, 0);
-        final TextView play = button(Ui.Icon.PLAY, "Ver ahora", () -> { Catalog.Title t = heroNow(); if (t != null) catalog.watchFromHome(t); }, true);
-        play.setOnLongClickListener(v -> { Catalog.Title t = heroNow(); if (t != null) catalog.openTitleFromHome(t); return true; });
+        final TextView play = button(Ui.Icon.PLAY, "Ver ahora", () -> { Catalog.Title t = heroNow(); if (t != null) verAhora(t); }, true);
+        play.setOnLongClickListener(v -> { Catalog.Title t = heroNow(); if (t != null) Motor.abrirTitulo(this, t); return true; });
         btns.addView(play);
         heroPlay = play;
         TextView hint = label(movil ? "" : "← →  otra  ·  mantén OK: ficha", Ui.CAPTION + 1, Ui.ON_IMAGE);
@@ -4553,6 +4529,12 @@ public class PlayerActivity extends Activity implements Player.Listener {
     View heroCol;
 
     Catalog.Title heroNow() { return heroItems.isEmpty() ? null : heroItems.get(Math.max(0, Math.min(heroIx, heroItems.size() - 1))); }
+
+    /** «Ver ahora» del destacado: la película parte al tiro; una serie abre su ficha para elegir capítulo. */
+    void verAhora(Catalog.Title t) {
+        if (t.kind != Catalog.Kind.MOVIE) { Motor.abrirTitulo(this, t); return; }
+        Reproducir.abrir(this, Catalog.current(this), t, null, (ok, motivo) -> { if (!ok) toast(motivo); });
+    }
 
     /** ← → en el destacado: la película siguiente o la anterior entra deslizándose desde ese lado. */
     void heroStep(int d) {
@@ -4577,7 +4559,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             heroCol.setAlpha(0f); heroCol.setTranslationY(dp(14));
             heroCol.animate().alpha(1f).translationY(0).setDuration(Ui.LONG).setInterpolator(Ui.EASE).start();
         }
-        heroTag.setText("TENDENCIA #" + (heroIx + 1) + " DE LA SEMANA · " + CatalogScreen.kindName(t.kind).toUpperCase(new Locale("es")));
+        heroTag.setText("TENDENCIA #" + (heroIx + 1) + " DE LA SEMANA · " + Catalog.tipo(t.kind).toUpperCase(new Locale("es")));
         heroTitle.setText(t.name);
         heroMeta.setText((t.year > 0 ? t.year + "" : "") + (t.rating > 0 ? (t.year > 0 ? "  ·  " : "") + "★ " + String.format(Locale.ROOT, "%.1f", t.rating) : ""));
         heroText.setText(t.overview == null ? "" : t.overview);
@@ -4736,7 +4718,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (airi == null) return;
         if (movil) { airi.setVisibility(View.GONE); return; }
         boolean menu = overlay.getVisibility() == View.VISIBLE, hm = home.getVisibility() == View.VISIBLE,
-                top = hm || browser.getVisibility() == View.VISIBLE || (catalog != null && catalog.isOpen()) || (cine != null && cine.isOpen());
+                top = hm || browser.getVisibility() == View.VISIBLE || (cine != null && cine.isOpen());
         airi.setBrowse(top);
         if (!top) airi.moveTo(-1); // con el video vuelve a su rincón
         boolean show = airiBusy || menu || top || System.currentTimeMillis() < airiHold;

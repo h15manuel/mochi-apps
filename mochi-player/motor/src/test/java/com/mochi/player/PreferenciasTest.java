@@ -23,6 +23,9 @@ public class PreferenciasTest {
         assertFalse(ReglasPreferencias.audioValido("sub"));
         assertFalse(ReglasPreferencias.audioValido(""));
         assertFalse(ReglasPreferencias.audioValido(null));
+        for (String v : new String[] { "auto", "si", "no" }) assertTrue(ReglasPreferencias.paginasValida(v));
+        assertFalse(ReglasPreferencias.paginasValida("siempre"));
+        assertFalse(ReglasPreferencias.paginasValida(null));
     }
 
     @Test public void cambiosConValor() {

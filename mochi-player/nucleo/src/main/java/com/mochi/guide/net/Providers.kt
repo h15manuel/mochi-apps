@@ -4,98 +4,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Proveedores de datos de anime. Cada uno declara qué sabe hacer (capacidades) y qué necesita para funcionar;
- * ninguno está obligado a implementar lo que su API no ofrece. La app consulta solo a los que están listos.
- */
-enum class Capability(val label: String) {
-    SEARCH("Búsqueda"),
-    DETAILS("Fichas"),
-    RELATIONS("Relaciones"),
-    EPISODES("Episodios"),
-    EXTERNAL_IDS("IDs cruzados"),
-    IMAGES("Imágenes"),
-    SEASONS("Temporadas"),
-    SCHEDULE("Próximas emisiones"),
-    AVAILABILITY("Dónde ver"),
-    RECOMMENDATIONS("Sugerencias"),
-    SCORES("Puntuaciones"),
-    MUSIC("Música del Recap"),
-}
-
-/** Qué hace falta para usar un proveedor. */
-enum class Requirement(val label: String) {
-    NONE("No necesita clave"),
-    USER_KEY("Necesita tu clave"),
-    CLIENT_ID("Necesita registrar la app (client ID)"),
-    CLIENT_NAME("Necesita registrar un nombre de cliente"),
-}
-
-data class ProviderInfo(
-    val id: String,
-    val name: String,
-    val capabilities: Set<Capability>,
-    val requirement: Requirement,
-    /** Implementado en esta versión (los demás están planificados). */
-    val implemented: Boolean,
-    /** Límite de consultas que la app respeta. */
-    val limit: String,
-    val note: String,
-)
-
-object Providers {
-    val ANILIST = ProviderInfo(
-        "anilist", "AniList",
-        setOf(Capability.SEARCH, Capability.DETAILS, Capability.RELATIONS, Capability.EXTERNAL_IDS, Capability.IMAGES,
-            Capability.SEASONS, Capability.SCHEDULE, Capability.RECOMMENDATIONS),
-        Requirement.NONE, implemented = true, limit = "25 por minuto",
-        note = "Los animes, sus portadas y cuándo sale cada episodio. No necesita clave.",
-    )
-    val TMDB = ProviderInfo(
-        "tmdb", "TMDB",
-        setOf(Capability.EPISODES, Capability.IMAGES, Capability.AVAILABILITY),
-        Requirement.USER_KEY, implemented = true, limit = "uso normal",
-        note = "Para ver todo en español y saber dónde mirarlo en Chile. Necesita tu clave.",
-    )
-    val KITSU = ProviderInfo(
-        "kitsu", "Kitsu",
-        setOf(Capability.EPISODES, Capability.EXTERNAL_IDS, Capability.IMAGES),
-        Requirement.NONE, implemented = true, limit = "5 por segundo",
-        note = "La lista de episodios de cada temporada. No necesita clave.",
-    )
-    val MAL = ProviderInfo(
-        "mal", "MyAnimeList",
-        setOf(Capability.SEARCH, Capability.DETAILS, Capability.SCORES),
-        Requirement.CLIENT_ID, implemented = true, limit = "1 por segundo",
-        note = "Nota, ranking y estudio de cada temporada. Necesita tu client ID.",
-    )
-    val ANIDB = ProviderInfo(
-        "anidb", "AniDB",
-        setOf(Capability.EPISODES, Capability.RELATIONS, Capability.EXTERNAL_IDS),
-        Requirement.CLIENT_NAME, implemented = false, limit = "1 cada 2 segundos",
-        note = "Numeración técnica de episodios. Requiere registrar un cliente; bloquea si se abusa.",
-    )
-    val SHIKIMORI = ProviderInfo(
-        "shikimori", "Shikimori",
-        setOf(Capability.RELATIONS, Capability.DETAILS),
-        Requirement.NONE, implemented = false, limit = "5/s y 90/min",
-        note = "Relaciones complementarias. Pide el nombre de la app en cada consulta.",
-    )
-    val JIKAN = ProviderInfo(
-        "jikan", "Jikan (MyAnimeList)",
-        setOf(Capability.EPISODES, Capability.IMAGES),
-        Requirement.NONE, implemented = true, limit = "1 por segundo",
-        note = "Completa títulos e imágenes de episodios que falten. No necesita clave.",
-    )
-    val DEEZER = ProviderInfo(
-        "deezer", "Deezer",
-        setOf(Capability.MUSIC),
-        Requirement.NONE, implemented = true, limit = "50 cada 5 s",
-        note = "Avances de 30 s de los openings de tus animes para Tu Recap. Suenan en línea y no se guardan.",
-    )
-    val ALL = listOf(ANILIST, TMDB, KITSU, MAL, JIKAN, DEEZER, ANIDB, SHIKIMORI)
-}
-
-/**
  * Kitsu (JSON:API, sin clave). Se usa para la lista exacta de episodios de una producción. La entrada de Kitsu se
  * identifica SOLO por un ID oficial (su «mapping» a AniList o MyAnimeList), nunca por parecido de nombre.
  */
@@ -111,6 +19,9 @@ object Kitsu {
         if (code !in 200..299) throw SourceException("Kitsu respondió $code")
         return JSONObject(text)
     }
+
+    /** ¿Responde? Lanza el motivo si no. */
+    suspend fun probar() { get("/anime/1?fields" + q("[anime]") + "=slug") ?: throw SourceException("Error 404") }
 
     private fun q(name: String) = name.replace("[", "%5B").replace("]", "%5D")
 
@@ -269,6 +180,13 @@ object Jikan {
     @Volatile private var downUntil = 0L
 
     fun isDown() = System.currentTimeMillis() < downUntil
+
+    /** ¿Responde ahora? No mira la pausa: si volvió, la levanta para que las fichas la usen al tiro. */
+    suspend fun probar() {
+        val (code, _) = Http.request("$API/anime/1", timeoutMs = 8_000)
+        if (code !in 200..299) throw SourceException("Error $code")
+        downUntil = 0L
+    }
 
     private suspend fun get(path: String): JSONObject? {
         if (isDown()) throw SourceException("sin conexión (se reintenta en unos minutos)")

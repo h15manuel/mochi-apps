@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -27,12 +29,14 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,18 +55,28 @@ import com.mochi.guide.domain.SourceMedia
 import com.mochi.player.Titulos
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.text.Normalizer
 import java.time.LocalDate
 
-/** Cuántos resultados muestra cada grupo antes de «Ver los N»: así uno largo no esconde a los de abajo. */
-private const val POR_GRUPO = 4
+/**
+ * Las películas y series encontradas para [texto]: las tandas que ya llegaron. Lleva su texto para que una tanda nunca
+ * se sume a otra búsqueda.
+ */
+internal data class Tandas<T>(val texto: String = "", val lista: List<T> = emptyList(), val pagina: Int = 0, val hayMas: Boolean = false) {
+    /** Suma la tanda siguiente. TMDB puede repetir un título entre tandas: entra una sola vez. */
+    fun mas(nuevos: List<T>, hayMas: Boolean, clave: (T) -> Any) = copy(lista = (lista + nuevos).distinctBy(clave), pagina = pagina + 1, hayMas = hayMas)
+}
+
+/** Columnas de Explorar según lo elegido en Ajustes › Personalización (1 = lista, 2 o 3 = cuadrícula). En la tele caben más. */
+internal fun columnas(vista: Int, tele: Boolean): Int = when (vista) { 1 -> if (tele) 2 else 1; 2 -> if (tele) 5 else 2; else -> if (tele) 7 else 3 }
 
 /** La última búsqueda terminada: al volver de una ficha los resultados están ahí, sin esperar ni buscar de nuevo. */
 private object Ultima {
     var texto = ""
     var online: List<List<SourceMedia>>? = null
-    var titulos: List<Titulos.Titulo>? = null
+    var titulos: Tandas<Titulos.Titulo>? = null
     var canales: List<com.mochi.player.Motor.Canal>? = null
     fun de(t: String) { if (t != texto) { texto = t; online = null; titulos = null; canales = null } }
 }
@@ -83,9 +97,11 @@ private fun currentSeasonCode(today: LocalDate): String =
 
 @Composable
 fun ExploreScreen(onOpen: (Long) -> Unit, onTitulo: (String) -> Unit) {
-    // En pantalla ancha (tele) dos tarjetas por fila; en el teléfono, una.
-    val cols = if (anchoTele()) 2 else 1
     val g = LocalGraph.current
+    // Lista o cuadrícula: se elige en Ajustes › Personalización.
+    val enCuadricula = g.prefs.explorarVista > 1
+    val cols = columnas(g.prefs.explorarVista, anchoTele())
+    val lista = rememberLazyListState()
     val store = g.store
     val sync = g.sync
     val context = LocalContext.current
@@ -93,16 +109,15 @@ fun ExploreScreen(onOpen: (Long) -> Unit, onTitulo: (String) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     // Búsqueda pedida desde afuera (capturas automáticas).
     LaunchedEffect(g.ui.pendingSearch) { g.ui.pendingSearch?.let { query = it; g.ui.pendingSearch = null } }
-    var adding by remember { mutableStateOf<String?>(null) }
     val previa = remember { Ultima.takeIf { query.isNotBlank() && it.texto == query.trim() } }
     var online by remember { mutableStateOf(previa?.online ?: emptyList()) }
     var season by remember { mutableStateOf(sync.seasonCache ?: emptyList()) }
     var loading by remember { mutableStateOf(false) }
-    var titulos by remember { mutableStateOf(previa?.titulos ?: emptyList()) }
+    var titulos by remember { mutableStateOf(previa?.titulos ?: Tandas()) }
+    var buscandoMas by remember { mutableStateOf(false) }
+    var errorMas by remember { mutableStateOf<String?>(null) }
     var buscandoTitulos by remember { mutableStateOf(false) }
     var errorTitulos by remember { mutableStateOf<String?>(null) }
-    var todoElAnime by rememberSaveable(query) { mutableStateOf(false) }
-    var todosLosTitulos by rememberSaveable(query) { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
     // 6.0: pegar un enlace aquí ofrece abrirlo (reemplaza «Abrir enlace» y «Pegar y ver»): video, lista IPTV (.m3u),
@@ -190,22 +205,45 @@ fun ExploreScreen(onOpen: (Long) -> Unit, onTitulo: (String) -> Unit) {
     // Películas y series (TMDB), a la par del anime: cada grupo aparece cuando llega.
     LaunchedEffect(query) {
         val text = query.trim()
-        errorTitulos = null
-        if (text.length < 2 || com.mochi.player.Motor.enlaceEn(text) != null) { titulos = emptyList(); buscandoTitulos = false; return@LaunchedEffect }
+        errorTitulos = null; errorMas = null
+        if (text.length < 2 || com.mochi.player.Motor.enlaceEn(text) != null) { titulos = Tandas(); buscandoTitulos = false; return@LaunchedEffect }
         Ultima.de(text)
         Ultima.titulos?.let { titulos = it; buscandoTitulos = false; return@LaunchedEffect }
         buscandoTitulos = true
         delay(650)
         try {
-            titulos = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Titulos.buscar(context, text) }
+            val p = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Titulos.buscar(context, text, 1) }
+            titulos = Tandas<Titulos.Titulo>(text).mas(p.titulos, p.hayMas) { it.clave }
             Ultima.de(text); Ultima.titulos = titulos
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            titulos = emptyList()
+            titulos = Tandas()
             errorTitulos = e.message
         }
         buscandoTitulos = false
+    }
+    // La búsqueda completa, sin botones: al acercarte al final llega la tanda que sigue, hasta que no queden más.
+    val cercaDelFinal by remember { derivedStateOf { lista.layoutInfo.run { (visibleItemsInfo.lastOrNull()?.index ?: 0) >= totalItemsCount - 8 } } }
+    LaunchedEffect(titulos.texto, titulos.pagina, titulos.hayMas, errorMas) {
+        val de = titulos
+        if (!de.hayMas || errorMas != null) return@LaunchedEffect
+        delay(150)   // que lo recién llegado alcance a ocupar su lugar antes de mirar si falta poco para el final
+        snapshotFlow { cercaDelFinal }.first { it }
+        buscandoMas = true
+        try {
+            val p = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Titulos.buscar(context, de.texto, de.pagina + 1) }
+            if (titulos.texto == de.texto && query.trim() == de.texto) {
+                titulos = de.mas(p.titulos, p.hayMas) { it.clave }
+                Ultima.de(de.texto); Ultima.titulos = titulos
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            errorMas = e.message ?: "sin conexión"
+        } finally {
+            buscandoMas = false
+        }
     }
     LaunchedEffect(Unit) {
         if (season.isEmpty()) {
@@ -240,6 +278,7 @@ fun ExploreScreen(onOpen: (Long) -> Unit, onTitulo: (String) -> Unit) {
     val teclado = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focos = androidx.compose.ui.platform.LocalFocusManager.current
     LazyColumn(
+        state = lista,
         modifier = Modifier.fillMaxSize().statusBarsPadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -285,21 +324,20 @@ fun ExploreScreen(onOpen: (Long) -> Unit, onTitulo: (String) -> Unit) {
         if (local.isNotEmpty()) {
             item { SectionTitle(if (q.isEmpty()) "Tu catálogo" else "En tu catálogo") }
             items(local.chunked(cols), key = { "l${it.first().id}" }) { row ->
-                FilaDe(cols, row) { f -> Box(Modifier.recordarFoco("f${f.id}").appear(local.indexOf(f))) { LocalCard(f, onOpen) } }
+                FilaDe(cols, row) { f -> Box(Modifier.recordarFoco("f${f.id}").appear(row.indexOf(f))) { if (enCuadricula) LocalPortada(f, onOpen) else LocalCard(f, onOpen) } }
             }
         }
 
         if (query.trim().length >= 2 && enlace == null) {
             val fresh = online.filter { group -> group.none { known.containsKey(it.id) } }
-            val pelis = sinAnimeRepetido(titulos, Titulos.esId(query), online.isNotEmpty(), loading) { it.anime }
+            val pelis = sinAnimeRepetido(titulos.lista, Titulos.esId(query), online.isNotEmpty(), loading) { it.anime }
             val buscando = loading || buscandoTitulos
             if (fresh.isNotEmpty()) {
-                val corto = pelis.isNotEmpty() && !todoElAnime && fresh.size > POR_GRUPO
-                item(key = "t-anime") { SectionTitle("Anime ✨", action = if (corto) "Ver los ${fresh.size}" else null, onAction = { todoElAnime = true }) }
-                items((if (corto) fresh.take(POR_GRUPO) else fresh).chunked(cols), key = { "r${it.first().first().id}" }) { row ->
-                    FilaDe(cols, row) { group -> Box(Modifier.appear(fresh.indexOf(group))) { SourceCard(group, onClick = { openGroup(group) }) } }
+                item(key = "t-anime") { SectionTitle("Anime ✨") }
+                items(fresh.chunked(cols), key = { "r${it.first().first().id}" }) { row ->
+                    FilaDe(cols, row) { group -> Box(Modifier.appear(row.indexOf(group))) { SourceCard(group, enCuadricula, onClick = { openGroup(group) }) } }
                 }
-            } else if (!buscando && err == null && errorTitulos == null && local.isEmpty() && canales.isEmpty() && pelis.isEmpty()) {
+            } else if (!buscando && err == null && errorTitulos == null && local.isEmpty() && canales.isEmpty() && pelis.isEmpty() && !titulos.hayMas) {
                 item {
                     EmptyNote("Sin resultados", "No encontré «${query.trim()}» ni en anime, ni en películas y series, ni en tus canales. Prueba con el nombre original o en inglés.")
                 }
@@ -312,18 +350,20 @@ fun ExploreScreen(onOpen: (Long) -> Unit, onTitulo: (String) -> Unit) {
                     )
                 }
             }
+            // Los canales van antes: son pocos, y las películas y series siguen llegando mientras bajas.
+            if (canales.isNotEmpty()) {
+                item(key = "t-canales") { SectionTitle("Canales 📺") }
+                items(canales, key = { "c${it.id}" }) { ch -> CanalFila(ch) { com.mochi.player.Motor.abrirCanal(context, ch.id) } }
+            }
             if (pelis.isNotEmpty()) {
-                val corto = !todosLosTitulos && pelis.size > POR_GRUPO + 2
-                item(key = "t-titulos") { SectionTitle("Películas y series 🎬", action = if (corto) "Ver las ${pelis.size}" else null, onAction = { todosLosTitulos = true }) }
-                items((if (corto) pelis.take(POR_GRUPO) else pelis).chunked(cols), key = { "p${it.first().clave}" }) { row ->
-                    FilaDe(cols, row) { t -> Box(Modifier.recordarFoco("p${t.clave}").appear(pelis.indexOf(t))) { TituloCard(t) { onTitulo(t.clave) } } }
+                item(key = "t-titulos") { SectionTitle("Películas y series 🎬") }
+                items(pelis.chunked(cols), key = { "p${it.first().clave}" }) { row ->
+                    FilaDe(cols, row) { t -> Box(Modifier.recordarFoco("p${t.clave}").appear(row.indexOf(t))) { TituloCard(t, enCuadricula) { onTitulo(t.clave) } } }
                 }
             }
+            if (buscandoMas) item(key = "mas") { Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) } }
+            errorMas?.let { e -> item(key = "e-mas") { BotonTexto(onClick = { errorMas = null }) { Text("No pude traer más: $e. Reintentar", color = Color(0xFFFFB4B4), fontSize = 13.sp) } } }
             errorTitulos?.let { e -> item(key = "e-titulos") { Text("Películas y series: $e", color = Color(0xFFFFB4B4), fontSize = 12.sp) } }
-        }
-        if (query.trim().length >= 2 && canales.isNotEmpty()) {
-            item { SectionTitle("Canales 📺") }
-            items(canales, key = { "c${it.id}" }) { ch -> CanalFila(ch) { com.mochi.player.Motor.abrirCanal(context, ch.id) } }
         }
         if (query.trim().length < 2 && enlace == null && sugerencias.isNotEmpty()) {
             item(key = "gustar") { SectionTitle("Te puede gustar 💫") }
@@ -344,10 +384,10 @@ fun ExploreScreen(onOpen: (Long) -> Unit, onTitulo: (String) -> Unit) {
                 val today = LocalDate.now()
                 SectionTitle("Estrenos de " + (Franchising.seasonLabel(currentSeasonCode(today), today.year) ?: "esta temporada"))
             }
-            items(season.take(20).chunked(cols), key = { "s${it.first().first().id}" }) { row ->
+            items(season.take(if (enCuadricula) 21 else 20).chunked(cols), key = { "s${it.first().first().id}" }) { row ->
                 FilaDe(cols, row) { group ->
-                    Box(Modifier.appear(season.indexOf(group))) {
-                        SourceCard(group, inCatalog = group.any { known.containsKey(it.id) }, onClick = { openGroup(group) })
+                    Box(Modifier.appear(row.indexOf(group))) {
+                        SourceCard(group, enCuadricula, inCatalog = group.any { known.containsKey(it.id) }, onClick = { openGroup(group) })
                     }
                 }
             }
@@ -357,37 +397,38 @@ fun ExploreScreen(onOpen: (Long) -> Unit, onTitulo: (String) -> Unit) {
             item(key = "favs") { SectionTitle("Tus canales ⭐") }
             items(favoritos, key = { "f${it.id}" }) { ch -> CanalFila(ch) { com.mochi.player.Motor.abrirCanal(context, ch.id) } }
         }
-        // 6.0: con un enlace escrito no se busca anime, así que no ofrece agregarlo a mano (un control solo si sirve)
-        if (enlace == null) item {
-            BotonTexto(onClick = { adding = query.trim() }) {
-                Text("¿No está en AniList? Agrégalo a mano", color = Pal.Muted, fontSize = 13.sp)
-            }
-        }
         item { Text("Datos de anime: AniList (anilist.co). Películas y series: TMDB.", color = Pal.Muted, fontSize = 11.sp) }
     }
+}
 
-
-    adding?.let { initial ->
-        FranchiseDialog(
-            existing = null,
-            initialTitle = initial,
-            onDismiss = { adding = null },
-            onSave = { title, alt, synopsis ->
-                adding = null
-                scope.launch {
-                    val id = store.write { it.addFranchise(title, alt, synopsis) }
-                    onOpen(id)
-                }
-            },
-        )
+/** Cuadrícula: la portada manda, con su nombre y un dato debajo. Todas las de Explorar se ven igual. */
+@Composable
+private fun PortadaCard(nombre: String, detalle: String, onClick: () -> Unit, propio: Boolean = false, portada: @Composable (Modifier) -> Unit) {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val forma = RoundedCornerShape(18.dp)
+    Column(Modifier.fillMaxWidth().tarjetaClic(source, forma, onClick), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        portada(Modifier.fillMaxWidth().aspectRatio(2f / 3f).anilloPortada(source, forma).clip(forma))
+        Text(nombre, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
+        if (detalle.isNotEmpty()) Text(detalle, fontSize = 11.sp, color = if (propio) Pal.Ok else Pal.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
     }
+}
+
+@Composable
+private fun LocalPortada(f: Franchise, onOpen: (Long) -> Unit) {
+    val s = Progress.summary(LocalGraph.current.store.productionsOf(f.id))
+    PortadaCard(f.title, if (s.inLibrary > 0) "En tu biblioteca" else "En tu catálogo", { onOpen(f.id) }, propio = true) { Cover(f.coverPath, f.tint, f.title, it) }
 }
 
 /** Un resultado de la fuente: un grupo de obras de la misma franquicia, mostrado por su obra principal. */
 @Composable
-private fun SourceCard(group: List<SourceMedia>, inCatalog: Boolean = false, onClick: () -> Unit) {
+private fun SourceCard(group: List<SourceMedia>, enCuadricula: Boolean, inCatalog: Boolean = false, onClick: () -> Unit) {
     val root = Franchising.pickRoot(group)
     val tint = Franchising.parseColor(root.coverColor)
+    if (enCuadricula) {
+        val detalle = if (inCatalog) "En tu catálogo" else listOfNotNull(Franchising.kindOf(root.format).label, root.startYear?.toString()).joinToString(" · ")
+        PortadaCard(root.displayTitle, detalle, onClick, propio = inCatalog) { RemoteCover(root.coverUrl, tint, root.displayTitle, it) }
+        return
+    }
     GlassCard(Modifier.fillMaxWidth(), radius = 24.dp, onClick = onClick) {
         Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             RemoteCover(root.coverUrl, tint, root.displayTitle, Modifier.width(72.dp).height(102.dp).clip(RoundedCornerShape(16.dp)))
@@ -412,7 +453,11 @@ private fun SourceCard(group: List<SourceMedia>, inCatalog: Boolean = false, onC
 
 /** Una película o serie: la misma tarjeta que un anime. */
 @Composable
-private fun TituloCard(t: Titulos.Titulo, onClick: () -> Unit) {
+private fun TituloCard(t: Titulos.Titulo, enCuadricula: Boolean, onClick: () -> Unit) {
+    if (enCuadricula) {
+        PortadaCard(t.nombre, listOfNotNull(if (t.serie) "Serie" else "Película", t.anio.takeIf { it > 0 }?.toString()).joinToString(" · "), onClick) { RemoteCover(t.imagen, null, t.nombre, it) }
+        return
+    }
     GlassCard(Modifier.fillMaxWidth(), radius = 24.dp, onClick = onClick) {
         Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             RemoteCover(t.imagen, null, t.nombre, Modifier.width(72.dp).height(102.dp).clip(RoundedCornerShape(16.dp)))

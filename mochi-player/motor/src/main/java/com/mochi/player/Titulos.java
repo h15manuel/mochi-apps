@@ -75,18 +75,30 @@ public final class Titulos {
      * Películas y series con ese nombre, en el orden de TMDB. También por ID: «tt0903747» o «tmdb 1396»; un número solo es
      * primero un nombre («1917», «86») y solo si no hay ninguno, un ID. Red.
      */
-    public static List<Titulo> buscar(Context c, String q) throws IOException {
+    public static Pagina buscar(Context c, String q, int pagina) throws IOException {
         List<Titulo> out = new ArrayList<>();
-        if (q == null || q.trim().length() < 2) return out;
+        int total = 1;
+        if (q == null || q.trim().length() < 2 || pagina < 1) return new Pagina(out, false);
         try {
             Catalog.Tmdb p = tmdb(c);
             List<Catalog.Title> l = new ArrayList<>();
-            if (!esId(q)) p.porNombre(q.trim(), l);
-            if (l.isEmpty() && Catalog.parseId(q) != null) l = p.search(q.trim());
+            if (!esId(q)) total = p.porNombre(q.trim(), pagina, l);
+            if (l.isEmpty() && pagina == 1 && total <= 1 && Catalog.parseId(q) != null) l = p.search(q.trim());
             for (Catalog.Title t : l) if (t.tmdbId > 0) out.add(guardar(new Titulo(t)));
         } catch (Catalog.CatalogException e) { throw new IOException(e.getMessage()); }
-        return out;
+        return new Pagina(out, pagina < Math.min(total, MAX_PAGINAS));
     }
+
+    /** Una tanda de resultados y si quedan más. Una tanda puede venir vacía (eran personas) y aun así haber más. */
+    public static final class Pagina {
+        public final List<Titulo> titulos; public final boolean hayMas;
+        Pagina(List<Titulo> titulos, boolean hayMas) { this.titulos = titulos; this.hayMas = hayMas; }
+    }
+    /** TMDB no entrega más allá de la página 500. */
+    private static final int MAX_PAGINAS = 500;
+
+    /** La recuerda para que su ficha aparezca al instante, y devuelve su clave. null si no tiene número de TMDB. */
+    static String recordar(Catalog.Title t) { return t == null || t.tmdbId <= 0 ? null : guardar(new Titulo(t)).clave; }
 
     /** ¿Lo escrito es claramente un ID? Entonces se muestra tal cual, aunque sea anime. */
     public static boolean esId(String q) { return q != null && (Catalog.IMDB.matcher(q).find() || q.trim().matches("(?i)tmdb[:\\s]*\\d{1,9}")); }

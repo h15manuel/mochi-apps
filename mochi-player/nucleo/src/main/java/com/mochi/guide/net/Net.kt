@@ -146,8 +146,14 @@ object AniList {
         }
     }
 
+    /** ¿Responde? Una consulta mínima, aparte de la fila de las demás para no esperar. Lanza el motivo si no. */
+    suspend fun probar() {
+        val (code, text) = Http.request(URL_API, JSONObject().put("query", "{ Media(id: 1, type: ANIME) { id } }").toString(), timeoutMs = 10_000)
+        if (code !in 200..299 || JSONObject(text).isNull("data")) throw SourceException("Error $code")
+    }
+
     suspend fun search(text: String): List<SourceMedia> {
-        val q = "query (\$s: String) { Page(perPage: 25) { media(search: \$s, type: ANIME, isAdult: false, sort: SEARCH_MATCH) { $FIELDS } } }"
+        val q = "query (\$s: String) { Page(perPage: 50) { media(search: \$s, type: ANIME, isAdult: false, sort: SEARCH_MATCH) { $FIELDS } } }"
         return parsePage(query(q, JSONObject().put("s", text)))
     }
 
@@ -319,6 +325,11 @@ object Tmdb {
         if (code == 401) throw SourceException("TMDB rechazó la clave")
         if (code !in 200..299) return null
         return JSONObject(text)
+    }
+
+    /** ¿Responde y acepta la clave? Lanza el motivo si no. */
+    suspend fun probar(key: String) {
+        get(key, "/configuration", emptyMap()) ?: throw SourceException("Error")
     }
 
     /** Busca la obra (preferentemente japonesa) y devuelve su logo y sinopsis en español, si hay. */

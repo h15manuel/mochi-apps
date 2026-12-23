@@ -226,3 +226,22 @@ rehace y se borra en la misma etapa.
 210. El último capítulo de cada serie ya no se borra entero al pasar de 200 series: sale una.
 211. «1917» u «86» se buscan como nombre; por ID, con «tt0903747» o «tmdb 1396».
 212. Pruebas nuevas: `ReproducirTest`, `FichaTituloTest` y `laFuenteSoloPorReproducir`.
+
+## Explorar completo y fuentes verificadas
+
+213. **Se borra la búsqueda vieja de películas y series** (`CatalogScreen`, unas 1.000 líneas), con el visto bueno de Nacho. `UnaSolaAppTest` impide que vuelva. Lo que tenía y dónde quedó: `BOTONES.md`.
+214. «Buscar» de la portada vieja y del menú Más (tele) abren Explorar. Sus tendencias abren la ficha de Mochi Play.
+215. **Sin «Ver los N»**: la búsqueda carga completa. Las películas y series siguen llegando a medida que bajas, sin repetirse.
+216. Si falla una tanda, lo ya encontrado queda y se puede reintentar.
+217. AniList entrega hasta 50 resultados por búsqueda (antes 25).
+218. Orden de los grupos: En tu catálogo · Anime · Canales · Películas y series. Las películas van al final porque son las que siguen creciendo.
+219. **Explorar en cuadrícula de 3 × 3, de 2 × 2 o en lista** (Ajustes › Personalización). Parte en 3 × 3. En la tele: grandes, pequeñas o lista.
+220. Se quita «¿No está en AniList? Agrégalo a mano», pedido de Nacho. Queda el texto de AniList y TMDB.
+221. **Fuentes y claves dice la verdad**: el verde sale de una prueba recién hecha. Antes era un texto fijo: Jikan estaba caído y decía «Activa».
+222. Más compacto: una línea por fuente y, al tocarla, su nota y sus controles. Sin «Incluida ✨».
+223. Se agregan AnimeAV1 (abre un capítulo reciente y revisa que traiga video), BingeAPI, Deezer y Muvix. Con BingeAPI y Muvix solo se revisa que el sitio responda.
+224. Si Jikan vuelve, la revisión levanta su pausa y las fichas lo usan al tiro.
+225. «Videos de páginas web» (reproductor o navegador) pasa a Fuentes y claves; lo guarda `Preferencias`.
+226. El anime siempre se busca primero en AnimeAV1: la elección guardada de antes ya no se puede cambiar en ninguna parte, así que no manda.
+227. Se borra la lista de proveedores con sus capacidades, que ya nadie usaba.
+228. Pruebas nuevas: tandas sin repetir, columnas de Explorar, motivos cortos sin claves y valores de «Videos de páginas web».

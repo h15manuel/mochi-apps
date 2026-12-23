@@ -6,22 +6,16 @@ import android.content.SharedPreferences;
 
 /**
  * Películas y series, sin pantalla: con qué fuente se ven, con qué servidor y subtítulos, y cuál fue el último capítulo
- * abierto. Es el único que guarda esos datos y el único camino para abrir un título: lo usan la ficha de Mochi Play y,
- * mientras exista, la búsqueda anterior (CatalogScreen).
+ * abierto. Es el único que guarda esos datos y el único camino para abrir un título.
  */
 final class Reproducir {
     private Reproducir() { }
 
-    /** «auto» (lo normal): el anime japonés en AnimeAV1; lo demás, o lo que ahí no esté, en BingeAPI. */
-    static final String AUTO = "auto", BINGE = "binge";
     private static final int MAX_SERIES = 200;
 
     private static SharedPreferences p(Context c) { return c.getSharedPreferences("p", 0); }
 
     // ---------------------------------------------------------------- lo que elegiste
-
-    static String fuente(Context c) { return p(c).getString("emb_src", AUTO); }
-    static void ponerFuente(Context c, String s) { p(c).edit().putString("emb_src", s).apply(); }
 
     static boolean subtitulos(Context c) { return p(c).getBoolean("emb_subs", true); }
     static void ponerSubtitulos(Context c, boolean si) { p(c).edit().putBoolean("emb_subs", si).apply(); }
@@ -83,14 +77,10 @@ final class Reproducir {
         return ep == null ? BingeApi.movie(t.id, subtitulos(c), servidor(c)) : BingeApi.episode(t.id, ep.season, ep.number, subtitulos(c), servidor(c));
     }
 
-    /** ¿Se busca primero en AnimeAV1? Solo el anime japonés, y si no elegiste BingeAPI. */
-    static boolean porAnimeAv1(boolean anime, String fuente) { return anime && !BINGE.equals(fuente); }
-
-    /** Abre la película ([ep] null) o el capítulo desde una pantalla de Mochi Play; al salir se vuelve a ella. */
+    /** El anime japonés se busca primero en AnimeAV1; lo demás, o lo que ahí no esté, va por BingeAPI. Abre la película ([ep] null) o el capítulo desde una pantalla de Mochi Play; al salir se vuelve a ella. */
     static void abrir(Context c, Catalog.CatalogProvider pv, Catalog.Title t, Catalog.Episode ep, Motor.AlAbrir r) {
         final String nombre = nombre(t, ep);
-        final String fuente = fuente(c);
-        if (!porAnimeAv1(t.anime, fuente) || !(pv instanceof Catalog.Tmdb)) { abrirBinge(c, t, ep, nombre, r); return; }
+        if (!t.anime || !(pv instanceof Catalog.Tmdb)) { abrirBinge(c, t, ep, nombre, r); return; }
         final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
         new Thread(() -> {
             String u = null;

@@ -18,15 +18,13 @@ Clases:
 
 | Qué se cambia | Dónde hoy | Nota |
 |---|---|---|
-| Monitor de FPS (5 controles) | PlayerActivity:2983 y :3032; CatalogScreen:980; EmbedActivity:459/481; WebVideoActivity:255 | El plan: uno solo, dentro de «Información». En Embed se llama «Monitor de cortes» |
-| Fuente de películas y series | CatalogScreen:266, :281 (abre :500), :976; PlayerActivity:2980 (lleva a esos ajustes) | |
-| Subtítulos de BingeAPI | CatalogScreen:269, :502, :977; EmbedActivity:458 | |
-| Servidor de BingeAPI | CatalogScreen:272, :503, :978; EmbedActivity:460-464 | |
+| Monitor de FPS (5 controles) | PlayerActivity:2983 y :3032; EmbedActivity:459/481; WebVideoActivity:255 | El plan: uno solo, dentro de «Información». En Embed se llama «Monitor de cortes» |
+| Subtítulos de BingeAPI | FichaTitulo; EmbedActivity:458 | |
+| Servidor de BingeAPI | FichaTitulo; EmbedActivity:460-464 | |
 | Audio de AnimeAV1 | PlayerActivity menuLang:1620; WebVideoActivity:254 | El dueño es `Preferencias` |
 | Opening y ending | PlayerActivity:3177 (barra) y :3023 (Más) | Los dos abren menuSaltar:726 |
 | Borrar caché de videos | PlayerActivity:1714, :2985, :4199 | «Liberar espacio» de Guide (SettingsCards:526) no borra esa caché |
 | Airi | PlayerActivity:2984, :3034, :4372 | |
-| Clave TMDB propia | CatalogScreen:991; SettingsScreen:387 | |
 | Avisos de capítulos | FichaAv1; PlayerActivity:2982 (+:2965); DetailScreen:1465-1466; SettingsCards:455-460 | Son dos sistemas de avisos distintos |
 | Estado en la biblioteca | DetailScreen:844-869 y :873 «Agregar» | |
 | Capítulos vistos | DetailScreen:875/:884 (− +), :1133 (marca), HomeScreen:582; CapituloFila (✓) | Acción de contexto, pero con formas distintas |
@@ -56,11 +54,10 @@ Clases:
 |---|---|---|---|
 | Buscar anime, películas, series o canales | ExploreScreen | Busca en todo; un enlace pegado se ofrece abrir | QUEDA |
 | Tarjetas «Películas y series» | ExploreScreen | Abre su ficha (`FichaTitulo`) | QUEDA |
-| Ver los N | ExploreScreen | Muestra el resto de un grupo largo | QUEDA |
 | Fuente: servidor y subtítulos | FichaTitulo | Con qué se ven películas y series (no en el anime) | QUEDA |
 | Tarjetas «Tu catálogo» | ExploreScreen:202/:311 | Abre lo tuyo | QUEDA (el plan lo pasa a Biblioteca) |
 | Resultados AniList, canales y temporada | ExploreScreen:211/:272, :229/:339, :239 | Abre | QUEDA |
-| ¿No está en AniList? Agrégalo a mano | ExploreScreen:246-247 | Crea la ficha a mano | QUEDA |
+| ¿No está en AniList? Agrégalo a mano | — | Creaba la ficha a mano | **quitado (6.0)**, pedido de Nacho |
 
 ## Guide: Calendario
 
@@ -135,11 +132,14 @@ Clases:
 | Volver | SettingsScreen:130, :160 | Atrás | SOBRA? en tele: repite Atrás del control |
 | Buscar ajustes y borrar texto | SettingsScreen:132/:190, :210 | Busca | QUEDA |
 | Grupos: Personalización, Botones de la ficha, Avisos, Respaldo, Fuentes y claves | SettingsScreen:81-92, :217 | Abre el grupo. No hay grupo para reproductor, IA, Airi ni monitor | QUEDA |
-| Buscar logos | SettingsScreen:375 | Ya se hace una vez al día (MainActivity:121-128) | SOBRA? |
-| Clave TMDB, Guardar clave | SettingsScreen:390-391 | Guarda la clave | QUEDA |
-| Borrar clave | SettingsScreen:387 | Borra la clave TMDB | QUEDA (es la copia que debe quedar) [DOBLE] |
-| Client ID: campo, Guardar, Borrar | SettingsScreen:405-408 | Clave de MAL | QUEDA |
-| Completar episodios (Jikan) | SettingsScreen:419 | Activa Jikan | QUEDA |
+| Buscar logos | FuentesPage | Ya se hace una vez al día (MainActivity:121-128) | SOBRA? |
+| Revisar de nuevo; tocar una fuente | FuentesPage | Prueba las conexiones; despliega su nota y controles | QUEDA |
+| Videos de páginas web | FuentesPage | Reproductor o navegador | QUEDA |
+| Explorar: lista o cuadrícula | SettingsCards | Cómo se ve Explorar | QUEDA |
+| Clave TMDB, Guardar clave | FuentesPage | Guarda la clave | QUEDA |
+| Borrar clave | FuentesPage | Borra la clave TMDB | QUEDA |
+| Client ID: campo, Guardar, Borrar | FuentesPage | Clave de MAL | QUEDA |
+| Completar episodios (Jikan) | FuentesPage | Activa Jikan | QUEDA |
 | Incluir portadas en el ZIP | SettingsScreen:498 | Opción del respaldo | QUEDA |
 | Exportar ZIP, JSON, CSV, Importar, ¡Genial! | SettingsScreen:499-505, :518 | Respaldo | QUEDA |
 | Apodo (Guardar, Cancelar) | SettingsCards:200, :305-307 | Cambia el apodo | QUEDA |
@@ -295,23 +295,18 @@ El plan agrega «Imagen» a la barra; hoy no está.
 | Monitor de cortes | EmbedActivity:459/481 | Monitor | QUEDA hasta la etapa 4; renombrado «Monitor de FPS y cortes» |
 | HD primero, 4K primero, Orden del sitio, servidores | EmbedActivity:460-464 | Elige servidor | QUEDA como atajo del mismo dato [DOBLE] |
 
-## Catálogo de películas y series (CatalogScreen)
+## Búsqueda vieja de películas y series: borrada (6.0, con el visto bueno de Nacho)
 
-| Texto | Archivo:línea | Qué hace | Clase |
-|---|---|---|---|
-| Campo de búsqueda, Buscar (tele) | :134-147, :515 | Busca | ya está en Explorar (6.0): se borra cuando Nacho apruebe el nuevo |
-| Ajustes | :151, :516 | Ajustes propios del catálogo | SOBRA?: debe haber un solo Ajustes |
-| Volver al reproductor | :155 | Atrás | SOBRA?: repite Atrás del sistema |
-| Reintentar | :177, :294 | Tras un error | QUEDA |
-| Pósters, Ver, Seguir/Ver T E | :193, :264, :277 | Abre o reproduce | QUEDA |
-| Fuente, subtítulos, servidor (en la ficha) | :266-272 | Elige | SOBRA? [DOBLE] con sus ajustes :976-978 |
-| Opciones (celular) | :281, :498-505 | Fuente, subtítulos, servidor | SOBRA? [DOBLE] |
-| Temporadas, capítulos | :319, :335, :348 | Elige | QUEDA |
-| Elegir fuente y servidor («Varios, en orden») | :937-967 | Listas | QUEDA |
-| Ajustes: Fuente, Subtítulos, Servidor | :976-978 | Preferencias | QUEDA (pasar al Ajustes único) [DOBLE] |
-| Monitor de FPS | :980 | Monitor | **quitado (6.0)** |
-| Páginas web en Mochi Player: siempre, nunca, según la red | :986 | Cómo abrir páginas | QUEDA |
-| Borrar la clave propia de esta tele | :991 | Borra la clave TMDB | SOBRA? [DOBLE] con Ajustes de Guide |
+| Lo que tenía | Dónde quedó |
+|---|---|
+| Buscar, resultados | Explorar |
+| Ficha, Ver, Seguir, temporadas y capítulos | `FichaTitulo` |
+| Subtítulos y servidor de BingeAPI | «Fuente» en `FichaTitulo` |
+| Elegir AnimeAV1 o BingeAPI | ya no se elige: el anime va por AnimeAV1 y, si no está, por BingeAPI |
+| Páginas web: siempre, nunca, según la red | Ajustes › Fuentes y claves › «Videos de páginas web» |
+| Borrar la clave propia de TMDB | Ajustes › Fuentes y claves › TMDB |
+| «Buscar» de la portada vieja y del menú Más (tele) | abren Explorar |
+| Tendencias y destacado de la portada vieja | abren `FichaTitulo`; «Ver ahora» reproduce la película |
 
 ## Ficha de cine, ficha de anime y Airi
 

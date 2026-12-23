@@ -31,4 +31,26 @@ class FichaTituloTest {
     @Test fun mientrasAniListRespondeNoAparece() = assertEquals(listOf("Los Vengadores"), ver(buscando = true))
     @Test fun siAniListNoEncontroNadaSeMuestra() = assertEquals(lista, ver())
     @Test fun buscadoPorIdSiempreSeMuestra() = assertEquals(lista, ver(porId = true, hay = true))
+
+    @Test fun lasTandasSeSumanSinRepetir() {
+        val una = Tandas<String>("batman").mas(listOf("a", "b"), true) { it }
+        assertEquals(Tandas("batman", listOf("a", "b"), 1, true), una)
+        assertEquals(Tandas("batman", listOf("a", "b", "c"), 2, false), una.mas(listOf("b", "c"), false) { it })
+        // Una tanda vacía (eran personas) no corta la búsqueda
+        assertEquals(Tandas("batman", listOf("a", "b"), 2, true), una.mas(emptyList(), true) { it })
+    }
+
+    @Test fun columnasDeExplorar() {
+        assertEquals(listOf(1, 2, 3), (1..3).map { columnas(it, false) })
+        assertEquals(listOf(2, 5, 7), (1..3).map { columnas(it, true) })
+    }
+
+    @Test fun elMotivoEsCortoYSinClaves() {
+        assertEquals("Clave rechazada", motivoDe(com.mochi.guide.net.SourceException("TMDB rechazó la clave")))
+        assertEquals("Falta la clave", motivoDe(com.mochi.guide.net.SourceException("Falta la clave")))
+        assertEquals("Error 503", motivoDe(com.mochi.guide.net.SourceException("Kitsu respondió 503")))
+        assertEquals("Pide esperar un minuto", motivoDe(com.mochi.guide.net.Http.RateLimited(60)))
+        assertEquals("Sin conexión", motivoDe(java.net.UnknownHostException("api.ejemplo?api_key=x")))
+        assertEquals("No responde", motivoDe(java.net.SocketTimeoutException("https://x?api_key=y")))
+    }
 }

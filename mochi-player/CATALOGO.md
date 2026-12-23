@@ -1,14 +1,13 @@
 # Películas y series (Mochi Player 1.6)
 
-Se abre desde la portada (Inicio → Accesos, Videos → Abrir) o, con un video puesto, desde el botón **Buscar** de los
-controles. Se busca, se elige y se ve el **embed público de BingeAPI** en un WebView a pantalla completa.
+Desde la 6.0 se buscan en **Explorar** de Mochi Play. Se busca, se elige y se ve el **embed público de BingeAPI** en un WebView a pantalla completa.
 
 ## Cómo está separado
 | Archivo | Qué hace |
 |---|---|
 | `Catalog.java` | Modelo (`Title`, `Season`, `Episode`) y la capa `CatalogProvider` (solo metadatos): `Tmdb` y `Manual` |
 | `BingeApi.java` | Arma los enlaces de embed con las rutas documentadas. Dominio fijo `bingeapi.st` |
-| `CatalogScreen.java` | La pantalla: buscador (Enter), resultados, ficha, temporada y episodio, subtítulos, servidor, carga, error, Volver |
+| `Titulos.java`, `Reproducir.java` | Datos y acciones para las pantallas (`ExploreScreen` y `FichaTitulo`): buscar por tandas, ficha, capítulos, servidor, abrir |
 | `EmbedActivity.java` | WebView a pantalla completa, en su propio proceso (`:web`) |
 | `Secrets.java` / `SetupReceiver.java` | Clave de TMDB cifrada en la tele / carga por ADB |
 

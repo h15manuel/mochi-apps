@@ -61,8 +61,6 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.SmartToy
-import com.mochi.guide.net.ProviderInfo
-import com.mochi.guide.net.Providers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -80,16 +78,16 @@ private data class Grupo(
 )
 
 private val GRUPOS = listOf(
-    Grupo("personalizacion", androidx.compose.material.icons.Icons.Rounded.Palette, Formas.Galleta, "Personalización", "Apodo, color y tono del fondo, desenfoque y animaciones",
-        "apodo nombre saludo color tono fondo dinamico fijo paleta sakura intensidad desenfoque blur vidrio animaciones velocidad movimiento"),
+    Grupo("personalizacion", androidx.compose.material.icons.Icons.Rounded.Palette, Formas.Galleta, "Personalización", "Apodo, Explorar en lista o cuadrícula, colores y animaciones",
+        "apodo nombre saludo color tono fondo dinamico fijo paleta sakura intensidad desenfoque blur vidrio animaciones velocidad movimiento explorar busqueda lista cuadricula columnas 2x2 3x3"),
     Grupo("botones", androidx.compose.material.icons.Icons.Rounded.SmartDisplay, Formas.Trebol, "Botones de la ficha", "TMPlayer y servicios como Crunchyroll o Netflix",
         "tmplayer netflix crunchyroll disney prime video max hbo paramount apple pluto servicios botones streaming"),
     Grupo("avisos", androidx.compose.material.icons.Icons.Rounded.NotificationsActive, Formas.Sol, "Avisos", "Episodios nuevos y estrenos de la semana",
         "avisos notificaciones episodios nuevos estrenos semana probar"),
     Grupo("respaldo", androidx.compose.material.icons.Icons.Rounded.CloudSync, Formas.Rafaga, "Respaldo", "Copia en Drive, exportar, importar y espacio",
         "respaldo copia seguridad nube drive google exportar importar zip json csv planilla restaurar espacio almacenamiento memoria megas liberar cache"),
-    Grupo("fuentes", androidx.compose.material.icons.Icons.Rounded.Key, Formas.Gema, "Fuentes y claves", "AniList, TMDB, Kitsu y MyAnimeList",
-        "apis fuentes claves tmdb anilist kitsu myanimelist mal jikan datos"),
+    Grupo("fuentes", androidx.compose.material.icons.Icons.Rounded.Key, Formas.Gema, "Fuentes y claves", "Si cada una está respondiendo, y tus claves",
+        "apis fuentes claves tmdb anilist kitsu myanimelist mal jikan deezer muvix animeav1 bingeapi datos conexion estado activa funciona paginas web navegador"),
     // 6.0: solo en el celular, que es donde llega Mochi Puente (en la tele mandan Mochi Hija y Mochi TV).
     Grupo("ia", androidx.compose.material.icons.Icons.Rounded.SmartToy, Formas.Galleta, "IA", "Claude, ChatGPT o Gemini por Mochi Puente",
         "ia inteligencia artificial claude chatgpt gemini mochi puente voz permitir controlar asistente"),
@@ -179,7 +177,7 @@ private fun Pagina(g: Grupo, onBack: () -> Unit) {
                         color = Pal.Muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(horizontal = 6.dp),
                     )
                 }
-                item { ApiCards() }
+                item { FuentesPage() }
             }
             "ia" -> item { IaPage() }
         }
@@ -285,7 +283,7 @@ private fun VersionCard(version: String) {
 }
 
 @Composable
-private fun SettingBlock(content: @Composable () -> Unit) {
+internal fun SettingBlock(content: @Composable () -> Unit) {
     Column(
         Modifier.fillMaxWidth().glass().padding(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -293,17 +291,17 @@ private fun SettingBlock(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Expand(visible: Boolean, content: @Composable () -> Unit) {
+internal fun Expand(visible: Boolean, content: @Composable () -> Unit) {
     AnimatedVisibility(visible, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) { content() }
 }
 
 @Composable
-private fun Divider() {
+internal fun Divider() {
     Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x12FFFFFF)))
 }
 
 @Composable
-private fun ToggleRow(title: String, body: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun ToggleRow(title: String, body: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickFoco(RoundedCornerShape(12.dp)) { onChange(!checked) }) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
@@ -361,107 +359,7 @@ private fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> U
 }
 
 @Composable
-private fun StatusDot(on: Boolean, text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(if (on) Pal.Ok else Color(0xFF6B6878)))
-        Text(text, color = if (on) Pal.Ok else Pal.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-    }
-}
-
-@Composable
-private fun ProviderHeader(p: ProviderInfo, active: Boolean, state: String, nota: String = p.note) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            // El nombre no se parte en dos renglones («MyAnimeLis / t»): se achica si no entra.
-            Text(p.name, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
-            StatusDot(active, state)
-        }
-        // Corto: para qué sirve y si necesita clave (sin la lista técnica de lo que trae).
-        Text(nota, color = Pal.Muted, fontSize = 13.sp, lineHeight = 18.sp)
-    }
-}
-
-@Composable
-private fun ApiCards() {
-    val g = LocalGraph.current
-    val sync = g.sync
-    val prefs = g.prefs
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var hasKey by remember { mutableStateOf(sync.hasTmdb()) }
-    var keyText by remember { mutableStateOf("") }
-    var hasMal by remember { mutableStateOf(sync.hasMal()) }
-    var malText by remember { mutableStateOf("") }
-
-    ColumnasAjustes(porSecciones = false) {
-        SettingBlock { ProviderHeader(Providers.ANILIST, true, "Activa") }
-        SettingBlock { ProviderHeader(Providers.KITSU, true, "Activa") }
-
-        SettingBlock {
-            ProviderHeader(
-                Providers.TMDB, hasKey, if (!hasKey) "Falta tu clave" else if (sync.tmdbPropia()) "Activa" else "Incluida ✨",
-                nota = if (hasKey && !sync.tmdbPropia()) "Para ver todo en español y saber dónde mirarlo en Chile. Ya viene con la app: no tienes que cargar nada." else Providers.TMDB.note,
-            )
-            if (hasKey) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PrimaryButton("Buscar logos", AppIcons.Image, onClick = {
-                        scope.launch {
-                            try {
-                                val n = sync.fillLogos()
-                                toast(context, if (n == 0) "No encontré logos nuevos" else if (n == 1) "Agregué 1 logo" else "Agregué $n logos")
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                toast(context, e.message ?: "No se pudo")
-                            }
-                        }
-                    })
-                    if (sync.tmdbPropia()) GhostButton("Borrar clave", null, onClick = { sync.saveTmdbKey(null); hasKey = sync.hasTmdb() })
-                }
-            } else {
-                KeyField(keyText, { keyText = it }, "Clave de API de TMDB")
-                PrimaryButton("Guardar clave", null, onClick = {
-                    if (sync.saveTmdbKey(keyText)) {
-                        hasKey = true; keyText = ""; toast(context, "Clave guardada")
-                    } else toast(context, "No se pudo guardar la clave")
-                })
-            }
-        }
-
-        SettingBlock {
-            ProviderHeader(
-                Providers.MAL, hasMal, if (!hasMal) "Falta tu client ID" else if (sync.malPropio()) "Activa" else "Incluida ✨",
-                nota = if (hasMal && !sync.malPropio()) "Nota, ranking y estudio de cada temporada. Ya viene con la app: no tienes que cargar nada." else Providers.MAL.note,
-            )
-            if (hasMal) {
-                if (sync.malPropio()) GhostButton("Borrar client ID", null, onClick = { sync.saveMalClientId(null); hasMal = sync.hasMal() })
-            } else {
-                KeyField(malText, { malText = it }, "Client ID de MyAnimeList")
-                PrimaryButton("Guardar client ID", null, onClick = {
-                    if (malText.length >= 16 && sync.saveMalClientId(malText)) {
-                        hasMal = true; malText = ""; toast(context, "Client ID guardado")
-                    } else toast(context, "Revisa el client ID")
-                })
-            }
-        }
-
-        SettingBlock {
-            ProviderHeader(Providers.JIKAN, prefs.jikanEnabled, if (prefs.jikanEnabled) "Activa" else "Desactivada")
-            Divider()
-            ToggleRow(
-                "Completar episodios", "Usa MyAnimeList cuando falta algún título o imagen.",
-                prefs.jikanEnabled, prefs::updateJikan,
-            )
-        }
-
-        sync.lastError?.let {
-            Text("Último error de una fuente: $it", color = Color(0xFFFFB4B4), fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp))
-        }
-    }
-}
-
-@Composable
-private fun KeyField(value: String, onChange: (String) -> Unit, label: String) {
+internal fun KeyField(value: String, onChange: (String) -> Unit, label: String) {
     OutlinedTextField(
         value = value, onValueChange = { onChange(it.trim()) }, label = { Text(label) },
         singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = tecladoOpciones(), modifier = Modifier.fillMaxWidth().tecladoConOk(),

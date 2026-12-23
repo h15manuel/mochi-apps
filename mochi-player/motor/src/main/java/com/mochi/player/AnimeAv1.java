@@ -27,7 +27,7 @@ import java.util.regex.Pattern;
  * Solo se mandan nombres de anime e IDs. Todo esto usa la red: fuera del hilo principal.
  */
 final class AnimeAv1 {
-    static final String SRC = "av1", WEB = "https://animeav1.com";
+    static final String WEB = "https://animeav1.com";
     private static final int MAX_VUELTAS = 6, MAX_PAGINAS = 6;
 
     private AnimeAv1() { }

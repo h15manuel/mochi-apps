@@ -165,7 +165,7 @@ final class Movil {
         a.railItems[i] = l; a.railIcons[i] = (Ui.Icon) ic.getTag(); l.setTag(t);
         l.setOnClickListener(v -> {
             int d = PlayerActivity.RAIL_TAB[i];
-            if (d < 0) a.catalog.open(false);
+            if (d < 0) Motor.abrirExplorar(a);
             else if (d == a.tab) a.homeScroll.smoothScrollTo(0, 0);
             else a.selectTab(d, false);
         });
@@ -192,7 +192,7 @@ final class Movil {
 
     /** Vuelve a calcular todo lo que depende del tamaño, el giro, la cámara, las barras y el teclado. */
     static void medidas(PlayerActivity a) {
-        if (a.home == null || a.catalog == null || a.panel == null) return;
+        if (a.home == null || a.cine == null || a.panel == null) return;
         boolean ancho = ancho(a);
         int abajo = Math.max(a.bB, a.dp(8));
         a.tactil.bordes(a.bL, a.bT, a.bR, a.bB);
@@ -225,6 +225,6 @@ final class Movil {
             q.width = ancho ? a.dp(520) : -1; q.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
             q.setMargins(a.dp(12), a.bT + a.dp(ancho ? 8 : 90), a.dp(12), 0); b.setLayoutParams(q);
         }
-        a.catalog.medidasMovil(); a.cine.medidasMovil(); a.canalesMovil();
+        a.cine.medidasMovil(); a.canalesMovil();
     }
 }

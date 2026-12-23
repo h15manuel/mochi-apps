@@ -20,7 +20,7 @@ class UnaSolaAppTest {
         .toList()
 
     /** Pantallas viejas que ya se rehicieron en Mochi Play. Al borrar otra, se agrega aquí. */
-    private val borradas = listOf("AnimeScreen")
+    private val borradas = listOf("AnimeScreen", "CatalogScreen")
 
     @Test fun lasPantallasBorradasNoVuelven() {
         val motor = fuentes("motor")

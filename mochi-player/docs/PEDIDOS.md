@@ -17,7 +17,7 @@ comprobar en un aparato), **a medias**, **falta**.
 | Arriba: serie, temporada, número y nombre | visto en el celular (b130); falta la tele |
 | Abajo: Capítulos · Idioma · Velocidad · Imagen · Más | visto en el celular (b130); falta la tele |
 | Al salir del video, volver a la ficha ya actualizada | vuelve a la ficha: visto en el celular; que el avance nuevo aparezca: escrito |
-| Atrás vuelve al lugar exacto | visto en el celular del video a la ficha; escrito en Inicio, Explorar y Biblioteca; en el Calendario vuelve la posición, no el foco. En la búsqueda de películas y series (pantalla vieja) Atrás desde un anime no vuelve a los resultados hasta la etapa 4 |
+| Atrás vuelve al lugar exacto | visto en el celular del video a la ficha; escrito en Inicio, Explorar y Biblioteca; en el Calendario vuelve la posición, no el foco. hasta la etapa 4 |
 | Que la tele tenga sonido en el reproductor | permiso corregido; falta que Nacho confirme que suena |
 
 ## Etapas siguientes
@@ -28,7 +28,12 @@ comprobar en un aparato), **a medias**, **falta**.
 | Canales, listas y videos dentro de Biblioteca | falta (etapa 3) |
 | Películas y series dentro de Explorar, con su ficha y sus temporadas | visto en el celular (b131); falta la tele |
 | La fuente (servidor y subtítulos) dentro de la ficha, solo en películas y series | visto en el celular (b131); falta la tele |
-| Borrar la búsqueda vieja del Reproductor | espera su visto bueno al buscador nuevo |
+| Borrar la búsqueda vieja del Reproductor | escrito |
+| Explorar sin «Agrégalo a mano» y con el texto de AniList y TMDB | escrito |
+| La búsqueda completa, sin «Ver las 20» | escrito |
+| Explorar en 3 × 3, 2 × 2 o lista, desde Personalización | escrito |
+| Fuentes y claves más compacto, con el verde verificado de verdad | escrito |
+| AnimeAV1 y BingeAPI en Fuentes y claves | escrito |
 | Que la app vieja desaparezca del todo | falta (etapa 5) |
 | Pasar la biblioteca de Mochi Guide | falta; necesita su respaldo |
 | Sincronizar con Google Drive | falta; necesita su proyecto de Google Cloud |

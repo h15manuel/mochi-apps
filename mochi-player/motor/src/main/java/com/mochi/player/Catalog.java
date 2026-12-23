@@ -22,12 +22,16 @@ import org.json.JSONObject;
  * Proveedores:
  * - {@link Tmdb}: API oficial de TMDB, si hay una clave cargada en el aparato ({@link Secrets}).
  * - {@link Manual}: sin clave; acepta IDs IMDb (tt…) o TMDB (números) escritos a mano.
- * Todos los métodos de red se llaman fuera del hilo principal (CatalogScreen ya lo hace).
+ * Todos los métodos de red se llaman fuera del hilo principal.
  */
 final class Catalog {
     private Catalog() { }
 
     enum Kind { MOVIE, SERIES }
+
+    static String tipo(Kind k) { return k == Kind.SERIES ? "Serie" : "Película"; }
+    /** «2018 · Película». */
+    static String linea(Title t) { return (t.year > 0 ? t.year + " · " : "") + tipo(t.kind); }
 
     /** Una película o serie. id: el identificador externo tal cual (IMDb «tt…» o TMDB numérico). */
     static final class Title {
@@ -37,7 +41,6 @@ final class Catalog {
         final boolean manual;
         String backdropUrl, date;   // fondo grande (w1280) y fecha de estreno «2026-12-17», si TMDB los trae
         double rating;              // nota de TMDB (0 = no hay)
-        String av1;                 // 5.1: serie de AnimeAV1 (abre su propia ficha)
         boolean anime;              // animación japonesa: la busca AniList y se ve en AnimeAV1
         long tmdbId;                // ID numérico de TMDB (0 = no se sabe)
         Title(String id, String idSource, String name, int year, Kind kind, String imageUrl, String overview, boolean manual) {
@@ -186,13 +189,13 @@ final class Catalog {
                     catch (CatalogException notFound) { /* no existe con ese tipo */ }
                 }
             }
-            porNombre(q, out);
+            porNombre(q, 1, out);
             return out;
         }
 
-        /** Películas y series con ese nombre, en el orden de TMDB. */
-        void porNombre(String q, List<Title> out) throws CatalogException {
-            JSONObject r = get("/search/multi", "query", q, "include_adult", "false");
+        /** Películas y series con ese nombre, en el orden de TMDB, de a una página. Devuelve cuántas páginas hay en total. */
+        int porNombre(String q, int pagina, List<Title> out) throws CatalogException {
+            JSONObject r = get("/search/multi", "query", q, "include_adult", "false", "page", String.valueOf(pagina));
             JSONArray a = r.optJSONArray("results");
             if (a != null) for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.optJSONObject(i);
@@ -201,6 +204,7 @@ final class Catalog {
                 Title t = mt.equals("movie") ? title(o, Kind.MOVIE, null, null) : mt.equals("tv") ? title(o, Kind.SERIES, null, null) : null;
                 if (t != null && !has(out, t)) out.add(t);
             }
+            return r.optInt("total_pages", 1);
         }
 
         private static boolean has(List<Title> l, Title t) {

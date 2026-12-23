@@ -172,9 +172,9 @@ private fun InnerToggle(title: String, checked: Boolean, onChange: (Boolean) -> 
     }
 }
 
-/** Dos opciones en píldora (la elegida en blanco), como «Bajo / Alto» de Mochi Music. */
+/** Dos o tres opciones en píldora (la elegida en blanco), como «Bajo / Alto» de Mochi Music. */
 @Composable
-private fun PillChoice(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+internal fun PillChoice(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().clip(CircleShape).background(Color(0x33000000)).padding(4.dp)) {
         options.forEachIndexed { i, o ->
             val on = i == selected
@@ -212,6 +212,27 @@ internal fun PersonalizacionPage() {
             }
         }
         Hint(if (anchoTele()) "Aprieta OK para cambiar tu apodo del saludo de Inicio" else "Toca para cambiar tu apodo del saludo de Inicio")
+        Hairline()
+
+        // Explorar: lista o cuadrícula
+        val vistas = if (anchoTele()) listOf("Lista", "Grandes", "Pequeñas") else listOf("Lista", "2 × 2", "3 × 3")
+        val vista = prefs.explorarVista
+        PreviewCard("Explorar", vistas[vista - 1], height = 150.dp) {
+            Column(Modifier.align(Alignment.Center).width(if (vista == 1) 92.dp else 78.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                repeat(if (vista == 1) 3 else vista) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (vista == 1) {
+                            Box(Modifier.size(width = 16.dp, height = 22.dp).clip(RoundedCornerShape(4.dp)).background(tint.copy(alpha = 0.8f)))
+                            Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(Color(0x99FFFFFF)))
+                        } else repeat(vista) {
+                            Box(Modifier.weight(1f).height(if (vista == 2) 44.dp else 28.dp).clip(RoundedCornerShape(6.dp)).background(tint.copy(alpha = 0.8f)))
+                        }
+                    }
+                }
+            }
+        }
+        PillChoice(vistas, vista - 1) { prefs.updateExplorarVista(it + 1) }
+        Hint("Cómo se ven los resultados y los estrenos en Explorar")
         Hairline()
 
         // Color del anime

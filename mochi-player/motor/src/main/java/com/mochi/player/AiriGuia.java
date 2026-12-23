@@ -191,9 +191,6 @@ final class AiriGuia {
         if (a.cine != null && a.cine.isOpen()) {
             l.add(AiriSabe.consejo("qr", "Elige un horario y te muestro\nel QR para comprar 🎟"));
             l.add(AiriSabe.consejo("aera", "Las salas Aera tienen\nsonido Dolby Atmos 🔊"));
-        } else if (a.catalog != null && a.catalog.isOpen()) {
-            l.add(AiriSabe.consejo("id", "También puedes buscar por ID:\ntt0903747 2 5 abre T2 E5 🔎"));
-            l.add(AiriSabe.consejo("subs", "En Ajustes eliges subtítulos\ny servidor 💬"));
         } else if (a.browser.getVisibility() == View.VISIBLE) {
             l.add(AiriSabe.consejo("favorito", "Mantén OK sobre un canal:\nfavorito o a un grupo tuyo ★"));
             l.add(AiriSabe.consejo("chmas", "Con CH+ y CH− cambias de canal\nsin volver aquí 📺"));
