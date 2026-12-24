@@ -93,6 +93,10 @@ class VistoTest {
         assertEquals(Visto.Paso.NADA, Visto.paso(3, 3))
         assertEquals(Visto.Paso.NADA, Visto.paso(3, 1))
         assertEquals(Visto.Paso.MARCAR, Visto.paso(0, 1))
+        // Sin cuenta previa (empezó en otra parte) cuenta igual, y los del medio vistos en el reproductor no son un salto.
+        assertEquals(Visto.Paso.MARCAR, Visto.paso(0, 14))
+        assertEquals(Visto.Paso.MARCAR, Visto.paso(3, 8, setOf(4, 5, 6, 7, 8)))
+        assertEquals(Visto.Paso.PREGUNTAR, Visto.paso(3, 8, setOf(4, 5, 7, 8)))
     }
 
     // ── Reproducido ──

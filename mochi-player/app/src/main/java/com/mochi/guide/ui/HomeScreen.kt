@@ -160,6 +160,7 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
     val tele = anchoTele()
     val margen = if (tele) 40.dp else 20.dp
     val lista = androidx.compose.foundation.lazy.rememberLazyListState()
+    val arranque = remember { booleanArrayOf(true) }   // la portada pide el foco una sola vez
     LaunchedEffect(lista) {
         androidx.compose.runtime.snapshotFlow { lista.firstVisibleItemIndex > 0 || lista.firstVisibleItemScrollOffset > 120 }
             .collect { g.ui.homeScrolled = it }
@@ -191,7 +192,7 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
                         }
                     }
                 }) {
-                    HeroCarousel(carousel, onOpen, onSettings)
+                    HeroCarousel(carousel, onOpen, onSettings, arranque)
                 }
             } else {
                 // Tele: debajo de la barra de arriba (antes el saludo quedaba encima de «Mochi Guide»).
@@ -339,7 +340,7 @@ private fun Greeting(onSettings: () -> Unit, legible: Legible) {
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HeroCarousel(items: List<Production>, onOpen: (Long) -> Unit, onSettings: () -> Unit) {
+private fun HeroCarousel(items: List<Production>, onOpen: (Long) -> Unit, onSettings: () -> Unit, arranque: BooleanArray) {
     val g = LocalGraph.current
     val motion = LocalMotion.current
     val pager = rememberPagerState(pageCount = { items.size })
@@ -360,7 +361,8 @@ private fun HeroCarousel(items: List<Production>, onOpen: (Long) -> Unit, onSett
     var botonPrimero by remember { mutableStateOf(true) }
     var botonUltimo by remember { mutableStateOf(true) }
     var conFoco by remember { mutableStateOf(-1) }
-    LaunchedEffect(Unit) { if (tele) { kotlinx.coroutines.delay(350); enfocar(pager.currentPage) } }
+    // Solo al abrir Inicio: al subir por las filas la portada se arma de nuevo, y pedir el foco ahí se saltaba «Seguir viendo».
+    LaunchedEffect(Unit) { if (tele && arranque[0]) { arranque[0] = false; kotlinx.coroutines.delay(350); enfocar(pager.currentPage) } }
     // ↓ u OK desde la barra de arriba: el foco baja a «Ficha» de la serie visible.
     val bajar = g.ui.bajarInicio
     val bajarAntes = remember { bajar }

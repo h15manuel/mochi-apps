@@ -18,12 +18,13 @@ object Visto {
     enum class Paso { MARCAR, PREGUNTAR, NADA }
 
     /**
-     * Qué hacer al terminar [episodio] si ibas en [actual]. El siguiente se marca solo. Si te saltaste capítulos se
-     * pregunta, porque marcar el 8 yendo en el 3 diría que viste del 4 al 7 (decisión del representante, 23/12).
+     * Qué hacer al terminar [episodio] si ibas en [actual]. Se marca solo si es el siguiente, si los del medio están en
+     * [vistos] (los viste en el reproductor) o si no llevabas cuenta: empezaste antes en otra parte. Yendo en el 3, ver el 8
+     * no marca solo: diría que viste del 4 al 7.
      */
-    fun paso(actual: Int, episodio: Int): Paso = when {
+    fun paso(actual: Int, episodio: Int, vistos: Set<Int> = emptySet()): Paso = when {
         episodio <= actual -> Paso.NADA
-        episodio == actual + 1 -> Paso.MARCAR
+        actual == 0 || (actual + 1 until episodio).all { it in vistos } -> Paso.MARCAR
         else -> Paso.PREGUNTAR
     }
 

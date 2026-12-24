@@ -29,8 +29,11 @@ class MarcarTest {
         assertEquals(Decision.SinCambio, Marcar.subir(p(t(5)), 5, Origen.USUARIO, false, ahora))
         assertEquals(Decision.SinCambio, Marcar.subir(p(t(5)), 2, Origen.IA, false, ahora))
     }
-    @Test fun fueraDeLaBibliotecaSoloAgregaUnToqueTuyo() {
-        assertEquals(Decision.NoEnBiblioteca, Marcar.subir(p(null), 1, Origen.AUTOMATICO, true, ahora))
+    @Test fun fueraDeLaBibliotecaAgregaTuToqueOLoQueVisteEntero() {
+        assertEquals(Decision.NoEnBiblioteca, Marcar.subir(p(null), 1, Origen.IA, true, ahora))
+        assertEquals(Decision.NoEnBiblioteca, Marcar.subir(p(null), 1, Origen.AUTOMATICO, false, ahora))
+        val solo = guardado(Marcar.subir(p(null), 2, Origen.AUTOMATICO, true, ahora))
+        assertEquals(2, solo.episode); assertEquals(Status.WATCHING, solo.status)
         assertEquals(Decision.NoEnBiblioteca, Marcar.subir(p(null), 1, Origen.USUARIO, false, ahora))
         val n = guardado(Marcar.subir(p(null), 3, Origen.USUARIO, true, ahora))
         assertEquals(3, n.episode); assertEquals(Status.WATCHING, n.status)

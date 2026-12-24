@@ -53,3 +53,4 @@ comprobar en un aparato), **a medias**, **falta**.
 | Que Airi no se pierda con el diseño nuevo | visto en el celular (b157): Inicio, cine y Ajustes. En la tele sigue paseando sobre el video y la portada anterior |
 | Borrar la ficha de cine vieja | hecho, con su sí (23/12); visto en el celular (b157) |
 | Que el respaldo devuelva las portadas y los logos | visto en el celular (b165): se quitó una portada y volvió al importar |
+| Que lo que veo en el reproductor quede contado en «Viendo» | escrito, con pruebas; falta verlo en la tele y el celular |

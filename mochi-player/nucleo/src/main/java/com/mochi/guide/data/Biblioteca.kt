@@ -26,8 +26,9 @@ class Biblioteca internal constructor(private val context: Context, private val 
         data object NoExiste : Resultado
     }
 
-    suspend fun marcar(productionId: Long, episodio: Int, origen: Marcar.Origen = Marcar.Origen.USUARIO, agregar: Boolean = false) =
-        aplicar(productionId) { p, ahora -> Marcar.subir(p, episodio, origen, agregar, ahora) }
+    /** [cuando]: la fecha en que se vio, si no fue ahora (para que Tu Recap y el orden no digan que fue hoy). */
+    suspend fun marcar(productionId: Long, episodio: Int, origen: Marcar.Origen = Marcar.Origen.USUARIO, agregar: Boolean = false, cuando: Long? = null) =
+        aplicar(productionId, cuando) { p, ahora -> Marcar.subir(p, episodio, origen, agregar, ahora) }
 
     suspend fun corregir(productionId: Long, episodio: Int) = aplicar(productionId) { p, ahora -> Marcar.corregir(p, episodio, ahora) }
     suspend fun paso(productionId: Long, delta: Int) = aplicar(productionId) { p, ahora -> Marcar.paso(p, delta, ahora) }
@@ -74,11 +75,11 @@ class Biblioteca internal constructor(private val context: Context, private val 
         store.transaccion { db -> filas.forEach { db.insertHistoryUnica(it.productionId, it.status, it.episode, it.at) } }
     }
 
-    private suspend fun aplicar(productionId: Long, decidir: (Production, Long) -> Marcar.Decision): Resultado {
+    private suspend fun aplicar(productionId: Long, cuando: Long? = null, decidir: (Production, Long) -> Marcar.Decision): Resultado {
         val r = store.transaccion { db ->
             val p = store.production(productionId)?.copy(tracking = db.tracking(productionId))
                 ?: return@transaccion Resultado.NoExiste
-            when (val d = decidir(p, System.currentTimeMillis())) {
+            when (val d = decidir(p, cuando?.coerceAtLeast(p.tracking?.updatedAt ?: 0L) ?: System.currentTimeMillis())) {
                 is Marcar.Decision.Guardar -> Resultado.Hecho(Marca(productionId, p.tracking, d.nuevo, db.saveTracking(productionId, d.nuevo)))
                 Marcar.Decision.SinCambio -> Resultado.SinCambio
                 Marcar.Decision.NoEnBiblioteca -> Resultado.NoEnBiblioteca
@@ -142,12 +143,10 @@ class Biblioteca internal constructor(private val context: Context, private val 
 
     /** Qué pasó con un capítulo que terminaste de ver en un sitio. */
     sealed interface AlTerminar {
-        /** Se marcó solo; la pantalla ofrece «Deshacer» con [marca]. */
-        data class Marcado(val marca: Marca, val titulo: String, val episodio: Int) : AlTerminar
+        /** Se marcó solo; la pantalla ofrece «Deshacer» con [marca]. [nueva]: no la seguías y quedó en tu biblioteca. */
+        data class Marcado(val marca: Marca, val titulo: String, val episodio: Int, val nueva: Boolean) : AlTerminar
         /** Te saltaste capítulos: se pregunta antes de marcar (ibas en [ibas]). */
         data class Preguntar(val productionId: Long, val titulo: String, val episodio: Int, val ibas: Int) : AlTerminar
-        /** La serie está en tu catálogo pero no la sigues: se ofrece agregarla, sin hacerlo solo. */
-        data class NoLaSigues(val productionId: Long, val titulo: String, val episodio: Int) : AlTerminar
         /** Ya estaba marcado (o más adelante): nada que hacer. */
         data object YaEstaba : AlTerminar
         /** No hay cómo ubicarlo con seguridad (no está, sin número de MAL, temporada partida sin datos, «12.5»). */
@@ -155,28 +154,35 @@ class Biblioteca internal constructor(private val context: Context, private val 
     }
 
     /**
-     * Lleva a tu biblioteca el capítulo [numero] de la serie [mal] (MyAnimeList) que terminaste de ver. Solo sube y solo
-     * el siguiente capítulo se marca solo; nunca adivina por el nombre. Quien llama ya comprobó que se vio de verdad
-     * ([com.mochi.guide.domain.Visto.terminado]).
+     * Lleva a tu biblioteca el capítulo [numero] de la serie [mal] (MyAnimeList) que terminaste de ver. Si no la seguías,
+     * queda en «Viendo» (pedido de Nacho, 24/12). Solo sube y nunca adivina por el nombre. [serie] es su clave en el sitio:
+     * con lo visto ahí se sabe si te saltaste capítulos. Quien llama ya comprobó que se vio de verdad
+     * ([com.mochi.guide.domain.Visto.terminado]). Si la serie no está en el catálogo, la trae [AlDia].
      */
-    suspend fun alTerminar(mal: Int, numero: Double): AlTerminar {
-        if (mal <= 0) return AlTerminar.NoSeSabe
-        if (!store.loaded) store.refresh()
+    internal suspend fun alTerminar(mal: Int, numero: Double, serie: String?, cuando: Long? = null, soloSi: (Tracking?) -> Boolean = { true }): AlTerminar {
         val vinculos = store.read { it.vinculosMal(mal) }
         val donde = com.mochi.guide.domain.Visto.ubicar(store.productions, vinculos, mal, numero) ?: return AlTerminar.NoSeSabe
         val p = store.production(donde.productionId) ?: return AlTerminar.NoSeSabe
+        if (!soloSi(p.tracking)) return AlTerminar.YaEstaba
         val titulo = nombre(p)
-        val t = p.tracking ?: return AlTerminar.NoLaSigues(p.id, titulo, donde.episodio)
-        return when (com.mochi.guide.domain.Visto.paso(t.episode, donde.episodio)) {
+        val actual = p.tracking?.episode ?: 0
+        val antes = donde.episodio - numero.toInt()   // capítulos de las partes anteriores de la temporada
+        val vistos = if (serie == null) emptySet() else store.read { it.vistosEnSitio(serie) }.mapNotNullTo(HashSet()) { n -> n.toIntOrNull()?.plus(antes) }
+        return when (com.mochi.guide.domain.Visto.paso(actual, donde.episodio, vistos)) {
             com.mochi.guide.domain.Visto.Paso.NADA -> AlTerminar.YaEstaba
-            com.mochi.guide.domain.Visto.Paso.PREGUNTAR -> AlTerminar.Preguntar(p.id, titulo, donde.episodio, t.episode)
-            com.mochi.guide.domain.Visto.Paso.MARCAR -> when (val r = marcar(p.id, donde.episodio, Marcar.Origen.AUTOMATICO)) {
-                is Resultado.Hecho -> AlTerminar.Marcado(r.marca, titulo, donde.episodio)
+            com.mochi.guide.domain.Visto.Paso.PREGUNTAR -> AlTerminar.Preguntar(p.id, titulo, donde.episodio, actual)
+            com.mochi.guide.domain.Visto.Paso.MARCAR -> when (val r = marcar(p.id, donde.episodio, Marcar.Origen.AUTOMATICO, agregar = true, cuando = cuando)) {
+                is Resultado.Hecho -> AlTerminar.Marcado(r.marca, titulo, donde.episodio, r.marca.antes == null)
                 Resultado.SinCambio -> AlTerminar.YaEstaba
                 else -> AlTerminar.NoSeSabe
             }
         }
     }
+
+    // Notas para [AlDia]: qué capítulos quedaron por contar y qué series del historial ya se revisaron.
+    internal suspend fun nota(clave: String): String? = store.read { it.nota(clave) }
+    internal suspend fun notas(prefijo: String): Map<String, String> = store.read { it.notas(prefijo) }
+    internal suspend fun ponerNota(clave: String, valor: String?) = store.read { it.ponerNota(clave, valor) }
 
     /**
      * Dónde ver el [episodio] de una producción en AnimeAV1 (que numera cada parte desde 1): número de MyAnimeList de la
@@ -188,13 +194,11 @@ class Biblioteca internal constructor(private val context: Context, private val 
         return com.mochi.guide.domain.Visto.enSitio(p, v, episodio)
     }
 
-    /** Para el reproductor (Java): [alTerminar] en segundo plano; [listo] recibe el resultado en ese hilo. */
-    fun interface Listo { fun recibir(r: AlTerminar) }
-
     private val alcance = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
 
-    fun alTerminarLuego(mal: Int, numero: Double, listo: Listo) {
-        alcance.launch { listo.recibir(intentar { alTerminar(mal, numero) }.getOrNull() ?: AlTerminar.NoSeSabe) }
+    /** Desde el reproductor (Java): marca hasta [episodio] porque lo pediste, aunque te hayas saltado capítulos. */
+    fun marcarLuego(productionId: Long, episodio: Int, listo: java.util.function.Consumer<Marca?>) {
+        alcance.launch { listo.accept((intentar { marcar(productionId, episodio) }.getOrNull() as? Resultado.Hecho)?.marca) }
     }
 
     /** Deshacer desde el reproductor (Java), en segundo plano. */

@@ -811,7 +811,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         vistoListo = true;
         visto = new com.mochi.guide.domain.Reproducido(null);   // así al reabrirlo (o tras «Deshacer») no se vuelve a marcar solo
         final String u = url;
-        biblioteca().alTerminarLuego((int) v.mal, v.numero, r -> h.post(() -> { if (!isDestroyed()) alTerminar(r, u); }));
+        alDia().terminadoLuego(v.id == null ? FuenteWeb.serieDe(u) : v.id, v.mal, v.numero, r -> h.post(() -> { if (!isDestroyed()) alTerminar(r, u); }));
     }
 
     void alTerminar(com.mochi.guide.data.Biblioteca.AlTerminar r, String u) {
@@ -819,14 +819,25 @@ public class PlayerActivity extends Activity implements Player.Listener {
             com.mochi.guide.data.Biblioteca.AlTerminar.Marcado m = (com.mochi.guide.data.Biblioteca.AlTerminar.Marcado) r;
             ultimaMarca = m.getMarca(); ultimaMarcaHasta = System.currentTimeMillis() + 10 * 60000;
             ultimaMarcaTexto = m.getTitulo() + ": ep. " + m.getEpisodio();
-            toast("✓ " + ultimaMarcaTexto + " marcado en tu biblioteca · Deshacer en «Más»");
+            toast(m.getNueva() ? "✓ " + ultimaMarcaTexto + ". La puse en «Viendo» · Deshacer en «Más»" : "✓ " + ultimaMarcaTexto + " marcado en tu biblioteca · Deshacer en «Más»");
         } else if (r instanceof com.mochi.guide.data.Biblioteca.AlTerminar.Preguntar) {
             com.mochi.guide.data.Biblioteca.AlTerminar.Preguntar q = (com.mochi.guide.data.Biblioteca.AlTerminar.Preguntar) r;
-            toast(q.getTitulo() + ": ibas en el " + q.getIbas() + ". No marqué el " + q.getEpisodio() + " porque te saltaste capítulos");
-        } else if (r instanceof com.mochi.guide.data.Biblioteca.AlTerminar.NoLaSigues) {
-            com.mochi.guide.data.Biblioteca.AlTerminar.NoLaSigues n = (com.mochi.guide.data.Biblioteca.AlTerminar.NoLaSigues) r;
-            toast(n.getTitulo() + " no está en tu biblioteca: agrégala desde su ficha para llevar la cuenta");
+            porMarcar = q; porMarcarHasta = System.currentTimeMillis() + 10 * 60000;
+            toast(q.getTitulo() + ": ibas en el " + q.getIbas() + " y viste el " + q.getEpisodio() + ". Si viste los del medio, márcalo en «Más»");
         }
+    }
+
+    // Te saltaste capítulos: se marca solo si lo pides en «Más».
+    private com.mochi.guide.data.Biblioteca.AlTerminar.Preguntar porMarcar; private long porMarcarHasta;
+    private void marcarPendiente() {
+        final com.mochi.guide.data.Biblioteca.AlTerminar.Preguntar q = porMarcar; porMarcar = null;
+        if (q == null) return;
+        biblioteca().marcarLuego(q.getProductionId(), q.getEpisodio(), m -> h.post(() -> {
+            if (isDestroyed()) return;
+            if (m == null) { toast("No pude marcarlo. Hazlo desde su ficha"); return; }
+            ultimaMarca = m; ultimaMarcaHasta = System.currentTimeMillis() + 10 * 60000; ultimaMarcaTexto = q.getTitulo() + ": ep. " + q.getEpisodio();
+            toast("✓ " + ultimaMarcaTexto + " marcado en tu biblioteca · Deshacer en «Más»");
+        }));
     }
 
     void deshacerMarca() {
@@ -839,6 +850,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     // ---- Capítulos vistos en cada sitio, por serie (no se borran al limpiar el historial). Su dueño es la Biblioteca:
     // desde Mochi Play viven en su base, junto a tu seguimiento. Los de la 5.x los pasa VistosViejos una vez.
     private com.mochi.guide.data.Biblioteca biblioteca() { return com.mochi.guide.data.AppGraph.Companion.get(this).getBiblioteca(); }
+    private com.mochi.guide.data.AlDia alDia() { return com.mochi.guide.data.AppGraph.Companion.get(this).getAlDia(); }
     java.util.Set<String> vistos(String slug) { return new java.util.HashSet<>(biblioteca().vistosEnSitio(slug)); }
     void marcarVisto(String slug, double n, boolean si) { biblioteca().marcarEnSitio(slug, FuenteWeb.numero(n), si); }
 
@@ -1339,7 +1351,10 @@ public class PlayerActivity extends Activity implements Player.Listener {
             for (int i = 0; i < old.length() && neu.length() < 80; i++) if (!webUrl.equals(old.getJSONObject(i).optString("u"))) neu.put(old.getJSONObject(i));
             Historial.guardar(prefs, "recents", neu);
             FuenteWeb fw = FuenteWeb.de(webUrl);
-            if (fin && fw != null) marcarVisto(FuenteWeb.serieDe(webUrl), fw.capituloDelEnlace(webUrl), true);
+            if (fin && fw != null) {
+                marcarVisto(FuenteWeb.serieDe(webUrl), fw.capituloDelEnlace(webUrl), true);
+                alDia().terminadoLuego(FuenteWeb.serieDe(webUrl), 0, fw.capituloDelEnlace(webUrl), null);   // en el navegador también cuenta
+            }
         } catch (Exception e) { Log.w(TAG, "recents web", e); }
     }
 
@@ -2363,6 +2378,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         it.add(new Item("Lista de enlaces", false, this::menuQueue));
         if (!movil) it.add(new Item("Buscar en Explorar", false, () -> { closePanel(); Motor.abrirExplorar(this); }));
         if (ultimaMarca != null && System.currentTimeMillis() < ultimaMarcaHasta) it.add(new Item("Deshacer: " + ultimaMarcaTexto, false, () -> { closePanel(); deshacerMarca(); }));
+        if (porMarcar != null && System.currentTimeMillis() < porMarcarHasta) it.add(new Item("Marcar hasta el " + porMarcar.getEpisodio() + " en tu biblioteca", false, () -> { closePanel(); marcarPendiente(); }));
         it.add(new Item("Información", infoOn || prefs.getBoolean("monitor", false), this::menuInfo));
         if (webVideo != null) it.add(new Item("Ver en el navegador de Mochi", false, this::alNavegador));
         // 6.0: cuánto habla Airi y su look se eligen en un solo lugar: Ajustes › Airi

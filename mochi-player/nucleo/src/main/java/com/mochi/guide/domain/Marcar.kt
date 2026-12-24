@@ -23,10 +23,10 @@ object Marcar {
         data object SinDato : Decision
     }
 
-    /** Marca hasta [episodio]. Nunca baja. [agregar]: si no está en tu biblioteca, la agrega (solo un toque tuyo). */
+    /** Marca hasta [episodio]. Nunca baja. [agregar]: si no está en tu biblioteca, la agrega (un toque tuyo, o un capítulo que viste entero; la IA no). */
     fun subir(p: Production, episodio: Int, origen: Origen, agregar: Boolean, ahora: Long): Decision {
         val t = p.tracking
-        if (t == null && !(origen == Origen.USUARIO && agregar)) return Decision.NoEnBiblioteca
+        if (t == null && !(origen != Origen.IA && agregar)) return Decision.NoEnBiblioteca
         // Una serie terminada no vuelve a «Viendo» sola: para repetirla, eliges «Repetición».
         if (t?.status == Status.COMPLETED && origen != Origen.USUARIO) return Decision.SinCambio
         if (episodio < 1) return Decision.SinDato

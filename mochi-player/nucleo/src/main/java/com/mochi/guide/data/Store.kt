@@ -491,6 +491,8 @@ class AppGraph private constructor(context: Context) {
     /** Único dueño de tu seguimiento: todo cambio de progreso, estado u opinión pasa por aquí. */
     val biblioteca = Biblioteca(context, store)
     val sync = Sync(store, covers, secrets, prefs, biblioteca).also { covers.horizontal = it::horizontal }
+    /** Lo que ves en el reproductor llega a tu biblioteca. */
+    val alDia = AlDia(store, biblioteca, sync)
     /** Temporadas y capítulos, iguales para la ficha y para el reproductor. */
     val capitulos = Capitulos(store, sync, prefs)
     val ui = UiState()

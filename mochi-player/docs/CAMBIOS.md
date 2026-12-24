@@ -440,3 +440,13 @@ Pedido de Nacho: «cuando estás en Inicio y bajas y bajas pasa a otra carátula
 384. **La horizontal ahora es la de TMDB (16:9).** Se elige solo si el nombre coincide y es animación (`Horizontal`, con pruebas); si no, el banner de AniList, y si tampoco hay, la vertical difuminada.
 385. La sombra de arriba ya no oscurece la portada vertical.
 386. Airi ya no dice «te toca el 1» de una serie que solo se abrió: puede que la hayas visto en otra parte.
+
+## Lo que ves llega solo a tu biblioteca
+
+Pedido de Nacho: iba en el 2 de Black Lagoon y no aparecía en «Viendo»; tampoco InuYasha, Steel Ball Run ni Serial Experiments Lain, que sí estaban en el historial.
+
+387. **Al terminar un capítulo se cuenta aunque no siguieras la serie:** queda en «Viendo», con «Deshacer» en «Más». Antes solo se avisaba y no se guardaba nada. Si no estaba en el catálogo, se trae sola (`AlDia`).
+388. **Si empezaste la serie en otra parte también cuenta**, y los capítulos del medio que viste en el reproductor no son un salto. Con un salto de verdad se ofrece «Marcar hasta el N» en «Más».
+389. **Tu historial entra una vez:** lo ya terminado de cada serie pasa a la biblioteca con la fecha en que lo viste. Lo que dejaste a medias no cuenta, y lo abandonado, en pausa o completado no se toca.
+390. Sin internet el capítulo queda anotado y se cuenta al volver a abrir la app. Lo terminado en el navegador de Mochi también cuenta.
+391. **Tele: ↑ ya no se salta «Seguir viendo».** La portada pedía el foco cada vez que volvía a aparecer, no solo al abrir Inicio.

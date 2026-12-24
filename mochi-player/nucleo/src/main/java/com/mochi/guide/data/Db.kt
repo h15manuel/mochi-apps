@@ -530,6 +530,20 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 10) {
         n
     }
 
+    /** Notas internas de la app (tabla `meta`): migraciones hechas y capítulos por contar. Solo las usa Biblioteca. */
+    internal fun nota(clave: String): String? =
+        readableDatabase.rawQuery("SELECT valor FROM meta WHERE clave = ?", arrayOf(clave)).use { if (it.moveToFirst()) it.getString(0) else null }
+
+    internal fun notas(prefijo: String): Map<String, String> =
+        readableDatabase.rawQuery("SELECT clave, valor FROM meta WHERE substr(clave, 1, ?) = ?", arrayOf(prefijo.length.toString(), prefijo))
+            .use { c -> buildMap { while (c.moveToNext()) put(c.getString(0), c.getString(1)) } }
+
+    /** null la borra. */
+    internal fun ponerNota(clave: String, valor: String?) {
+        if (valor == null) writableDatabase.delete("meta", "clave = ?", arrayOf(clave))
+        else writableDatabase.insertWithOnConflict("meta", null, ContentValues().apply { put("clave", clave); put("valor", valor) }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
     internal fun recordarMal(serie: String, mal: Long, at: Long) {
         writableDatabase.insertWithOnConflict("sitio_mal", null, ContentValues().apply {
             put("serie", serie); put("mal", mal); put("at", at)

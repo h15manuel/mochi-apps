@@ -112,6 +112,42 @@ public final class Historial {
         return out;
     }
 
+    /**
+     * Lo último que terminaste de cada serie de un sitio: el capítulo entero más alto que quedó como visto o pasado el 90 %.
+     * Los que dejaste a medias no cuentan. [vistos] da lo marcado como visto de una serie.
+     */
+    static List<com.mochi.guide.data.AlDia.Visto> terminados(List<JSONObject> recientes, java.util.function.Function<String, java.util.Set<String>> vistos) {
+        java.util.Map<String, long[]> max = new java.util.LinkedHashMap<>();   // serie → {capítulo, cuándo}
+        for (JSONObject x : recientes) {
+            String u = x.optString("u");
+            FuenteWeb f = FuenteWeb.de(u);
+            String s = f == null ? null : FuenteWeb.serieDe(u);
+            if (s == null || !FuenteWeb.claveValida(s)) continue;
+            long w = x.optLong("w"), p = x.optLong("p"), d = x.optLong("d");
+            long[] m = max.get(s);
+            if (m == null) {
+                max.put(s, m = new long[] { 0, w });
+                for (String v : vistos.apply(s)) if (v.matches("\\d{1,5}")) m[0] = Math.max(m[0], Long.parseLong(v));
+            }
+            double n = f.capituloDelEnlace(u);
+            if (n >= 1 && n == Math.rint(n) && !x.optBoolean("sig") && (x.optBoolean("fin") || d > 300000 && p >= d * 0.9)) m[0] = Math.max(m[0], (long) n);
+            m[1] = Math.max(m[1], w);
+        }
+        List<com.mochi.guide.data.AlDia.Visto> out = new ArrayList<>();
+        for (java.util.Map.Entry<String, long[]> e : max.entrySet())
+            if (e.getValue()[0] > 0) out.add(new com.mochi.guide.data.AlDia.Visto(e.getKey(), (int) e.getValue()[0], e.getValue()[1] > 0 ? e.getValue()[1] : System.currentTimeMillis()));
+        return out;
+    }
+
+    /** Para poner al día la biblioteca al abrir la app. Fuera del hilo de la pantalla. */
+    public static List<com.mochi.guide.data.AlDia.Visto> terminados(Context c) {
+        com.mochi.guide.data.Biblioteca b = com.mochi.guide.data.AppGraph.Companion.get(c).getBiblioteca();
+        return terminados(leer(prefs(c), "recents"), b::vistosEnSitio);
+    }
+
+    /** El número de MyAnimeList que trae la página de una serie (0 si no lo trae). Usa la red. */
+    public static long malDeLaPagina(String serie) throws java.io.IOException { FuenteWeb.Serie s = FuenteWeb.serie(serie); return s == null ? 0 : s.mal; }
+
     /** La foto que sacó el reproductor. null = no hay (en la tele no se sacan): se usa [imagen]. Lee un archivo. */
     public static Bitmap foto(Context c, Video v) { return imagen(c, v.u); }
 

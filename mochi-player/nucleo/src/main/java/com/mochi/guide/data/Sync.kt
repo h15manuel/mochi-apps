@@ -66,6 +66,13 @@ class Sync(
         return addWatching(m.id)
     }
 
+    /** Trae al catálogo la serie con ese número de MyAnimeList, sin seguirla. false: AniList no la tiene. Lanza si no hay red. */
+    suspend fun traerMal(mal: Int): Boolean {
+        val m = (try { AniList.byMal(mal) } catch (e: Exception) { throw report(e) }) ?: return false
+        importById(m.id)
+        return true
+    }
+
     /** Importa una obra por su ID de AniList (pidiendo sus datos completos, con relaciones). */
     suspend fun importById(id: Int): Long {
         val full = try { AniList.byIds(listOf(id)) } catch (e: Exception) { throw report(e) }

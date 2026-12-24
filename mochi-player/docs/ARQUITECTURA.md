@@ -34,7 +34,7 @@ Las dependencias van en un solo sentido: `app` → `motor` → `nucleo`. Las pan
 
 **Excepciones conocidas** (dentro de `Db`, al sincronizar con AniList, no por una pantalla): `mergeParts` une las partes de una temporada (regla en `domain/Unir.kt`) y la sincronización recorta el episodio si el total publicado bajó. Pasarán a `Biblioteca` cuando se rehaga la sincronización (etapa 6).
 
-**Marcar solo (etapa 3):** el reproductor mide lo visto de verdad (`Reproducido`) en su tic de cada segundo. Al cumplirse `Visto.terminado`, llama a `Biblioteca.alTerminar(mal, número)`, que ubica el capítulo con `Visto.ubicar` (por MyAnimeList) y decide con `Visto.paso`.
+**Marcar solo (etapa 3):** el reproductor mide lo visto de verdad (`Reproducido`) en su tic de cada segundo. Al cumplirse `Visto.terminado`, llama a `AlDia.terminadoLuego(serie, mal, número)`: anota el capítulo, trae la serie si no está en el catálogo y pide a `Biblioteca.alTerminar`, que la agrega si no la seguías, ubica el capítulo con `Visto.ubicar` (por MyAnimeList) y decide con `Visto.paso`.
 
 Mientras un dueño no exista, `DuenosTest` congela cuántas escrituras de preferencias hay en cada archivo: ese número puede bajar, nunca subir.
 

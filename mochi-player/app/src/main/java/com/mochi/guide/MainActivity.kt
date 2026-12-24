@@ -195,6 +195,14 @@ fun AnimeApp(graph: AppGraph) {
 
     // Permiso de avisos (Android 13+): se pide una sola vez.
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    // Lo que viste en el reproductor y no se había contado pasa a tu biblioteca (y se avisa qué fue).
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(4000)   // primero la portada
+        val hechos = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.mochi.guide.domain.intentar { graph.alDia.ponerAlDia(com.mochi.player.Historial.terminados(ctx)) { com.mochi.player.Historial.malDeLaPagina(it) } }.getOrNull()
+        }.orEmpty()
+        if (hechos.isNotEmpty()) com.mochi.guide.ui.toast(ctx, "Puse al día tu biblioteca: " + hechos.take(3).joinToString(", ") { "${it.titulo} (ep. ${it.episodio})" } + if (hechos.size > 3) " y ${hechos.size - 3} más" else "")
+    }
     val askNotif = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
     ) { ok -> if (ok) com.mochi.guide.notif.Avisos.checkNow(ctx) }
