@@ -308,6 +308,7 @@ final class PuenteDirecto {
             c.setReadTimeout(15_000);
             c.setDoOutput(true);
             c.setFixedLengthStreamingMode(0);
+            c.setRequestProperty("Connection", "close");   // una conexión guardada puede estar ya cerrada al otro lado («Connection reset»)
             c.getOutputStream().close();
             if (c.getResponseCode() == 401 || c.getResponseCode() == 503 || c.getResponseCode() == 429) throw new WsMin.HttpRefused("HTTP/1.1 " + c.getResponseCode());
             if (c.getResponseCode() != 200) throw new Exception("nonce: " + c.getResponseCode());

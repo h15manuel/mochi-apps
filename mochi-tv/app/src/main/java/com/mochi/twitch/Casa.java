@@ -177,6 +177,7 @@ final class Casa {
             c.setReadTimeout(10_000);
             c.setDoOutput(true);
             c.setFixedLengthStreamingMode(0);
+            c.setRequestProperty("Connection", "close");   // una conexión guardada puede estar ya cerrada al otro lado («Connection reset»)
             c.getOutputStream().close();
             int code = c.getResponseCode();
             if (code != 200) throw new WsMin.HttpRefused("HTTP/1.1 " + code);
