@@ -15,7 +15,8 @@ android {
         applicationId = "com.mochi.player" // se instala encima de Mochi Player 5.7
         minSdk = 26
         targetSdk = 34
-        versionCode = 60
+        // El número de compilación de GitHub: siempre sube y el actualizador lo compara.
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.coerceAtLeast(60) ?: 60
         versionName = "6.0"
         // Solo los procesadores reales (teléfono A55 de 64 bits y TV-Box de 32 bits): el traductor trae su parte nativa
         // para cada uno y con los cuatro la app pesaba 65 MB.

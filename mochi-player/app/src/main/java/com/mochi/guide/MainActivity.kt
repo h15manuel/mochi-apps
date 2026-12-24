@@ -203,6 +203,10 @@ fun AnimeApp(graph: AppGraph) {
         }.orEmpty()
         if (hechos.isNotEmpty()) com.mochi.guide.ui.toast(ctx, "Puse al día tu biblioteca: " + hechos.take(3).joinToString(", ") { "${it.titulo} (ep. ${it.episodio})" } + if (hechos.size > 3) " y ${hechos.size - 3} más" else "")
     }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(12_000)
+        com.mochi.guide.domain.intentar { graph.actualizador.alAbrir() }.getOrNull()?.let { com.mochi.guide.ui.toast(ctx, "Hay una versión nueva de Mochi Play: Ajustes › Actualizar") }
+    }
     val askNotif = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
     ) { ok -> if (ok) com.mochi.guide.notif.Avisos.checkNow(ctx) }
@@ -469,6 +473,9 @@ fun AnimeApp(graph: AppGraph) {
 private fun TvTopBar(current: Tab, conAiri: Boolean, solid: Boolean, onSelect: (Tab) -> Unit, onSettings: () -> Unit, onEntrar: () -> Unit, onBajarInicio: () -> Unit) {
     // Sobre la portada de Inicio la barra es un degradado; con contenido pasando por debajo, un vidrio oscuro parejo.
     val fondo by androidx.compose.animation.core.animateFloatAsState(if (solid) 1f else 0f, label = "barra")
+    // Con la imagen detrás, las cápsulas (pestañas, Airi y Ajustes) la dejan ver; al bajar vuelven a ser lisas.
+    val capsula = androidx.compose.ui.graphics.lerp(Pal.BarraSobreImagen, Pal.Bar, fondo)
+    val abierta = androidx.compose.ui.graphics.lerp(Pal.ElegidoSobreImagen, Pal.Alta, fondo)
     // Las pestañas guardan su foco: si la pestaña abierta cambia (por ejemplo, desde un aviso), el foco la sigue.
     val focos = remember { Tab.entries.associateWith { androidx.compose.ui.focus.FocusRequester() } }
     val ajustesFoco = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -510,7 +517,7 @@ private fun TvTopBar(current: Tab, conAiri: Boolean, solid: Boolean, onSelect: (
         Row(
             Modifier.align(Alignment.Center)
                 .clip(Forma.Tarjeta)
-                .background(Pal.Bar)
+                .background(capsula)
                 .border(1.dp, Pal.Linea, Forma.Tarjeta)
                 .padding(5.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -524,8 +531,8 @@ private fun TvTopBar(current: Tab, conAiri: Boolean, solid: Boolean, onSelect: (
                     onClick = { if (!selected) onSelect(t) else if (t == Tab.HOME) onBajarInicio() else focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) },
                     shape = Forma.Portada,
                     // La pestaña abierta: vidrio claro (no el lila relleno).
-                    color = if (selected) Pal.Alta else Color.Transparent,
-                    contentColor = if (selected) Color.White else Pal.Text.copy(alpha = 0.8f),
+                    color = if (selected) abierta else Color.Transparent,
+                    contentColor = if (selected) Color.White else Pal.Text.copy(alpha = 1f - 0.2f * fondo),
                     interactionSource = source,
                     modifier = Modifier.height(44.dp).focusRequester(focos.getValue(t))
                         // En la TV-Box real ← → no pasaban de una pestaña a otra (el foco quedaba pegado en la abierta):
@@ -557,7 +564,7 @@ private fun TvTopBar(current: Tab, conAiri: Boolean, solid: Boolean, onSelect: (
         if (conAiri) {
             val suya = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             Surface(
-                onClick = { com.mochi.guide.ui.AiriEventos.llamar() }, shape = Forma.Completa, color = Pal.Bar, contentColor = Pal.Text, interactionSource = suya,
+                onClick = { com.mochi.guide.ui.AiriEventos.llamar() }, shape = Forma.Completa, color = capsula, contentColor = Pal.Text, interactionSource = suya,
                 modifier = Modifier.align(Alignment.CenterEnd).padding(end = 60.dp).height(48.dp).focusRequester(airiFoco)
                     .onPreviewKeyEvent { e ->
                         if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -578,7 +585,7 @@ private fun TvTopBar(current: Tab, conAiri: Boolean, solid: Boolean, onSelect: (
         }
         val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
         Surface(
-            onClick = onSettings, shape = CircleShape, color = Pal.Bar, contentColor = Pal.Text,
+            onClick = onSettings, shape = CircleShape, color = capsula, contentColor = Pal.Text,
             interactionSource = source,
             modifier = Modifier.align(Alignment.CenterEnd).size(48.dp).focusRequester(ajustesFoco)
                 .onPreviewKeyEvent { e ->

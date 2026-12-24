@@ -52,12 +52,14 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Face
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.SmartToy
+import androidx.compose.material.icons.rounded.SystemUpdate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -85,6 +87,10 @@ private val GRUPOS = listOf(
         "avisos notificaciones episodios nuevos estrenos semana probar"),
     Grupo("airi", "Uso", androidx.compose.material.icons.Icons.Rounded.Face, Formas.Galleta, 0, "Airi", "Cuánto habla y su look",
         "airi asistente habla callada look pelo color navidad halloween sakura consejos apagar", ancha = true),
+    Grupo("dispositivos", "Datos y conexiones", androidx.compose.material.icons.Icons.Rounded.Devices, Formas.Trebol, 2, "Dispositivos", "El celular y la tele con la misma biblioteca, por el Wi-Fi",
+        "dispositivos sincronizar sincronizacion wifi vincular celular telefono tele television aparatos conectar"),
+    Grupo("actualizar", "Datos y conexiones", androidx.compose.material.icons.Icons.Rounded.SystemUpdate, Formas.Sol, 1, "Actualizar", "Buscar e instalar la versión nueva",
+        "actualizar version nueva apk instalar bajar descargar prueba novedades"),
     Grupo("respaldo", "Datos y conexiones", androidx.compose.material.icons.Icons.Rounded.CloudSync, Formas.Rafaga, 5, "Respaldo", "Copia en Drive, exportar, importar y espacio",
         "respaldo copia seguridad nube drive google exportar importar zip json csv planilla restaurar espacio almacenamiento memoria megas liberar cache"),
     Grupo("fuentes", "Datos y conexiones", androidx.compose.material.icons.Icons.Rounded.Key, Formas.Gema, 3, "Fuentes y claves", "Si cada una está respondiendo, y tus claves",
@@ -194,6 +200,8 @@ private fun Pagina(g: Grupo, onBack: () -> Unit) {
             "botones" -> item { BotonesPage() }
             "avisos" -> item { AvisosPage() }
             "airi" -> item { AiriPage() }
+            "dispositivos" -> item { DispositivosPage() }
+            "actualizar" -> item { ActualizarPage() }
             "respaldo" -> {
                 item { ColumnasAjustes { Rotulo("Copia automática"); NubeCard(); Hairline(); Rotulo("En un archivo"); BackupBlock(); Hairline(); Rotulo("Espacio"); EspacioCard() } }
             }

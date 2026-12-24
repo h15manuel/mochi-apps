@@ -26,7 +26,14 @@ public final class Historial {
         return out;
     }
 
-    static void guardar(SharedPreferences p, String clave, JSONArray a) { p.edit().putString(clave, a.toString()).apply(); }
+    /** Avisa a tus otros aparatos que cambió «Seguir viendo» (lo pone App). */
+    static volatile Runnable alCambiar;
+
+    static void guardar(SharedPreferences p, String clave, JSONArray a) {
+        p.edit().putString(clave, a.toString()).apply();
+        Runnable r = alCambiar;
+        if (r != null && "recents".equals(clave)) r.run();
+    }
 
     static void guardar(SharedPreferences p, String clave, List<JSONObject> l) {
         JSONArray a = new JSONArray();
@@ -161,7 +168,7 @@ public final class Historial {
         String u = enlace(c, id);
         if (u == null) return;
         List<JSONObject> l = leer(prefs(c), "recents");
-        for (JSONObject x : l) if (u.equals(x.optString("u"))) try { x.put("p", 0); } catch (Exception ignored) { }
+        for (JSONObject x : l) if (u.equals(x.optString("u"))) try { x.put("p", 0).put("w", System.currentTimeMillis()); } catch (Exception ignored) { }
         guardar(prefs(c), "recents", l);
         Motor.abrirReciente(c, id);
     }
@@ -188,9 +195,13 @@ public final class Historial {
         String u = enlace(c, id);
         if (u == null) return;
         List<JSONObject> queda = new ArrayList<>();
+        List<String> fuera = new ArrayList<>();
         String serie = FuenteWeb.serieDe(u);
-        for (JSONObject x : leer(prefs(c), "recents"))
-            if (serie.equals(FuenteWeb.serieDe(x.optString("u")))) foto(c, x.optString("u")).delete(); else queda.add(x);
+        for (JSONObject x : leer(prefs(c), "recents")) {
+            String xu = x.optString("u");
+            if (serie.equals(FuenteWeb.serieDe(xu))) { foto(c, xu).delete(); if (RecientesSync.viaja(xu)) fuera.add(xu); } else queda.add(x);
+        }
+        if (!fuera.isEmpty()) com.mochi.guide.data.AppGraph.Companion.get(c).getBiblioteca().recientesQuitados(fuera);   // que no vuelvan desde otro aparato
         guardar(prefs(c), "recents", queda);
     }
 

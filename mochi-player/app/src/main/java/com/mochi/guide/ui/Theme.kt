@@ -79,6 +79,9 @@ object Pal {
     val Bar = Color(0xFF161618)
     /** Botones y etiquetas sobre una imagen. */
     val SobreImagen = Color(0x8C000000)
+    /** Barra de la tele con una imagen detrás: la deja ver, y lo escrito encima se lee igual en una imagen clara. */
+    val BarraSobreImagen = Color(0x80101012)
+    val ElegidoSobreImagen = Color(0x47FFFFFF)
     val Velo = Color(0xB3000000)
     /** Superficie sobre un fondo de color (Tu Recap, íconos de Ajustes). */
     val Cristal = Color(0x33FFFFFF)

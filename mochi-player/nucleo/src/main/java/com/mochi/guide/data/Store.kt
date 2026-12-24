@@ -495,6 +495,9 @@ class AppGraph private constructor(context: Context) {
     val alDia = AlDia(store, biblioteca, sync)
     /** Temporadas y capítulos, iguales para la ficha y para el reproductor. */
     val capitulos = Capitulos(store, sync, prefs)
+    /** Tus otros aparatos, sincronizados por el Wi-Fi. */
+    val dispositivos = com.mochi.guide.enlace.Dispositivos(context, store, biblioteca, sync, secrets)
+    val actualizador = com.mochi.guide.net.Actualizador(context, biblioteca)
     val ui = UiState()
 
     companion object {

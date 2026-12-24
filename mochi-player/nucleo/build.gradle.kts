@@ -15,6 +15,8 @@ android {
         // Claves incluidas: llegan de los secretos de GitHub al compilar, nunca del repo. Un solo lugar para toda la app.
         fun clave(n: String) = (System.getenv(n) ?: "").filter { it.isLetterOrDigit() || it == '.' || it == '_' || it == '-' }
         buildConfigField("String", "TMDB_KEY", "\"${clave("TMDB_API_KEY")}\"")
+        // ¿Es una versión de prueba? Entonces también busca versiones nuevas de prueba (se cambia en Ajustes › Actualizar).
+        buildConfigField("boolean", "PRUEBA", (System.getenv("GITHUB_REF") != "refs/heads/main").toString())
         buildConfigField("String", "MAL_CLIENT_ID", "\"${clave("MAL_CLIENT_ID")}\"")
     }
     compileOptions {
@@ -41,4 +43,5 @@ dependencies {
     implementation("androidx.palette:palette:1.0.0")
     implementation("com.google.mlkit:translate:17.0.3") // sinopsis en español, traducidas en el aparato
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")   // Android trae org.json; en las pruebas de la JVM hace falta el real
 }

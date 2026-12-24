@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
     <!-- Solo para consultar AniList y TMDB (búsquedas e IDs; nunca datos de tu seguimiento). -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Ajustes › Actualizar: ofrecerle a Android la versión nueva de esta misma app (Android siempre pregunta). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <!-- Avisos de episodios nuevos y estrenos de la semana. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!-- Importar un respaldo en segundo plano con aviso, sin que se corte al salir de la app. -->

@@ -1,0 +1,3 @@
+- Tus aparatos se sincronizan por el Wi-Fi: Ajustes › Dispositivos
+- Mochi Play se actualiza sola desde Ajustes › Actualizar
+- En la tele, la barra de arriba deja ver la imagen de fondo

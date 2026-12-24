@@ -21,10 +21,14 @@ object Respaldo {
         val updatedAt: Long = 0,
     ) {
         /** Cómo se reconoce la misma producción en otro teléfono: por AniList o, si es manual, por los nombres. */
-        val key: String get() = anilistId?.let { "al:$it" } ?: "t:${franchise.trim().lowercase()}|${production.trim().lowercase()}"
+        val key: String get() = clave(anilistId, franchise, production)
         val tracked: Boolean get() = status != null
         fun sameTracking(o: Entry) = status == o.status && episode == o.episode && score == o.score && favorite == o.favorite && notes == o.notes
     }
+
+    /** La clave de una producción, igual en todos tus aparatos (los números internos cambian de uno a otro). */
+    fun clave(anilistId: Int?, franquicia: String, produccion: String): String =
+        anilistId?.let { "al:$it" } ?: "t:${franquicia.trim().lowercase()}|${produccion.trim().lowercase()}"
 
     enum class Action { APPLY, SAME, CONFLICT, IMPORT_REMOTE, CREATE_MANUAL, SKIP }
 

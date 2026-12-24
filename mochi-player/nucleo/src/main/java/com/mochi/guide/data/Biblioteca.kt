@@ -65,7 +65,7 @@ class Biblioteca internal constructor(private val context: Context, private val 
     /** Respaldo: pone el seguimiento tal como venía. Con [soloSiVacio] no toca lo que ya tengas. */
     internal suspend fun restaurar(productionId: Long, t: Tracking, soloSiVacio: Boolean): Boolean = store.transaccion { db ->
         if (soloSiVacio && db.tracking(productionId) != null) return@transaccion false
-        db.saveTracking(productionId, t)
+        db.saveTracking(productionId, t, deRespaldo = true)
         true
     }
 
@@ -164,6 +164,8 @@ class Biblioteca internal constructor(private val context: Context, private val 
         val donde = com.mochi.guide.domain.Visto.ubicar(store.productions, vinculos, mal, numero) ?: return AlTerminar.NoSeSabe
         val p = store.production(donde.productionId) ?: return AlTerminar.NoSeSabe
         if (!soloSi(p.tracking)) return AlTerminar.YaEstaba
+        // Lo viste, pero después la quitaste de tu biblioteca (aquí o en otro aparato): no vuelve sola.
+        if (cuando != null && p.tracking == null && (store.read { it.quitadaEn(p.id) } ?: 0L) > cuando) return AlTerminar.YaEstaba
         val titulo = nombre(p)
         val actual = p.tracking?.episode ?: 0
         val antes = donde.episodio - numero.toInt()   // capítulos de las partes anteriores de la temporada
@@ -211,6 +213,30 @@ class Biblioteca internal constructor(private val context: Context, private val 
         val serie = store.franchises.firstOrNull { it.id == p.franchiseId }?.title ?: return p.title
         val varias = store.productions.count { it.franchiseId == p.franchiseId } > 1
         return if (varias && p.title != serie) "$serie · ${p.title}" else serie
+    }
+
+    // ───────────── Sincronizar con tus otros aparatos (lo usa enlace/Dispositivos) ─────────────
+
+    /** Se llama cada vez que cambias algo que tus otros aparatos tienen que saber (nunca con lo que llegó de ellos). */
+    internal fun alCambiar(avisar: () -> Unit) = store.directo { it.alCambiar = avisar }
+
+    internal suspend fun fotoSync(): com.mochi.guide.domain.Sincronia.Foto = store.read { it.fotoSync() }
+
+    /** Une lo que llegó de otro aparato. Devuelve si cambió algo y lo que falta traer al catálogo. */
+    internal suspend fun aplicarSync(f: com.mochi.guide.domain.Sincronia.Foto): Pair<Boolean, List<com.mochi.guide.domain.Sincronia.Obra>> {
+        val r = store.write { it.aplicarSync(f) }
+        if (r.first) {
+            // Después de lo que esté por escribirse: así la copia en memoria no se queda con lo de antes.
+            escritor.execute { generacion.incrementAndGet(); vistosSitio.clear() }
+            efectos()
+        }
+        return r
+    }
+
+    /** Sacaste esos videos de «Seguir viendo»: que tampoco vuelvan desde otro aparato. En segundo plano. */
+    fun recientesQuitados(urls: List<String>) {
+        val ahora = System.currentTimeMillis()
+        escritor.execute { intentar { store.directo { it.recientesQuitados(urls, ahora) } } }
     }
 
     /** Lo que tiene que pasar después de cualquier cambio (tabla «Efectos» de ARQUITECTURA.md). */

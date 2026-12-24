@@ -107,12 +107,12 @@ jobs:
           if [ "${{ github.ref }}" = "refs/heads/main" ]; then
             gh release create "mochi-player-$V-b${{ github.run_number }}" "$RUNNER_TEMP/$N" \
               --title "Mochi Play $V (compilación ${{ github.run_number }})" \
-              --notes "Commit ${{ github.sha }}. Instálala en la tele desde Mochi TV → Apps → Instalar APK." \
+              --notes "$(printf '%s\n\n%s' "$(cat mochi-player/NOVEDADES.md)" "Commit ${{ github.sha }}. En la app: Ajustes › Actualizar.")" \
               --latest=false
           else
             gh release create "prueba-mochi-player-$V-b${{ github.run_number }}" "$RUNNER_TEMP/$N" \
               --title "PRUEBA Mochi Play $V (rama ${{ github.ref_name }}, compilación ${{ github.run_number }})" \
-              --notes "Commit ${{ github.sha }} de la rama ${{ github.ref_name }}. Para probar a mano." \
+              --notes "$(printf '%s\n\n%s' "$(cat mochi-player/NOVEDADES.md)" "Commit ${{ github.sha }} de la rama ${{ github.ref_name }}. De prueba.")" \
               --prerelease --target "${{ github.sha }}"
           fi
 

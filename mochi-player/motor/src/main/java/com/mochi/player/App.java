@@ -38,6 +38,19 @@ public final class App extends Application implements Configuration.Provider {
         if (!principal()) return;
         try { ClaveVieja.migrar(this); } catch (Throwable t) { Log.w(TAG, "Clave: " + t.getClass().getSimpleName()); }
         VistosViejos.pasar(this);
+        final RecientesSync recientes = new RecientesSync(this);
+        Historial.alCambiar = () -> com.mochi.guide.enlace.Dispositivos.cambioReciente(this);
+        // Tus aparatos se sincronizan mientras alguna pantalla de la app está abierta, también el reproductor.
+        registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
+            private int abiertas;
+            @Override public void onActivityStarted(android.app.Activity a) { if (abiertas++ == 0) com.mochi.guide.enlace.Dispositivos.aLaVista(App.this, true, recientes); }
+            @Override public void onActivityStopped(android.app.Activity a) { if (--abiertas == 0) com.mochi.guide.enlace.Dispositivos.aLaVista(App.this, false, recientes); }
+            @Override public void onActivityCreated(android.app.Activity a, android.os.Bundle b) { }
+            @Override public void onActivityResumed(android.app.Activity a) { }
+            @Override public void onActivityPaused(android.app.Activity a) { }
+            @Override public void onActivitySaveInstanceState(android.app.Activity a, android.os.Bundle b) { }
+            @Override public void onActivityDestroyed(android.app.Activity a) { }
+        });
         // Si Android perdió la revisión de capítulos (al forzar la detención, por ejemplo), vuelve al abrir la app.
         try { Avisos.programar(this); } catch (RuntimeException e) { Log.w(TAG, "Avisos: " + e.getClass().getSimpleName()); }
     }

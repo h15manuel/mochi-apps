@@ -7,12 +7,14 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.mochi.guide.domain.RemoteFranchise
 import com.mochi.guide.domain.RemoteProduction
+import com.mochi.guide.domain.Respaldo
+import com.mochi.guide.domain.Sincronia
 
 /**
  * Base local (fuente principal de datos, «local-first»).
  * Fase 1: SQLite directo, sin generación de código.
  */
-class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 10) {
+class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 11) {
 
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
@@ -65,6 +67,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 10) {
         createExternalIds(db)
         createScores(db)
         createVistosSitio(db)
+        createSincronia(db)
         db.execSQL(
             """CREATE TABLE tracking (
                 production_id INTEGER PRIMARY KEY REFERENCES production(id) ON DELETE CASCADE,
@@ -142,6 +145,23 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 10) {
         if (oldVersion < 9) createVistosSitio(db)
         // 6.0: duración de cada capítulo. Lo guardado queda; se completa la próxima vez que se pidan los capítulos.
         if (oldVersion < 10) runCatching { db.execSQL("ALTER TABLE episode ADD COLUMN minutes INTEGER") }
+        if (oldVersion < 11) createSincronia(db)
+    }
+
+    /**
+     * Sincronizar entre tus aparatos: cuándo cambiaste cada cosa (sin fila = antes de que existiera la sincronización) y
+     * qué quitaste, para que no vuelva desde el otro aparato. [Sincronia] decide con esto quién gana.
+     */
+    private fun createSincronia(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS sync_seg (
+                clave TEXT PRIMARY KEY,
+                progreso_at INTEGER NOT NULL,
+                opinion_at INTEGER NOT NULL,
+                quitado INTEGER NOT NULL DEFAULT 0)"""
+        )
+        // tipo: «h» línea del historial deshecha, «v» capítulo de un sitio desmarcado, «r» video sacado de «Seguir viendo».
+        db.execSQL("CREATE TABLE IF NOT EXISTS borrado (tipo TEXT NOT NULL, clave TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (tipo, clave))")
     }
 
     /**
@@ -340,7 +360,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 10) {
     }
 
     /** Solo cambia cómo se escriben los títulos (unificar «x»/«×»); no toca nada más. */
-    fun renameTitles(franchiseId: Long, title: String?, productions: Map<Long, String>) {
+    fun renameTitles(franchiseId: Long, title: String?, productions: Map<Long, String>): Unit = renombrando<Unit>(franchiseId) {
         val w = writableDatabase
         w.beginTransaction()
         try {
@@ -350,7 +370,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 10) {
         } finally { w.endTransaction() }
     }
 
-    fun updateFranchise(id: Long, title: String, altTitles: String, synopsis: String) {
+    fun updateFranchise(id: Long, title: String, altTitles: String, synopsis: String): Unit = renombrando<Unit>(id) {
         writableDatabase.update("franchise", ContentValues().apply {
             put("title", title)
             put("alt_titles", altTitles)
@@ -406,8 +426,11 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 10) {
         }
     }
 
-    fun deleteFranchise(id: Long) {
-        writableDatabase.delete("franchise", "id = ?", arrayOf(id.toString()))
+    fun deleteFranchise(id: Long): Unit = enTransaccion<Unit> {
+        val w = writableDatabase
+        w.rawQuery("SELECT p.id FROM production p JOIN tracking t ON t.production_id = p.id WHERE p.franchise_id = ?", arrayOf(id.toString()))
+            .use { c -> buildList { while (c.moveToNext()) add(c.getLong(0)) } }.forEach { escribirSeguimiento(w, it, null) }
+        w.delete("franchise", "id = ?", arrayOf(id.toString()))
     }
 
     fun addProduction(franchiseId: Long, kind: Kind, title: String, total: Int?, relation: Relation, relatedTo: Long?): Long {
@@ -427,7 +450,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 10) {
         })
     }
 
-    fun updateProduction(id: Long, kind: Kind, title: String, total: Int?, relation: Relation, relatedTo: Long?) {
+    fun updateProduction(id: Long, kind: Kind, title: String, total: Int?, relation: Relation, relatedTo: Long?): Unit = renombrando<Unit>(franquiciaDe(id)) {
         writableDatabase.update("production", ContentValues().apply {
             put("kind", kind.name)
             put("title", title)
@@ -437,8 +460,9 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 10) {
         }, "id = ?", arrayOf(id.toString()))
     }
 
-    fun deleteProduction(id: Long) {
+    fun deleteProduction(id: Long): Unit = enTransaccion<Unit> {
         val w = writableDatabase
+        escribirSeguimiento(w, id, null)
         w.execSQL("UPDATE production SET related_to = NULL WHERE related_to = ?", arrayOf<Any>(id))
         w.delete("production", "id = ?", arrayOf(id.toString()))
     }
@@ -465,10 +489,10 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 10) {
      * Guarda (o quita, con null) el seguimiento de una producción y deja una línea en el historial si cambió el episodio
      * o el estado. Devuelve el id de esa línea (para deshacer), o null si no hubo línea.
      */
-    internal fun saveTracking(productionId: Long, t: Tracking?): Long? = enTransaccion {
+    internal fun saveTracking(productionId: Long, t: Tracking?, deRespaldo: Boolean = false): Long? = enTransaccion {
         val w = writableDatabase
         val before = readTracking(w, productionId)
-        escribirSeguimiento(w, productionId, t)
+        escribirSeguimiento(w, productionId, t, if (deRespaldo) Sello.RESPALDO else Sello.AHORA)
         if (t != null && (before == null || before.status != t.status || before.episode != t.episode)) {
             w.insertOrThrow("history", null, ContentValues().apply {
                 put("production_id", productionId)
@@ -482,8 +506,15 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 10) {
     /** Pone el seguimiento tal cual, sin historial (para deshacer). */
     internal fun ponerSeguimiento(productionId: Long, t: Tracking?) = escribirSeguimiento(writableDatabase, productionId, t)
 
-    internal fun borrarHistorial(id: Long) {
-        writableDatabase.delete("history", "id = ?", arrayOf(id.toString()))
+    internal fun borrarHistorial(id: Long): Unit = enTransaccion<Unit> {
+        val w = writableDatabase
+        w.rawQuery("SELECT production_id, status, episode, at FROM history WHERE id = ?", arrayOf(id.toString())).use { c ->
+            if (c.moveToFirst()) claveDe(w, c.getLong(0))?.let { k ->
+                anotarBorrado(w, "h", Sincronia.Linea(k, c.getString(1), c.getInt(2), c.getLong(3)).id, System.currentTimeMillis())
+            }
+        }
+        w.delete("history", "id = ?", arrayOf(id.toString()))
+        alCambiar?.invoke()
     }
 
     /** Agrega una línea al historial (al restaurar un respaldo), salvo que ya esté igual. */
@@ -508,12 +539,23 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 10) {
         }
 
     /** Marca o desmarca un capítulo de un sitio. true si cambió algo. */
-    internal fun ponerVistoEnSitio(serie: String, numero: String, si: Boolean, at: Long): Boolean {
+    internal fun ponerVistoEnSitio(serie: String, numero: String, si: Boolean, at: Long): Boolean = enTransaccion {
         val w = writableDatabase
-        return if (si) w.insertWithOnConflict("visto_sitio", null, ContentValues().apply {
-            put("serie", serie); put("numero", numero); put("at", at)
+        val clave = "$serie|$numero"
+        val cambio = if (si) w.insertWithOnConflict("visto_sitio", null, ContentValues().apply {
+            put("serie", serie); put("numero", numero); put("at", Sincronia.sello(at, borradoAt(w, "v", clave)))
         }, SQLiteDatabase.CONFLICT_IGNORE) != -1L
-        else w.delete("visto_sitio", "serie = ? AND numero = ?", arrayOf(serie, numero)) > 0
+        else {
+            val antes = w.rawQuery("SELECT at FROM visto_sitio WHERE serie = ? AND numero = ?", arrayOf(serie, numero)).use { if (it.moveToFirst()) it.getLong(0) else null }
+            if (antes != null) {
+                w.delete("visto_sitio", "serie = ? AND numero = ?", arrayOf(serie, numero))
+                anotarBorrado(w, "v", clave, Sincronia.sello(at, antes))
+            }
+            antes != null
+        }
+        if (cambio && si) w.delete("borrado", "tipo = 'v' AND clave = ?", arrayOf(clave))
+        if (cambio) alCambiar?.invoke()
+        cambio
     }
 
     /**
@@ -571,7 +613,222 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 10) {
             if (c.moveToFirst()) c.getLong(0) else null
         }
 
-    private fun escribirSeguimiento(w: SQLiteDatabase, productionId: Long, t: Tracking?) {
+    // ───────────── Sincronizar entre tus aparatos: sellos y lo que quitaste (reglas en domain/Sincronia.kt) ─────────────
+
+    /** Avisa que cambiaste algo que tus otros aparatos tienen que saber. No se llama con lo que llega de ellos. */
+    @Volatile internal var alCambiar: (() -> Unit)? = null
+
+    /** De dónde viene un cambio: tuyo (se sella con la hora), de un respaldo (no le gana a lo que tengas en otro aparato) o de otro aparato. */
+    private enum class Sello { AHORA, RESPALDO, DE_OTRO }
+
+    private class Sellos(val progreso: Long, val opinion: Long, val quitado: Boolean)
+
+    private fun sellosDe(w: SQLiteDatabase, clave: String): Sellos? =
+        w.rawQuery("SELECT progreso_at, opinion_at, quitado FROM sync_seg WHERE clave = ?", arrayOf(clave)).use { c ->
+            if (c.moveToFirst()) Sellos(c.getLong(0), c.getLong(1), c.getInt(2) != 0) else null
+        }
+
+    private fun ponerSellos(w: SQLiteDatabase, clave: String, progreso: Long, opinion: Long, quitado: Boolean) {
+        w.insertWithOnConflict("sync_seg", null, ContentValues().apply {
+            put("clave", clave); put("progreso_at", progreso); put("opinion_at", opinion); put("quitado", if (quitado) 1 else 0)
+        }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    private fun claveDe(w: SQLiteDatabase, productionId: Long): String? =
+        w.rawQuery("SELECT p.anilist_id, f.title, p.title FROM production p JOIN franchise f ON f.id = p.franchise_id WHERE p.id = ?", arrayOf(productionId.toString()))
+            .use { c -> if (c.moveToFirst()) Respaldo.clave(c.int(0), c.getString(1), c.getString(2)) else null }
+
+    private fun franquiciaDe(productionId: Long): Long =
+        writableDatabase.rawQuery("SELECT franchise_id FROM production WHERE id = ?", arrayOf(productionId.toString())).use { if (it.moveToFirst()) it.getLong(0) else -1L }
+
+    private fun borradoAt(w: SQLiteDatabase, tipo: String, clave: String): Long =
+        w.rawQuery("SELECT at FROM borrado WHERE tipo = ? AND clave = ?", arrayOf(tipo, clave)).use { if (it.moveToFirst()) it.getLong(0) else -1L }
+
+    private fun anotarBorrado(w: SQLiteDatabase, tipo: String, clave: String, at: Long) {
+        w.insertWithOnConflict("borrado", null, ContentValues().apply { put("tipo", tipo); put("clave", clave); put("at", at) }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    /** Lo creado a mano se reconoce por su nombre: si lo cambias, el nombre viejo queda como quitado y el nuevo hereda sus sellos. */
+    private fun <T> renombrando(franchiseId: Long, block: () -> T): T = enTransaccion {
+        val w = writableDatabase
+        fun claves(): Map<Long, String> = w.rawQuery(
+            "SELECT p.id, f.title, p.title FROM production p JOIN franchise f ON f.id = p.franchise_id JOIN tracking t ON t.production_id = p.id WHERE p.franchise_id = ? AND p.anilist_id IS NULL",
+            arrayOf(franchiseId.toString()),
+        ).use { c -> buildMap { while (c.moveToNext()) put(c.getLong(0), Respaldo.clave(null, c.getString(1), c.getString(2))) } }
+        val antes = claves()
+        val r = block()
+        val ahora = System.currentTimeMillis()
+        val despues = claves()
+        for ((id, vieja) in antes) {
+            val nueva = despues[id] ?: continue
+            if (nueva == vieja) continue
+            val s = sellosDe(w, vieja); val ya = sellosDe(w, nueva)
+            ponerSellos(w, nueva, Sincronia.sello(s?.progreso ?: 0, ya?.progreso ?: -1), Sincronia.sello(s?.opinion ?: 0, ya?.opinion ?: -1), false)
+            if (vieja !in despues.values) ponerSellos(w, vieja, Sincronia.sello(ahora, s?.progreso ?: 0), Sincronia.sello(ahora, s?.opinion ?: 0), true)
+            alCambiar?.invoke()
+        }
+        r
+    }
+
+    private fun sellar(w: SQLiteDatabase, productionId: Long, t: Tracking?, origen: Sello) {
+        if (origen == Sello.DE_OTRO) return
+        val antes = readTracking(w, productionId)
+        if (antes == t) return
+        val clave = claveDe(w, productionId) ?: return
+        val s = sellosDe(w, clave)
+        if (origen == Sello.RESPALDO) {
+            // Si lo habías quitado, restaurarlo es volver a ponerlo; si no, sin sello: gana lo que tenga más avance.
+            if (s?.quitado == true) ponerSellos(w, clave, s.progreso + 1, s.opinion + 1, false)
+        } else {
+            val ahora = System.currentTimeMillis()
+            val progreso = antes == null || t == null || antes.status != t.status || antes.episode != t.episode ||
+                antes.startedAt != t.startedAt || antes.finishedAt != t.finishedAt || antes.updatedAt != t.updatedAt
+            val opinion = t == null || (if (antes == null) t.score != null || t.favorite || t.notes.isNotEmpty()
+                else antes.score != t.score || antes.favorite != t.favorite || antes.notes != t.notes)
+            ponerSellos(
+                w, clave, if (progreso) Sincronia.sello(ahora, s?.progreso ?: 0) else s?.progreso ?: 0,
+                if (opinion) Sincronia.sello(ahora, s?.opinion ?: 0) else s?.opinion ?: 0, t == null,
+            )
+        }
+        alCambiar?.invoke()
+    }
+
+    /** Cuándo quitaste esa producción de tu biblioteca, si la quitaste. */
+    internal fun quitadaEn(productionId: Long): Long? {
+        val w = writableDatabase
+        return claveDe(w, productionId)?.let { sellosDe(w, it) }?.takeIf { it.quitado }?.progreso
+    }
+
+    internal fun recientesQuitados(urls: Collection<String>, at: Long): Unit = enTransaccion<Unit> {
+        urls.forEach { anotarBorrado(writableDatabase, "r", it, at) }
+        alCambiar?.invoke()
+    }
+
+    /** Todo lo que se comparte con tus otros aparatos, salvo «Seguir viendo», que es del reproductor. */
+    internal fun fotoSync(): Sincronia.Foto = enTransaccion {
+        val w = writableDatabase
+        val sellos = HashMap<String, Sellos>()
+        w.rawQuery("SELECT clave, progreso_at, opinion_at, quitado FROM sync_seg", null).use { c ->
+            while (c.moveToNext()) sellos[c.getString(0)] = Sellos(c.getLong(1), c.getLong(2), c.getInt(3) != 0)
+        }
+        val obras = LinkedHashMap<String, Sincronia.Obra>()
+        val claves = HashMap<Long, String>()
+        w.rawQuery(
+            """SELECT p.id, p.anilist_id, f.title, p.title, p.kind, p.total_episodes, t.status, t.episode, t.score, t.notes, t.favorite, t.started_at, t.finished_at, t.updated_at
+               FROM tracking t JOIN production p ON p.id = t.production_id JOIN franchise f ON f.id = p.franchise_id""", null,
+        ).use { c ->
+            while (c.moveToNext()) {
+                val k = Respaldo.clave(c.int(1), c.getString(2), c.getString(3))
+                val s = sellos[k]
+                claves[c.getLong(0)] = k
+                val o = Sincronia.Obra(
+                    k, c.getString(2), c.getString(3), c.getString(4), c.int(1), c.int(5),
+                    Sincronia.Progreso(Status.parse(c.getString(6)).name, c.getInt(7), c.long(11), c.long(12), c.getLong(13), s?.progreso ?: 0),
+                    Sincronia.Opinion(c.int(8), c.getInt(10) != 0, c.str(9) ?: "", s?.opinion ?: 0),
+                )
+                obras[k] = obras[k]?.let { Sincronia.unir(it, o) } ?: o
+            }
+        }
+        sellos.forEach { (k, s) ->
+            if (s.quitado && k !in obras) obras[k] = Sincronia.Obra(
+                k, "", "", Kind.SEASON.name, k.removePrefix("al:").takeIf { k.startsWith("al:") }?.toIntOrNull(), null,
+                Sincronia.Progreso(null, 0, null, null, 0, s.progreso), Sincronia.Opinion(null, false, "", s.opinion),
+            )
+        }
+        val deshechas = HashSet<String>()
+        val vistos = HashMap<String, Sincronia.VistoSitio>()
+        val recientes = HashMap<String, Sincronia.Reciente>()
+        w.rawQuery("SELECT tipo, clave, at FROM borrado", null).use { c ->
+            while (c.moveToNext()) {
+                val k = c.getString(1)
+                when (c.getString(0)) {
+                    "h" -> deshechas += k
+                    "v" -> vistos[k] = Sincronia.VistoSitio(k.substringBeforeLast('|'), k.substringAfterLast('|'), false, c.getLong(2))
+                    "r" -> recientes[k] = Sincronia.Reciente(k, "", c.getLong(2))
+                }
+            }
+        }
+        val historial = LinkedHashSet<Sincronia.Linea>()
+        w.rawQuery("SELECT production_id, status, episode, at FROM history", null).use { c ->
+            while (c.moveToNext()) claves[c.getLong(0)]?.let { k -> Sincronia.Linea(k, c.getString(1), c.getInt(2), c.getLong(3)).takeIf { it.id !in deshechas }?.let { historial += it } }
+        }
+        w.rawQuery("SELECT serie, numero, at FROM visto_sitio", null).use { c ->
+            while (c.moveToNext()) Sincronia.VistoSitio(c.getString(0), c.getString(1), true, c.getLong(2)).let { vistos[it.id] = it }
+        }
+        val mal = HashMap<String, Sincronia.Mal>()
+        w.rawQuery("SELECT serie, mal, at FROM sitio_mal", null).use { c ->
+            while (c.moveToNext()) mal[c.getString(0)] = Sincronia.Mal(c.getString(0), c.getLong(1), c.getLong(2))
+        }
+        Sincronia.Foto(obras, historial, deshechas, vistos, mal, recientes)
+    }
+
+    /**
+     * Une lo que llegó de otro aparato con lo de aquí, todo o nada. Devuelve si cambió algo y las producciones que faltan
+     * en este catálogo: se traen aparte y se vuelve a llamar.
+     */
+    internal fun aplicarSync(deOtro: Sincronia.Foto): Pair<Boolean, List<Sincronia.Obra>> = enTransaccion {
+        val w = writableDatabase
+        val local = fotoSync()
+        val unida = Sincronia.unir(local, deOtro)
+        val porClave = HashMap<String, Pair<Long, Int?>>()   // clave → producción y su total
+        val partes = HashSet<Int>()
+        w.rawQuery("SELECT p.id, p.anilist_id, f.title, p.title, p.total_episodes, p.parts FROM production p JOIN franchise f ON f.id = p.franchise_id ORDER BY p.id DESC", null).use { c ->
+            while (c.moveToNext()) {
+                porClave[Respaldo.clave(c.int(1), c.getString(2), c.getString(3))] = c.getLong(0) to c.int(4)
+                decodeParts(c.str(5)).forEach { partes += it.anilistId }
+            }
+        }
+        var cambio = false
+        val faltan = ArrayList<Sincronia.Obra>()
+        for ((k, o) in unida.obras) {
+            if (o == local.obras[k]) continue
+            val p = o.progreso; val q = o.opinion
+            val donde = porClave[k]
+            if (donde == null) {
+                if (p.estado == null) ponerSellos(w, k, p.at, q.at, true)
+                // Una parte suelta de una temporada que aquí ya está unida: no se trae de nuevo.
+                else if (o.anilistId == null || o.anilistId !in partes) faltan += o
+                continue
+            }
+            val (id, total) = donde
+            val nuevo = p.estado?.let {
+                Tracking(Status.parse(it), if (total != null) p.episodio.coerceAtMost(total) else p.episodio, q.nota, q.notas, q.favorito, p.empezado, p.terminado, p.actualizado)
+            }
+            // Puede diferir solo en el total que conoce cada aparato: entonces ya está como tiene que quedar.
+            if (nuevo == readTracking(w, id) && local.obras[k]?.let { it.progreso.at == p.at && it.opinion.at == q.at } == true) continue
+            escribirSeguimiento(w, id, nuevo, Sello.DE_OTRO)
+            ponerSellos(w, k, p.at, q.at, p.estado == null)
+            cambio = true
+        }
+        val ahora = System.currentTimeMillis()
+        for (id in unida.deshechas - local.deshechas) {
+            anotarBorrado(w, "h", id, ahora)
+            val x = id.split('|')
+            val pid = if (x.size < 4) null else porClave[x.dropLast(3).joinToString("|")]?.first
+            if (pid != null) cambio = w.delete("history", "production_id = ? AND status = ? AND episode = ? AND at = ?", arrayOf(pid.toString(), x[x.size - 3], x[x.size - 2], x.last())) > 0 || cambio
+        }
+        for (l in unida.historial - local.historial) {
+            if (unida.obras[l.clave]?.progreso?.estado == null) continue
+            porClave[l.clave]?.let { cambio = insertHistoryUnica(it.first, l.estado, l.episodio, l.en) || cambio }
+        }
+        for ((k, v) in unida.vistos) {
+            if (v == local.vistos[k]) continue
+            if (v.si) {
+                w.insertWithOnConflict("visto_sitio", null, ContentValues().apply { put("serie", v.serie); put("numero", v.numero); put("at", v.at) }, SQLiteDatabase.CONFLICT_REPLACE)
+                w.delete("borrado", "tipo = 'v' AND clave = ?", arrayOf(k))
+            } else {
+                w.delete("visto_sitio", "serie = ? AND numero = ?", arrayOf(v.serie, v.numero))
+                anotarBorrado(w, "v", k, v.at)
+            }
+            cambio = true
+        }
+        for ((k, m) in unida.mal) if (m != local.mal[k]) recordarMal(m.serie, m.mal, m.at)
+        for ((k, x) in unida.recientes) if (x.quitado && x != local.recientes[k]) anotarBorrado(w, "r", k, x.at)
+        cambio to faltan
+    }
+
+    private fun escribirSeguimiento(w: SQLiteDatabase, productionId: Long, t: Tracking?, origen: Sello = Sello.AHORA) {
+        sellar(w, productionId, t, origen)
         if (t == null) {
             w.delete("tracking", "production_id = ?", arrayOf(productionId.toString()))
             return
@@ -802,6 +1059,11 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 10) {
                 put("updated_at", if (combinado.updatedAt > 0) combinado.updatedAt else System.currentTimeMillis())
             }, SQLiteDatabase.CONFLICT_REPLACE)
         }
+        // La fila unida se queda con el sello más nuevo de sus partes; las claves de las partes ya no existen.
+        val claves = p.parts.map { "al:${it.anilistId}" }
+        val sellos = claves.mapNotNull { sellosDe(w, it) }
+        if (sellos.isNotEmpty()) ponerSellos(w, "al:${p.anilistId}", sellos.maxOf { it.progreso }, sellos.maxOf { it.opinion }, combinado == null && sellos.all { it.quitado })
+        claves.filter { it != "al:${p.anilistId}" }.forEach { w.delete("sync_seg", "clave = ?", arrayOf(it)) }
     }
 
     private fun readTracking(w: SQLiteDatabase, productionId: Long): Tracking? =
