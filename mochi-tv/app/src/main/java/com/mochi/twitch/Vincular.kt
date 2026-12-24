@@ -220,7 +220,7 @@ object Vincular {
             val r = exchange(addr, code, JSONObject().put("claves", bundle), progress)
             afterGive(t, r.optString("address").ifEmpty { addr })
             notePaired(t, r.optString("version"), trusted = true)
-            Hecho(if (bundle.optString("telegram_token").isEmpty()) "Tele vinculada ✦ Funciona por Wi‑Fi. Para que funcione fuera de casa, primero copiá las claves de tu tele actual (le falta el bot de la tele)."
+            Hecho(if (bundle.optString("telegram_token").isEmpty()) "Tele vinculada ✦ Funciona por Wi‑Fi. Para que funcione fuera de casa, primero copia las claves de tu tele actual (le falta el bot de la tele)."
                   else "Tele vinculada ✦ Ya tiene todas sus claves y quedó funcionando.", device)
         } else {
             val r = exchange(addr, code, JSONObject().put("pedir", true), progress)

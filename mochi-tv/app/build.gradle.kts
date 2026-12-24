@@ -44,12 +44,13 @@ android {
 }
 
 // NOVEDADES.md va dentro del APK: así la app muestra qué trae la versión instalada.
-val novedades by tasks.registering(Copy::class) {
-    from(rootProject.file("NOVEDADES.md")) { rename { "novedades.md" } }
-    into(layout.buildDirectory.dir("novedades"))
+abstract class CopiarNovedades : DefaultTask() {
+    @get:InputFile abstract val origen: RegularFileProperty
+    @get:OutputDirectory abstract val destino: DirectoryProperty
+    @TaskAction fun copiar() { origen.get().asFile.copyTo(destino.file("novedades.md").get().asFile, overwrite = true) }
 }
-android.sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("novedades"))
-tasks.named("preBuild") { dependsOn(novedades) }
+val novedades = tasks.register<CopiarNovedades>("copiarNovedades") { origen.set(rootProject.file("NOVEDADES.md")) }
+androidComponents { onVariants { it.sources.assets?.addGeneratedSourceDirectory(novedades, CopiarNovedades::destino) } }
 
 dependencies {
     val bom = platform("androidx.compose:compose-bom:2026.09.00")

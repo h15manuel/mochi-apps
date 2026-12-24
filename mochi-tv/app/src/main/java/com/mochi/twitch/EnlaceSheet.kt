@@ -281,7 +281,7 @@ private fun ColumnScope.Elegir(
             Card(Modifier.fillMaxWidth(), color = p.live.copy(alpha = .22f), pad = 16.dp) {
                 Text("Esa tele necesita Mochi Hija $HIJA_PLAYER", color = p.on, fontFamily = Fonts.semi, fontSize = 16.sp, lineHeight = 21.sp)
                 Gap(4.dp)
-                Text("Así puede ver enlaces en Mochi Player. Se actualiza desde Inicio, en Mochi TV.", color = p.on, fontFamily = Fonts.medium, fontSize = 14.sp, lineHeight = 19.sp)
+                Text("Así puede ver enlaces en Mochi Play. Se actualiza desde Inicio, en Mochi TV.", color = p.on, fontFamily = Fonts.medium, fontSize = 14.sp, lineHeight = 19.sp)
             }
             Gap(8.dp)
         }

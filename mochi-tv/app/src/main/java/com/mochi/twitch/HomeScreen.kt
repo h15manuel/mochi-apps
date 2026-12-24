@@ -109,7 +109,7 @@ fun HomeScreen(app: AppState, actions: Actions) {
 
     // ── avisos que importan (cortos) ──
     // el motor de la tele solo se nombra si falla; tocarlo lo vuelve a intentar
-    if (app.fresh && !shizOk) { Notice(Ic.chip, "La tele no puede ejecutar órdenes", "Reintentar", p.live) { app.checkShizuku() }; Gap(10.dp) }
+    if (app.fresh && !shizOk) { Notice(Ic.chip, "La tele no puede ejecutar órdenes", "Reintentar", p.live) { app.reintentarTele() }; Gap(10.dp) }
     app.newTv?.let { tv -> Notice(Ic.tv, tv.name.ifEmpty { "Tele nueva" } + " espera sus claves", "Vincular") { app.openPair(give = true, address = tv.address) }; Gap(10.dp) }
     val tvUp = app.tvUpdate()
     val hijaUp = if (app.fresh) app.hijaUpdate() else null

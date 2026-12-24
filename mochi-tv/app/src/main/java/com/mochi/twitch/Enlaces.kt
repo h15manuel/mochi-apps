@@ -4,7 +4,7 @@ import java.net.IDN
 import java.util.Locale
 
 /** Reproductor de la tele para todo lo que no tiene app propia (desde la Mochi Hija [HIJA_PLAYER], protocolo [PROTO_PLAYER]). */
-const val MOCHI_PLAYER = "Mochi Player"
+const val MOCHI_PLAYER = "Mochi Play"
 const val PROTO_PLAYER = 21
 const val HIJA_PLAYER = "3.11"
 /** Clips, videos guardados y otras páginas de Twitch: la tele todavía no los abre. */

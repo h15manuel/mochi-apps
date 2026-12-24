@@ -89,7 +89,7 @@ public class PuenteProvider extends ContentProvider {
             if (!"com.mochi.puente".equals(getCallingPackage())) throw new SecurityException("Solo Mochi Puente");
             // 5.11 (revisión de seguridad): Android no aplica android:permission a call(); se exige aquí el permiso de firma
             ctx.enforceCallingPermission("com.mochi.twitch.permission.PUENTE", "Solo apps con la llave mochi");
-            if (!enabled(ctx)) throw new SecurityException("Claude está desactivado en Mochi TV (Ajustes › Claude)");
+            if (!enabled(ctx)) throw new SecurityException("Claude está desactivado en Mochi TV (Ajustes › Control por IA)");
             Transport t = Transport.get(ctx);
             if ("teles".equals(method)) {
                 JSONArray a = new JSONArray();
@@ -114,7 +114,7 @@ public class PuenteProvider extends ContentProvider {
                 throw new SecurityException("TMPlayer no está permitida para Claude en " + t.deviceName(slot) + " (se cambia en Mochi TV)");
             // 5.12: Mochi Player (por la Hija 3.10) igual: solo si está permitida en esa tele
             if (cmd.equals("player") && !PuenteMama.apps(ctx, slot).contains("com.mochi.player"))
-                throw new SecurityException("Mochi Player no está permitida para Claude en " + t.deviceName(slot) + " (se cambia en Mochi TV)");
+                throw new SecurityException("Mochi Play no está permitida para Claude en " + t.deviceName(slot) + " (se cambia en Mochi TV)");
             String raw = extras.getString("args", "{}");
             if (raw.length() > 4000) throw new IllegalArgumentException("pedido demasiado largo");
             JSONObject args = new JSONObject(raw);

@@ -514,7 +514,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         call("adb_open", JSONObject().put("minutes", minutes))?.let { snack(clean(it.optString("message", "Listo"))); refresh() }
     }
 
-    fun checkShizuku() {
+    fun reintentarTele() {
         snack("Reintentando…")
         scope.launch { call("shizuku")?.let { snack(clean(it.optString("message", "Listo"))); refresh() } }
     }
@@ -1247,14 +1247,6 @@ fun day(sec: Long): String {
     if (sec <= 0) return "—"
     val c = Calendar.getInstance().apply { timeInMillis = sec * 1000 }
     return String.format(Locale.US, "%02d/%02d/%d", c.get(Calendar.DAY_OF_MONTH), c.get(Calendar.MONTH) + 1, c.get(Calendar.YEAR))
-}
-
-/** «jueves 12 de noviembre 2026», como el subtítulo de Cajita. */
-fun longDate(): String {
-    val c = Calendar.getInstance()
-    val d = arrayOf("domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado")[c.get(Calendar.DAY_OF_WEEK) - 1]
-    val m = arrayOf("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre")[c.get(Calendar.MONTH)]
-    return "$d ${c.get(Calendar.DAY_OF_MONTH)} de $m ${c.get(Calendar.YEAR)}"
 }
 
 fun decodeB64(s: String?): ImageBitmap? = try {

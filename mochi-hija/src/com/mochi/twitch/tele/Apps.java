@@ -179,12 +179,12 @@ final class Apps {
                 msg = "▶️ Abriendo " + name + " en la tele.";
                 break;
             case "stop":
-                if (isProtected(pkg)) throw new IllegalArgumentException(name + " no se puede detener desde acá");
+                if (isProtected(pkg)) throw new IllegalArgumentException(name + " no se puede detener desde aquí");
                 if (!Shell.run("timeout 10 am force-stop " + Shell.q(pkg), 12).ok()) throw new RuntimeException("Android no detuvo " + name);
                 msg = "⏹ " + name + " detenida.";
                 break;
             case "uninstall": {
-                if (!cur.optBoolean("can_uninstall")) throw new IllegalArgumentException(name + " no se puede desinstalar desde acá");
+                if (!cur.optBoolean("can_uninstall")) throw new IllegalArgumentException(name + " no se puede desinstalar desde aquí");
                 if (!confirm) throw new IllegalArgumentException("Falta confirmar");
                 Shell.Result r = Shell.run("timeout 60 pm uninstall " + Shell.q(pkg) + " 2>&1", 65);
                 if (!r.text().contains("Success")) throw new RuntimeException("No pude desinstalar: " + r.text());
