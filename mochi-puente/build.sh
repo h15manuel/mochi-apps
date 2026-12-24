@@ -6,9 +6,11 @@ set -e
 cd "$(dirname "$0")"
 : "${SDK:?falta SDK=ruta a android.jar}"; : "${BT:?falta BT=carpeta de build-tools}"; : "${KS:?falta KS=keystore}"
 rm -rf out && mkdir -p out/gen out/classes out/flat out/pack
-mkdir -p assets
+# 1.13: las pantallas usan Mochi Diseño (Diseno.java); ninguna inventa colores, tamaños ni ventanas del sistema
+if grep -nE '0x[0-9A-Fa-f]{8}|AlertDialog|Color\.|Toast|setTextSize|(texto|titulo)\([^;]*, [0-9]+(\.[0-9]+)?f?,' src/com/mochi/puente/Principal.java; then echo "ERROR: fuera de Mochi Diseño"; exit 1; fi
+# 1.13: versionCode = número de compilación (CODIGO), para que el actualizador sepa cuál es más nueva
 "$BT/aapt2" compile --dir res -o out/flat/res.zip
-"$BT/aapt2" link -o out/res.apk -I "$SDK" --manifest AndroidManifest.xml -A assets --java out/gen out/flat/res.zip
+"$BT/aapt2" link -o out/res.apk -I "$SDK" --manifest AndroidManifest.xml ${CODIGO:+--replace-version --version-code "$CODIGO"} -A assets --java out/gen out/flat/res.zip
 # 1.7: NewPipe Extractor (módulo Parlante) en libs/jar (lo deja libs/traer-newpipe.sh)
 LIBS=$(ls libs/jar/*.jar 2>/dev/null | tr '\n' ':')
 [ -n "$LIBS" ] || { echo "ERROR: falta libs/jar (corre: sh libs/traer-newpipe.sh)"; exit 1; }

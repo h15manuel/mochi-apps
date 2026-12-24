@@ -4,7 +4,16 @@
 de Hola Soy Germán») y Claude maneje las apps del celular, sin ADB ni depuración.
 
 - Paquete `com.mochi.puente` · Celular (A55) · Android 12 o más nuevo.
-- Versión **1.12** (conector 1.13.0).
+- Versión **1.13** (conector 1.13.0). El `versionCode` es el número de compilación.
+
+> **1.13 (24/12/2026): se actualiza sola y estrena Mochi Diseño.**
+> - **Actualizar**: la tarjeta avisa si hay una versión nueva, la baja y la instala con un botón. Mira sola al abrir la app (cada
+>   6 horas como mucho). Android pide permiso la primera vez y pregunta antes de cada instalación.
+> - Lee `estable.json` (y `prueba.json` si activas «Versiones de prueba») del release `versiones-mochi-puente`, que escribe
+>   `mochi-puente.yml`. **No borrar ese release.** Antes de instalar comprueba tamaño, sha256, paquete, firma y que sea más nueva.
+> - **Ninguna IA puede actualizar ni instalar**: no hay herramienta del conector ni orden de ADB que llegue a `Actualizador.java`.
+> - **Diseño**: colores, letra Quicksand, esquinas y piezas de Mochi Diseño (`Diseno.java`). Un solo botón blanco por pantalla,
+>   íconos en vez de símbolos y hoja propia para confirmar. `build.sh` falla si la pantalla inventa un color o un tamaño.
 
 > **1.12 / conector 1.13.0 (24/12/2026): tu biblioteca de Mochi Play 6.0.** Herramientas nuevas, solo en el celular: `player_viendo`,
 > `player_proximos` y `player_marcar` (solo sube, nunca baja). `player_ver_anime` acepta `temporada` y `en_que_voy`. Necesita Mochi Play
@@ -103,10 +112,12 @@ Contexto para Claude Code: `claude-code/CLAUDE.md` (cópialo a `~/CLAUDE.md` en 
 
 ## La pantalla
 - **Conector de Claude**: punto verde si está en línea; encender o apagar el puente.
-- **Módulos**: una tarjeta por app con su ícono y un punto (verde en línea, ámbar con aviso, rojo fuera).
+- **Módulos**: una tarjeta por app con su ícono y un punto (verde en línea, rosado con aviso, rojo fuera).
   Al tocarla se abre el detalle: vincular Mochy, probar, o el ajuste de enlaces de Mochi Tube.
   Claude ve lo mismo con la herramienta `estado_puente`.
 - Para sumar una app: agregarla en `Modulos.java` y crear su módulo en `worker/src/modulos/`.
+
+- **Actualizar**: versión que tienes, si hay una nueva y el botón para instalarla.
 
 ## Seguridad
 - Cada IA entra con OAuth y se aprueba en el celular (ver 1.6). Sin aprobación no hay token; el interruptor de cada IA

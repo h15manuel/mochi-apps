@@ -127,6 +127,6 @@ final class Modulos {
             lista.put(new JSONObject().put("id", m.id).put("nombre", m.nombre)
                 .put("estado", e.nivel == EN_LINEA ? "en_linea" : e.nivel == AVISO ? "aviso" : "fuera").put("detalle", e.texto));
         }
-        return new JSONObject().put("version", BuildInfo.VERSION).put("modulos", lista);
+        return new JSONObject().put("version", Actualizador.nombre(c)).put("modulos", lista);
     }
 }

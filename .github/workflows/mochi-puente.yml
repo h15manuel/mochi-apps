@@ -88,6 +88,8 @@ jobs:
           true
 
       - name: Compilar
+        env:
+          CODIGO: ${{ github.run_number }}
         run: |
           set -o pipefail
           sh mochi-puente/build.sh 2>&1 | tee "$RUNNER_TEMP/build.log"
@@ -100,7 +102,9 @@ jobs:
           V=$(grep -oP 'versionName="\K[^"]+' mochi-puente/AndroidManifest.xml)
           N="MochiPuente-$V-b${{ github.run_number }}.apk"
                     cp mochi-puente/out/MochiPuente.apk "$RUNNER_TEMP/$N"
+          F=prueba; T="prueba-mochi-puente-$V-b${{ github.run_number }}"
           if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            F=estable; T="mochi-puente-$V-b${{ github.run_number }}"
             gh release create "mochi-puente-$V-b${{ github.run_number }}" "$RUNNER_TEMP/$N" \
               --title "Mochi Puente $V (compilación ${{ github.run_number }})" \
               --notes "Commit ${{ github.sha }}. Instálala en el teléfono (ver mochi-puente/LEEME.md)." \
@@ -113,6 +117,14 @@ jobs:
               --notes "Commit ${{ github.sha }} de la rama ${{ github.ref_name }}. Para probar a mano; no es una actualización automática." \
               --prerelease --target "${{ github.sha }}"
           fi
+          # 1.13: la ficha que lee el actualizador de la app. NO borrar el release versiones-mochi-puente.
+          jq -n --argjson c ${{ github.run_number }} --arg v "$V" --argjson p "$(stat -c %s "$RUNNER_TEMP/$N")" \
+            --arg h "$(sha256sum "$RUNNER_TEMP/$N" | cut -d' ' -f1)" \
+            --arg u "https://github.com/${{ github.repository }}/releases/download/$T/$N" \
+            '{codigo:$c, version:$v, peso:$p, sha256:$h, url:$u}' > "$RUNNER_TEMP/$F.json"
+          gh release view versiones-mochi-puente >/dev/null 2>&1 || gh release create versiones-mochi-puente \
+            --title "Mochi Puente: última versión" --notes "La lee la app para saber si hay una versión nueva. No borrar." --prerelease --target "${{ github.sha }}"
+          gh release upload versiones-mochi-puente "$RUNNER_TEMP/$F.json" --clobber
 
       - uses: actions/upload-artifact@v4
         with:

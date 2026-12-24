@@ -4,8 +4,6 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.graphics.Color;
-import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -15,12 +13,11 @@ import android.os.PowerManager;
 import android.provider.Settings;
 import android.text.InputType;
 import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
-import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -29,22 +26,18 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
-import android.widget.Toast;
-import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
-import android.content.res.ColorStateList;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import static com.mochi.puente.Diseno.*;
 
 /**
  * Pantalla principal: el conector arriba, después los módulos (una tarjeta con el ícono de cada app y
- * si está en línea; al tocarla se abre su detalle), permisos y registro.
+ * si está en línea; al tocarla se abre su detalle), permisos, actualización y registro.
+ * Los colores, tamaños y piezas son los de Mochi Diseño (Diseno.java).
  */
 public class Principal extends Activity {
-    static final int FONDO = Color.BLACK, TARJETA = 0xFF141416, CAMPO = 0xFF222225, TEXTO2 = 0xFF9A9AA0,
-        SAKURA = 0xFFF4A7C3, VERDE = 0xFF4ADE80, AMBAR = 0xFFFBBF24, ROJO = 0xFFF87171;
-
     private TextView estadoConector, registro;
     private View puntoConector;
     private Button encender;
@@ -53,50 +46,59 @@ public class Principal extends Activity {
     private TextView resumenIas, resumenPermisos, resumenRegistro, resumenModulos, resumenMoment;
     private LinearLayout listaMoment;   // 1.8: botón Moment del parlante   // 1.7: lo que se ve con la tarjeta cerrada
     private final java.util.Map<String, LinearLayout> cuerpos = new java.util.HashMap<>();
-    private final java.util.Map<String, TextView> flechas = new java.util.HashMap<>();
+    private final java.util.Map<String, ImageView> flechas = new java.util.HashMap<>();
+    private ScrollView hoja;
+    private LinearLayout tarjetaAct, barra;
+    private TextView resumenAct, estadoAct, hayNueva;
+    private Button botonAct, aprobar;   // aprobar: el de la primera IA que espera
     private String abierto; // id del módulo con el detalle abierto
     private final java.util.Map<String, Modulos.Estado> estados = new java.util.HashMap<>();
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        getWindow().setStatusBarColor(FONDO);
-        getWindow().setNavigationBarColor(FONDO);
+        getWindow().setDecorFitsSystemWindows(false);   // el color de arriba parte desde el borde; los márgenes van abajo
+        getWindow().setStatusBarColor(0);
+        getWindow().setNavigationBarColor(0);
+        getWindow().setNavigationBarContrastEnforced(false);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(18), dp(28), dp(18), dp(28));
+        col.setPadding(dp(20), dp(24), dp(20), dp(32));
 
-        col.addView(texto("Mochi Puente", 32, Color.WHITE, true));
-        TextView sub = texto("Tus IA manejan tus apps. Cada app es un módulo.", 15, TEXTO2, false);
-        sub.setPadding(0, dp(6), 0, dp(14));
+        col.addView(titulo("Mochi Puente", PANTALLA));
+        TextView sub = texto("Tus IA manejan tus apps. Cada app es un módulo.", CUERPO, TENUE, false);
+        sub.setPadding(0, dp(4), 0, dp(8));
         col.addView(sub);
+        hayNueva = Diseno.enlace(this, "", SAKURA);
+        hayNueva.setVisibility(View.GONE);
+        hayNueva.setOnClickListener(v -> { mostrar("actualizar", true, false); hoja.post(() -> hoja.smoothScrollTo(0, tarjetaAct.getTop() - dp(12))); });
+        col.addView(hayNueva);
 
         // conector
         LinearLayout con = tarjeta(col);
         LinearLayout cab = new LinearLayout(this);
         cab.setGravity(Gravity.CENTER_VERTICAL);
-        puntoConector = punto(TEXTO2);
+        puntoConector = punto(TENUE);
         cab.addView(puntoConector);
-        TextView tc = texto("Conector", 18, Color.WHITE, true);
-        tc.setPadding(dp(10), 0, 0, 0);
+        TextView tc = titulo("Conector", TITULO);
+        tc.setPadding(dp(8), 0, 0, 0);
         cab.addView(tc, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         LinearLayout cabCon = new LinearLayout(this);
         cabCon.setOrientation(LinearLayout.VERTICAL);
         cabCon.addView(cab);
         estadoConector = ayuda("");
         cabCon.addView(estadoConector);
-        LinearLayout cuerpoCon = plegable(con, cabCon, "conector", Servicio.ajustes(this).getString("conector", "").isEmpty());
-        encender = boton("Encender el puente", true);
+        LinearLayout cuerpoCon = plegable(con, R.drawable.i_antena, cabCon, "conector", Servicio.ajustes(this).getString("conector", "").isEmpty());
+        encender = boton("Encender el puente");
         encender.setOnClickListener(v -> {
             if (Servicio.ajustes(this).getBoolean("encendido", false)) Servicio.apagar(this);
             else { pedirNotificaciones(); Servicio.encender(this); }
             pintar();
         });
         cuerpoCon.addView(encender, margen(12));
-        TextView editar = texto("Cambiar dirección o clave", 14, SAKURA, true);
-        editar.setPadding(0, dp(12), 0, 0);
+        TextView editar = Diseno.enlace(this, "Cambiar dirección o clave", SAKURA);
         LinearLayout formulario = new LinearLayout(this);
         formulario.setOrientation(LinearLayout.VERTICAL);
         formulario.setVisibility(Servicio.ajustes(this).getString("conector", "").isEmpty() ? View.VISIBLE : View.GONE);
@@ -108,7 +110,7 @@ public class Principal extends Activity {
         formulario.addView(direccion, margen(10));
         clave = campo(Boveda.leer(this, "clave_celular") != null ? "Clave guardada (escribe otra para cambiarla)" : "Clave del celular", true);
         formulario.addView(clave, margen(8));
-        Button guardar = boton("Guardar", false);
+        Button guardar = boton("Guardar");
         guardar.setOnClickListener(v -> {
             Servicio.ajustes(this).edit().putString("conector", direccion.getText().toString().trim()).apply();
             String k = clave.getText().toString().trim();
@@ -124,16 +126,18 @@ public class Principal extends Activity {
         // 1.6: inteligencias artificiales (cada una con su interruptor; se revisa en el conector)
         LinearLayout ias = tarjeta(col);
         resumenIas = ayuda("");
-        LinearLayout cuerpoIas = plegable(ias, cabecera("Inteligencias artificiales", 18, resumenIas), "ias", true);
+        LinearLayout cuerpoIas = plegable(ias, R.drawable.i_ias, cabecera("Inteligencias artificiales", TITULO, resumenIas), "ias", true);
         listaIas = new LinearLayout(this);
         listaIas.setOrientation(LinearLayout.VERTICAL);
         cuerpoIas.addView(listaIas);
 
         // módulos
         resumenModulos = ayuda("");
-        LinearLayout cabMod = cabecera("Módulos", 20, resumenModulos);
-        cabMod.setPadding(dp(4), dp(22), dp(16), 0);
-        LinearLayout cuerpoMod = plegable(col, cabMod, "modulos", true);
+        LinearLayout cabMod = cabecera("Módulos", SECCION, resumenModulos);
+        LinearLayout seccion = new LinearLayout(this);
+        seccion.setOrientation(LinearLayout.VERTICAL);
+        col.addView(seccion, margen(20));
+        LinearLayout cuerpoMod = plegable(seccion, 0, cabMod, "modulos", true);
         listaModulos = new LinearLayout(this);
         listaModulos.setOrientation(LinearLayout.VERTICAL);
         cuerpoMod.addView(listaModulos);
@@ -141,7 +145,7 @@ public class Principal extends Activity {
         // 1.8: botón Moment (corazón) del parlante
         LinearLayout mom = tarjeta(col);
         resumenMoment = ayuda("");
-        LinearLayout cuerpoMom = plegable(mom, cabecera("Botón Moment del parlante", 18, resumenMoment), "moment", false);
+        LinearLayout cuerpoMom = plegable(mom, R.drawable.i_moment, cabecera("Botón Moment del parlante", TITULO, resumenMoment), "moment", false);
         listaMoment = new LinearLayout(this);
         listaMoment.setOrientation(LinearLayout.VERTICAL);
         cuerpoMom.addView(listaMoment);
@@ -149,28 +153,56 @@ public class Principal extends Activity {
         // permisos
         LinearLayout per = tarjeta(col);
         resumenPermisos = ayuda("");
-        LinearLayout cuerpoPer = plegable(per, cabecera("Permisos", 18, resumenPermisos), "permisos", false);
+        LinearLayout cuerpoPer = plegable(per, R.drawable.i_permisos, cabecera("Permisos", TITULO, resumenPermisos), "permisos", false);
         cuerpoPer.addView(ayuda("Para que tus IA puedan abrir Mochy o Mochi Tube con la pantalla apagada o desde otra app."));
         permisos = new LinearLayout(this);
         permisos.setOrientation(LinearLayout.VERTICAL);
         cuerpoPer.addView(permisos);
+
+        // 1.13: versión nueva, con un botón
+        tarjetaAct = tarjeta(col);
+        resumenAct = ayuda("");
+        LinearLayout cuerpoAct = plegable(tarjetaAct, R.drawable.i_bajar, cabecera("Actualizar", TITULO, resumenAct), "actualizar", false);
+        estadoAct = ayuda("");
+        cuerpoAct.addView(estadoAct);
+        barra = new LinearLayout(this);
+        barra.setBackground(caja(PISTA, COMPLETA));
+        View lleno = new View(this); lleno.setBackground(caja(SAKURA, COMPLETA));
+        barra.addView(lleno, new LinearLayout.LayoutParams(0, dp(4), 0));
+        barra.addView(new View(this), new LinearLayout.LayoutParams(0, dp(4), 100));
+        cuerpoAct.addView(barra, margen(12));
+        botonAct = boton("");
+        botonAct.setOnClickListener(v -> tocarActualizar());
+        cuerpoAct.addView(botonAct, margen(12));
+        cuerpoAct.addView(filaInterruptor("Versiones de prueba", "Llegan antes, pero pueden traer fallas.", Actualizador.conPruebas(this),
+            on -> { Actualizador.ponerPruebas(this, on); return true; }), margen(8));
+        cuerpoAct.addView(ayuda("Antes de instalar se comprueba que el archivo llegó entero y que lleva la firma de Mochi Puente. Tus conexiones no cambian."));
 
         // registro
         LinearLayout reg = tarjeta(col);
         resumenRegistro = ayuda("");
         resumenRegistro.setMaxLines(1);
         resumenRegistro.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        LinearLayout cuerpoReg = plegable(reg, cabecera("Registro", 18, resumenRegistro), "registro", false);
-        registro = texto("", 12, TEXTO2, false);
-        registro.setTypeface(Typeface.MONOSPACE);
+        LinearLayout cuerpoReg = plegable(reg, R.drawable.i_nota, cabecera("Registro", TITULO, resumenRegistro), "registro", false);
+        registro = texto("", MINIMO, TENUE, false);
         registro.setPadding(0, dp(8), 0, 0);
         cuerpoReg.addView(registro);
 
-        ScrollView sv = new ScrollView(this);
-        sv.setBackgroundColor(FONDO);
-        sv.setFillViewport(true);
-        sv.addView(col);
-        setContentView(sv);
+        FrameLayout raiz = new FrameLayout(this);
+        raiz.setBackgroundColor(FONDO);
+        View color = Diseno.fondoConColor(this);
+        raiz.addView(color, new FrameLayout.LayoutParams(-1, Math.round(getResources().getDisplayMetrics().heightPixels * 0.45f)));
+        hoja = new ScrollView(this);
+        hoja.setFillViewport(true);
+        hoja.addView(col);
+        hoja.setOnScrollChangeListener((v, x, y, ax, ay) -> color.setAlpha(Math.max(0f, 1f - y / (float) dp(280))));
+        raiz.addView(hoja);
+        raiz.setOnApplyWindowInsetsListener((v, w) -> {
+            android.graphics.Insets i = w.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+            hoja.setPadding(i.left, i.top, i.right, i.bottom);
+            return WindowInsets.CONSUMED;
+        });
+        setContentView(raiz);
         for (int i = 0; i < col.getChildCount(); i++) aparecer(col.getChildAt(i), i);
     }
 
@@ -180,13 +212,15 @@ public class Principal extends Activity {
         Registro.escuchar(() -> runOnUiThread(this::pintar));
         // tras actualizarse, Android a veces no avisa a Arranque y el servicio quedaba muerto con el interruptor encendido
         if (Servicio.ajustes(this).getBoolean("encendido", false)) Servicio.encender(this);
+        Actualizador.escuchar(this::pintarActualizar);
+        Actualizador.alAbrir(this);
         pintar();
         revisarModulos();
         if (Ias.estado == null) Ias.pedir();
     }
 
     @Override
-    protected void onPause() { Registro.escuchar(null); super.onPause(); }
+    protected void onPause() { Registro.escuchar(null); Actualizador.escuchar(null); super.onPause(); }
 
     private void revisarModulos() {
         new Thread(() -> {
@@ -201,15 +235,66 @@ public class Principal extends Activity {
         boolean on = Servicio.ajustes(this).getBoolean("encendido", false);
         boolean conectado = on && "Conectado".equals(Registro.conector);
         estadoConector.setText(!on ? "Apagado. Enciéndelo para que tus IA puedan usar los módulos." : conectado ? "En línea: tus IA ya pueden usar los módulos." : Registro.conector);
-        tinte(puntoConector, conectado ? VERDE : on ? AMBAR : TEXTO2);
+        tinte(puntoConector, conectado ? OK : on ? SAKURA : TENUE);
         encender.setText(on ? "Apagar el puente" : "Encender el puente");
         registro.setText(Registro.texto().isEmpty() ? "Nada todavía." : Registro.texto());
         String ultimaLinea = Registro.texto().isEmpty() ? "Nada todavía." : Registro.texto().split("\n", 2)[0];
         resumenRegistro.setText(ultimaLinea);
         pintarIas();
         pintarMoment();
-        pintarModulos();
+        if (!(listaModulos.findFocus() instanceof EditText)) pintarModulos();   // no borra el código que se está escribiendo
         pintarPermisos();
+        pintarActualizar();
+    }
+
+    // ---------- 1.13: actualizar ----------
+    private void pintarActualizar() {
+        Actualizador.Version v = Actualizador.version;
+        boolean hay = v != null, bajando = Actualizador.paso == Actualizador.Paso.BAJANDO;
+        String tengo = "Tienes la " + Actualizador.nombre(this) + " (compilación " + Actualizador.codigo(this) + ").";
+        String nueva = hay ? "Hay una versión nueva: la " + v.nombre + " (compilación " + v.codigo + ")" : "";
+        String dice, toca;
+        switch (Actualizador.paso) {
+            case BUSCANDO: dice = "Buscando una versión nueva…"; toca = "Buscando…"; break;
+            case HAY: dice = nueva + "."; toca = "Actualizar"; break;
+            case FALTA_PERMISO: dice = "Android necesita tu permiso, una sola vez, para que Mochi Puente instale sus versiones nuevas. Actívalo en la pantalla que se abre y vuelve aquí."; toca = "Dar permiso"; break;
+            case BAJANDO: dice = "Bajando… " + Actualizador.avance + " %"; toca = "Bajando…"; break;
+            case CONFIRMANDO: dice = "Confírmalo en la pregunta de Android. La app se cierra al instalarse y el puente vuelve solo."; toca = "Esperando a Android"; break;
+            case FALLO: dice = Actualizador.fallo; toca = hay ? "Intentar de nuevo" : "Buscar versión nueva"; break;
+            case AL_DIA: dice = "Es la última versión."; toca = "Buscar versión nueva"; break;
+            default: dice = ""; toca = "Buscar versión nueva";
+        }
+        resumenAct.setText(hay ? "Hay una versión nueva" : "Versión " + Actualizador.nombre(this));
+        resumenAct.setTextColor(hay ? SAKURA : TENUE);
+        estadoAct.setText(dice.isEmpty() ? tengo : tengo + "\n" + dice);
+        estadoAct.setTextColor(Actualizador.paso == Actualizador.Paso.FALLO ? PELIGRO : TENUE);
+        barra.setVisibility(bajando ? View.VISIBLE : View.GONE);
+        ((LinearLayout.LayoutParams) barra.getChildAt(0).getLayoutParams()).weight = Actualizador.avance;
+        ((LinearLayout.LayoutParams) barra.getChildAt(1).getLayoutParams()).weight = 100 - Actualizador.avance;
+        barra.requestLayout();
+        botonAct.setText(toca);
+        botonAct.setEnabled(!Actualizador.ocupado());
+        botonAct.setAlpha(Actualizador.ocupado() ? 0.5f : 1f);
+        hayNueva.setText(nueva);
+        hayNueva.setVisibility(hay ? View.VISIBLE : View.GONE);
+        unSoloBlanco();
+    }
+
+    private void tocarActualizar() {
+        if (Actualizador.paso == Actualizador.Paso.FALTA_PERMISO && !Actualizador.puedeInstalar(this)) {
+            if (!Actualizador.pedirPermiso(this)) Diseno.aviso(this, "Este celular no tiene esa pantalla: instala el archivo a mano");
+        } else if (Actualizador.version != null) {
+            if (Actualizador.paso == Actualizador.Paso.FALTA_PERMISO) Actualizador.paso = Actualizador.Paso.HAY;
+            Actualizador.actualizar(this);
+        } else Actualizador.buscar(this);
+    }
+
+    /** Un solo botón blanco por pantalla: lo que más falta hace ahora. */
+    private void unSoloBlanco() {
+        boolean on = Servicio.ajustes(this).getBoolean("encendido", false);
+        Button b = aprobar != null ? aprobar : !on ? encender : Actualizador.version != null ? botonAct : null;
+        Diseno.principal(encender, b == encender);
+        Diseno.principal(botonAct, b == botonAct);
     }
 
     // ---------- 1.8: botón Moment del parlante ----------
@@ -226,11 +311,11 @@ public class Principal extends Activity {
         if (!on) return;
         String firma = Moment.firmaTexto(this);
         listaMoment.addView(ayuda(Moment.aprendido(this) ? "Botón aprendido: " + firma : "Falta enseñarle el botón: toca «Aprender» y aprieta el corazón."));
-        Button aprender = boton(Moment.aprendido(this) ? "Aprender de nuevo" : "Aprender botón Moment", !Moment.aprendido(this));
+        Button aprender = boton(Moment.aprendido(this) ? "Aprender de nuevo" : "Aprender botón Moment");
         aprender.setOnClickListener(v -> { Moment.aprender(this); pintar(); });
         listaMoment.addView(aprender, margen(10));
-        Button probar = boton("Probar (sin apretar el botón)", false);
-        probar.setOnClickListener(v -> { Moment.probar(this); Toast.makeText(this, "Poniendo tu mezcla en el parlante…", Toast.LENGTH_SHORT).show(); });
+        Button probar = boton("Probar (sin apretar el botón)");
+        probar.setOnClickListener(v -> { Moment.probar(this); Diseno.aviso(this, "Poniendo tu mezcla en el parlante…"); });
         listaMoment.addView(probar, margen(8));
     }
 
@@ -239,18 +324,26 @@ public class Principal extends Activity {
     private LinearLayout cabecera(String titulo, float sp, TextView resumen) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.addView(texto(titulo, sp, Color.WHITE, true));
+        c.addView(titulo(titulo, sp));
         c.addView(resumen);
         return c;
     }
 
     /** Pone la cabecera tocable en `padre` y devuelve el cuerpo que se abre y se cierra. Se recuerda en ajustes. */
-    private LinearLayout plegable(LinearLayout padre, View cabecera, String clave, boolean abiertaPorDefecto) {
+    private LinearLayout plegable(LinearLayout padre, int icono, View cabecera, String clave, boolean abiertaPorDefecto) {
         LinearLayout fila = new LinearLayout(this);
         fila.setGravity(Gravity.CENTER_VERTICAL);
+        fila.setMinimumHeight(dp(48));
+        if (icono != 0) {
+            ImageView ic = Diseno.icono(this, icono, TEXTO);
+            ic.setBackground(caja(ALTA, COMPLETA));
+            ic.setPadding(dp(10), dp(10), dp(10), dp(10));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(40), dp(40));
+            p.rightMargin = dp(12);
+            fila.addView(ic, p);
+        }
         fila.addView(cabecera, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        TextView flecha = texto("", 18, TEXTO2, false);
-        flecha.setPadding(dp(8), 0, 0, 0);
+        ImageView flecha = flecha();
         fila.addView(flecha);
         padre.addView(fila);
         LinearLayout cuerpo = new LinearLayout(this);
@@ -273,8 +366,11 @@ public class Principal extends Activity {
         if (cuerpo == null) return;
         boolean antes = cuerpo.getVisibility() == View.VISIBLE;
         cuerpo.setVisibility(abierta ? View.VISIBLE : View.GONE);
-        TextView f = flechas.get(clave);
-        if (f != null) f.setText(abierta ? "▴" : "▾");
+        ImageView f = flechas.get(clave);
+        if (f != null) {
+            if (animar) f.animate().rotation(abierta ? 180 : 0).setDuration(260).start(); else f.setRotation(abierta ? 180 : 0);
+            ((View) f.getParent()).setStateDescription(abierta ? "Abierta" : "Cerrada");
+        }
         if (animar && abierta && !antes) {
             cuerpo.setAlpha(0f); cuerpo.setTranslationY(-dp(8));
             cuerpo.animate().alpha(1f).translationY(0).setDuration(260).setInterpolator(new DecelerateInterpolator(2f)).start();
@@ -287,6 +383,7 @@ public class Principal extends Activity {
     // ---------- 1.6: inteligencias artificiales ----------
     private void pintarIas() {
         listaIas.removeAllViews();
+        aprobar = null;
         String base = Servicio.ajustes(this).getString("conector", "").trim().replaceAll("/+$", "");
         JSONObject e = Ias.estado;
         if (e == null) {
@@ -306,7 +403,7 @@ public class Principal extends Activity {
         for (int i = 0; pend != null && i < pend.length(); i++) if (pend.optJSONObject(i) != null && Ias.restanteMs(pend.optJSONObject(i)) > 0) esperando++;
         resumenIas.setText((activas.isEmpty() ? "Ninguna activa" : String.join(", ", activas) + (activas.size() == 1 ? " activa" : " activas"))
             + (esperando > 0 ? " · " + esperando + (esperando == 1 ? " esperando aprobación" : " esperando aprobación") : ""));
-        resumenIas.setTextColor(esperando > 0 ? AMBAR : TEXTO2);
+        resumenIas.setTextColor(esperando > 0 ? SAKURA : TENUE);
         if (esperando > 0) atencion("ias");
         for (int i = 0; pend != null && i < pend.length(); i++) {
             JSONObject p = pend.optJSONObject(i);
@@ -319,7 +416,7 @@ public class Principal extends Activity {
         }
         // 1.7.4: ventana para conectar IA nuevas (fuera de ella el conector las rechaza)
         long ventana = e.optLong("ventana", 0), quedaMs = ventana - e.optLong("ahora", 0);
-        Button conectar = boton(quedaMs > 0 ? "Cerrar la ventana (" + Math.max(1, quedaMs / 60_000) + " min)" : "Conectar una IA", quedaMs <= 0);
+        Button conectar = boton(quedaMs > 0 ? "Cerrar la ventana (" + Math.max(1, quedaMs / 60_000) + " min)" : "Conectar una IA");
         conectar.setOnClickListener(v -> { if (!Ias.ventana(quedaMs > 0 ? 0 : 10)) sinConexion(); });
         listaIas.addView(conectar, margen(12));
         listaIas.addView(ayuda(quedaMs > 0
@@ -327,15 +424,14 @@ public class Principal extends Activity {
             : "Por seguridad, solo se aceptan IA nuevas durante 10 minutos después de tocar «Conectar una IA»."));
         if (!base.isEmpty()) {
             listaIas.addView(ayuda("Para conectar una IA: en sus ajustes agrega un conector MCP personalizado con esta dirección (sin claves) y apruébalo aquí:"), margen(10));
-            TextView dir = texto(base + "/mcp", 13.5f, SAKURA, false);
-            dir.setTypeface(Typeface.MONOSPACE);
+            TextView dir = texto(base + "/mcp", DETALLE, SAKURA, false);
             dir.setPadding(0, dp(6), 0, 0);
             dir.setTextIsSelectable(true);
             listaIas.addView(dir);
-            Button copiar = boton("Copiar dirección", false);
+            Button copiar = boton("Copiar dirección");
             copiar.setOnClickListener(v -> {
                 getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Mochi Puente", base + "/mcp"));
-                Toast.makeText(this, "Dirección copiada", Toast.LENGTH_SHORT).show();
+                Diseno.aviso(this, "Dirección copiada");
             });
             listaIas.addView(copiar, margen(8));
         }
@@ -344,14 +440,12 @@ public class Principal extends Activity {
     private View solicitud(JSONObject p) {
         LinearLayout t = new LinearLayout(this);
         t.setOrientation(LinearLayout.VERTICAL);
-        t.setPadding(dp(14), dp(12), dp(14), dp(14));
-        GradientDrawable g = fondo(CAMPO, dp(20));
-        g.setStroke(dp(2), SAKURA);
-        t.setBackground(g);
-        t.addView(texto(p.optString("ia") + " quiere conectarse", 16, Color.WHITE, true));
+        t.setPadding(dp(16), dp(16), dp(16), dp(16));
+        t.setBackground(caja(ALTA, 20));
+        t.addView(titulo(p.optString("ia") + " quiere conectarse", TITULO));
         String cod = p.optString("codigo");
-        TextView c = texto(cod.length() == 6 ? cod.substring(0, 3) + " " + cod.substring(3) : cod, 30, SAKURA, true);
-        c.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        TextView c = texto(cod.length() == 6 ? cod.substring(0, 3) + " " + cod.substring(3) : cod, PANTALLA, SAKURA, true);
+        c.setLetterSpacing(0.04f);
         c.setPadding(0, dp(6), 0, 0);
         t.addView(c);
         String origen = p.optBoolean("local") ? "Desde un computador (" + p.optString("host") + "), se presenta como «" + p.optString("cliente") + "»."
@@ -359,7 +453,9 @@ public class Principal extends Activity {
         t.addView(ayuda("Apruébala solo si tú la estás conectando y la página muestra este mismo código. " + origen
             + " Vence en " + Math.max(1, Ias.restanteMs(p) / 60_000) + " min."));
         LinearLayout botones = new LinearLayout(this);
-        Button no = boton("Rechazar", false), si = boton("Aprobar", true);
+        Button no = boton("Rechazar"), si = boton("Aprobar");
+        no.setBackground(caja(TARJETA, COMPLETA)); si.setBackground(caja(TARJETA, COMPLETA));
+        if (aprobar == null) { aprobar = si; Diseno.principal(si, true); }
         no.setFilterTouchesWhenObscured(true);   // 1.7.4: no se aprueba a través de una ventana encima
         si.setFilterTouchesWhenObscured(true);
         no.setOnClickListener(v -> { if (!Ias.aprobar(p.optString("id"), false)) sinConexion(); });
@@ -367,7 +463,7 @@ public class Principal extends Activity {
         LinearLayout.LayoutParams mitad = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
         botones.addView(no, mitad);
         LinearLayout.LayoutParams mitad2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        mitad2.leftMargin = dp(10);
+        mitad2.leftMargin = dp(8);
         botones.addView(si, mitad2);
         t.addView(botones, margen(12));
         return t;
@@ -395,14 +491,10 @@ public class Principal extends Activity {
             t.addView(f);
         }
         if (n > 0) {
-            TextView quitar = texto("Quitar sus conexiones", 13.5f, ROJO, true);
-            quitar.setPadding(0, dp(8), 0, 0);
-            quitar.setOnClickListener(v -> new AlertDialog.Builder(this)
-                .setTitle("¿Quitar " + p.optString("nombre") + "?")
-                .setMessage("Se borran sus sesiones. Para volver a usarla tendrás que conectarla y aprobarla de nuevo.")
-                .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Quitar", (d, w) -> { if (!Ias.accion("quitar", id)) sinConexion(); })
-                .show());
+            TextView quitar = Diseno.enlace(this, "Quitar sus conexiones", PELIGRO);
+            quitar.setOnClickListener(v -> Diseno.confirmar(this, "¿Quitar " + p.optString("nombre") + "?",
+                "Se borran sus sesiones. Para volver a usarla tendrás que conectarla y aprobarla de nuevo.", "Quitar",
+                () -> { if (!Ias.accion("quitar", id)) sinConexion(); }));
             t.addView(quitar);
         }
         return t;
@@ -416,16 +508,14 @@ public class Principal extends Activity {
         f.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout textos = new LinearLayout(this);
         textos.setOrientation(LinearLayout.VERTICAL);
-        textos.addView(texto(nombre, 16, Color.WHITE, true));
-        TextView d = texto(detalle, 13, TEXTO2, false);
+        textos.addView(texto(nombre, CUERPO, TEXTO, true));
+        TextView d = texto(detalle, DETALLE, TENUE, false);
         d.setPadding(0, dp(2), dp(8), 0);
         textos.addView(d);
         f.addView(textos, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         if (encendido != null) {
-            Switch sw = new Switch(this);
-            sw.setChecked(encendido);
-            sw.setThumbTintList(new ColorStateList(new int[][] {{android.R.attr.state_checked}, {}}, new int[] {SAKURA, 0xFF8A8A90}));
-            sw.setTrackTintList(new ColorStateList(new int[][] {{android.R.attr.state_checked}, {}}, new int[] {0x88F4A7C3, 0xFF3A3A3E}));
+            Switch sw = Diseno.interruptor(this, encendido);
+            sw.setContentDescription(nombre);
             sw.setOnCheckedChangeListener((b, on) -> {
                 if (!alCambiar.cambio(on)) { b.setOnCheckedChangeListener(null); b.setChecked(!on); sinConexion(); pintar(); }
             });
@@ -434,7 +524,7 @@ public class Principal extends Activity {
         return f;
     }
 
-    private void sinConexion() { Toast.makeText(this, "El puente no está conectado", Toast.LENGTH_SHORT).show(); }
+    private void sinConexion() { Diseno.aviso(this, "El puente no está conectado"); }
 
     private static String hace(long ms) {
         long min = Math.max(0, (System.currentTimeMillis() - ms) / 60_000);
@@ -457,17 +547,17 @@ public class Principal extends Activity {
         Modulos.Estado e = estados.get(m.id);
         LinearLayout t = new LinearLayout(this);
         t.setOrientation(LinearLayout.VERTICAL);
-        t.setPadding(dp(16), dp(14), dp(16), dp(14));
-        t.setBackground(fondo(TARJETA, dp(26)));
+        t.setPadding(dp(16), dp(16), dp(16), dp(16));
+        t.setBackground(caja(TARJETA, GRANDE));
 
         LinearLayout fila = new LinearLayout(this);
         fila.setGravity(Gravity.CENTER_VERTICAL);
         FrameLayout marco = new FrameLayout(this);
         ImageView ic = new ImageView(this);
         Drawable d = Modulos.icono(this, m);
-        if (d != null) ic.setImageDrawable(d); else ic.setBackground(fondo(CAMPO, dp(14)));
+        if (d != null) ic.setImageDrawable(d); else ic.setBackground(caja(CAMPO, CHICA));
         marco.addView(ic, new FrameLayout.LayoutParams(dp(48), dp(48)));
-        View p = punto(e == null ? TEXTO2 : color(e.nivel));
+        View p = punto(e == null ? TENUE : color(e.nivel));
         p.setLayoutParams(new FrameLayout.LayoutParams(dp(14), dp(14), Gravity.END | Gravity.BOTTOM));
         ((GradientDrawable) p.getBackground()).setStroke(dp(2), TARJETA);
         marco.addView(p);
@@ -475,13 +565,16 @@ public class Principal extends Activity {
 
         LinearLayout textos = new LinearLayout(this);
         textos.setOrientation(LinearLayout.VERTICAL);
-        textos.setPadding(dp(14), 0, 0, 0);
-        textos.addView(texto(m.nombre, 17, Color.WHITE, true));
-        TextView est = texto(e == null ? "Revisando…" : e.texto, 13.5f, e == null ? TEXTO2 : color(e.nivel), false);
+        textos.setPadding(dp(12), 0, 0, 0);
+        textos.addView(texto(m.nombre, TITULO, TEXTO, true));
+        TextView est = texto(e == null ? "Revisando…" : e.texto, DETALLE, e == null ? TENUE : color(e.nivel), false);
         est.setPadding(0, dp(3), 0, 0);
         textos.addView(est);
         fila.addView(textos, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        fila.addView(texto(m.id.equals(abierto) ? "▴" : "▾", 18, TEXTO2, false));
+        ImageView flecha = flecha();
+        flecha.setRotation(m.id.equals(abierto) ? 180 : 0);
+        fila.addView(flecha);
+        fila.setStateDescription(m.id.equals(abierto) ? "Abierta" : "Cerrada");
         t.addView(fila);
 
         if (m.id.equals(abierto)) t.addView(detalle(m));
@@ -507,18 +600,18 @@ public class Principal extends Activity {
             codigo.setInputType(InputType.TYPE_CLASS_NUMBER);
             d.addView(codigo, margen(10));
             TextView aviso = ayuda("");
-            Button vincularBtn = boton(vin ? "Vincular de nuevo" : "Vincular", !vin);
+            Button vincularBtn = boton(vin ? "Vincular de nuevo" : "Vincular");
             vincularBtn.setOnClickListener(v -> vincular(codigo, vincularBtn, aviso));
             d.addView(vincularBtn, margen(10));
             d.addView(aviso);
-            Button probar = boton("Probar ahora", false);
+            Button probar = boton("Probar ahora");
             probar.setOnClickListener(v -> { estados.remove(m.id); pintarModulos(); revisarModulos(); });
             d.addView(probar, margen(8));
         } else if (m == Modulos.TUBE) {
             d.addView(ayuda(Modulos.abreYoutube(this)
                 ? "Android le pasa los enlaces de YouTube a Mochi Tube. Listo."
                 : "En los ajustes de Mochi Tube, «Abrir de forma predeterminada», activa los enlaces de YouTube."));
-            Button ajustes = boton("Abrir enlaces de Mochi Tube", false);
+            Button ajustes = boton("Abrir enlaces de Mochi Tube");
             ajustes.setOnClickListener(v -> {
                 try { startActivity(new Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, Uri.parse("package:" + Modulos.paquete(this, m)))); }
                 catch (Exception ex) { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + Modulos.paquete(this, m)))); }
@@ -531,7 +624,7 @@ public class Principal extends Activity {
     private void vincular(EditText codigo, Button btn, TextView aviso) {
         final String c = codigo.getText().toString();
         btn.setEnabled(false);
-        aviso.setTextColor(TEXTO2);
+        aviso.setTextColor(TENUE);
         aviso.setText("Vinculando…");
         new Thread(() -> {
             String msg; boolean bien;
@@ -542,8 +635,8 @@ public class Principal extends Activity {
             runOnUiThread(() -> {
                 btn.setEnabled(true);
                 aviso.setText(m);
-                aviso.setTextColor(ok ? VERDE : ROJO);
-                if (ok) { codigo.setText(""); revisarModulos(); }
+                aviso.setTextColor(ok ? OK : PELIGRO);
+                if (ok) { codigo.setText(""); codigo.clearFocus(); revisarModulos(); }
             });
         }).start();
     }
@@ -566,7 +659,7 @@ public class Principal extends Activity {
             permiso("Red local", checkSelfPermission(red) == PackageManager.PERMISSION_GRANTED, () -> requestPermissions(new String[] {red}, 2));
         }
         resumenPermisos.setText(faltan == 0 ? "Todo listo" : faltan == 1 ? "Falta 1 permiso" : "Faltan " + faltan + " permisos");
-        resumenPermisos.setTextColor(faltan == 0 ? VERDE : AMBAR);
+        resumenPermisos.setTextColor(faltan == 0 ? TENUE : SAKURA);
         if (faltan > 0) atencion("permisos");
     }
 
@@ -575,12 +668,12 @@ public class Principal extends Activity {
         LinearLayout f = new LinearLayout(this);
         f.setGravity(Gravity.CENTER_VERTICAL);
         f.setPadding(0, dp(10), 0, 0);
-        f.addView(texto(nombre, 15, Color.WHITE, false), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        if (listo) f.addView(texto("Listo", 14, VERDE, true));
+        f.addView(texto(nombre, CUERPO, TEXTO, false), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        if (listo) f.addView(texto("Listo", DETALLE, OK, true));
         else {
-            Button b = boton("Activar", false);
+            Button b = boton("Activar");
             b.setOnClickListener(v -> pedir.run());
-            f.addView(b, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)));
+            f.addView(b, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
         permisos.addView(f);
     }
@@ -594,9 +687,9 @@ public class Principal extends Activity {
     public void onRequestPermissionsResult(int r, String[] p, int[] g) { pintar(); }
 
     // ---------- piezas de la familia Mochi ----------
-    private static int color(int nivel) { return nivel == Modulos.EN_LINEA ? VERDE : nivel == Modulos.AVISO ? AMBAR : ROJO; }
+    private static int color(int nivel) { return nivel == Modulos.EN_LINEA ? OK : nivel == Modulos.AVISO ? SAKURA : PELIGRO; }
 
-    private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+    private int dp(float v) { return Diseno.dp(this, v); }
 
     private View punto(int color) {
         View v = new View(this);
@@ -610,65 +703,44 @@ public class Principal extends Activity {
 
     private static void tinte(View punto, int color) { ((GradientDrawable) punto.getBackground()).setColor(color); }
 
-    private TextView texto(String s, float sp, int color, boolean negrita) {
-        TextView t = new TextView(this);
-        t.setText(s); t.setTextSize(sp); t.setTextColor(color);
-        t.setTypeface(Typeface.create(negrita ? "sans-serif-medium" : "sans-serif", negrita ? Typeface.BOLD : Typeface.NORMAL));
-        t.setLetterSpacing(-0.02f);
+    private TextView texto(String s, float sp, int color, boolean negrita) { return Diseno.texto(this, s, sp, color, negrita); }
+
+    private TextView titulo(String s, float sp) {
+        TextView t = texto(s, sp, TEXTO, true);
+        t.setAccessibilityHeading(true);
         return t;
     }
 
-    private TextView ayuda(String s) {
-        TextView t = texto(s, 13.5f, TEXTO2, false);
-        t.setPadding(0, dp(6), 0, 0);
-        t.setLineSpacing(0, 1.15f);
-        return t;
-    }
+    private TextView ayuda(String s) { return Diseno.ayuda(this, s); }
 
-    private static GradientDrawable fondo(int color, float radio) {
-        GradientDrawable g = new GradientDrawable(); g.setColor(color); g.setCornerRadius(radio); return g;
+    private GradientDrawable caja(int color, float radio) { return Diseno.caja(this, color, radio); }
+
+    private ImageView flecha() {
+        ImageView f = Diseno.icono(this, R.drawable.i_chevron, TENUE);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(24), dp(24));
+        p.leftMargin = dp(8);
+        f.setLayoutParams(p);
+        return f;
     }
 
     private LinearLayout tarjeta(LinearLayout padre) {
         LinearLayout t = new LinearLayout(this);
         t.setOrientation(LinearLayout.VERTICAL);
-        t.setPadding(dp(18), dp(16), dp(18), dp(18));
-        t.setBackground(fondo(TARJETA, dp(26)));
+        t.setPadding(dp(16), dp(16), dp(16), dp(16));
+        t.setBackground(caja(TARJETA, GRANDE));
         padre.addView(t, margen(12));
         return t;
     }
 
     private EditText campo(String pista, boolean secreto) {
-        EditText e = new EditText(this);
-        e.setHint(pista); e.setHintTextColor(0xFF5E5E62); e.setTextColor(Color.WHITE); e.setTextSize(15);
-        e.setSingleLine(true);
-        e.setBackground(fondo(CAMPO, dp(16)));
-        e.setPadding(dp(14), dp(12), dp(14), dp(12));
+        EditText e = Diseno.campo(this, pista);
         e.setInputType(secreto ? InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         return e;
     }
 
-    private Button boton(String s, boolean principal) {
-        Button b = new Button(this);
-        b.setText(s); b.setAllCaps(false); b.setTextSize(15);
-        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        b.setTextColor(principal ? Color.BLACK : Color.WHITE);
-        b.setBackground(fondo(principal ? SAKURA : CAMPO, dp(999)));
-        b.setStateListAnimator(null);
-        b.setPadding(dp(18), 0, dp(18), 0);
-        b.setMinHeight(dp(48));
-        presionable(b);
-        return b;
-    }
+    private Button boton(String s) { return Diseno.boton(this, s, false); }
 
-    private static void presionable(View b) {
-        b.setOnTouchListener((v, e) -> {
-            if (e.getAction() == MotionEvent.ACTION_DOWN) v.animate().scaleX(0.97f).scaleY(0.97f).setDuration(110).setInterpolator(new DecelerateInterpolator()).start();
-            else if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL)
-                v.animate().scaleX(1f).scaleY(1f).setDuration(320).setInterpolator(new OvershootInterpolator(2.2f)).start();
-            return false;
-        });
-    }
+    private static void presionable(View v) { Diseno.presionable(v); }
 
     private LinearLayout.LayoutParams margen(int arriba) {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);

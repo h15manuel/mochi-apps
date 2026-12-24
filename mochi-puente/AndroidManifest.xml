@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.mochi.puente" android:versionCode="22" android:versionName="1.12">
+    package="com.mochi.puente" android:versionCode="22" android:versionName="1.13">
     <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="34"/>
     <!-- 1.3: módulo Mochi TV (solo se concede si Mochi Puente tiene la misma llave que Mochi TV) -->
     <uses-permission android:name="com.mochi.twitch.permission.PUENTE"/>
@@ -23,6 +23,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
+    <!-- 1.13: actualizarse sola. Android pide permiso la primera vez y pregunta antes de cada instalación -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <queries>
         <package android:name="com.mochy.mochymusic"/>
         <package android:name="com.mochi.tube"/>
@@ -49,6 +51,8 @@
         <receiver android:name=".Aprobar" android:exported="false"/>
         <!-- 1.8: alarma que renueva los avisos del parlante (botón Moment) -->
         <receiver android:name=".Moment$Renovar" android:exported="false"/>
+        <!-- 1.13: respuesta de Android al instalar una versión nueva -->
+        <receiver android:name=".Actualizador$Resultado" android:exported="false"/>
         <receiver android:name=".Arranque" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>
