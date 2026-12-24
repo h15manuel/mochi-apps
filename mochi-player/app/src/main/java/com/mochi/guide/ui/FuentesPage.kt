@@ -158,7 +158,7 @@ private fun FilasFuentes(fuentes: List<Fuente>, abierta: String?, abrir: (String
                 Box(Modifier.size(9.dp).clip(CircleShape).background(color))
                 Column(Modifier.weight(1f)) {
                     Text(f.nombre, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto, maxLines = 1)
-                    Text(f.uso, color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(f.uso, color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 Text(e.texto, color = color, fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }

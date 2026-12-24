@@ -60,6 +60,13 @@ public class CineTest {
         for (String u : new String[] { null, "", "http://youtube.com/x", "https://malyoutube.com/x", "https://youtube.com.otro.cl/x", "intent://youtube.com" }) assertFalse(String.valueOf(u), Cine.deYoutube(u));
     }
 
+    @Test public void unaFechaQueYaPasoNoSeMuestra() {
+        assertTrue(Cine.yaPaso("jueves, 17 de diciembre de 2026", AHORA)); assertTrue(Cine.yaPaso("miércoles, 23 de diciembre de 2026", AHORA));
+        assertFalse(Cine.yaPaso("viernes, 1 de enero de 2027", AHORA)); assertFalse(Cine.yaPaso("pronto", AHORA)); assertFalse(Cine.yaPaso(null, AHORA));
+        MuvixParse.Movie m = peli(); m.presale = true; m.date = "jueves, 17 de diciembre de 2026";
+        assertNull(Cine.armar(m, null, AHORA).estreno);
+    }
+
     @Test public void losDatosSeLeenBien() {
         assertEquals("Acción", Cine.genero("Accion")); assertEquals("Animación", Cine.genero(" Animacion "));
         assertEquals("Ciencia Ficción", Cine.genero("Ciencia Ficcion")); assertEquals("Drama", Cine.genero("Drama"));

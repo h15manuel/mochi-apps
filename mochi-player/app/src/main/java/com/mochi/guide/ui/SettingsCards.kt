@@ -259,7 +259,7 @@ private fun Tono() {
             2 -> listOf(prefs.tonoFijo)
             else -> colores.take(1)
         }
-        muestra.forEach { c -> Box(Modifier.size(16.dp).clip(CircleShape).background(Color(c))) }
+        muestra.forEach { c -> Box(Modifier.size(16.dp).clip(CircleShape).background(Color(tonoLimpio(c, elegido = modo == 2))).border(1.dp, Pal.Linea, CircleShape)) }
     }
     PillChoice(modos, modo, prefs::updateTonoModo)
     when (modo) {
@@ -371,11 +371,18 @@ internal fun AvisosPage() {
             ToggleRow("Estrenos de la semana", "Una vez por semana, los animes nuevos que empiezan esos días", prefs.notifyPremieres, onChange = prefs::updateNotifyPremieres)
         }
         Hairline()
-        val canNotify = com.mochi.guide.notif.Avisos.canNotify(context)
+        // Se vuelve a mirar al regresar de los ajustes de Android.
+        val vuelta = vueltas()
+        val canNotify = remember(vuelta) { com.mochi.guide.notif.Avisos.canNotify(context) }
         if (!canNotify) Text(
             "Los avisos están bloqueados para Mochi Play: actívalos en Ajustes de Android → Apps → Mochi Play → Notificaciones.",
             color = Pal.Peligro, fontSize = Letra.Detalle, modifier = Modifier.padding(horizontal = 8.dp),
         )
+        if (!canNotify) NubeBoton("Activarlos en Android", AppIcons.Settings, Modifier.fillMaxWidth()) {
+            runCatching {
+                context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName))
+            }.onFailure { toast(context, "Ábrelos en Ajustes de Android, Apps, Mochi Play") }
+        }
         NubeBoton("Probar aviso", AppIcons.Campana, Modifier.fillMaxWidth()) {
             val g = com.mochi.guide.data.AppGraph.get(context)
             val p = g.store.continueWatching()

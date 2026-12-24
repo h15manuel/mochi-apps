@@ -206,6 +206,7 @@ fun FichaTitulo(clave: String, onBack: () -> Unit) {
                 }
             }
         }
+        BarraFicha(lista, titulo?.nombre, onBack)
     }
 }
 

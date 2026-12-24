@@ -89,11 +89,25 @@ public final class Cine {
         return MuvixParse.merge(m, ds);
     }
 
+    private static final List<String> MESES = java.util.Arrays.asList("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre");
+
+    /** «jueves, 17 de diciembre de 2026»: ¿ese día ya llegó? Si no se entiende la fecha, no. */
+    static boolean yaPaso(String fecha, Calendar ahora) {
+        java.util.regex.Matcher x = java.util.regex.Pattern.compile("(\\d{1,2}) de (\\p{L}+) de (\\d{4})").matcher(vacio(fecha).toLowerCase(Locale.ROOT));
+        if (!x.find()) return false;
+        int mes = MESES.indexOf(x.group(2));
+        if (mes < 0) return false;
+        int dia = Integer.parseInt(x.group(3)) * 10000 + mes * 100 + Integer.parseInt(x.group(1));
+        return dia <= ahora.get(Calendar.YEAR) * 10000 + ahora.get(Calendar.MONTH) * 100 + ahora.get(Calendar.DAY_OF_MONTH);
+    }
+
     static Ficha armar(MuvixParse.Movie m, MuvixParse.Detail d, Calendar ahora) {
         MuvixParse.Film f = m.main();
         String fondo = f.tBackdrop != null ? f.tBackdrop : d != null ? d.backdrop : null;
         String imagen = f.tPoster == null && d != null && d.poster != null ? d.poster : m.poster();
         String estreno = d != null && d.release != null ? d.release : m.date;
+        // La preventa la dice Muvix, igual que en Inicio. Una fecha que ya pasó no se muestra: confunde.
+        if (yaPaso(estreno, ahora)) estreno = null;
         if (d == null) return new Ficha(m.key, m.title, imagen, fondo, m.presale ? "Preventa" : "", vacio(f.tOverview), "", estreno, null, null, m.presale, false, new ArrayList<>());
 
         List<MuvixParse.Day> quedan = porVenir(d, ahora);

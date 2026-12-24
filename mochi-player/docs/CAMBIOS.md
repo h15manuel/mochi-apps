@@ -339,3 +339,8 @@ rehace y se borra en la misma etapa.
 308. «Capítulos» en el menú de un video que viene de un sitio de anime.
 309. En la lista de canales, Atrás borra primero la búsqueda; CH+ y CH− saltan de a tres filas; y al llegar desde el reproductor se ve el canal que sonaba.
 310. En la tele, las secciones de Ajustes no cambian de columna al abrir o cerrar un bloque.
+311. Al bajar por una ficha de cine, de película o de serie, la hora ya no queda encima del texto: hay un velo con Volver y el nombre, como en la de anime.
+312. Avisos bloqueados por Android: un botón abre el lugar exacto para activarlos, y al volver la pantalla se entera sola.
+313. En cine, una fecha de estreno que ya pasó no se muestra.
+314. Los puntos de «Tono del fondo» muestran el color que de verdad se usa. En Fuentes, el uso de cada una se lee completo.
+315. La ficha de cine vieja usa el mismo filtro de YouTube que la nueva.

@@ -57,8 +57,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
-import androidx.compose.ui.input.key.nativeKeyEvent
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -321,11 +324,10 @@ fun CanalesScreen(id: String, onBack: () -> Unit, onOtroId: (String) -> Unit) {
                     columns = GridCells.Adaptive(if (tele) 150.dp else 104.dp), state = posicion,
                     // CH+ / CH− y RePág / AvPág saltan de a tres filas.
                     modifier = Modifier.fillMaxSize().onPreviewKeyEvent { e ->
-                        val k = e.nativeKeyEvent
-                        val baja = k.keyCode == android.view.KeyEvent.KEYCODE_CHANNEL_DOWN || k.keyCode == android.view.KeyEvent.KEYCODE_PAGE_DOWN
-                        val sube = k.keyCode == android.view.KeyEvent.KEYCODE_CHANNEL_UP || k.keyCode == android.view.KeyEvent.KEYCODE_PAGE_UP
+                        val baja = e.key == Key.ChannelDown || e.key == Key.PageDown
+                        val sube = e.key == Key.ChannelUp || e.key == Key.PageUp
                         if (!baja && !sube) return@onPreviewKeyEvent false
-                        if (k.action == android.view.KeyEvent.ACTION_DOWN) repeat(3) { focos.moveFocus(if (baja) FocusDirection.Down else FocusDirection.Up) }
+                        if (e.type == KeyEventType.KeyDown) repeat(3) { focos.moveFocus(if (baja) FocusDirection.Down else FocusDirection.Up) }
                         true
                     },
                     contentPadding = PaddingValues(start = margenFicha() - 4.dp, end = margenFicha() - 4.dp, top = 4.dp, bottom = 40.dp),

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -163,6 +164,7 @@ fun FichaAv1(clave: String, onBack: () -> Unit, onFicha: (franquicia: Long, prod
                 }
             }
         }
+        BarraFicha(lista, serie?.titulo, onBack)
     }
 }
 
@@ -228,5 +230,28 @@ internal fun Fondo(url: String?, sale: () -> Float) {
         drawRect(Brush.verticalGradient(0f to Color.Black, 0.5f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
     }) {
         img?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+    }
+}
+
+/** Al bajar por una ficha en el teléfono: un velo tras la hora, con Volver y el nombre a mano (igual que en la de anime). */
+@Composable
+internal fun BarraFicha(lista: androidx.compose.foundation.lazy.LazyListState, titulo: String?, onBack: () -> Unit) {
+    if (anchoTele()) return
+    val alto = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }
+    val bajo by remember(lista) { androidx.compose.runtime.derivedStateOf { lista.firstVisibleItemIndex > 0 || lista.firstVisibleItemScrollOffset > alto } }
+    androidx.compose.animation.AnimatedVisibility(bajo, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+        androidx.compose.foundation.layout.Row(
+            Modifier.fillMaxWidth()
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Pal.Bg, 0.84f to Pal.Bg, 1f to androidx.compose.ui.graphics.Color.Transparent))
+                .statusBarsPadding().padding(start = margenFicha(), end = margenFicha(), top = 6.dp, bottom = 24.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+        ) {
+            RoundIconButton(AppIcons.Back, "Volver", onBack, background = Pal.CardStrong)
+            androidx.compose.material3.Text(
+                titulo.orEmpty(), style = androidx.compose.material3.MaterialTheme.typography.titleMedium, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            )
+        }
     }
 }

@@ -123,6 +123,7 @@ fun FichaCine(clave: String, onBack: () -> Unit) {
                 }
             }
         }
+        BarraFicha(lista, f?.titulo, onBack)
     }
     elegida?.let { (d, s, fn) -> if (f != null) Comprar(f.titulo, d, s, fn) { elegida = null } }
 }

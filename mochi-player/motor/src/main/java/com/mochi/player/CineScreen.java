@@ -377,8 +377,7 @@ final class CineScreen {
     private void trailer() {
         if (detail == null || detail.trailer == null) return;
         Uri u = Uri.parse(detail.trailer);
-        String host = String.valueOf(u.getHost());
-        if (!host.endsWith("youtube.com") && !host.equals("youtu.be")) { a.toast("El tráiler no es de YouTube"); return; }
+        if (!Cine.deYoutube(detail.trailer)) { a.toast("El tráiler no es de YouTube"); return; }
         try { a.startActivity(new Intent(Intent.ACTION_VIEW, u)); }
         catch (Exception e) { a.toast("No encontré una app para abrir YouTube"); }
     }

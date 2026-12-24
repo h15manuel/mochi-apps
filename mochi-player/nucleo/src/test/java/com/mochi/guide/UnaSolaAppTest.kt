@@ -49,7 +49,7 @@ class UnaSolaAppTest {
         val demas = hoy.filter { (m, n) -> n > pendientes.getValue(m) }
         assertTrue("saltos nuevos a pantallas viejas: $demas (máximo $pendientes)", demas.isEmpty())
         val otros = app.flatMap { (_, s) -> Regex("""Motor\.(abrir\w*)\s*\(""").findAll(s).map { it.groupValues[1] }.toList() }.toSet() -
-            pendientes.keys - setOf("abrirReciente", "abrirCanal", "abrirEnlace")
+            pendientes.keys - setOf("abrirReciente", "abrirCanal", "abrirEnlace", "abrirSerie" /* la ficha de Mochi Play, no el reproductor */)
         assertEquals("formas nuevas de abrir el reproductor: revisar que solo reproduzcan", emptySet<String>(), otros)
     }
 }
