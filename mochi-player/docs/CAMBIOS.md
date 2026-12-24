@@ -422,7 +422,8 @@ Pedido de Nacho, con dos capturas marcadas: que no moleste, que use el espacio v
 371. **Botón «Airi» en la barra de la tele**, junto a Ajustes, y tecla MENÚ en cualquier pantalla. Por turnos: lo tuyo, una curiosidad, una adivinanza y otra curiosidad.
 372. **60 curiosidades y 20 adivinanzas** (`AiriCuenta`). La respuesta llega sola a los nueve segundos, o antes si la llamas o la tocas. Una curiosidad no vuelve en un mes.
 373. **Comenta lo que tienes elegido** en la tele: por qué capítulo vas, si está en Muvix, cuándo se estrena o si es tendencia. En las fichas también en el celular. Si falta un dato, esa frase no se dice.
-374. **Conversa más:** en la tele, una pausa de 25 segundos y hasta diez globos cada diez minutos; en el celular, 45 segundos y cinco. Sigue callada junto a un aviso, con una hoja abierta, escribiendo o deslizando.
+374. **Conversa más:** en la tele, una pausa de 30 segundos y hasta seis globos cada diez minutos; en el celular, 45 segundos y cinco. Sigue callada junto a un aviso, con una hoja abierta, escribiendo o deslizando.
 375. **En el celular, más viva sobre su barra:** va a saltitos, estira el cuello para curiosear y al deslizar deja ver el pelo en vez de desaparecer. Está menos rato de pie.
 376. En la tele lo elegido vuelve a bajar hasta el borde (48 en vez de 100): se ve más contenido, porque ella ya no necesita ese lugar.
-377. Pruebas nuevas: `AiriLugarTest` (pantallas reales y 300 al azar) y `AiriCuentaTest`. Reemplazan a `AiriVivaTest`.
+377. Revisión del representante: con un video encima ya no lee la pantalla ni conversa, una respuesta que no pediste nunca se pone sobre una portada, una preventa no se anuncia como «en cartelera» y una «Temporada 2» no se confunde con la de otra serie.
+378. Pruebas nuevas: `AiriLugarTest` (pantallas reales y 300 al azar) y `AiriCuentaTest`. Reemplazan a `AiriVivaTest`.

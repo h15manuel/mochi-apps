@@ -89,6 +89,8 @@ object AiriEventos {
     /** Tele: sube cada vez que una tecla pudo cambiar la pantalla, y cuando la llaman. */
     internal var lectura by mutableIntStateOf(0)
     internal var llamada by mutableIntStateOf(0)
+    /** ¿La app se está viendo? Con un video u otra app encima, ella no lee la pantalla ni conversa. */
+    internal var alFrente by mutableStateOf(true)
     /** Celular: el último toque, en píxeles de la ventana. */
     internal var punto by mutableStateOf<Offset?>(null)
     internal var ultimo by mutableStateOf<Triple<Int, Momento, Long>?>(null)
@@ -266,21 +268,26 @@ fun AiriViva(pantalla: String, lugar: Int, cuantas: Int, conBarra: Boolean, modi
             return true
         }
         var secreto by remember { mutableStateOf<String?>(null) }   // la respuesta de la adivinanza que está en el aire
+        var laPidio by remember { mutableStateOf(false) }           // y si la pediste tú
         fun callar() { turno?.cancel(); globo = null; if (secreto != null) { secreto = null; AiriCasa.gesto(figura, AiriCasa.REPOSO, 2) } }
-        fun responde() { val r = secreto ?: return; secreto = null; AiriCasa.gesto(figura, AiriCasa.SALTA, 2); decir(r, pedida = true) }
+        fun responde(pedida: Boolean) {
+            val r = secreto ?: return; secreto = null; AiriCasa.gesto(figura, AiriCasa.SALTA, 2)
+            // La que salió sola no se pone encima de nada: si ya no hay un hueco, no insiste.
+            if (pedida || puede) decir(r, pedida || !tele)
+        }
         /** Hace una adivinanza y, si nadie pregunta antes, da la respuesta. */
         suspend fun adivina(pedida: Boolean) {
             val (pregunta, respuesta) = withContext(Dispatchers.IO) { AiriCasa.adivinanza(context) }
             if (!decir(pregunta, pedida, ADIVINA + 400)) return
-            secreto = respuesta; AiriCasa.gesto(figura, AiriCasa.ESPERA, 0)
+            secreto = respuesta; laPidio = pedida; AiriCasa.gesto(figura, AiriCasa.ESPERA, 0)
             delay(ADIVINA)
-            if (secreto == respuesta) responde()
+            if (secreto == respuesta) { withTimeoutOrNull(4000) { snapshotFlow { Avisador.texto }.first { it == null } }; responde(laPidio) }
         }
         LaunchedEffect(pantalla, deslizando, oculta, AiriEventos.hojas > 0) { if (globo != null) callar() }
 
         // ── tele: buscar un espacio vacío
-        LaunchedEffect(AiriEventos.lectura, pantalla, oculta, conBarra, AiriEventos.hojas > 0, AiriEventos.cargando > 0) {
-            if (!tele || AiriEventos.hojas > 0) return@LaunchedEffect
+        LaunchedEffect(AiriEventos.lectura, pantalla, oculta, conBarra, AiriEventos.hojas > 0, AiriEventos.cargando > 0, AiriEventos.alFrente) {
+            if (!tele || AiriEventos.hojas > 0 || !AiriEventos.alFrente) return@LaunchedEffect
             if (oculta) { llego = false; return@LaunchedEffect }
             delay(50)
             // Al tiro: si lo que se movió la pisa, se esconde. Recién cuando todo se queda quieto busca otro lugar.
@@ -316,7 +323,7 @@ fun AiriViva(pantalla: String, lugar: Int, cuantas: Int, conBarra: Boolean, modi
                     val id = pantalla.removePrefix(Destinos.FICHA).toLongOrNull()
                     val t = id?.let { f -> g.store.franchise(f)?.let { temaDe(it, g.store.productionsOf(f)) } }
                     val dice = t?.let { withContext(Dispatchers.IO) { AiriCasa.sobre(context, it.tipo, it.clave, it.titulo, it.datos) } }
-                    if (dice != null) { evento = true; delay(350); if (decir(dice)) AiriCasa.gesto(figura, AiriCasa.SALUDA, 1); delay(300); evento = false }
+                    if (dice != null) try { evento = true; delay(350); if (decir(dice)) AiriCasa.gesto(figura, AiriCasa.SALUDA, 1); delay(300) } finally { evento = false }
                 }
                 pantalla == "EXPLORE" || pantalla == "CALENDAR" || pantalla == "LIBRARY" || pantalla == Destinos.EN_VIVO -> {
                     AiriCasa.gesto(figura, AiriCasa.REVISA, 1)
@@ -324,7 +331,7 @@ fun AiriViva(pantalla: String, lugar: Int, cuantas: Int, conBarra: Boolean, modi
                 }
                 pantalla.startsWith(Destinos.CINE) -> if (AiriCasa.puedeHablar(context)) {
                     val consejo = withContext(Dispatchers.IO) { AiriCasa.enCine(context) }
-                    if (consejo != null) { evento = true; delay(350); if (decir(consejo)) AiriCasa.gesto(figura, AiriCasa.SALUDA, 2); evento = false }
+                    if (consejo != null) try { evento = true; delay(350); if (decir(consejo)) AiriCasa.gesto(figura, AiriCasa.SALUDA, 2) } finally { evento = false }
                 }
                 else -> AiriCasa.gesto(figura, AiriCasa.REVISA, 1)
             }
@@ -342,9 +349,10 @@ fun AiriViva(pantalla: String, lugar: Int, cuantas: Int, conBarra: Boolean, modi
         }
         var pensando by remember { mutableStateOf(false) }
         var ronda by remember { mutableIntStateOf(0) }
-        val tocarla: () -> Unit = {
+        val tocarla: () -> Unit = tocar@{
+            if (oculta) return@tocar
             llamada++
-            if (secreto != null) responde()   // «¿y la respuesta?»
+            if (secreto != null) responde(true)   // «¿y la respuesta?»
             else if (!pensando) {
                 pensando = true
                 scope.launch {
@@ -422,7 +430,8 @@ fun AiriViva(pantalla: String, lugar: Int, cuantas: Int, conBarra: Boolean, modi
             mira(donde.x, donde.y); delay(2400); AiriCasa.gesto(figura, AiriCasa.REPOSO, 2)
         }
         var dormida by remember { mutableStateOf(false) }
-        LaunchedEffect(AiriEventos.activo, normal, sinMover, figura) {
+        LaunchedEffect(AiriEventos.activo, normal, sinMover, figura, AiriEventos.alFrente) {
+            if (!AiriEventos.alFrente) return@LaunchedEffect
             curiosa = false
             if (dormida) { dormida = false; AiriCasa.gesto(figura, AiriCasa.SALTA, 1); if (puede) decir(AiriCasa.dormida(context)) }
             if (sinMover) { AiriCasa.quieta(figura, false); return@LaunchedEffect }

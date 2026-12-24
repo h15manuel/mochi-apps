@@ -48,7 +48,7 @@ public class AiriSabeTest {
         long ya = 1_900_000_000_000L, m = 60_000;
         assertTrue(AiriCasa.hayTurno(new long[3], ya, m, 3));
         assertFalse("recién habló", AiriCasa.hayTurno(new long[] { ya - 30_000, 0, 0 }, ya, m, 3));
-        assertTrue("en la tele puede antes", AiriCasa.hayTurno(new long[] { ya - 30_000, 0, 0 }, ya, AiriCasa.PAUSA_TELE, AiriCasa.TOPE_TELE));
+        assertTrue("en la tele puede antes", AiriCasa.hayTurno(new long[] { ya - 31_000, 0, 0 }, ya, AiriCasa.PAUSA_TELE, AiriCasa.TOPE_TELE));
         assertTrue(AiriCasa.hayTurno(new long[] { ya - 2 * m, 0, 0 }, ya, m, 3));
         assertFalse("ya van tres", AiriCasa.hayTurno(new long[] { ya - 2 * m, ya - 4 * m, ya - 8 * m }, ya, m, 3));
         assertTrue("la primera ya pasó", AiriCasa.hayTurno(new long[] { ya - 2 * m, ya - 4 * m, ya - 11 * m }, ya, m, 3));

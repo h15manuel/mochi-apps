@@ -13,7 +13,8 @@ internal fun temaDe(textos: List<String>, franquicias: List<Franchise>, producci
     for (t in textos) {
         if (t.length < 3) continue
         val f = franquicias.firstOrNull { it.title.equals(t, ignoreCase = true) }
-            ?: producciones.firstOrNull { it.title.equals(t, ignoreCase = true) }?.let { p -> franquicias.firstOrNull { it.id == p.franchiseId } } ?: continue
+            // Una «Temporada 2» puede ser de cualquiera: por el nombre de la temporada, solo si es de una sola serie.
+            ?: producciones.filter { it.title.equals(t, ignoreCase = true) }.map { it.franchiseId }.distinct().singleOrNull()?.let { id -> franquicias.firstOrNull { it.id == id } } ?: continue
         return temaDe(f, producciones.filter { it.franchiseId == f.id })
     }
     return null

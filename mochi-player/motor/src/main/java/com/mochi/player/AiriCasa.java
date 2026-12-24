@@ -123,11 +123,15 @@ public final class AiriCasa {
      * Lo que cuenta en Inicio. Dura 10 minutos (no cambia al ir y volver); [otra]: la tocaron y quiere contar algo más.
      * Solo usa lo que ya está guardado. Lee del disco: nunca en el hilo principal.
      */
-    public static synchronized Dicho enInicio(Context c, boolean tele, List<Hoy> hoy, boolean otra) {
+    public static Dicho enInicio(Context c, boolean tele, List<Hoy> hoy, boolean otra) { synchronized (INICIO) { return arma(c, tele, hoy, otra); } }
+    /** Candado propio: arma leyendo del disco, y lo demás se pregunta desde el hilo principal y no puede esperarlo. */
+    private static final Object INICIO = new Object();
+    private static synchronized String porFelicitar() { String f = felicita; felicita = null; return f; }
+    private static Dicho arma(Context c, boolean tele, List<Hoy> hoy, boolean otra) {
         int modo = modo(c); long ya = System.currentTimeMillis();
         if (modo == SIN || modo == CALLADA && !otra) return new Dicho(null, SALUDA);
-        String antes;
-        if (felicita != null) { linea = felicita; felicita = null; lineaA = ya; return new Dicho(linea, SALTA); }
+        String antes, fin = porFelicitar();
+        if (fin != null) { linea = fin; lineaA = ya; return new Dicho(linea, SALTA); }
         if (!otra && linea != null && ya >= lineaA && ya - lineaA < DURA) return new Dicho(linea, SALUDA);
         antes = linea;
         AiriGuia.Leido x = AiriGuia.historial(c, Novedades.guardadas(c));
@@ -174,8 +178,8 @@ public final class AiriCasa {
 
     private static final long[] habladas = new long[10]; private static int cual;
     /** En la tele hay lugar de sobra y se mira de lejos: conversa más. En el celular, menos. */
-    static final long PAUSA_TELE = 25_000L, PAUSA_MOVIL = 45_000L;
-    static final int TOPE_TELE = 10, TOPE_MOVIL = 5;
+    static final long PAUSA_TELE = 30_000L, PAUSA_MOVIL = 45_000L;
+    static final int TOPE_TELE = 6, TOPE_MOVIL = 5;
     /** ¿Puede hablar por su cuenta ahora? En toda la app: una pausa entre globos y un tope cada diez minutos. Lo que le preguntan no cuenta. */
     public static synchronized boolean puedeHablar(Context c) {
         boolean tele = enTele(c);
@@ -225,7 +229,7 @@ public final class AiriCasa {
         for (String t : textos) {
             if (t == null || t.length() < 2) continue;
             if (h != null) {
-                for (MuvixParse.Movie m : MuvixParse.group(h.now)) if (t.equalsIgnoreCase(m.title)) return sobre(c, AiriCuenta.CINE, "m" + m.key, m.title, new String[][] { { "nota", null }, { "fecha", null } });
+                for (MuvixParse.Movie m : MuvixParse.group(h.now)) if (!m.presale && t.equalsIgnoreCase(m.title)) return sobre(c, AiriCuenta.CINE, "m" + m.key, m.title, new String[][] { { "nota", null }, { "fecha", null } });
                 for (MuvixParse.Movie m : MuvixParse.group(h.soon)) if (t.equalsIgnoreCase(m.title)) return sobre(c, AiriCuenta.ESTRENO, "m" + m.key, m.title, new String[][] { { "fecha", AiriCuenta.fecha(m.date) }, { "quedan", null } });
             }
             for (Catalog.Title x : pronto) if (t.equalsIgnoreCase(x.name)) {

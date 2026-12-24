@@ -128,8 +128,14 @@ class MainActivity : ComponentActivity() {
         return super.dispatchTouchEvent(ev)
     }
 
+    override fun onStart() {
+        super.onStart()
+        com.mochi.guide.ui.AiriEventos.alFrente = true
+    }
+
     override fun onStop() {
         super.onStop()
+        com.mochi.guide.ui.AiriEventos.alFrente = false
         com.mochi.player.AiriCasa.soltar()
         // Al salir de la app: copia en Drive en un minuto, por si cambiaste algo (si nada cambió, no escribe).
         com.mochi.guide.data.CopiaNube.pronto(this)
@@ -550,6 +556,7 @@ private fun TvTopBar(current: Tab, conAiri: Boolean, solid: Boolean, onSelect: (
                         when (e.key) {
                             androidx.compose.ui.input.key.Key.DirectionLeft -> { runCatching { focos.getValue(Tab.entries.last()).requestFocus() }; true }
                             androidx.compose.ui.input.key.Key.DirectionRight -> { runCatching { ajustesFoco.requestFocus() }; true }
+                            androidx.compose.ui.input.key.Key.DirectionDown -> if (current == Tab.HOME) { onBajarInicio(); true } else false
                             else -> false
                         }
                     }

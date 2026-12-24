@@ -82,6 +82,7 @@ class AiriLugarTest {
     }
     @Test fun soloDiceLoSeguro() {
         val mao = listOf(f(1, "MAO"))
+        assertNull("«T2» es de dos series", temaDe(listOf("T2"), listOf(f(1, "A"), f(2, "B")), listOf(p(2, 1, Status.WATCHING, 4, 12), p(2, 2, Status.WATCHING, 1, 12))))
         assertNull("no es de la biblioteca", temaDe(listOf("Otra"), mao, emptyList()))
         assertNull("al día", temaDe(mao[0], listOf(p(1, 1, Status.WATCHING, 4, 12, sale = 5))))
         assertNull("sin verla entera", temaDe(mao[0], listOf(p(1, 1, Status.COMPLETED, 12, 12), p(2, 1, null, 0, 12))))
