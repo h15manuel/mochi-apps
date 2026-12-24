@@ -321,7 +321,7 @@ public class MainActivity extends Activity {
         valor(0, listo ? "Listo · " + Shell.modeText() : "sin_permiso".equals(AdbLocal.kind) ? "Falta «Permitir siempre» en el aviso de depuración" : "No responde", listo ? BIEN : OJO);
         valor(1, lan == null ? "Sin conexión" : lan, lan == null ? OJO : BIEN);
         boolean fuera = casa.optBoolean("conectada");
-        valor(2, fuera ? "Conectada" : casa.optString("host").isEmpty() ? "Se activa al abrir Mochi TV en casa" : "Conectando…", fuera ? BIEN : OJO);
+        valor(2, fuera ? "Conectada" : casa.optString("host").isEmpty() ? "Falta: mira Dispositivos en Mochi TV" : "Conectando…", fuera ? BIEN : OJO);
         valor(3, puente.optBoolean("on") ? "Permitido" : "Apagado", puente.optBoolean("on") ? BIEN : TENUE);
         boolean auto = c.store.cfg.optBoolean("auto_enabled");
         valor(4, auto ? "Activado" : "Desactivado", auto ? BIEN : TENUE);

@@ -718,6 +718,21 @@ public final class Transport {
     private final Map<String, Long> registroAt = new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
+     * Al conectarse con Casa en el Wi‑Fi: se le pregunta el estado a cada tele, no solo a la elegida, y la que todavía no usa Casa
+     * se registra sola (registrarEnCasa). Sirve sobre todo tras reinstalar Mochi TV: el primer intento pudo fallar por la llave.
+     */
+    void registrarPendientes() {
+        if (!onWifi()) return;
+        registroAt.clear();
+        Thread h = new Thread(() -> {
+            for (Dev d : devices()) try { on(d.slot, () -> lanAddress().isEmpty() ? null : lanOnly("state", new JSONObject())); }
+            catch (Exception ignored) { }   // apagada o fuera de casa: se intentará en la próxima conexión o al elegirla
+        }, "casa-pendientes");
+        h.setDaemon(true);
+        h.start();
+    }
+
+    /**
      * Al ver una tele por el Wi‑Fi de casa (con su respuesta cifrada): si todavía no usa Casa, se registra en el conector y se le
      * dice a cuál conectarse. Así las teles ya vinculadas pasan solas, sin volver a vincular.
      */

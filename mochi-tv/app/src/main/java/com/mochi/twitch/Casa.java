@@ -143,6 +143,7 @@ final class Casa {
         latido.setDaemon(true);
         latido.start();
         t.listaPendiente();
+        t.registrarPendientes();
         try {
             while (ws == w) {
                 String m = w.read();
