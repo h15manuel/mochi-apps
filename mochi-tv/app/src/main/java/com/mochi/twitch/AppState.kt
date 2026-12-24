@@ -786,7 +786,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     fun shareLog(hours: Int) {
         if (logBusy) return
         logBusy = true
-        Bitacora.i("REGISTRO", "Compartir las últimas ${horas(hours)}")
+        Bitacora.i("REGISTRO", "Compartir ${horas(hours)}")
         scope.launch {
             try {
                 val file = withContext(Dispatchers.IO) {
@@ -796,7 +796,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
                     val out = java.io.File(dir, "mochi-registro-" + now.replace(' ', '_').replace(":", "") + ".txt")
                     // directo al archivo: una semana entera no cabe cómoda en memoria
                     out.bufferedWriter().use { sb ->
-                    sb.append("Registro de Mochi TV y Mochi Hija · últimas ${horas(hours)} · $now\n")
+                    sb.append("Registro de Mochi TV y Mochi Hija · ${horas(hours)} · $now\n")
                     sb.append("Mochi TV ${versionName(act)} · protocolo $PROTO · ${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.RELEASE} · camino: ${route.ifEmpty { "—" }}\n")
                     state?.let { sb.append("Mochi Hija ${it.optString("version").removePrefix("hija ")} · protocolo ${it.optInt("proto")}\n") }
                     sb.append("\n===== MOCHI TV (celular) =====\n"); Bitacora.lastHours(hours, sb)

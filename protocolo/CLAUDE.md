@@ -12,7 +12,9 @@ Son **dos apps que trabajan juntas** y es la única parte del repo con esa regla
 Este archivo vale además del `CLAUDE.md` general (raíz del repo). **Regla de oro: si cambias una, adaptas la otra
 para que la entienda** (ver «Lo que SÍ cruza apps: el protocolo»). El historial de cambios está en
 `docs/HISTORIAL-MOCHI-TWITCH.md`.
-**En curso (20/12/2026):** reemplazar Shizuku por un núcleo propio de la Hija; plan y fases en `docs/NUCLEO-MOCHI-HIJA.md`.
+**En curso (24/12/2026):** (1) hecho en Mochi TV 5.14 / Hija 3.13: núcleo propio siempre activado y órdenes escritas en el bot siempre
+apagadas (los ajustes `nucleo` y `bot_orders` se aceptan y se ignoran); el código de Shizuku sale en la etapa 3. (2) sigue: Cloudflare
+(«Casa») al lado de Telegram y vinculación con el mismo número en los dos. (3) borrar Telegram, solo con el visto bueno de Nacho.
 
 **Una sola Mochi Hija para todos los aparatos.** Lo que cambia entre aparatos son ajustes guardados en cada uno
 (`pieza_mode`, `memory_guard`, `device_name`…; ver `protocolo/PROTOCOLO.md` sección 6), nunca otra APK ni otro paquete.
@@ -61,7 +63,7 @@ sin que él tenga que explicarlo.
      - **Despertador** (`alarmLoop`): en los días elegidos, a la hora guardada despierta el Chromecast, prende la TCL
        por CEC, cambia a su entrada, abre el enlace y (si está elegido) deja el volumen de la TV en un nivel por CEC.
      - **Temperatura** (`tempLoop`): cada minuto, guarda las últimas 2 horas.
-     - **Registro** (`Log`): archivos por día en `files/registro/`, últimas 48 h, sin claves; Mamá lo pide con `log {hours}`.
+     - **Registro** (`Log`): archivos por día en `files/registro/`, última semana (tope 16 MB), sin claves; Mamá lo pide con `log {hours}`.
      - **Señal de vida y reinicios** (`aliveLoop`, `checkReboot`, `resumeAfterBoot`): detecta cortes, avisa
        con temperaturas y vuelve a abrir el directo cuando Shizuku está listo.
      - **Pulso** (`pulseLoop`): resumen cada 10 min (o al cambiar quién está en vivo) para la notificación fija.
@@ -130,11 +132,17 @@ Ejemplo: «música en Spotify» → la Hija necesita saber abrir enlaces `open.s
   tele confirma, un interruptor queda en lo que tocaste (`AppState.cfg`) y vuelve atrás si la tele lo rechaza. Los `set`
   salen de a uno, en orden y fijos a la tele elegida al tocar (`setCfg`). Ninguna función puede contradecir a otra
   (p. ej. con Tele compartida nada despierta el aparato sin antes asegurar One Touch Play apagado).
-- Mochi TV sigue el lenguaje Mochi del `CLAUDE.md` general (vidrio, Material 3 Expressive, animaciones con muelle).
+- Mochi TV tiene **un solo estilo**, el Mochi Diseño (`mochi-player/diseno/DISENO.md`): negro, Quicksand, blanco lleno solo en el botón
+  principal y un rosado para detalles. No volver a agregar temas ni selector de estilo.
+- **Notificaciones:** una por tele y tema (`Avisos.notify`), que se reemplaza; títulos sin emojis, con ícono propio (`ic_n_*`).
+- **Sesión de Twitch única:** para iniciar otra hay que cerrar la que está. Cerrarla la borra en la tele (con las rachas) y en el celular;
+  si la tele no contesta, no se da por cerrada.
 
 ## Actualizaciones automáticas
 - Mochi TV busca las APK nuevas en Releases (`Updater.kt`, token de GitHub de solo lectura) y verifica firma y paquete.
 - Mochi TV: cada compilación sube sola (`versionCode = 100 + número de compilación`).
 - Mochi Hija: **cada cambio en `mochi-hija/` debe subir `versionName` y `versionCode`** en `AndroidManifest.xml`
   (y `VERSION` en `Core.java`); si no, Mochi TV no la ofrece como actualización.
+- **Cada versión lleva sus novedades** en `mochi-tv/NOVEDADES.md` y `mochi-hija/NOVEDADES.md` (primera línea la versión, después «- …» en
+  simple): son las notas de la release y lo que ve Nacho antes de actualizar. Sin eso, la compilación falla.
 - No cambiar el formato de las etiquetas de release (`mochi-tv-<versión>-b<n>`, `mochi-hija-<versión>-b<n>`).
