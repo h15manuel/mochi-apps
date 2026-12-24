@@ -8,6 +8,8 @@ import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -127,11 +129,23 @@ final class Diseno {
     static Switch interruptor(Context c, boolean on) {
         Switch s = new Switch(c);
         s.setChecked(on);
-        int[][] como = {{android.R.attr.state_checked}, {}};
-        s.setThumbTintList(new ColorStateList(como, new int[] {FONDO, TEXTO}));
-        s.setTrackTintList(new ColorStateList(como, new int[] {TEXTO, PISTA}));
+        // Dibujo propio: con el del sistema, Samsung le baja el color y encendido parece apagado.
+        s.setThumbTintList(null); s.setTrackTintList(null);
+        s.setTrackDrawable(dibujo(caja(c, TEXTO, COMPLETA), caja(c, ALTA, COMPLETA), dp(c, 52), dp(c, 32)));
+        int m = dp(c, 4);
+        s.setThumbDrawable(new InsetDrawable(dibujo(caja(c, FONDO, COMPLETA), caja(c, TEXTO, COMPLETA), dp(c, 24), dp(c, 24)), m));
+        s.setSwitchMinWidth(dp(c, 52)); s.setThumbTextPadding(0); s.setSplitTrack(false); s.setShowText(false);
+        s.setBackground(null);
         s.setMinHeight(dp(c, 48));
         return s;
+    }
+
+    private static StateListDrawable dibujo(GradientDrawable on, GradientDrawable off, int ancho, int alto) {
+        StateListDrawable d = new StateListDrawable();
+        on.setSize(ancho, alto); off.setSize(ancho, alto);
+        d.addState(new int[] {android.R.attr.state_checked}, on);
+        d.addState(new int[0], off);
+        return d;
     }
 
     static View fondoConColor(Context c) {
