@@ -32,7 +32,8 @@ def pieza(t, nombre):
     return '\n'.join(l[a:b+1]) + '\n'
 
 comp, aj = lee(UI + 'Components.kt'), lee(UI + 'SettingsScreen.kt')
-imports = sorted({x for t in (comp, aj, lee(UI + 'SettingsCards.kt')) for x in re.findall(r'^import (?!com\.mochi).*$', t, flags=re.M)})
+# Primero los de Components: si dos se llaman igual (hay dos «offset»), manda el suyo.
+imports = [x for t in (comp, aj, lee(UI + 'SettingsCards.kt')) for x in re.findall(r'^import (?!com\.mochi|androidx\.compose\.material\.icons).*$', t, flags=re.M)]
 QUITA = re.compile(r'\.(alpha|blur|asAndroidBitmap|KeyboardOptions|collectAsState)$')
 
 tema = limpia(lee(UI + 'Theme.kt')).replace('fun AppTheme(', 'fun MochiTema(')
@@ -57,14 +58,14 @@ for a, b in (('Tab.entries.indexOf(current)', 'actual'), ('Tab.entries.forEach {
     assert a in barra, a
     barra = barra.replace(a, b)
 imp_main = {x for x in re.findall(r'^import (?!com\.mochi).*$', main, flags=re.M) if re.search(r'\.(drawBehind|Brush|selectable|navigationBarsPadding|fillMaxWidth|fillMaxHeight)$', x)}
-imps = sorted((set(imports) | imp_main | {'import androidx.compose.ui.draw.drawBehind', 'import androidx.compose.ui.graphics.Brush', 'import androidx.compose.foundation.selection.selectable', 'import androidx.compose.foundation.layout.navigationBarsPadding'}))
+imps = list(dict.fromkeys(imports + sorted(imp_main | {'import androidx.compose.ui.draw.drawBehind', 'import androidx.compose.ui.graphics.Brush', 'import androidx.compose.foundation.selection.selectable', 'import androidx.compose.foundation.layout.navigationBarsPadding'})))
 vistos, unicos = set(), []
 for x in imps:
     k = x.split('.')[-1]
     if QUITA.search(x) or k in vistos and k not in ('getValue', 'setValue'): continue
     if k not in ('getValue', 'setValue') and not re.search(r'\b' + re.escape(k) + r'\b', cuerpo + extra + barra): continue
     vistos.add(k); unicos.append(x)
-escribe(SRC + 'Piezas.kt', limpia('package com.mochi.guide.ui\n\n' + '\n'.join(unicos) + '\n\n' + cuerpo + '\n' + extra.replace('internal fun', 'fun') + '''
+escribe(SRC + 'Piezas.kt', limpia('package com.mochi.guide.ui\n\n' + '\n'.join(sorted(unicos)) + '\n\n' + cuerpo + '\n' + extra.replace('internal fun', 'fun') + '''
 /** Una sección de la barra de abajo. */
 class Seccion(val label: String, val icon: ImageVector)
 
