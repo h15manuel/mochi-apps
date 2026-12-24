@@ -164,7 +164,7 @@ final class Core {
             if (!ok && downSince == 0) downSince = System.currentTimeMillis();
             if (!ok && !warned && System.currentTimeMillis() - downSince > 90_000) {
                 warned = true;
-                try { buzon.event("shizuku", new JSONObject().put("ok", false).put("mode", lastMode)); } catch (Exception ignored) { }
+                try { buzon.event("shizuku", new JSONObject().put("ok", false).put("mode", lastMode).put("kind", AdbLocal.kind)); } catch (Exception ignored) { }
                 notify("nucleo".equals(lastMode)
                         ? "⚠️ Se cayó el núcleo de la tele: intento encenderlo otra vez solo."
                         : "adb".equals(lastMode)

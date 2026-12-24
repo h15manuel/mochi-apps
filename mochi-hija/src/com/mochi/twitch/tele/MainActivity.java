@@ -126,7 +126,13 @@ public class MainActivity extends Activity {
             pintar();
         });
         verLog = boton("Ver registro", false, v -> { conRegistro = !conRegistro; pintar(); });
-        permiso = boton("Dar permiso", false, v -> { try { Shizuku.requestPermission(7); } catch (Throwable t) { permiso.setText("Esta tele no lo necesita"); } });
+        permiso = boton("Dar permiso", false, v -> {
+            // ADB fijo: la tele vuelve a preguntar «¿Permitir la depuración?»; con Shizuku pregunta Shizuku
+            AdbLocal.retryNow();
+            AdbLocal.ready();
+            NucleoLauncher.retryNow();
+            if (!"sin_permiso".equals(AdbLocal.kind)) try { Shizuku.requestPermission(7); } catch (Throwable ignored) { }
+        });
         bot.addView(vincular);
         bot.addView(verLog, margen(dp(12), 0));
         bot.addView(permiso, margen(dp(12), 0));
@@ -203,7 +209,7 @@ public class MainActivity extends Activity {
         JSONObject casa, puente;
         try { casa = c.casa.estado(); puente = c.puente.estado(); } catch (Exception e) { return; }
         String lan = c.lanAddress();
-        valor(0, listo ? "Listo · " + Shell.modeText() : "No responde", listo ? BIEN : OJO);
+        valor(0, listo ? "Listo · " + Shell.modeText() : "sin_permiso".equals(AdbLocal.kind) ? "Falta «Permitir siempre» en el aviso de depuración" : "No responde", listo ? BIEN : OJO);
         valor(1, lan == null ? "Sin conexión" : lan, lan == null ? OJO : BIEN);
         boolean fuera = casa.optBoolean("conectada"), tg = c.telegram.enabled();
         valor(2, fuera ? "Conectada" : casa.optString("host").isEmpty() ? (tg ? "Por Telegram" : "Se activa al abrir Mochi TV en casa") : "Conectando…", fuera ? BIEN : tg ? BIEN : OJO);

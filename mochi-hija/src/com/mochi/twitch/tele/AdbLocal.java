@@ -91,6 +91,7 @@ final class AdbLocal {
             for (int p : ports) {
                 try {
                     Conn c = Conn.open(HOST, p, k, KEY_NAME, 120, () -> {
+                        kind = "sin_permiso";   // desde que aparece el aviso, para que las pantallas digan qué hacer
                         Log.w("LLAVE", "En la tele apareció «¿Permitir la depuración?»: marca «Permitir siempre» y toca Permitir (huella " + fingerprint + ")");
                     });
                     conn = c;

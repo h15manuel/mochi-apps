@@ -109,7 +109,8 @@ fun HomeScreen(app: AppState, actions: Actions) {
 
     // ── avisos que importan (cortos) ──
     // el motor de la tele solo se nombra si falla; tocarlo lo vuelve a intentar
-    if (app.fresh && !shizOk) { Notice(Ic.chip, "La tele no puede ejecutar órdenes", "Reintentar", p.live) { app.reintentarTele() }; Gap(10.dp) }
+    if (app.fresh && !shizOk) { Notice(Ic.chip, if (shz?.optString("adb_kind") == "sin_permiso") "Falta un permiso en la tele" else "La tele no puede ejecutar órdenes",
+        if (shz?.optString("adb_kind") == "sin_permiso") "Pedirlo" else "Reintentar", p.live) { app.reintentarTele() }; Gap(10.dp) }
     app.newTv?.let { tv -> Notice(Ic.tv, tv.name.ifEmpty { "Tele nueva" } + " está lista para vincular", "Vincular") { app.openPair(tv.address) }; Gap(10.dp) }
     val tvUp = app.tvUpdate()
     val hijaUp = if (app.fresh) app.hijaUpdate() else null
