@@ -12,10 +12,9 @@ Estas reglas valen para **todas** las apps. Cada app puede tener reglas propias 
 | Carpeta | App | Paquete | Aparato | Estado |
 |---|---|---|---|---|
 | `mochi-tv/` + `mochi-hija/` + `protocolo/` | **Mochi Twitch** (Mamá en el celular + Hija en la tele) | `com.mochi.twitch` / `com.mochi.twitch.tele` | Celular A55 · Chromecast · TV-Box | En `main`. **Reglas propias:** `protocolo/CLAUDE.md` |
-| `mochi-player/` | **Mochi Player** (anime, streams, IPTV, cartelera) | `com.mochi.player` | TCL (Android TV 11, 32 bits) · Celular A55 (mismo APK) | En `main` |
+| `mochi-player/` | **Mochi Play** (anime, películas, series, en vivo, videos y cine; une Mochi Player y Mochi Guide) | `com.mochi.player` | TCL (Android TV 11, 32 bits) · Celular A55 (mismo APK) | En `main`. La carpeta, el paquete y las etiquetas siguen diciendo `player`: de eso dependen la actualización encima, Mochi Puente y Mochi Hija |
 | `mochi-home/` | **Mochi Home** (menú al mantener Home, con Airi) | `com.mochi.home` | TCL | En `main` |
 | `mochi-ebook/` | **Mochi Ebook** (launcher y visor PDF/CBZ) | `com.mochi.ebook` | Ebook Bigme B751C (tinta, sin Google) | En `main`. Sin INTERNET |
-| `mochi-guide/` | **Mochi Guide** (anime por franquicia; antes Anime Tracker) | `com.mochi.guide` | Celular y tele | En `main` |
 | `mochi-pavlok/` | **Mochi Pavlok** (despertador y reglas por notificación para la pulsera Pavlok 3) | `com.mochi.pavlok` | Celular | En `main` |
 
 Mochi Tube ya no vive aquí: tiene su propio repositorio (`h15manuel/Mochitube`, paquete `com.mochii.tube`).
@@ -94,4 +93,4 @@ Cada app las aplica según lo que hace (Mochi Ebook no tiene red; Mochi Twitch m
 
 ## Pendiente (acordado, no hecho)
 - **Paquetes `com.mochi.*`:** hechos en Mochi Ebook 1.2, Mochi Home 7.0, Mochi Player 4.0, Mochi TV 5.0 y Mochi Hija 3.0
-  (cada `LEEME.md`/`README.md` trae los pasos para pasar de la versión vieja). También Mochi Guide (`com.mochi.guide`) y Mochi Pavlok (`com.mochi.pavlok`).
+  (cada `LEEME.md`/`README.md` trae los pasos para pasar de la versión vieja). También Mochi Pavlok (`com.mochi.pavlok`).

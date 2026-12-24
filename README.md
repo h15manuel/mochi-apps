@@ -5,18 +5,20 @@ Apps personales de Nacho: cada una resuelve un problema suyo concreto. Las regla
 | Carpeta | App | Aparato | Estado |
 |---|---|---|---|
 | `mochi-tv/` + `mochi-hija/` | **Mochi Twitch**: Mochi TV («Mamá», celular) + Mochi Hija (Chromecast y TV-Box) | Celular y teles | `main` |
-| `mochi-player/` | **Mochi Player**: streams, IPTV y cartelera | TCL | `main` |
+| `mochi-player/` | **Mochi Play**: anime, películas, series, en vivo, videos y cine. Une Mochi Player y Mochi Guide | Celular y TCL | `main` |
 | `mochi-home/` | **Mochi Home**: menú al mantener Home, con Airi | TCL | `main` |
 | `mochi-ebook/` | **Mochi Ebook**: launcher y visor PDF/CBZ | Ebook Bigme | `main` |
-| `anime-tracker/` | **Mochi Guide**: anime por franquicia | Celular y tele | en prueba |
-| `mochi-tube/` | **Mochi Tube**: YouTube sin anuncios | Celular | en prueba |
+| `mochi-puente/` | **Mochi Puente**: tus IA manejan tus apps (app + conector) | Celular | `main` |
+| `mochi-pavlok/` | **Mochi Pavlok**: despertador y reglas para la pulsera | Celular | `main` |
 | `protocolo/` | Contrato y reglas de Mochi Twitch | — | — |
 | `docs/` | Claves, historial de Mochi Twitch y registro viejo | — | — |
-| `firma/` | Llave temporal `casita` | — | — |
+
+Mochi Tube tiene su propio repositorio (`h15manuel/Mochitube`). Mochi Guide ya no existe aparte: su código y sus cambios
+viejos quedan en el historial de Git.
 
 ## Cómo salen los APK
 Todo se compila en GitHub Actions. Cada push a `main` compila solo la app cuya carpeta cambió y publica su APK en
-**Releases**. Si la compilación falla, el registro queda en la release `fallo-<app>`.
+**Releases**. Si la compilación falla, el registro queda en la release `fallo-<app>`. No borrar `mochi-play-versiones` ni `versiones-mochi-puente`: las leen las apps para actualizarse.
 
 ## Firma
 La llave `mochi` (nueva desde el 17/12/2026; reemplazó a `casita`, que quedó expuesta al hacer público el repo) vive **solo** en los secretos de GitHub (desde el 17/12/2026): `MOCHI_KEYSTORE_B64` (el keystore en
