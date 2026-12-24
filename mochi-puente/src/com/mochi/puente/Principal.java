@@ -194,6 +194,7 @@ public class Principal extends Activity {
         raiz.addView(color, new FrameLayout.LayoutParams(-1, Math.round(getResources().getDisplayMetrics().heightPixels * 0.45f)));
         hoja = new ScrollView(this);
         hoja.setFillViewport(true);
+        hoja.setVerticalScrollBarEnabled(false);
         hoja.addView(col);
         hoja.setOnScrollChangeListener((v, x, y, ax, ay) -> color.setAlpha(Math.max(0f, 1f - y / (float) dp(280))));
         raiz.addView(hoja);

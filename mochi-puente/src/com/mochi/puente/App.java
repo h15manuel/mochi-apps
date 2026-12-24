@@ -23,8 +23,8 @@ final class App {
     private static final Map<String, Destino> APPS = Map.of(
         "pavlok", new Destino("Mochi Pavlok", PAVLOK, "content://com.mochi.pavlok.puente",
             "estado", "alarmas", "reglas", "avisar", "detener", "pausar"),
-        // 1.10: Mochi Player en el celular. «abrir» en su respuesta es un id de la propia app, nunca un enlace
-        "player", new Destino("Mochi Player", PLAYER, "content://com.mochi.player.ia",
+        // 1.10: Mochi Play en el celular. «abrir» en su respuesta es un id de la propia app, nunca un enlace
+        "player", new Destino("Mochi Play", PLAYER, "content://com.mochi.player.ia",
             "estado", "buscar_anime", "ver_anime", "anime_nuevo", "canales", "recientes", "ver", "control", "cartelera", "avisarme",
             "guia_viendo", "guia_proximos", "guia_marcar"));   // Mochi Play 6.0: tu biblioteca
     /** Solo miran: no se anotan en el registro. */
