@@ -7,7 +7,6 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -201,11 +200,4 @@ final class Muvix {
         return d.substring(0, Math.min(3, d.length())) + " " + Integer.parseInt(m.group(2)) + " " + mo.substring(0, Math.min(3, mo.length()));
     }
 
-    /** Une los horarios de todos los grupos en una lista ordenada (para mostrar por día). */
-    static List<Object[]> timeline(MuvixParse.Day d) {
-        List<Object[]> out = new ArrayList<>();
-        for (MuvixParse.Group g : d.groups) for (MuvixParse.Show s : g.shows) out.add(new Object[] { s, g });
-        java.util.Collections.sort(out, (x, y) -> ((MuvixParse.Show) x[0]).iso.compareTo(((MuvixParse.Show) y[0]).iso));
-        return out;
-    }
 }

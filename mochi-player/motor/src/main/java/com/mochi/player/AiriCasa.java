@@ -16,7 +16,7 @@ public final class AiriCasa {
     private AiriCasa() { }
     public static final int NORMAL = 0, CALLADA = 1, SIN = 2;
     /** Gestos. */
-    public static final int SALUDA = Airi.WAVE, SALTA = Airi.JUMP, QUIETA = Airi.IDLE;
+    public static final int SALUDA = Airi.WAVE, SALTA = Airi.JUMP;
     /** Lo que dice en Ajustes al cambiarla. */
     public static final String HOLA = "¡Hola! Aquí estoy 💜", DE_NUEVO = "¡Hola de nuevo! 💜", CALLADITA = "Shh… hablo solo si me tocas 🤫", LOOK_NUEVO = "¿Qué tal me queda? 💜";
     private static final long DURA = 10 * AiriSabe.MIN;

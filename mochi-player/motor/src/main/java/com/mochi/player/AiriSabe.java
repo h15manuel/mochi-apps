@@ -189,17 +189,6 @@ final class AiriSabe {
 
     // ---------------------------------------------------------------- momentos
 
-    static String saludo(int hora, int dia, int mes, Random r) {
-        if (mes == 12 && (dia == 24 || dia == 25)) return "¡Feliz Navidad! 🎄";
-        if (mes == 1 && dia == 1) return "¡Feliz año nuevo! 🎆";
-        if (mes == 9 && (dia == 18 || dia == 19)) return "¡Felices Fiestas Patrias! 🇨🇱";
-        String[] s = hora < 5 ? new String[] { "¿Todavía en pie? 🌙", "Shh… ya es tarde 🌙" }
-                : hora < 12 ? new String[] { "¡Buenos días! ☀", "¡Buen día!" }
-                : hora < 20 ? new String[] { "¡Buenas tardes!", "¡Hola! Qué bueno verte." }
-                : new String[] { "¡Buenas noches!", "¡Hola! Hora de ver algo rico 🍿" };
-        return s[r.nextInt(s.length)];
-    }
-
     /** Al partir un video. desde: dónde retoma (0 = del comienzo). ofrecerDormir: es tarde y no se ha ofrecido esta noche. */
     static String alPartir(boolean vivo, long desde, boolean esCapitulo, boolean esUltimo, boolean ofrecerDormir) {
         if (ofrecerDormir) return "Si te da sueño, en «Más» hay un\ntemporizador que pausa solo 😴";

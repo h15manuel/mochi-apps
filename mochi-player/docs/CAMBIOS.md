@@ -382,3 +382,6 @@ rehace y se borra en la misma etapa.
 342. Las carátulas y sinopsis de TMDB para la cartelera se buscan desde Inicio. Solo lo hacía la portada vieja: sin este cambio, las películas nuevas se habrían quedado sin ellas.
 343. Airi conoce la serie aunque el video se abra desde una ficha. Antes tenía que pasar por la portada.
 344. `HomeFeed` quedó solo con las listas de TMDB.
+345. **Limpieza con inventario de dos agentes ECC**: unas 800 líneas que nadie usaba, comprobadas una por una. Se fueron el fondo y las tarjetas de la portada, 17 íconos, el desenfoque viejo, una conversión de portadas que ya no aplica y más de 80 `import`.
+346. La revisión de capítulos nuevos se reprograma al abrir la app. Antes, si Android la perdía, no volvía hasta abrir el reproductor.
+347. Los horarios del cine se bajan por adelantado desde Inicio: la ficha abre al instante y Airi puede decir qué dan hoy. Solo lo hacía la portada vieja.

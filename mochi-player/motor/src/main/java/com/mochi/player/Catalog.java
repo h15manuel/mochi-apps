@@ -30,8 +30,6 @@ final class Catalog {
     enum Kind { MOVIE, SERIES }
 
     static String tipo(Kind k) { return k == Kind.SERIES ? "Serie" : "Película"; }
-    /** «2018 · Película». */
-    static String linea(Title t) { return (t.year > 0 ? t.year + " · " : "") + tipo(t.kind); }
 
     /** Una película o serie. id: el identificador externo tal cual (IMDb «tt…» o TMDB numérico). */
     static final class Title {
@@ -112,8 +110,6 @@ final class Catalog {
     static final Pattern IMDB = Pattern.compile("(?i)\\b(tt\\d{5,10})\\b");
     /** Un número solo (o «tmdb 1396»), con temporada y episodio opcionales detrás. */
     static final Pattern TMDB_NUM = Pattern.compile("(?i)(?:tmdb[:\\s]*)?(\\d{1,9})(?:\\s.*)?");
-    /** «… 2 5», «… S02E05», «… 2x5»: temporada y episodio al final. */
-    static final Pattern SE = Pattern.compile("(?i)(?:s(\\d{1,3})\\s*e(\\d{1,4})|(\\d{1,3})\\s*x\\s*(\\d{1,4})|\\s(\\d{1,3})\\s+(\\d{1,4}))\\s*$");
 
     static boolean validId(String id) { return id != null && id.matches("tt\\d{5,10}|\\d{1,9}"); }
 
@@ -123,14 +119,6 @@ final class Catalog {
         if (m.find()) return new String[] { m.group(1).toLowerCase(Locale.ROOT), "imdb" };
         m = TMDB_NUM.matcher(q.trim());
         if (m.matches()) return new String[] { m.group(1), "tmdb" };
-        return null;
-    }
-
-    /** Temporada y episodio al final de lo escrito: [t, e] o null. */
-    static int[] parseSE(String q) {
-        Matcher m = SE.matcher(" " + q.trim());
-        if (!m.find()) return null;
-        for (int g = 1; g <= 5; g += 2) if (m.group(g) != null) return new int[] { Integer.parseInt(m.group(g)), Integer.parseInt(m.group(g + 1)) };
         return null;
     }
 

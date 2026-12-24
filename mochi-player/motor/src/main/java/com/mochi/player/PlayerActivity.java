@@ -11,7 +11,6 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -84,11 +83,10 @@ public class PlayerActivity extends Activity implements Player.Listener {
     static final String TAG = "MochiPlayer";
     static final int PROG = 0, HLS = 1, DASH = 2, RTSP = 3, IPTV = 4, PAGINA = 5;
     // Colores y movimiento: alias de los tokens del sistema de diseño (Ui.java)
-    static final int ACCENT = Ui.ACCENT, PINK = Ui.PINK, BASE = Ui.BG, CRUST = Ui.INVERSE_ON, SURFACE = Ui.SURFACE_HIGHEST,
-            OVER = Ui.OUTLINE, TEXT = Ui.ON_SURFACE, SUB = Ui.ON_SURFACE_VARIANT, GREEN = Ui.GREEN, RED = Ui.RED, PEACH = Ui.PEACH, BLUE = Ui.BLUE;
-    static final int SURFACE_A = Ui.alpha(Ui.SURFACE_HIGH, 0xF2), SURFACE_B = Ui.alpha(Ui.SURFACE, 0xF0), OUTLINE = Ui.OUTLINE_VARIANT,
-            CARD = Ui.FILA, FOCUS = Ui.INVERSE_SURFACE;
-    static final android.animation.TimeInterpolator SPRING = Ui.SPRING, EMPHASIZED = Ui.EMPHASIZED;
+    static final int ACCENT = Ui.ACCENT, PINK = Ui.PINK, CRUST = Ui.INVERSE_ON, SURFACE = Ui.SURFACE_HIGHEST,
+            TEXT = Ui.ON_SURFACE, SUB = Ui.ON_SURFACE_VARIANT, GREEN = Ui.GREEN, RED = Ui.RED, PEACH = Ui.PEACH, BLUE = Ui.BLUE;
+    static final int CARD = Ui.FILA, FOCUS = Ui.INVERSE_SURFACE;
+    static final android.animation.TimeInterpolator EMPHASIZED = Ui.EMPHASIZED;
     Airi airi;
     AiriGuia guia;   // qué sabe Airi y cuándo habla
     long airiHold;
@@ -108,7 +106,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     // Listas IPTV
 
-    String listUrl, loadedUrl;
+    String listUrl;
     List<Iptv.Ch> chPlaying;
     int chIdx = -1;
     boolean viaIptv;
@@ -161,9 +159,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
     TextView detalleView;                      // «Temporada · Capítulo 5 · Nombre», bajo el título
     View panelSombra;                          // oscurece un poco el video detrás del panel: se lee también en escenas claras
     final PanelCapitulos panelCaps = new PanelCapitulos(this);
-    TextView titleView, timeView, infoView, panelTitle, toast, liveBadge;
+    TextView titleView, timeView, infoView, panelTitle, toast;
     Bar bar;
-    TextView bFirst, bLive, bSpeed, bCache, lastBtn, mState, mRes, mBuf, mDl, mClock;
+    TextView bFirst, bLive, bSpeed, lastBtn, mState, mRes, mBuf, mDl, mClock;
     EditText urlBox;
     int vw, vh; float par = 1f;
     int fit;
@@ -176,7 +174,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     Tactil tactil;
     Sesion sesion;
     String arte, arteProximo;            // imagen del video que se abre, para la pantalla de carga
-    int bL, bT, bR, bB, teclado;   // bordes ocupados por la cámara y las barras del sistema
+    int bL, bT, bR, bB;   // bordes ocupados por la cámara y las barras del sistema
     private boolean parado = true; // girar a mano: el video queda en vertical
 
     static boolean esMovil(Context c) {
@@ -312,7 +310,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     @Override protected void onDestroy() {
         h.removeCallbacksAndMessages(null);
-        if (revisoYo != null && revisoYo.equals(Checker.running)) Checker.cancel(); // la suya; la de «En vivo y videos» sigue
         stopPlayback();
         if (sesion != null) sesion.cerrar();
         guia.cerrar();
@@ -346,7 +343,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             final int s0 = session; final long g0 = ++puenteGen;
             // 6.0: tocado en «En vivo y videos»: ya se sabe cuál es y con cuáles se cambia de canal
             final Canales.Pedido cp = Canales.tomar(pid);
-            if (cp != null) { loadedUrl = null; playSet(cp.conjunto, cp.ch); return; }
+            if (cp != null) { playSet(cp.conjunto, cp.ch); return; }
             buscando++;
             new Thread(() -> {
                 JSONObject r = null;
@@ -421,7 +418,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                     Iptv.Ch me = null;
                     for (Iptv.Ch c : all) if (ig == null || ig.isEmpty() || ig.equals(c.group)) { if (ix < 0 && fu.equals(c.url)) { ix = sel.size(); me = c; } sel.add(c); }
                     if (me != null && me.headers != null) fhd.putAll(me.headers);
-                    if (ix >= 0) { listUrl = il; loadedUrl = null; chPlaying = sel; chIdx = ix; viaIptv = true; markSeen(fu); }
+                    if (ix >= 0) { listUrl = il; chPlaying = sel; chIdx = ix; viaIptv = true; markSeen(fu); }
                     open(fu, ft, fhd, "auto", 0, null);
                 });
             }, "iptv-panel").start();
@@ -1561,11 +1558,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
         toast("En el directo");
     }
 
-    void volume(int dir) {
-        AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-        am.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, AudioManager.FLAG_SHOW_UI);
-    }
-
     /** Celular: ampliación con dos dedos (no se guarda: cada video parte normal). */
     final Zoom zoom = new Zoom();
     int baseW, baseH;   // tamaño del video en pantalla, sin ampliar
@@ -1802,7 +1794,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             }
             stopPlayback(false);
             queue.clear(); saveQueue();
-            listUrl = null; loadedUrl = null;
+            listUrl = null;
             // 6.0: la lista recién guardada se abre en Mochi Play, no en el navegador viejo
             android.widget.Toast.makeText(getApplicationContext(), "Lista guardada: " + n + " canales", android.widget.Toast.LENGTH_LONG).show();
             volverAInicio = false;
@@ -1817,8 +1809,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
     final Map<String, List<Iptv.Ch>> listCache = new HashMap<>();
     final Map<String, Long> listStamp = new HashMap<>();
     final Map<String, Map<String, Iptv.Ch>> listIndex = new HashMap<>();
-    /** La lista cuya señal revisa esta pantalla. */
-    String revisoYo;
 
     List<String> listUrls() {
         return PuenteProvider.listas(this);
@@ -1875,8 +1865,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     /** Nombre limpio para mostrar: sin estrellitas ni el «| CL» del final. */
     static String cleanName(String n) { return Canales.limpio(n); }
-
-    static String norm(String s) { return Canales.norm(s); }
 
     /** Abre un canal desde la portada; CH+ / CH− recorren su mismo conjunto (favoritos, recientes, su lista…). */
     void playSet(List<Iptv.Ch> set, Iptv.Ch c) {
@@ -2493,7 +2481,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
         tcard.setPadding(dp(8), dp(8), dp(18), dp(8));
         tcard.setBackground(surface(26));
         mState = module(GREEN); tcard.addView(mState);
-        liveBadge = mState;
         LinearLayout tt = new LinearLayout(this); tt.setOrientation(LinearLayout.VERTICAL); tt.setPadding(dp(8), 0, 0, 0);
         titleView = label("", 16, TEXT);
         titleView.setTypeface(monoB); titleView.setIncludeFontPadding(false);

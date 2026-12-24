@@ -111,9 +111,6 @@ public final class Titulos {
     /** TMDB no entrega más allá de la página 500. */
     private static final int MAX_PAGINAS = 500;
 
-    /** La recuerda para que su ficha aparezca al instante, y devuelve su clave. null si no tiene número de TMDB. */
-    static String recordar(Catalog.Title t) { return t == null || t.tmdbId <= 0 ? null : guardar(new Titulo(t)).clave; }
-
     /** ¿Lo escrito es claramente un ID? Entonces se muestra tal cual, aunque sea anime. */
     public static boolean esId(String q) { return q != null && (Catalog.IMDB.matcher(q).find() || q.trim().matches("(?i)tmdb[:\\s]*\\d{1,9}")); }
 
@@ -165,11 +162,6 @@ public final class Titulos {
     public static String servidor(Context c) { return Reproducir.servidor(c); }
     /** false si no es válido (no se guarda). Admite varios separados por coma, en orden. */
     public static boolean ponerServidor(Context c, String valor) { return Reproducir.ponerServidor(c, valor); }
-    /** Para el botón: «automática», «4K primero», «94 → 88»… */
-    public static String nombreServidor(String valor) {
-        return BingeApi.DEFAULT_SERVER.equals(valor) ? "automática" : valor.contains(",") || valor.isEmpty() ? BingeApi.prefName(valor) : solo(valor);
-    }
-    private static String solo(String n) { for (String[] x : BingeApi.SERVERS) if (x[0].equals(n)) return x[1] + " " + x[2]; return n; }
     public static boolean subtitulos(Context c) { return Reproducir.subtitulos(c); }
     public static void ponerSubtitulos(Context c, boolean si) { Reproducir.ponerSubtitulos(c, si); }
 }

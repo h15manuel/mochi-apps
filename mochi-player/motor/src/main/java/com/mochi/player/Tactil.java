@@ -62,7 +62,6 @@ final class Tactil {
     private long suma, sumaHasta, destino = -1, desde;
     private float nivel0, x0, y0, velAntes = 1f;
     private boolean enProximo, rapido, ajeno, pellizcado, bloqueado, cargando;
-    private int mL, mT, mR, mB;   // bordes ocupados (cámara, barras)
     private long cargaDesde;
 
     Tactil(PlayerActivity act) {
@@ -266,7 +265,6 @@ final class Tactil {
 
     /** Lo que tapan la cámara y las barras del sistema, para que nada quede debajo. */
     void bordes(int l, int t, int r, int b) {
-        mL = l; mT = t; mR = r; mB = b;
         boolean ancho = a.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
         int h = a.dp(ancho ? 20 : 12);
         arriba.setPadding(l + a.dp(ancho ? 12 : 4), t + a.dp(8), r + a.dp(ancho ? 12 : 4), 0);

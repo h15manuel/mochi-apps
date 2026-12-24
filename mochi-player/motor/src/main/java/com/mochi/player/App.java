@@ -38,6 +38,8 @@ public final class App extends Application implements Configuration.Provider {
         if (!principal()) return;
         try { ClaveVieja.migrar(this); } catch (Throwable t) { Log.w(TAG, "Clave: " + t.getClass().getSimpleName()); }
         VistosViejos.pasar(this);
+        // Si Android perdió la revisión de capítulos (al forzar la detención, por ejemplo), vuelve al abrir la app.
+        try { Avisos.programar(this); } catch (RuntimeException e) { Log.w(TAG, "Avisos: " + e.getClass().getSimpleName()); }
     }
 
     /** ¿Es el proceso principal? (getProcessName es de Android 9; la TCL y minSdk 26 necesitan leerlo así). */

@@ -39,7 +39,6 @@ final class Movil {
             if (Build.VERSION.SDK_INT >= 30) {
                 android.graphics.Insets b = i.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 a.bL = b.left; a.bT = b.top; a.bR = b.right; a.bB = b.bottom;
-                a.teclado = i.getInsets(WindowInsets.Type.ime()).bottom;
             } else { a.bL = i.getSystemWindowInsetLeft(); a.bT = i.getSystemWindowInsetTop(); a.bR = i.getSystemWindowInsetRight(); a.bB = i.getSystemWindowInsetBottom(); }
             medidas(a);
             return i;
@@ -111,7 +110,6 @@ final class Movil {
     /** Una sola vez, después de armar todo: cambia lo que en la tele va al costado por lo que va abajo. */
     static void pantallas(final PlayerActivity a) {
         ((FrameLayout.LayoutParams) a.toast.getLayoutParams()).gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-        Avisos.programar(a);
         medidas(a);
     }
 

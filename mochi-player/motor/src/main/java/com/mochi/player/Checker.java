@@ -39,7 +39,6 @@ final class Checker {
         long time;
         final Map<String, Integer> s = new HashMap<>();
         boolean dead(String u) { Integer v = s.get(u); return v != null && v == 0; }
-        int alive() { int n = 0; for (int v : s.values()) if (v == 1) n++; return n; }
     }
 
     static Result load(Context c, String listUrl) {

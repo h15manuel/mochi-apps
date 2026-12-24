@@ -328,6 +328,15 @@ public final class Motor {
         Pelicula(String clave, String titulo, String imagen, String fecha, boolean preventa, long dia) { this.clave = clave; this.titulo = titulo; this.imagen = imagen; this.fecha = fecha; this.preventa = preventa; this.dia = dia; }
     }
 
+    private static volatile long horarios;
+    /** Baja de a uno los horarios de la cartelera, cada media hora: la ficha abre al instante y Airi sabe qué dan hoy. */
+    private static void adelantarHorarios(final Context c, final java.util.List<MuvixParse.Movie> l) {
+        long ya = System.currentTimeMillis();
+        if (ya - horarios < 30 * 60_000L && ya >= horarios) return;
+        horarios = ya;
+        new Thread(() -> { for (MuvixParse.Movie m : l) try { Cine.unir(c, m); } catch (Exception e) { android.util.Log.i("Motor", "horarios: " + e.getClass().getSimpleName()); } }, "horarios-cine").start();
+    }
+
     /**
      * Cartelera de hoy ([estrenos] false) o próximos estrenos (true) de Muvix Talca, la misma que usa la portada del
      * reproductor. Sin [red], solo lo guardado (al instante). Con [red], la pone al día si pasaron 30 min; si falla,
@@ -341,6 +350,7 @@ public final class Motor {
         // Las carátulas y sinopsis de TMDB se buscan una vez por película; sin clave o sin red quedan las de Muvix.
         if (red) { Catalog.CatalogProvider p = Catalog.current(c); if (p instanceof Catalog.Tmdb) synchronized (MuvixTmdb.class) { MuvixTmdb.resolve(c, h, (Catalog.Tmdb) p); } }
         MuvixTmdb.apply(c, h);
+        if (red && !estrenos) adelantarHorarios(c.getApplicationContext(), MuvixParse.group(h.now));
         for (MuvixParse.Movie m : MuvixParse.group(estrenos ? h.soon : h.now)) {
             if (m.key == null || m.title == null) continue;
             out.add(new Pelicula(m.key, m.title, m.poster(), m.date == null ? null : Muvix.shortDate(m.date), m.presale, Muvix.dia(m.date)));

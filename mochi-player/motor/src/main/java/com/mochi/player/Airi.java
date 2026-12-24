@@ -187,7 +187,6 @@ final class Airi extends View {
     }
 
     boolean talking() { return say != null && SystemClock.uptimeMillis() < sayUntil; }
-    boolean moving() { return !Float.isNaN(targetX); }
 
     /** Camina hasta x (centro de los pies). x < 0: a su rincón. */
     void moveTo(float px) { walkTo(px < 0 ? minX() : px, null); }
@@ -246,7 +245,6 @@ final class Airi extends View {
     // ------------------------------------------------------------------ marcha y gestos (como en Mochi Home)
 
     void walkTo(float tx, Runnable onArrive) { go(tx, onArrive, false); }
-    void runTo(float tx, Runnable onArrive) { go(tx, onArrive, true); }
 
     void go(float tx, Runnable onArrive, boolean hurry) {
         if (getWidth() == 0) { x = tx; if (onArrive != null) onArrive.run(); return; }
