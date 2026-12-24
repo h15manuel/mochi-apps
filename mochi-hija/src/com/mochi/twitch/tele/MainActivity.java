@@ -1,5 +1,6 @@
 package com.mochi.twitch.tele;
 
+import android.provider.Settings;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Typeface;
@@ -38,6 +39,12 @@ public class MainActivity extends Activity {
     private View estado, pareja, registro, respuestas;
     private String visto = "";      // el número que la persona tiene al frente
     private boolean conRegistro;
+    // ── guía de una tele nueva (o que perdió el permiso) ──
+    private View guia;
+    private TextView paso, pasoTitulo, pasoTexto, pasoNota, accion, saltar;
+    private boolean saltada, ofrecida;   // ofrecida: ya se abrió sola la vinculación (una vez por visita)
+    private int esta;          // paso a la vista: 1 depuración, 2 permiso, 0 ninguno
+    private long revisado;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -85,6 +92,22 @@ public class MainActivity extends Activity {
         estado = est;
         raiz.addView(est, ancho(dp(18)));
 
+        // ── guía ──
+        LinearLayout gu = columna();
+        gu.setBackground(forma(TARJETA, 28, 0));
+        gu.setPadding(dp(32), dp(24), dp(32), dp(24));
+        paso = texto("", 14, DETALLE, negrita);
+        pasoTitulo = texto("", 24, TEXTO, negrita);
+        pasoTexto = texto("", 17, TEXTO, media);
+        pasoTexto.setLineSpacing(dp(7), 1f);
+        pasoNota = texto("", 15, TENUE, media);
+        gu.addView(paso);
+        gu.addView(pasoTitulo, margen(0, dp(4)));
+        gu.addView(pasoTexto, margen(0, dp(14)));
+        gu.addView(pasoNota, margen(0, dp(14)));
+        guia = gu;
+        raiz.addView(gu, ancho(dp(18)));
+
         // ── vincular ──
         LinearLayout par = columna();
         par.setBackground(forma(TARJETA, 28, 0));
@@ -126,16 +149,14 @@ public class MainActivity extends Activity {
             pintar();
         });
         verLog = boton("Ver registro", false, v -> { conRegistro = !conRegistro; pintar(); });
-        permiso = boton("Dar permiso", false, v -> {
-            // ADB fijo: la tele vuelve a preguntar «¿Permitir la depuración?»; con Shizuku pregunta Shizuku
-            AdbLocal.retryNow();
-            AdbLocal.ready();
-            NucleoLauncher.retryNow();
-            if (!"sin_permiso".equals(AdbLocal.kind)) try { Shizuku.requestPermission(7); } catch (Throwable ignored) { }
-        });
+        permiso = boton("Dar permiso", false, v -> { saltada = false; pedirPermiso(); });
+        accion = boton("", true, v -> { if (esta == 1) abrirAjustes(); else pedirPermiso(); });
+        saltar = boton("Seguir sin esto", false, v -> { saltada = true; pintar(); });
+        bot.addView(accion);
         bot.addView(vincular);
         bot.addView(verLog, margen(dp(12), 0));
         bot.addView(permiso, margen(dp(12), 0));
+        bot.addView(saltar, margen(dp(12), 0));
         raiz.addView(bot, margen(0, dp(20)));
         setContentView(raiz);
         vincular.requestFocus();
@@ -143,9 +164,59 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        Core c = HijaService.core;
-        if (c != null && !Pairing.hasKeys(c.store) && c.pairing.screen() == null) c.pairing.abrir();   // tele nueva: lista para vincular
+        ofrecida = false;
         tick();
+    }
+
+    /** Tele nueva y ya con permiso: queda lista para vincular sin tocar nada. */
+    private boolean abrirSiFalta() {
+        Core c = HijaService.core;
+        if (ofrecida || c == null || !(Shell.ready() || saltada) || Pairing.hasKeys(c.store) || c.pairing.screen() != null) return false;
+        ofrecida = true;
+        c.pairing.abrir();
+        return true;
+    }
+
+    /** Qué paso falta para que la tele pueda obedecer: 1 activar la depuración, 2 aceptar el permiso, 0 nada (o todavía no se sabe). */
+    private int falta() {
+        if (saltada || Shell.ready()) return 0;
+        return "sin_permiso".equals(AdbLocal.kind) ? 2 : "cerrado".equals(AdbLocal.kind) || "dinamico".equals(AdbLocal.kind) ? 1 : 0;
+    }
+
+    private boolean global(String clave) { return Settings.Global.getInt(getContentResolver(), clave, 0) == 1; }
+
+    /** Con las opciones de desarrollador ya activadas, derecho a ellas; si no, a «Información», donde se activan. */
+    private void abrirAjustes() {
+        for (String a : global(Settings.Global.DEVELOPMENT_SETTINGS_ENABLED)
+                ? new String[]{Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS, Settings.ACTION_SETTINGS}
+                : new String[]{Settings.ACTION_DEVICE_INFO_SETTINGS, Settings.ACTION_SETTINGS})
+            try { startActivity(new Intent(a)); return; } catch (Exception ignored) { }
+    }
+
+    /** ADB fijo: la tele vuelve a preguntar «¿Permitir la depuración?»; con Shizuku pregunta Shizuku. */
+    private void pedirPermiso() {
+        AdbLocal.retryNow();
+        AdbLocal.ready();
+        NucleoLauncher.retryNow();
+        if (!"sin_permiso".equals(AdbLocal.kind)) try { Shizuku.requestPermission(7); } catch (Throwable ignored) { }
+    }
+
+    private void pintarGuia(boolean claves) {
+        String de = claves ? "FALTA UN PASO" : "PASO " + esta + " DE 3";
+        paso.setText(de);
+        boolean dev = global(Settings.Global.DEVELOPMENT_SETTINGS_ENABLED), adb = global(Settings.Global.ADB_ENABLED);
+        if (esta == 1) {
+            pasoTitulo.setText(adb ? "Reinicia la tele" : "Activa la depuración");
+            pasoTexto.setText(adb ? "La depuración ya está activada, pero la tele todavía no la abrió.\nApágala desde el enchufe, vuelve a prenderla y abre Mochi Hija."
+                    : dev ? "1.  Toca «Abrir ajustes».\n2.  Activa «Depuración USB» (o «Depuración ADB»).\n3.  Vuelve aquí con Atrás."
+                    : "1.  Toca «Abrir ajustes» y busca «Compilación» o «Versión».\n2.  Apriétala 7 veces, hasta que diga que ya eres desarrollador.\n3.  Vuelve aquí con Atrás.");
+            pasoNota.setText("Mochi Hija la usa para abrir canales, cambiar el volumen e instalar apps en esta tele.");
+        } else {
+            pasoTitulo.setText("Dale permiso a Mochi Hija");
+            pasoTexto.setText("1.  Toca «Pedir permiso». La tele pregunta si permites la depuración.\n2.  Marca «Permitir siempre desde esta computadora».\n3.  Toca «Permitir».");
+            pasoNota.setText("La huella del aviso tiene que ser esta:\n" + AdbLocal.fingerprint);
+        }
+        accion.setText(esta == 1 ? "Abrir ajustes" : "Pedir permiso");
     }
 
     /** Vincular vale solo con esta pantalla al frente. */
@@ -168,14 +239,27 @@ public class MainActivity extends Activity {
         Core c = HijaService.core;
         JSONObject p = c == null ? null : c.pairing.screen();
         boolean vinc = p != null;
+        int antes = esta;
+        esta = c == null || vinc ? 0 : falta();
+        boolean conGuia = esta > 0 && !conRegistro, conClaves = c != null && Pairing.hasKeys(c.store);
+        // recién activada, no hacerla esperar: se prueba seguido. Si ya preguntó y nadie aceptó, solo vuelve a preguntar con el botón
+        if (esta == 1 && System.currentTimeMillis() - revisado > 5000) { revisado = System.currentTimeMillis(); AdbLocal.retryNow(); AdbLocal.ready(); }
+        if (!vinc && abrirSiFalta()) { pintar(); return; }
+        ver(guia, conGuia);
+        ver(accion, conGuia);
+        ver(saltar, conGuia && !conClaves);
+        if (conGuia) {
+            pintarGuia(conClaves);
+            if (antes != esta || getCurrentFocus() == null || !getCurrentFocus().isShown()) accion.requestFocus();
+        }
         ver(pareja, vinc);
         ver(registro, !vinc && conRegistro);
-        ver(estado, !vinc && !conRegistro);
+        ver(estado, !vinc && !conRegistro && !conGuia);
         ver(verLog, !vinc);
-        ver(permiso, !vinc && !Shell.ready());
+        ver(permiso, !vinc && !conGuia && !Shell.ready());
         String n = vinc ? p.optString("numero") : "";
         boolean hay = !n.isEmpty(), esperando = hay && !p.optBoolean("si");
-        ver(vincular, !esperando);
+        ver(vincular, !esperando && !conGuia);
         vincular.setText(vinc ? "Cancelar" : "Vincular un celular");
         verLog.setText(conRegistro ? "Volver" : "Ver registro");
         if (vinc) {
@@ -184,7 +268,7 @@ public class MainActivity extends Activity {
             numero.setText(hay ? n.substring(0, 3) + " " + n.substring(3) : "");
             ver(numero, hay);
             ver(respuestas, esperando);
-            pregunta.setText(!hay ? "Lista para vincular" : esperando ? "¿Ves este mismo número en tu celular?" : "Ahora di que sí en el celular");
+            pregunta.setText(!hay ? conClaves ? "Lista para vincular" : "Último paso: vincula tu celular" : esperando ? "¿Ves este mismo número en tu celular?" : "Ahora di que sí en el celular");
             tiempo.setText(hay ? "Celular: " + p.optString("celular")
                     : "En el celular abre Mochi TV › Ajustes › Dispositivos › Añadir una tele, y toca «" + c.label() + "». Quedan " + p.optLong("seconds") + " s");
             if (llego && hay) no.requestFocus();   // que un OK apurado no diga que sí
@@ -192,6 +276,7 @@ public class MainActivity extends Activity {
             return;
         }
         visto = "";
+        if (conGuia) return;
         if (getCurrentFocus() == null) vincular.requestFocus();
         if (conRegistro) {
             String nuevo = Log.tail(80);
@@ -204,7 +289,7 @@ public class MainActivity extends Activity {
         boolean listo = Shell.ready(), claves = c != null && Pairing.hasKeys(c.store);
         String res = c == null ? null : c.pairing.resultado();
         titular.setText(c == null ? "Encendiendo…" : res != null ? res : !claves ? "Falta vincular esta tele" : listo ? "Todo bien en " + c.label() : "La tele todavía no obedece");
-        bajada.setText(c == null ? "" : !claves ? "Tócalo abajo y sigue los pasos en tu celular." : listo ? "Se maneja desde Mochi TV en tu celular." : "Lo intento de nuevo sola. Si sigue así, reinicia la tele.");
+        bajada.setText(c == null ? "" : !claves ? "Toca «Vincular un celular» y sigue los pasos." : listo ? "Se maneja desde Mochi TV en tu celular." : "Lo intento de nuevo sola. Si sigue así, reinicia la tele.");
         if (c == null) return;
         JSONObject casa, puente;
         try { casa = c.casa.estado(); puente = c.puente.estado(); } catch (Exception e) { return; }

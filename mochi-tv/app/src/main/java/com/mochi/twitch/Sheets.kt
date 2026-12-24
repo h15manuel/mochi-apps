@@ -396,7 +396,19 @@ private fun PairSheet(app: AppState, s: Sheet.Pair) = Scroll {
         app.pairDone -> {
             SheetTitle("Lista")
             Sub(app.pairMsg.orEmpty() + ". Ya la puedes manejar desde aquí, en casa y fuera de casa.", maxLines = 4, modifier = lado)
-            Gap(18.dp)
+            Gap(14.dp)
+            listOf(
+                Ic.home to "Inicio: qué hay en la tele, pausa y volumen",
+                Ic.tv to "Canales: toca uno y se abre en la tele",
+                Ic.remote to "Control: botones y touchpad",
+                Ic.gear to "Ajustes: automático, control por IA y tus teles",
+            ).forEach { (i, x) ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Icon(i, null, Modifier.size(22.dp), tint = p.on)
+                    Text(x, color = p.on, fontFamily = Fonts.medium, fontSize = 15.sp)
+                }
+            }
+            Gap(14.dp)
             BigButton("Listo", Modifier.fillMaxWidth().height(56.dp), icon = Ic.check) { app.closeSheet() }
         }
         q != null -> {
@@ -420,7 +432,7 @@ private fun PairSheet(app: AppState, s: Sheet.Pair) = Scroll {
             var manual by remember { mutableStateOf(false) }
             val found = app.teles.values.sortedBy { it.address }
             SheetTitle("Añadir una tele")
-            Sub("En la tele abre Mochi Hija y toca «Vincular un celular». Tienen que estar en el mismo Wi‑Fi.", maxLines = 3, modifier = lado)
+            Sub("En la tele abre Mochi Hija. Si es nueva, te guía paso a paso; si no, toca «Vincular un celular». Tienen que estar en el mismo Wi‑Fi.", maxLines = 3, modifier = lado)
             Gap(14.dp)
             app.pairMsg?.let { Sub(it, color = p.on, maxLines = 4, modifier = lado); Gap(12.dp) }
             found.forEach { tv ->

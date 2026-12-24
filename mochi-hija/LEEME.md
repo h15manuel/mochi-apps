@@ -6,6 +6,10 @@
 > - Fuera de casa por Cloudflare (`Casa.java`), al lado de Telegram mientras exista. `Buzon.java` hace lo mismo para los dos caminos.
 > - El aviso de directo lleva una foto chica de la pantalla. APK por Cloudflare en trozos, hasta 60 MB.
 > - Sale BouncyCastle: la app ya no usa librerías aparte de las de Shizuku.
+> - **Tele nueva (sin nada configurado):** la pantalla guía en 3 pasos y avanza sola. 1) Activar la depuración: 7 toques en
+>   «Compilación» y prender «Depuración USB». 2) Permiso: marcar «Permitir siempre» (muestra la huella para comparar).
+>   3) Vincular: mismo número en la tele y el celular. Sin «Permitir siempre», la tele deja de obedecer al reiniciarse. Si con
+>   la depuración prendida el puerto 5555 sigue cerrado (teles solo con depuración inalámbrica), la guía no alcanza: ver AdbLocal.
 > - **Control por IA (MCP):** no cambia. La IA sigue sin poder vincular, instalar ni ver claves, y nada de lo suyo pasa por Casa.
 
 > **3.13.0 (versionCode 60, proto 23), 24/12/2026: limpieza** (pedido de Nacho).
