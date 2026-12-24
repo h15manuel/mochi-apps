@@ -8,6 +8,9 @@
 > - Inicio muestra «Seguir viendo ▶» con lo que dejaste a medias en el reproductor. La ficha tiene «Reproducir ep. N».
 > - Mochi Player ya no existe como app aparte adentro: su portada, cartelera, tendencias, capítulos nuevos, canales, videos y ajustes
 >   son pantallas de Mochi Play. El reproductor solo reproduce.
+> - Dispositivos (Ajustes › Dispositivos): el celular y la tele con la misma biblioteca, directo por el Wi-Fi (puerto 47811).
+> - Actualizar (Ajustes › Actualizar): baja la versión publicada en GitHub, comprueba la firma y Android pregunta. Lo que cuenta
+>   cada versión sale de `NOVEDADES.md`: cambiarlo en cada entrega.
 > - Respaldo (Ajustes › Respaldo): el ZIP devuelve también portadas y logos, incluidos los elegidos a mano.
 > - Detalle de los cambios: `docs/CAMBIOS.md`. Cómo está ordenado: `docs/ARQUITECTURA.md`.
 >
@@ -19,6 +22,9 @@
 > | `player_proximos` | qué capítulos salen en los próximos días (1 a 14) |
 > | `player_marcar` | marca hasta el capítulo N de una serie; solo sube, nunca baja. Si el nombre es dudoso, no marca y pregunta |
 > | `player_ver_anime` + `temporada` / `en_que_voy` | «el 10 de la temporada 2 de X» o «el que me toca de X», ubicado con tu biblioteca y su número de MyAnimeList |
+>
+> **Pendiente:** una herramienta `player_dispositivos` que solo diga cuándo se sincronizó cada aparato. Vincular, desvincular y
+> actualizar quedan siempre fuera del alcance de la IA.
 >
 > Se apagan con el mismo interruptor de siempre. No borran, no importan, no sincronizan, no cambian ajustes ni ven claves.
 >

@@ -450,3 +450,24 @@ Pedido de Nacho: iba en el 2 de Black Lagoon y no aparecía en «Viendo»; tampo
 389. **Tu historial entra una vez:** lo ya terminado de cada serie pasa a la biblioteca con la fecha en que lo viste. Lo que dejaste a medias no cuenta, y lo abandonado, en pausa o completado no se toca.
 390. Sin internet el capítulo queda anotado y se cuenta al volver a abrir la app. Lo terminado en el navegador de Mochi también cuenta.
 391. **Tele: ↑ ya no se salta «Seguir viendo».** La portada pedía el foco cada vez que volvía a aparecer, no solo al abrir Inicio.
+
+## Tus aparatos, sincronizados por el Wi-Fi
+
+Pedido de Nacho: la misma biblioteca en el celular y la tele, sin depender de sus cuentas (así la app se la puede pasar a otra persona).
+
+392. **Ajustes › Dispositivos:** se vinculan una vez y después quedan iguales solos: progreso, estados, notas, favoritos, historial (Tu Recap), vistos de cada sitio y «Seguir viendo». Va directo de un aparato al otro; nada pasa por internet ni por una cuenta.
+393. **Vincular sin escribir nada:** los dos muestran el mismo número y se confirma en los dos. También por dirección, si la red no deja que se encuentren.
+394. **Gana lo último que cambiaste, dato por dato** (`domain/Sincronia.kt`): poner una nota en la tele no pisa el capítulo que marcaste en el celular. En la primera vez gana el capítulo más avanzado y no se borra nada. Lo que quitas en uno se quita en el otro y no vuelve.
+395. Las series que un aparato no tiene se traen solas de AniList; las creadas a mano se crean igual.
+396. Con la app cerrada, cada 15 minutos o más y solo con Wi-Fi, busca si otro aparato tiene Mochi Play abierto. Sin aviso fijo. Se apaga ahí mismo.
+397. **Lo que no viaja:** claves, listas de canales, enlaces sueltos, cabeceras y ajustes de cada aparato.
+398. Todo va cifrado con una clave propia de cada pareja de aparatos, guardada en el almacén seguro de Android. Lo que llega se revisa entero antes de usarlo.
+
+## Actualizar desde la app
+
+399. **Ajustes › Actualizar:** busca la versión publicada, la baja y se la entrega a Android, que siempre pregunta. Antes comprueba que llegó entera, que es Mochi Play y que lleva la misma firma. Avisa una vez cuando hay una nueva.
+400. «Versiones de prueba» se enciende o apaga aparte. El número de compilación pasa a ser el número interno de la app: siempre sube.
+
+## La barra de la tele
+
+401. Con la imagen de portada detrás, las pestañas, Airi y Ajustes son translúcidas; al bajar vuelven a ser lisas.

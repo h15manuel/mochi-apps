@@ -21,7 +21,7 @@ internal object FotoJson {
             }))
             .put("historial", JSONArray(f.historial.map { fila(it.clave, it.estado, it.episodio, it.en) }))
             .put("deshechas", JSONArray(f.deshechas.toList()))
-            .put("vistos", JSONArray(f.vistos.values.map { fila(it.serie, it.numero, it.si, it.at) }))
+            .put("en_sitio", JSONArray(f.vistos.values.map { fila(it.serie, it.numero, it.si, it.at) }))
             .put("mal", JSONArray(f.mal.values.map { fila(it.serie, it.mal, it.at) }))
             .put("recientes", JSONArray(f.recientes.values.map { fila(it.url, it.datos, it.at) }))
         val b = ByteArrayOutputStream()
@@ -54,7 +54,7 @@ internal object FotoJson {
             }.associateBy { it.clave },
             historial = filas("historial") { a -> Sincronia.Linea(a.getString(0), a.getString(1), a.getInt(2), a.getLong(3)) }.toSet(),
             deshechas = j.getJSONArray("deshechas").let { a -> (0 until a.length()).mapTo(HashSet()) { a.getString(it) } },
-            vistos = filas("vistos") { a -> Sincronia.VistoSitio(a.getString(0), a.getString(1), a.getBoolean(2), a.getLong(3)) }.associateBy { it.id },
+            vistos = filas("en_sitio") { a -> Sincronia.VistoSitio(a.getString(0), a.getString(1), a.getBoolean(2), a.getLong(3)) }.associateBy { it.id },
             mal = filas("mal") { a -> Sincronia.Mal(a.getString(0), a.getLong(1), a.getLong(2)) }.associateBy { it.serie },
             recientes = filas("recientes") { a -> Sincronia.Reciente(a.getString(0), a.getString(1), a.getLong(2)) }.associateBy { it.url },
         )

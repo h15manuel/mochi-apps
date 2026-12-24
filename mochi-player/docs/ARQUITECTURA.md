@@ -30,7 +30,9 @@ Las dependencias van en un solo sentido: `app` → `motor` → `nucleo`. Las pan
 | `Historial` | motor/Historial.java | videos y canales recientes, nombre y foto de cada video; lee la cola del reproductor | **hecho** |
 | `Avisos` | nucleo (pendiente) | qué se avisa y qué ya se avisó | en parte: `notified` ya guarda el orden; falta unir los dos revisores (etapa 7) |
 | `Ajustes` | nucleo (pendiente) | las demás preferencias, incluido el permiso de la IA | pendiente |
-| `Sincronizacion` | nucleo (pendiente) | cuenta de Drive, última vez, pendientes y errores | etapa 6; espera el proyecto de Google Cloud |
+| `Dispositivos` | nucleo (`enlace/`) | aparatos vinculados, estado y conversación por el Wi-Fi. Las reglas, en `domain/Sincronia.kt`; los sellos y lo quitado, en `Db` (`sync_seg`, `borrado`); escribe `Biblioteca`. «Seguir viendo» entra por `RecientesSync` (motor) | 6.0 |
+| `Actualizador` | nucleo (`net/`) | versión nueva: buscar, bajar, comprobar y pasársela a Android (elección en `domain/Versiones.kt`) | 6.0 |
+| Google Drive | pendiente | podría usar las mismas reglas de `Sincronia` | espera el proyecto de Google Cloud |
 
 **Excepciones conocidas** (dentro de `Db`, al sincronizar con AniList, no por una pantalla): `mergeParts` une las partes de una temporada (regla en `domain/Unir.kt`) y la sincronización recorta el episodio si el total publicado bajó. Pasarán a `Biblioteca` cuando se rehaga la sincronización (etapa 6).
 

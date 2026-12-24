@@ -54,4 +54,6 @@ comprobar en un aparato), **a medias**, **falta**.
 | Borrar la ficha de cine vieja | hecho, con su sí (23/12); visto en el celular (b157) |
 | Que el respaldo devuelva las portadas y los logos | visto en el celular (b165): se quitó una portada y volvió al importar |
 | Que lo que veo en el reproductor quede contado en «Viendo» | el historial entró en la tele y el celular (b182); falta ver un capítulo entero hasta el final |
-| Sincronizar entre el celular y la tele | opciones propuestas (24/12); falta que elija |
+| Sincronizar entre el celular y la tele | hecho por Wi-Fi (24/12), falta probarlo con sus dos aparatos |
+| Actualizador dentro de la app | hecho (24/12), falta probarlo |
+| Barra translúcida con una imagen detrás | hecho en la tele (24/12) |
