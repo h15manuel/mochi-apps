@@ -1,4 +1,4 @@
-// Pruebas del módulo Mochi Player del celular (node --test).
+// Pruebas del módulo Mochi Play del celular (node --test).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { usar, herramientas } from "../src/modulos/player.js";

@@ -95,7 +95,7 @@ test("tiempos_tele: muestra cada tramo", async () => {
   assert.match(r, /volumen_tele: 1\.5 s — tv_volume por celular \(wifi\) 1\.4 s, Mamá↔tele 0\.9 s, en la tele 0\.3 s/);
 });
 
-test("Mochi Player: solo si está permitida, ids opacos y búsqueda limpia", async () => {
+test("Mochi Play: solo si está permitida, ids opacos y búsqueda limpia", async () => {
   const llamadas = [];
   const ctx = (apps) => ({
     telesDirecto: async () => [{ id: "t1", nombre: "Pieza", defecto: true, apps_ok: apps }],
@@ -123,7 +123,7 @@ test("anime en la tele: mismos argumentos que el celular, revisados, y respeta e
   assert.match(await tele.usar("player_ver_anime_tele", { nombres: ["Kusuriya"] }, con({ elegir: [{ titulo: "A", serie: "a", capitulos: 24, ultimo: 24 }] })), /no abrí nada[^]*serie: a/);
   assert.match(await tele.usar("player_ver_anime_tele", { nombres: ["Lain"], solo_buscar: true }, con({ series: [{ titulo: "Lain", serie: "lain", capitulos: 13, ultimo: 13 }] })), /capítulo 13/);
   assert.match(await tele.usar("player_control_tele", { accion: "adelantar", segundos: 85 }, con({ ok: true, titulo: "Lain · 1" })), /Listo, en la tele: Lain · 1/);
-  assert.match(await tele.usar("player_estado_tele", {}, con({ viendo: false })), /No hay nada puesto en Mochi Player de la tele/);
+  assert.match(await tele.usar("player_estado_tele", {}, con({ viendo: false })), /No hay nada puesto en Mochi Play de la tele/);
   assert.deepEqual(llamadas, [
     ["player", { nombres: ["Serial Experiments Lain"], capitulo: 1, accion: "ver_anime" }],
     ["player", { nombres: ["Kusuriya"], accion: "ver_anime" }],
@@ -138,4 +138,41 @@ test("anime en la tele: mismos argumentos que el celular, revisados, y respeta e
   await assert.rejects(() => tele.usar("player_ver_anime_tele", { nombres: ["Naruto"] }, con({}, [])), /no está permitida/);
   assert.equal(llamadas.length, 0);
   await assert.rejects(() => tele.usar("player_estado_tele", {}, con(new Error("accion: canales, recientes, poner o seguir"))), /Mochi Hija 3\.12/);
+});
+
+test("Mochi Play cerrada en la tele: para ver algo la abre y repite sola; para preguntar no tapa nada", async () => {
+  const con = (fallas, error = "Mochi Player no contestó a tiempo en la tele. Prueba de nuevo") => {
+    const llamadas = [];
+    return { llamadas, ctx: {
+      telesDirecto: async () => [{ id: "t1", nombre: "Pieza", defecto: true, apps_ok: ["com.mochi.player"] }],
+      pedirTele: async (id, cmd, args) => {
+        llamadas.push(cmd === "player" ? args.accion : cmd + " " + args.package);
+        if (cmd === "player" && fallas-- > 0) throw new Error(error);
+        return args.accion === "canales" ? { canales: [{ id: "c0123456789abcdef", nombre: "TVN" }] } : { titulo: "InuYasha · 15", message: "ok" };
+      },
+      esperar: async () => {}, pedir: async () => { throw new Error("sin celular"); } } };
+  };
+  const ver = { nombres: ["InuYasha"], capitulo: 15 };
+  let x = con(1);
+  assert.match(await tele.usar("player_ver_anime_tele", ver, x.ctx), /InuYasha · 15/);
+  assert.deepEqual(x.llamadas, ["ver_anime", "open_app com.mochi.player", "ver_anime"]);
+  x = con(0); await tele.usar("player_ver_anime_tele", ver, x.ctx);
+  assert.deepEqual(x.llamadas, ["ver_anime"]);   // abierta: una sola orden
+  x = con(9);
+  await assert.rejects(() => tele.usar("player_ver_anime_tele", ver, x.ctx), /no contestó/);
+  assert.deepEqual(x.llamadas, ["ver_anime", "open_app com.mochi.player", "ver_anime", "ver_anime"]);   // la abre una sola vez y se rinde
+  x = con(1, "Falta Mochi Player 4.3 o más nueva en esta tele");
+  await tele.usar("player_tele", { buscar: "TVN" }, x.ctx);
+  assert.deepEqual(x.llamadas, ["canales", "open_app com.mochi.player", "canales", "poner"]);
+  x = con(1, "Falta Mochi Player 4.3 o más nueva en esta tele");
+  await tele.usar("seguir_player_tele", {}, x.ctx);
+  assert.deepEqual(x.llamadas, ["seguir", "open_app com.mochi.player", "seguir"]);
+  for (const [n, a] of [["player_estado_tele", {}], ["player_control_tele", { accion: "pausa" }], ["canales_player_tele", {}], ["seguir_player_tele", { solo_lista: true }], ["player_ver_anime_tele", { ...ver, solo_buscar: true }]]) {
+    x = con(1);
+    await assert.rejects(() => tele.usar(n, a, x.ctx), /esté cerrada/, n);
+    assert.equal(x.llamadas.length, 1, n);
+  }
+  x = con(1, "El sitio de anime está lento: no abrí nada. Prueba de nuevo");   // otro error: no se abre ni se repite
+  await assert.rejects(() => tele.usar("player_ver_anime_tele", ver, x.ctx), /lento/);
+  assert.equal(x.llamadas.length, 1);
 });

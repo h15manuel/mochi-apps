@@ -21,7 +21,7 @@ import * as acceso from "./acceso.js";
 import { metadatosRecurso, metadatosServidor, paginaAutorizar, paginaError, CORS } from "./paginas.js";
 
 const MODULOS = [puente, mochy, youtube, tele, tmplayer, parlante, pavlok, player];
-const VERSION = "1.13.0";
+const VERSION = "1.14.0";
 const PROTOCOLOS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const ESPERA_MS = 25_000;
 const MAX_MSG = 2 * 1024 * 1024;   // tope por mensaje de una tele o del celular
@@ -30,8 +30,8 @@ const HERRAMIENTAS = MODULOS.flatMap((m) => m.herramientas);
 const DUENO = new Map(MODULOS.flatMap((m) => m.herramientas.map((h) => [h.name, m])));
 // Instrucciones del servidor: cualquier cliente MCP (Claude, ChatGPT u otro) las recibe en «initialize» y con eso sabe
 // usar las herramientas sin que Nacho le explique nada. Cada módulo aporta las suyas.
-const INSTRUCCIONES = "Conector de Mochi Puente: maneja por comandos las apps de Nacho, en su celular (Mochy Music, Mochi Tube) " +
-  "y en sus teles (Mochi TV y Mochi Hija). Cada acción es una herramienta con argumentos validados; no existen órdenes libres. " +
+const INSTRUCCIONES = "Conector de Mochi Puente: maneja por comandos las apps de Nacho, en su celular (Mochy Music, Mochi Tube, Mochi Play) " +
+  "y en sus teles (Mochi TV y Mochi Hija; ahí también está Mochi Play). Cada acción es una herramienta con argumentos validados; no existen órdenes libres. " +
   // 1.7.1: regla de dispositivo. Nacho casi nunca dice dónde: la IA lo deduce de lo que pide (pedido de Nacho, 21/12/2026)
   "DÓNDE (Nacho casi nunca lo dice; dedúcelo sin preguntar): " +
   "1) Si nombra el lugar ('en la tele', 'en la pieza', 'en el celular', 'en el parlante' o el nombre de una tele), eso manda siempre. " +
@@ -51,6 +51,8 @@ function igual(a, b) {
   for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i];
   return d === 0;
 }
+// Mochi Hija y las versiones viejas todavía dicen «Mochi Player»: la app se llama Mochi Play
+const nombreDeHoy = (s) => String(s).replace(/Mochi Player/g, "Mochi Play");
 const json = (o, status = 200, extra = {}) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", ...extra } });
 const dob = (env) => env.TELEFONO.get(env.TELEFONO.idFromName("nacho"));
 
@@ -141,9 +143,9 @@ async function responder(m, env, ec, quien) {
         const r = await usarHerramienta(env, m.params && m.params.name, (m.params && m.params.arguments) || {}, ec, quien);
         if (r && typeof r === "object" && r.imagen)   // captura de la tele
           return ok({ content: [{ type: "image", data: r.imagen, mimeType: "image/jpeg" }, { type: "text", text: String(r.texto || "") }] });
-        return ok({ content: [{ type: "text", text: String(r ?? "Listo.") }] });
+        return ok({ content: [{ type: "text", text: nombreDeHoy(r ?? "Listo.") }] });
       } catch (e) {
-        return ok({ content: [{ type: "text", text: "No se pudo: " + (e && e.message ? e.message : String(e)) }], isError: true });
+        return ok({ content: [{ type: "text", text: "No se pudo: " + nombreDeHoy(e && e.message ? e.message : e) }], isError: true });
       }
     }
   }

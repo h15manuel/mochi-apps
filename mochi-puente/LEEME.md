@@ -4,7 +4,11 @@
 de Hola Soy Germán») y Claude maneje las apps del celular, sin ADB ni depuración.
 
 - Paquete `com.mochi.puente` · Celular (A55) · Android 12 o más nuevo.
-- Versión **1.13** (conector 1.13.0). El `versionCode` es el número de compilación.
+- Versión **1.13** (conector 1.14.0). El `versionCode` es el número de compilación.
+
+> **Conector 1.14.0 (24/12/2026): Mochi Player ya no existe, es Mochi Play.** Las IA ven ese nombre en todo (las herramientas siguen
+> llamándose `player_*` para no romper conexiones). Si Mochi Play está cerrada en la tele, el conector la abre y repite la orden solo
+> (la TCL no la deja partir sola: `OP_AUTO_START`); si solo es una pregunta, no la abre para no tapar lo que se está viendo.
 
 > **1.13 (24/12/2026): se actualiza sola y estrena Mochi Diseño.**
 > - **Actualizar**: la tarjeta avisa si hay una versión nueva, la baja y la instala con un botón. Mira sola al abrir la app (cada

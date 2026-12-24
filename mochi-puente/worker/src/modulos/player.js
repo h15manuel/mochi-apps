@@ -1,5 +1,5 @@
-// Módulo Mochi Player (celular): anime de las fuentes de la app, canales IPTV, seguir viendo, controles y la cartelera de Muvix Talca.
-// Todo va por la op "app" a una tabla fija del celular (App.java). Mochi Player revisa de nuevo cada pedido, nunca
+// Módulo Mochi Play (celular): anime de las fuentes de la app, canales IPTV, seguir viendo, controles y la cartelera de Muvix Talca.
+// Todo va por la op "app" a una tabla fija del celular (App.java). Mochi Play revisa de nuevo cada pedido, nunca
 // entrega enlaces (solo nombres e ids) y se apaga en Mochi Play › Ajustes › IA › «Permitir que la IA controle esta app».
 const pedir = (ctx, metodo, args) => ctx.pedir("app", args ? { app: "player", metodo, args } : { app: "player", metodo });
 const texto = (s, n) => String(s ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, n);
@@ -69,7 +69,7 @@ export function contarAnime(r, donde) {
   return `Abriendo en ${donde}: ${r.titulo}.${r.sin_doblaje ? " Ojo: este capítulo no está doblado, va subtitulado." : ""}`;
 }
 export function contarEstado(r, donde) {
-  if (!r.viendo) return `No hay nada puesto en Mochi Player ${donde}.`;
+  if (!r.viendo) return `No hay nada puesto en Mochi Play ${donde}.`;
   const p = [`${r.titulo}${r.en_vivo ? " (en vivo)" : ""}`, r.pausado ? "en pausa" : r.cargando ? "cargando" : "reproduciendo"];
   if (r.dura_seg) p.push(`${hora(r.va_seg)} de ${hora(r.dura_seg)}`);
   if (r.audio) p.push(r.audio + (r.audio === "subtitulado" && r.tiene_doblado ? " (también está doblado)" : ""));
@@ -89,11 +89,11 @@ const plano = (s) => String(s ?? "").normalize("NFD").replace(/\p{M}/gu, "").toL
 export const mejorCanal = (l, q) => l.find((x) => plano(x.nombre) === plano(q)) || l[0];
 
 export const herramientas = [
-  { name: "player_estado", title: "Qué se ve en Mochi Player (celular)",
-    description: "Dice qué se está viendo en Mochi Player en el CELULAR: título, minuto, si está en pausa, el audio y si hay capítulo siguiente.",
+  { name: "player_estado", title: "Qué se ve en Mochi Play (celular)",
+    description: "Dice qué se está viendo en Mochi Play en el CELULAR: título, minuto, si está en pausa, el audio y si hay capítulo siguiente.",
     inputSchema: { type: "object", properties: {} } },
   { name: "player_ver_anime", title: "Ver anime en el celular",
-    description: "Pone un capítulo de anime en Mochi Player en el CELULAR. Sin capitulo, pone el último que salió de la temporada más nueva. Si el número existe en varias temporadas, no abre nada y las lista para elegir (después pasa serie). Con temporada o en_que_voy usa su biblioteca de Mochi Play para saber cuál es.",
+    description: "Pone un capítulo de anime en Mochi Play en el CELULAR. Sin capitulo, pone el último que salió de la temporada más nueva. Si el número existe en varias temporadas, no abre nada y las lista para elegir (después pasa serie). Con temporada o en_que_voy usa su biblioteca de Mochi Play para saber cuál es.",
     inputSchema: { type: "object", properties: PROPS_ANIME_CELULAR } },
   { name: "player_buscar_anime", title: "Buscar anime en el celular",
     description: "Busca un anime sin abrir nada: temporadas, en qué capítulo va y su fecha de estreno.",
@@ -102,16 +102,16 @@ export const herramientas = [
     description: "Los últimos capítulos de anime que salieron. Sirve para «¿qué anime salió hoy?».",
     inputSchema: { type: "object", properties: {} } },
   { name: "player_canales", title: "Canales IPTV del celular",
-    description: "Lista los canales IPTV de Mochi Player en el CELULAR sin cambiar nada: sin buscar, los favoritos; con buscar, los que tienen ese nombre (máx. 20).",
+    description: "Lista los canales IPTV de Mochi Play en el CELULAR sin cambiar nada: sin buscar, los favoritos; con buscar, los que tienen ese nombre (máx. 20).",
     inputSchema: { type: "object", properties: { buscar: { type: "string", maxLength: 40 } } } },
   { name: "player_ver_canal", title: "Poner un canal IPTV en el celular",
-    description: "Pone un canal IPTV en Mochi Player en el CELULAR, por id (de player_canales) o por nombre (el primero que calce, favoritos primero).",
+    description: "Pone un canal IPTV en Mochi Play en el CELULAR, por id (de player_canales) o por nombre (el primero que calce, favoritos primero).",
     inputSchema: { type: "object", properties: { id: { type: "string" }, buscar: { type: "string", maxLength: 40, description: "Nombre del canal." } } } },
   { name: "player_seguir", title: "Seguir viendo en el celular",
-    description: "Abre lo último que Nacho vio en Mochi Player en el CELULAR, donde quedó; o, con buscar, lo que calce de su historial.",
+    description: "Abre lo último que Nacho vio en Mochi Play en el CELULAR, donde quedó; o, con buscar, lo que calce de su historial.",
     inputSchema: { type: "object", properties: { buscar: { type: "string", maxLength: 60 } } } },
-  { name: "player_control", title: "Controlar Mochi Player (celular)",
-    description: "Maneja lo que se está viendo en Mochi Player en el CELULAR: pausa, seguir, siguiente o anterior (capítulo o canal), adelantar, retroceder, ir_a un minuto, cambiar el audio a doblado o subtitulado, o el temporizador para dormir (dormir con minutos; 0 lo apaga; dormir_al_terminar), saltar el opening o ending que está sonando, o la velocidad.",
+  { name: "player_control", title: "Controlar Mochi Play (celular)",
+    description: "Maneja lo que se está viendo en Mochi Play en el CELULAR: pausa, seguir, siguiente o anterior (capítulo o canal), adelantar, retroceder, ir_a un minuto, cambiar el audio a doblado o subtitulado, o el temporizador para dormir (dormir con minutos; 0 lo apaga; dormir_al_terminar), saltar el opening o ending que está sonando, o la velocidad.",
     inputSchema: { type: "object", required: ["accion"], properties: PROPS_CONTROL } },
   { name: "player_avisarme", title: "Avisar capítulos nuevos de un anime",
     description: "Activa (o quita, con activar=false) el aviso en el celular cuando salga un capítulo nuevo de un anime en emisión: «avísame cuando salga X».",
@@ -130,7 +130,7 @@ export const herramientas = [
     inputSchema: { type: "object", properties: {} } },
 ];
 
-export const instrucciones = "Mochi Player en el CELULAR: 'ponme el último capítulo de X' → player_ver_anime sin capitulo; 'el capítulo 5 de X' → con capitulo; '¿qué anime salió?' → player_anime_nuevo; 'pon el canal X en el celular' → player_ver_canal; 'sigue con lo que veía en el Player del celular' → player_seguir; pausa, siguiente, adelantar 'ponlo doblado', 'salta el opening' o 'más rápido' → player_control; 'avísame cuando salga X' → player_avisarme; '¿qué hay en cartelera?' → player_cartelera (no importa el lugar). " +
+export const instrucciones = "Mochi Play en el CELULAR: 'ponme el último capítulo de X' → player_ver_anime sin capitulo; 'el capítulo 5 de X' → con capitulo; '¿qué anime salió?' → player_anime_nuevo; 'pon el canal X en el celular' → player_ver_canal; 'sigue con lo que veía en Mochi Play del celular' → player_seguir; pausa, siguiente, adelantar 'ponlo doblado', 'salta el opening' o 'más rápido' → player_control; 'avísame cuando salga X' → player_avisarme; '¿qué hay en cartelera?' → player_cartelera (no importa el lugar). " +
   "Los apodos los traduces tú a títulos reales en nombres, con el japonés en letras latinas primero ('la Mao' → Kusuriya no Hitorigoto); si no estás segura de qué serie es, pregunta. Usa player_* cuando diga 'en el celular', 'en el teléfono' o 'aquí', o si pide anime sin decir dónde y no hay ninguna tele encendida; en la tele, player_ver_anime_tele y player_control_tele.";
 
 export async function usar(nombre, a, ctx) {
@@ -169,7 +169,7 @@ export async function usar(nombre, a, ctx) {
       const l = ((await pedir(ctx, "recientes")).recientes || []).filter((x) => ID.test(x.id));
       const q = plano(texto(a.buscar, 60));
       const x = q ? l.find((y) => plano(y.titulo).includes(q)) : l.find((y) => y.tipo === "video") || l[0];
-      if (!x) throw new Error(q ? "Eso no está en el historial de Mochi Player del celular." : "Todavía no hay nada en el historial del celular.");
+      if (!x) throw new Error(q ? "Eso no está en el historial de Mochi Play del celular." : "Todavía no hay nada en el historial del celular.");
       await pedir(ctx, "ver", { id: x.id });
       return `Siguiendo en el celular: ${x.titulo}${x.quedaste_min ? ` (iba en el minuto ${x.quedaste_min})` : ""}.`;
     }
