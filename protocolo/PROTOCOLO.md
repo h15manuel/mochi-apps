@@ -79,6 +79,8 @@ Tres caminos (Wi‑Fi, Casa y, mientras exista, Telegram) con **la misma clave s
   contesta `{sigue}` y, con el último, compara el SHA‑256 e instala.
 - **Alta de una tele:** cuando Mochi TV la ve por Wi‑Fi (respuesta cifrada) y todavía no usa este conector, pide `puente_pub`, la registra
   y le manda `casa {host}`. Por eso cambiar de conector o dar de alta una tele exige estar en casa.
+- **Ping:** texto `ping` a los 40 s sin oír nada (Cloudflare contesta `pong` solo); sin respuesta en 20 s, se reconecta. No subirlo: el
+  router de la casa bota sin avisar las conexiones calladas entre 70 y 85 s.
 - `twitch_session`, `rotate_key` y `casa` no viajan por aquí: solo Wi‑Fi.
 - **Orden de los caminos en Mochi TV:** Wi‑Fi (4 s) → Casa → Telegram. De Casa a Telegram se pasa solo si la orden seguro no llegó
   (`no`, o sin conexión). Si llegó y no hubo respuesta, no se repite: podría hacerse dos veces.

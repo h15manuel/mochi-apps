@@ -70,7 +70,9 @@ final class Casa {
     /** Espera a que haya conexión (al abrir la app o al cambiar de red tarda un par de segundos). */
     boolean esperar(long ms) {
         iniciar();
-        if (ws != null) return true;
+        WsMin w = ws;
+        if (w != null && w.callada() > 65_000) { cortar(); w = null; }   // el celular estuvo dormido: esa conexión ya no sirve
+        if (w != null) return true;
         despertar();
         long fin = System.currentTimeMillis() + ms;
         synchronized (aviso) {
@@ -120,7 +122,7 @@ final class Casa {
         synchronized (aviso) { ws = w; aviso.notifyAll(); }
         Bitacora.i("CASA", "Conectada: las teles se pueden manejar desde fuera de casa");
         Thread latido = new Thread(() -> {
-            try { while (ws == w) { Thread.sleep(60_000 + (long) (Math.random() * 60_000)); w.sendText("ping"); } }
+            try { w.latir(() -> ws == w); }
             catch (InterruptedException ignored) { }
             catch (Exception e) { if (ws == w) cortar(); }
         }, "casa-ping");

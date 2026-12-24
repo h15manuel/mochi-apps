@@ -86,7 +86,7 @@ final class Casa {
         error = "";
         Log.i("CASA", "Conectada: Mochi TV puede manejar esta tele desde fuera de casa");
         Thread latido = new Thread(() -> {
-            try { while (core.running && ws == w) { Thread.sleep(60_000 + (long) (Math.random() * 60_000)); w.sendText("ping"); } }
+            try { w.latir(() -> core.running && ws == w); }
             catch (InterruptedException ignored) { }
             catch (Exception e) { if (ws == w) cortar(); }
         }, "casa-ping");

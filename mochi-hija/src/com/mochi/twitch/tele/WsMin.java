@@ -1,5 +1,6 @@
 package com.mochi.twitch.tele;
 
+import android.os.SystemClock;
 import android.util.Base64;
 
 import java.io.ByteArrayOutputStream;
@@ -28,6 +29,9 @@ final class WsMin implements AutoCloseable {
     private final Object sendLock = new Object();
     /** Primera línea de la respuesta HTTP si no hubo 101 (para el registro; nunca trae secretos). */
     final String status;
+
+    /** Cuándo llegó algo por última vez, en el reloj que sigue corriendo con el aparato dormido. */
+    private volatile long oido = SystemClock.elapsedRealtime();
 
     private WsMin(SSLSocket s, InputStream in, OutputStream out, String status) {
         this.socket = s; this.in = in; this.out = out; this.status = status;
@@ -96,6 +100,7 @@ final class WsMin implements AutoCloseable {
         while (true) {
             int b0 = in.read(), b1 = in.read();
             if (b0 < 0 || b1 < 0) return null;
+            oido = SystemClock.elapsedRealtime();
             if ((b1 & 0x80) != 0) throw new Exception("el servidor enmascaró un mensaje");
             int op = b0 & 0x0f;
             long len = b1 & 0x7f;
@@ -109,6 +114,25 @@ final class WsMin implements AutoCloseable {
             if (op != 0 && op != 1) throw new Exception("tipo de mensaje no soportado");
             msg.write(payload);
             if ((b0 & 0x80) != 0) return msg.toString("UTF-8");
+        }
+    }
+
+    /** Hace cuánto que no llega nada. */
+    long callada() { return SystemClock.elapsedRealtime() - oido; }
+
+    /**
+     * Mantiene viva la conexión: «ping» a los 40 s sin oír nada (lo contesta Cloudflare sin despertar al conector). El router
+     * de una casa puede botar sin avisar una conexión callada poco más de un minuto (medido: entre 70 y 85 s). Vuelve cuando
+     * sigue() dice que no, y lanza excepción si el «pong» no llega en 20 s: la conexión está muerta aunque parezca abierta.
+     */
+    void latir(java.util.function.BooleanSupplier sigue) throws Exception {
+        long ping = 0;
+        while (sigue.getAsBoolean()) {
+            Thread.sleep(5000);
+            long ahora = SystemClock.elapsedRealtime();
+            if (ping > 0 && oido >= ping) ping = 0;
+            if (ping > 0) { if (ahora - ping > 20_000) throw new Exception("sin respuesta al ping"); }
+            else if (ahora - oido >= 40_000) { ping = ahora; sendText("ping"); }
         }
     }
 
@@ -156,7 +180,7 @@ final class WsMin implements AutoCloseable {
     private byte[] readN(int n) throws Exception {
         byte[] buf = new byte[n];
         int off = 0, r;
-        while (off < n && (r = in.read(buf, off, n - off)) > 0) off += r;
+        while (off < n && (r = in.read(buf, off, n - off)) > 0) { off += r; oido = SystemClock.elapsedRealtime(); }
         if (off < n) throw new Exception("conexión cortada");
         return buf;
     }

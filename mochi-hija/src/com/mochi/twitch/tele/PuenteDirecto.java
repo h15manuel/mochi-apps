@@ -255,14 +255,11 @@ final class PuenteDirecto {
         }
     }
 
-    /** Ping de texto cada 60–120 s (lo contesta Cloudflare sin despertar al conector); corta si vence el boleto. */
+    /** Mantiene viva la conexión (WsMin.latir); corta si vence el boleto. */
     private void latir(WsMin w) {
         try {
-            while (core.running && ws == w) {
-                Thread.sleep(60_000 + RND.nextInt(60_000));
-                if (!permitido()) { Log.i("PUENTE", "Boleto vencido o permiso apagado: corto"); cortar(); return; }
-                w.sendText("ping");
-            }
+            w.latir(() -> core.running && ws == w && permitido());
+            if (core.running && ws == w) { Log.i("PUENTE", "Boleto vencido o permiso apagado: corto"); cortar(); }
         } catch (InterruptedException ignored) {
         } catch (Exception e) {
             if (ws == w) cortar();

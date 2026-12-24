@@ -25,7 +25,7 @@ export const MAX_AVISOS = 200;
 export const GUARDA_MS = 24 * 3600_000;
 const MAX_TELES = 10;
 const MUESTRA_MS = 25 * 60_000;                 // lo que vale «muestro tal canal» si la tele no lo repite (Peers.java)
-const VIVA_MS = 150_000;                        // las dos apps hacen ping cada 60–120 s
+const VIVA_MS = 150_000;                        // las dos apps hacen ping a los 40 s de silencio
 
 const objeto = (x) => x && typeof x === "object" && !Array.isArray(x);
 
