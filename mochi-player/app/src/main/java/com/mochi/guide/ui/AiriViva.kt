@@ -345,9 +345,11 @@ fun AiriViva(pantalla: String, lugar: Int, cuantas: Int, conBarra: Boolean, modi
             if (!tele || !normal || elegido.isNullOrEmpty()) return@LaunchedEffect
             delay(2600)
             // Si está hablando o recién habló, espera su turno mientras sigas en lo mismo.
-            withTimeoutOrNull(40_000) { while (!puede || globo != null || !AiriCasa.puedeHablar(context)) delay(1500); true } ?: return@LaunchedEffect
-            val t = temaDe(elegido, g.store.franchises, g.store.productions)
-            val dice = withContext(Dispatchers.IO) { if (t != null) AiriCasa.sobre(context, t.tipo, t.clave, t.titulo, t.datos) else AiriCasa.sobreTitulo(context, elegido) }
+            withTimeoutOrNull(40_000) { while (!puede || globo != null || !AiriCasa.puedeHablar(context, true)) delay(1000); true } ?: return@LaunchedEffect
+            // Las tarjetas dicen «InuYasha · 15»: el nombre es lo de antes.
+            val nombres = elegido.flatMap { listOf(it, it.substringBefore(" · ")) }.distinct()
+            val t = temaDe(nombres, g.store.franchises, g.store.productions)
+            val dice = withContext(Dispatchers.IO) { if (t != null) AiriCasa.sobre(context, t.tipo, t.clave, t.titulo, t.datos) else AiriCasa.sobreTitulo(context, nombres) }
             if (dice != null && globo == null && decir(dice)) AiriCasa.gesto(figura, AiriCasa.SALUDA, 1)
         }
         var pensando by remember { mutableStateOf(false) }

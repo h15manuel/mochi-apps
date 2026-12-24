@@ -50,6 +50,12 @@ class AiriLugarTest {
         val s = va(duros, r(130, 396, 74, 48), paneles, g = globo)!!
         assertTrue("$s", s.zona.dentroDe(paneles[1]) && s.globo != null)
     }
+    /** Vista en la TCL: los filtros a medio esconder le rozaban el globo y se quedaba callada todo el rato. */
+    @Test fun enBibliotecaTambienPuedeHablar() {
+        val duros = listOf(r(52, 88, 510, 24), r(52, 138, 65, 21), r(768, 128, 140, 40)) + (0..4).flatMap { listOf(r(52 + it * 174, 184, 160, 205), r(52 + it * 174, 400, 160, 90)) }
+        val s = va(duros, r(226, 184, 160, 205), actual = Sitio(676f, 94f, false), g = 372f to 64f)
+        assertNotNull("$s", s?.globo)
+    }
     @Test fun sinLugarSeEsconde() = assertNull(va(listOf(r(0, 72, 960, 468))))
     @Test fun siLoElegidoLlegaASuLugarSeCorre() {
         val foco = r(820, 430, 140, 110)

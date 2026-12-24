@@ -44,6 +44,8 @@ internal object AiriLugar {
     private const val BORDE = 14f
     /** El lugar de ahora se conserva salvo que otro sea bastante mejor: así no anda saltando. */
     private const val APEGO = 60f
+    /** Donde no cabe su globo tendría que quedarse callada: prefiere otro lugar, aunque quede menos a la derecha. */
+    private const val MUDA = 200f
 
     /**
      * Lo más a la derecha y cerca de lo elegido que se pueda, de preferencia parada sobre algo (el borde de una tarjeta o de la
@@ -85,7 +87,7 @@ internal object AiriLugar {
             if (!piso) c += 40f
             if (e.paneles.any { yo.dentroDe(it) }) c += 50f
             val g = globo?.let { donde(it, yo, e, ancho, alto) }
-            if (globo != null && g == null) c += 80f
+            if (globo != null && g == null) c += MUDA
             return c to g
         }
         var mejor: Sitio? = null; var costo = Float.MAX_VALUE
@@ -106,7 +108,8 @@ internal object AiriLugar {
     fun donde(globo: Pair<Float, Float>, yo: Zona, e: Escena, ancho: Float, alto: Float): Pair<Float, Float>? {
         val (w, h) = globo
         return listOf(
-            yo.x1 - 4f - w to yo.y1 + 14f, yo.x2 + 4f to yo.y1 + 14f,
+            yo.x1 - 4f - w to yo.y1 + 14f, yo.x1 - 4f - w to yo.y2 - h, yo.x1 - 4f - w to yo.y2 - h - 6f, yo.x1 - 4f - w to yo.y1,
+            yo.x2 + 4f to yo.y1 + 14f, yo.x2 + 4f to yo.y2 - h,
             min(yo.x2 - w, ancho - BORDE - w) to yo.y1 - 4f - h, max(yo.x1, BORDE) to yo.y1 - 4f - h,
         ).firstOrNull { (x, y) ->
             val g = Zona(x, y, x + w, y + h)

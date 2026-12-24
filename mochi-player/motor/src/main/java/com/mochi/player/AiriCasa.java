@@ -178,12 +178,14 @@ public final class AiriCasa {
 
     private static final long[] habladas = new long[10]; private static int cual;
     /** En la tele hay lugar de sobra y se mira de lejos: conversa más. En el celular, menos. */
-    static final long PAUSA_TELE = 30_000L, PAUSA_MOVIL = 45_000L;
-    static final int TOPE_TELE = 6, TOPE_MOVIL = 5;
+    static final long PAUSA_TELE = 30_000L, PAUSA_MOVIL = 45_000L, PAUSA_ELEGIDO = 12_000L;
+    static final int TOPE_TELE = 8, TOPE_MOVIL = 5;
     /** ¿Puede hablar por su cuenta ahora? En toda la app: una pausa entre globos y un tope cada diez minutos. Lo que le preguntan no cuenta. */
-    public static synchronized boolean puedeHablar(Context c) {
+    public static boolean puedeHablar(Context c) { return puedeHablar(c, false); }
+    /** [deLoElegido]: es información de lo que estás mirando. Sirve en el momento, así que espera menos. */
+    public static synchronized boolean puedeHablar(Context c, boolean deLoElegido) {
         boolean tele = enTele(c);
-        return modo(c) == NORMAL && hayTurno(habladas, System.currentTimeMillis(), tele ? PAUSA_TELE : PAUSA_MOVIL, tele ? TOPE_TELE : TOPE_MOVIL);
+        return modo(c) == NORMAL && hayTurno(habladas, System.currentTimeMillis(), deLoElegido ? PAUSA_ELEGIDO : tele ? PAUSA_TELE : PAUSA_MOVIL, tele ? TOPE_TELE : TOPE_MOVIL);
     }
     private static boolean enTele(Context c) { return (c.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_TYPE_MASK) == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION; }
     static boolean hayTurno(long[] h, long ya, long pausa, int tope) {
