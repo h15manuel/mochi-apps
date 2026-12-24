@@ -31,6 +31,6 @@ public class SetupReceiver extends BroadcastReceiver {
         }
         Log.i(Transport.TAG, "claves cambiadas por ADB");   // nunca los valores
         setResultData(t.configured() ? "ok: configurada" : "ok: faltan datos (clave o dirección)");
-        if (t.configured()) try { ctx.startForegroundService(new Intent(ctx, EscuchaService.class)); } catch (Exception ignored) { }
+        if (t.configured()) Empuje.preparar(ctx);
     }
 }

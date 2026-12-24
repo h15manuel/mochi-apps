@@ -33,7 +33,10 @@ final class Casa {
     private volatile WsMin ws;
     private volatile String error = "";
     private volatile Network red;
-    private int fallos, malos;
+    private int fallos, malos, fines;
+    // 5.17: cuándo vale la pena estar conectada. siempre = la conexión fija; visible = la app abierta; hasta = un rato más
+    private volatile boolean siempre, visible, alDia;
+    private volatile long hasta;
 
     Casa(Context ctx, Transport t) { this.ctx = ctx; this.t = t; }
 
@@ -78,6 +81,49 @@ final class Casa {
         } catch (Exception e) { Bitacora.w("CASA", "sin avisos de red: " + e.getClass().getSimpleName()); }
     }
 
+    // ── 5.17: conectada solo cuando hace falta ──
+    private static long reloj() { return android.os.SystemClock.elapsedRealtime(); }
+    private boolean querida() { return siempre || visible || reloj() < hasta; }
+    void siempre(boolean si) { siempre = si; if (si) { iniciar(); despertar(); } }
+    void visible(boolean si) { visible = si; if (si) { iniciar(); despertar(); } else mantener(3_000); }
+    void mantener(long ms) { synchronized (aviso) { hasta = Math.max(hasta, reloj() + ms); } }
+    /** ¿Ya llegó todo lo que esperaba en el conector? Antes de eso, lo que dicen las teles puede venir desordenado. */
+    boolean alDia() { return alDia; }
+
+    /** Los avisos que esperaban ya se mostraron (Transport lo llama después del último). */
+    void fin() { synchronized (aviso) { alDia = ws != null; fines++; aviso.notifyAll(); } }
+
+    /** Se conecta, espera a que lleguen y se muestren los avisos guardados y vuelve. false = hay que intentarlo de nuevo. */
+    boolean recoger(long ms) {
+        if (!activa()) return true;
+        long limite = reloj() + ms;
+        mantener(ms);
+        int antes;
+        synchronized (aviso) { antes = fines; }
+        WsMin w = ws;
+        if (w != null && w.callada() < 5_000) return t.mostrados(limite - reloj());   // viva recién: el aviso llega por ahí mismo
+        if (w != null && !t.ocupada()) cortar();   // puede estar muerta sin saberlo: una nueva trae todo lo guardado
+        if (!esperar(ms)) return false;
+        synchronized (aviso) {
+            while (fines == antes) {
+                long queda = limite - reloj();
+                if (queda <= 0) return false;
+                try { aviso.wait(queda); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return false; }
+            }
+        }
+        return true;
+    }
+
+    /** Le cuenta al conector cómo despertar a esta app (al conectar, y si Google cambia el token). */
+    void mandarEmpuje() {
+        new Thread(() -> {
+            WsMin w = ws;
+            if (w == null) { iniciar(); mantener(20_000); despertar(); return; }   // al conectar se manda solo
+            try { empuje(w); } catch (Exception e) { if (ws == w) cortar(); }
+        }, "casa-empuje").start();
+    }
+    private void empuje(WsMin w) throws Exception { JSONObject m = Empuje.saludo(ctx); if (m != null) w.sendText(m.toString()); }
+
     void despertar() { synchronized (aviso) { fallos = 0; aviso.notifyAll(); } }
     private void cortar() { WsMin w = ws; ws = null; if (w != null) w.close(); }
 
@@ -103,21 +149,23 @@ final class Casa {
     private void loop() {
         while (true) {
             long inicio = System.currentTimeMillis();
-            if (activa()) {
+            if (activa() && querida()) {
                 try { sesion(); }
                 catch (WsMin.HttpRefused e) {
                     error = e.code == 401 ? "El conector no reconoce a este celular" : e.code == 429 ? "Muchos intentos, espera un poco" : "El conector no está disponible (" + e.code + ")";
                     Bitacora.w("CASA", error);
                     synchronized (aviso) { fallos = Math.max(fallos, 3); malos += 2; aviso.notifyAll(); }
                 } catch (Exception e) {
+                    if (querida()) {
                     error = "Sin conexión con el conector";
                     Bitacora.w("CASA", "Conexión: " + e.getClass().getSimpleName());
                     synchronized (aviso) { malos++; aviso.notifyAll(); }
+                    }
                 } finally { cortar(); }
             }
             synchronized (aviso) {
                 if (System.currentTimeMillis() - inicio > 3 * 60_000) fallos = 0;
-                long espera = activa() ? ESPERAS[Math.min(fallos++, ESPERAS.length - 1)] : 10 * 60_000;
+                long espera = activa() && querida() ? ESPERAS[Math.min(fallos++, ESPERAS.length - 1)] : 10 * 60_000;
                 try { aviso.wait(espera + (long) (Math.random() * espera / 4)); } catch (InterruptedException e) { return; }
             }
         }
@@ -133,17 +181,18 @@ final class Casa {
         WsMin w = WsMin.connect(host, RUTA, h, 150_000);
         w.sendText(teles().toString());
         error = "";
-        synchronized (aviso) { ws = w; aviso.notifyAll(); }
+        synchronized (aviso) { alDia = false; ws = w; aviso.notifyAll(); }
         Bitacora.i("CASA", "Conectada: las teles se pueden manejar desde fuera de casa");
         Thread latido = new Thread(() -> {
-            try { w.latir(() -> ws == w); }
+            try { w.latir(() -> ws == w && querida()); if (ws == w) cortar(); }   // ya nadie la necesita
             catch (InterruptedException ignored) { }
             catch (Exception e) { if (ws == w) cortar(); }
         }, "casa-ping");
         latido.setDaemon(true);
         latido.start();
         t.listaPendiente();
-        t.registrarPendientes();
+        if (siempre || visible) t.registrarPendientes();
+        empuje(w);
         try {
             while (ws == w) {
                 String m = w.read();
@@ -154,6 +203,7 @@ final class Casa {
                 switch (j.optString("t")) {
                     case "res": t.resCasa(j); break;
                     case "estado": confirmar(j.optJSONArray("teles")); break;
+                    case "fin": t.finCasa(); break;
                     case "no": t.noCasa(j.optString("id")); break;
                     case "aviso":
                         t.avisoCasa(j.optString("m"));   // mostrar puede tardar: Transport lo hace en orden, en otro hilo

@@ -1135,7 +1135,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
                 devices = t.devices()
                 if (activeSlot != h.slot) { t.setActive(h.slot); activeSlot = h.slot; state = null; shot = null; loadCache() }
                 fresh = false
-                try { act.startForegroundService(android.content.Intent(act, EscuchaService::class.java)) } catch (e: Exception) { }
+                Empuje.preparar(act)
                 launch { refresh() }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { pareo = null; pairMsg = pairError(e) }
@@ -1175,7 +1175,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
             try {
                 val n = withContext(Dispatchers.IO) { Vincular.importBackup(t, act.contentResolver.openInputStream(uri)!!.use { it.readBytes() }, pass) }
                 snack("Copia importada ✦ ($n claves)"); sheet = null
-                try { act.startForegroundService(android.content.Intent(act, EscuchaService::class.java)) } catch (e: Exception) { }
+                Empuje.preparar(act)
                 refresh()
             } catch (e: Exception) { snack(e.message ?: "No pude leer la copia") }
             pass.fill(' '); backupPass = null

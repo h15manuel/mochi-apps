@@ -17,7 +17,19 @@ android {
         minSdk = 26
         targetSdk = 33
         versionCode = (System.getenv("MOCHI_BUILD")?.toIntOrNull() ?: 0) + 100
-        versionName = "5.16"
+        versionName = "5.17"
+        // 5.17: Firebase, sin su plugin. El archivo lo pone GitHub Actions (secreto FIREBASE_ANDROID_CONFIG). Estos datos no son
+        // secretos (van en toda app que lo usa) y no permiten mandar avisos. Sin el archivo, la app usa su conexión fija.
+        file("google-services.json").takeIf { it.exists() }?.let {
+            val j = groovy.json.JsonSlurper().parse(it) as Map<*, *>
+            val proyecto = j["project_info"] as Map<*, *>
+            val app = (j["client"] as List<*>).map { c -> c as Map<*, *> }.first { c ->
+                ((c["client_info"] as Map<*, *>)["android_client_info"] as Map<*, *>)["package_name"] == "com.mochi.twitch" }
+            resValue("string", "google_app_id", (app["client_info"] as Map<*, *>)["mobilesdk_app_id"] as String)
+            resValue("string", "gcm_defaultSenderId", proyecto["project_number"] as String)
+            resValue("string", "project_id", proyecto["project_id"] as String)
+            resValue("string", "google_api_key", ((app["api_key"] as List<*>).first() as Map<*, *>)["current_key"] as String)
+        }
     }
     signingConfigs {
         create("casita") {
@@ -39,7 +51,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; resValues = true }
     lint { checkReleaseBuilds = false; abortOnError = false }
 }
 
@@ -61,6 +73,7 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.animation:animation")
+    implementation("com.google.firebase:firebase-messaging:25.1.3")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")   // el de Android no funciona en las pruebas del computador
 }

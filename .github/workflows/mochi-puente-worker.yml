@@ -34,6 +34,7 @@ jobs:
       PHONE_KEY: ${{ secrets.MOCHI_PUENTE_PHONE_KEY }}
       MAMA_PUB: ${{ secrets.MOCHI_PUENTE_MAMA_PUB }}
       N_MIN: ${{ vars.MOCHI_PUENTE_N_MIN }}
+      FIREBASE: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -73,6 +74,9 @@ jobs:
           openssl rand -base64 32 | tr -d '\n' | npx wrangler secret put NONCE_KEY > /dev/null
           if [ -n "$MAMA_PUB" ]; then printf '%s' "$MAMA_PUB" | npx wrangler secret put MAMA_PUB > /dev/null
           else echo "::notice::Sin MOCHI_PUENTE_MAMA_PUB: el Puente directo queda apagado (las teles no pueden entrar)."; fi
+          # 1.16: para despertar a Mochi TV con Firebase
+          if [ -n "$FIREBASE" ]; then printf '%s' "$FIREBASE" | npx wrangler secret put FIREBASE_SERVICE_ACCOUNT > /dev/null
+          else echo "::notice::Sin FIREBASE_SERVICE_ACCOUNT: Mochi TV usa su conexión fija."; fi
           if [ -n "$N_MIN" ]; then printf '%s' "$N_MIN" | npx wrangler secret put N_MIN > /dev/null; fi
           DIR=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' "$RUNNER_TEMP/deploy.log" | head -1)
           echo "::notice::Conector publicado en $DIR (dirección para las IA: $DIR/mcp, con OAuth; cada una se aprueba en Mochi Puente)"

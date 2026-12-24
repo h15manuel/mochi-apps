@@ -55,6 +55,9 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra("novedades", false) == true) { intent.removeExtra("novedades"); app.sheet = Sheet.Novedades("hecha") }
     }
 
+    override fun onStart() { super.onStart(); Transport.get(this).casa.visible(true) }
+    override fun onStop() { Transport.get(this).casa.visible(false); super.onStop() }
+
     override fun onResume() {
         super.onResume()
         resumed = true
@@ -127,7 +130,7 @@ class MainActivity : ComponentActivity() {
     private fun ensureListening() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 3)
-        try { startForegroundService(Intent(this, EscuchaService::class.java)) } catch (e: Exception) { }
+        Empuje.preparar(this)
         val pm = getSystemService(POWER_SERVICE) as android.os.PowerManager
         val p = getSharedPreferences("tele", MODE_PRIVATE)
         if (!pm.isIgnoringBatteryOptimizations(packageName) && !p.getBoolean("asked_battery", false)) {

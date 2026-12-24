@@ -69,7 +69,11 @@ public final class Transport {
     }
 
     /** slot: de qué tele vino el aviso (se sabe por la clave que lo firma). */
-    interface EventListener { void onEvent(String type, JSONObject data, long ts, String slot); }
+    interface EventListener {
+        void onEvent(String type, JSONObject data, long ts, String slot);
+        /** Ya llegó todo lo que esperaba en el conector. */
+        default void alDia() { }
+    }
     volatile EventListener events;
 
     /** Claves que se guardan cifradas (Vault): nunca en texto plano en el teléfono. */
@@ -654,6 +658,7 @@ public final class Transport {
     }
 
     private Result porCasa(String cmd, JSONObject args, byte[] trozo, int seg, String id) throws Exception {
+        casa.mantener((seg + 20) * 1000L);   // también con la app cerrada (botones de los avisos, Mochi Puente)
         if (!casa.esperar(8000)) throw new NoLlego(casa.error().isEmpty() ? "Sin conexión con la tele" : casa.error());
         String key = pref("key");
         JSONObject inner = new JSONObject().put("id", id).put("cmd", cmd).put("a", args).put("ts", System.currentTimeMillis() / 1000.0);
@@ -715,6 +720,25 @@ public final class Transport {
     private final java.util.concurrent.ExecutorService avisos = java.util.concurrent.Executors.newSingleThreadExecutor();
     void avisoCasa(String texto) { avisos.execute(() -> handleEvent(texto)); }
 
+    /** 5.17: el conector ya mandó todo lo que esperaba. Va en la misma fila: corre cuando el último aviso ya se mostró. */
+    void finCasa() {
+        avisos.execute(() -> {
+            casa.fin();
+            EventListener l = events;
+            if (l != null) try { l.alDia(); } catch (Exception e) { Bitacora.w("CASA", "al día: " + e.getClass().getSimpleName()); }
+        });
+    }
+
+    /** Espera a que se muestren los avisos que ya llegaron. */
+    boolean mostrados(long ms) {
+        try { avisos.submit(() -> { }).get(Math.max(1, ms), TimeUnit.MILLISECONDS); return true; }
+        catch (InterruptedException e) { Thread.currentThread().interrupt(); return false; }
+        catch (Exception e) { return false; }
+    }
+
+    /** ¿Hay alguna orden esperando respuesta? */
+    boolean ocupada() { synchronized (pending) { return !pending.isEmpty(); } }
+
     private final Map<String, Long> registroAt = new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
@@ -726,7 +750,7 @@ public final class Transport {
         registroAt.clear();
         Thread h = new Thread(() -> {
             for (Dev d : devices()) try { on(d.slot, () -> lanAddress().isEmpty() ? null : lanOnly("state", new JSONObject())); }
-            catch (Exception ignored) { }   // apagada o fuera de casa: se intentará en la próxima conexión o al elegirla
+            catch (Exception e) { Bitacora.w("CASA", "sin estado de " + deviceName(d.slot) + ": " + e.getMessage()); }   // apagada o fuera de casa: se intentará en la próxima conexión o al elegirla
         }, "casa-pendientes");
         h.setDaemon(true);
         h.start();
@@ -752,6 +776,7 @@ public final class Transport {
                     if (!pub.matches("[A-Za-z0-9_-]{100,200}")) throw new Exception("la tele no dio su llave");
                     setPref("casa_pub", pub);
                     setPref("casa_host", host);
+                    casa.mantener(30_000);
                     if (!casa.esperar(12_000)) throw new Exception(casa.error().isEmpty() ? "sin conexión con el conector" : casa.error());
                     casa.avisarTeles();
                     Thread.sleep(1500);   // que el conector ya la conozca cuando la tele toque la puerta

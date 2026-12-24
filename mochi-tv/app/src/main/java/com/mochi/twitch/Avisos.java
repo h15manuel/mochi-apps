@@ -68,22 +68,37 @@ final class Avisos implements Transport.EventListener {
 
     // ── 5.6: tele que deja de dar señales (desenchufada o sin internet) ──────────────────
     // Cada tele manda un pulso cada 10 min. Si una pasa 25 min sin mandar nada mientras otra sí habla, se avisa una vez;
-    // cuando vuelve a hablar, se avisa que volvió.
+    // cuando vuelve a hablar, se avisa que volvió. 5.17: vale la hora en que la tele lo mandó (puede haber esperado en el conector),
+    // y se compara recién con todo recibido: con la app dormida, el pulso de una tele puede llegar después del aviso de la otra.
     private static final long SILENCIO_MS = 25 * 60_000L;
 
-    private void señales(String from) {
+    private void señales(String from, long ts) {
         android.content.SharedPreferences sp = ctx.getSharedPreferences("señales", Context.MODE_PRIVATE);
         long ahora = System.currentTimeMillis();
         String prev = slot;
         try {
-            if (sp.getBoolean("muda@" + from, false)) {
+            long antes = sp.getLong("visto@" + from, 0), dicho = Math.min(ts * 1000, ahora);
+            if (dicho > antes && sp.getBoolean("muda@" + from, false)) {
                 sp.edit().putBoolean("muda@" + from, false).apply();
                 slot = from;
                 tele("senal", R.drawable.ic_n_tele, false, t.deviceName(from) + " volvió", "La tele vuelve a dar señales");
             }
-            sp.edit().putLong("visto@" + from, ahora).apply();
+            if (dicho > antes) sp.edit().putLong("visto@" + from, dicho).apply();
+        } finally { slot = prev; }
+        if (t.casa.alDia()) alDia();
+    }
+
+    /** Revisa si alguna tele se quedó callada mientras otra sí habla. */
+    @Override
+    public synchronized void alDia() {
+        android.content.SharedPreferences sp = ctx.getSharedPreferences("señales", Context.MODE_PRIVATE);
+        long ahora = System.currentTimeMillis();
+        String prev = slot;
+        try {
+            boolean alguna = false;
+            for (Transport.Dev dv : t.devices()) alguna |= ahora - sp.getLong("visto@" + dv.slot, 0) < SILENCIO_MS;
+            if (!alguna) return;   // todas calladas: es la red de la casa o están apagadas, no una tele
             for (Transport.Dev dv : t.devices()) {
-                if (dv.slot.equals(from)) continue;
                 long visto = sp.getLong("visto@" + dv.slot, 0);
                 if (visto == 0 || ahora - visto < SILENCIO_MS || sp.getBoolean("muda@" + dv.slot, false)) continue;
                 sp.edit().putBoolean("muda@" + dv.slot, true).apply();
@@ -97,7 +112,7 @@ final class Avisos implements Transport.EventListener {
     @Override
     public synchronized void onEvent(String type, JSONObject d, long ts, String from) {
         slot = from == null ? Transport.MAIN : from;
-        try { señales(slot); } catch (Exception ignored) { }
+        try { señales(slot, ts); } catch (Exception ignored) { }
         boolean kick = "kick".equals(d.optString("pf"));
         try {
             switch (type) {
@@ -301,7 +316,7 @@ final class Avisos implements Transport.EventListener {
         }
         if (t.devices().size() > 1) title = t.deviceName(slot) + " · " + title;
         ctx.getSharedPreferences("tele", Context.MODE_PRIVATE).edit().putString("pulse_title", title).putString("pulse_text", text).apply();
-        EscuchaService.update(ctx, title, text);
+        if (EscuchaService.vivo) EscuchaService.update(ctx, title, text);   // sin la conexión fija no hay notificación fija
     }
 
     /** «Salí del directo y cerré 2 apps», «Cerré 1 app», «La pantalla ya estaba libre». */

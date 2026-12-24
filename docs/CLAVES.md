@@ -42,6 +42,15 @@ Responde `ok: …` con los nombres cambiados (nunca los valores). Después, en l
 Desde Mochi TV 5.16 y Mochi Hija 3.15 las dos apps borran solas el token, el canal y el chat que tenían guardados. Con las dos ya
 instaladas en todos los aparatos, se pueden eliminar los bots en @BotFather (`/deletebot`) y el canal privado.
 
+## Firebase (despertar a Mochi TV)
+Dos secretos de GitHub, del proyecto de Firebase `mochi-apps`:
+- `FIREBASE_SERVICE_ACCOUNT`: la clave privada que permite mandar avisos. **Nunca va dentro de una app**: el workflow del conector la pasa a
+  Cloudflare y solo la usa `mochi-puente/worker/src/fcm.js`. Para cambiarla: Firebase → Configuración → Cuentas de servicio → generar otra,
+  cargarla en el secreto, publicar el conector y borrar la anterior en Google Cloud.
+- `FIREBASE_ANDROID_CONFIG`: el `google-services.json` de `com.mochi.twitch`. Lo usa solo la compilación de Mochi TV.
+
+Mochi Puente (celular) no usa Firebase.
+
 ## Token de GitHub para las actualizaciones
 Mochi TV lo usa solo para leer las Releases de este repo y bajar las APK nuevas (la suya y la de la Hija).
 1. GitHub → Settings → Developer settings → **Fine-grained tokens** → *Generate new token*.

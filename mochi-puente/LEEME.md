@@ -4,8 +4,11 @@
 de Hola Soy Germán») y Claude maneje las apps del celular, sin ADB ni depuración.
 
 - Paquete `com.mochi.puente` · Celular (A55) · Android 12 o más nuevo.
-- Versión **1.13** (conector 1.15.1). El `versionCode` es el número de compilación.
+- Versión **1.13** (conector 1.16.0). El `versionCode` es el número de compilación.
 
+> **Conector 1.16.0 (24/12/2026):** cuando una tele tiene un aviso, le pide a Google (Firebase) que despierte a Mochi TV. A Google no le llega
+> qué tele ni qué canal. Secreto `FIREBASE_SERVICE_ACCOUNT`; sin él, todo sigue con la conexión fija. Mochi Puente (celular) no usa Firebase.
+>
 > **Conector 1.15.1 (24/12/2026):** le confirma a cada tele que guardó su aviso, para que lo repita si se perdió (protocolo 25).
 >
 > **Conector 1.15.0 (24/12/2026): Casa.** Mochi TV y sus Mochi Hija hablan por aquí cuando no están en el mismo Wi‑Fi (`src/casa.js`, ruta

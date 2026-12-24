@@ -18,11 +18,12 @@ import * as pavlok from "./modulos/pavlok.js";
 import * as player from "./modulos/player.js";
 import { RUTA as RUTA_TELE, nuevoNonce, revisarTele, b64uEnc, b64uDec } from "./tele-auth.js";
 import * as casa from "./casa.js";
+import { crearPush } from "./fcm.js";
 import * as acceso from "./acceso.js";
 import { metadatosRecurso, metadatosServidor, paginaAutorizar, paginaError, CORS } from "./paginas.js";
 
 const MODULOS = [puente, mochy, youtube, tele, tmplayer, parlante, pavlok, player];
-const VERSION = "1.15.1";
+const VERSION = "1.16.0";
 const PROTOCOLOS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const ESPERA_MS = 25_000;
 const MAX_MSG = 2 * 1024 * 1024;   // tope por mensaje de una tele o del celular
@@ -292,7 +293,9 @@ async function entradaCasa(request, env, url) {
 export class Casa extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    this.nucleo = new casa.Nucleo(ctx);
+    let push = null;
+    try { if (env.FIREBASE_SERVICE_ACCOUNT) push = crearPush(env.FIREBASE_SERVICE_ACCOUNT); } catch { console.log("FCM: la cuenta de servicio no sirve"); }
+    this.nucleo = new casa.Nucleo(ctx, push);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
   async fetch(request) {
