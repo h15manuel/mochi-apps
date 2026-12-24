@@ -2373,10 +2373,24 @@ final class Core {
      * compartida en uso, con el automático en pausa o mientras se está abriendo algo.
      */
     private void watchLoop() {
-        int strikes = 0, offTick = 0, listTick = 0;
+        int strikes = 0, offTick = 0, listTick = 0, fuera = 0;
         long lastReopen = 0;
         while (running) {
             sleep(60_000);
+            // reparto: si alguien salió del directo con el control, dejar de anunciarlo (si no, la otra tele se lo salta por horas)
+            try {
+                if (peers.showing().optString("ch").isEmpty() || !opening.isEmpty() || !Shell.ready()) fuera = 0;
+                else {
+                    String fg = device.foreground();
+                    boolean dormida = !device.awake();
+                    if (!dormida && (fg == null || Device.isTwitch(fg) || fg.equals(device.kickPkg()))) fuera = 0;
+                    else if (++fuera >= 2) {
+                        fuera = 0;
+                        Log.i("REPARTO", "El directo ya no está en pantalla: lo pueden abrir las otras teles");
+                        peers.clearMine();
+                    }
+                }
+            } catch (Exception ex) { Log.w("REPARTO", "en pantalla: " + ex.getClass().getSimpleName()); }
             if (++listTick % 10 == 1) checkPinnedList();   // lista compartida: al arrancar y cada 10 min
             // respaldo: solo si la conexión de avisos con Twitch (EventSub) está caída, cada 5 min se pregunta si el
             // directo en pantalla sigue en vivo. Con EventSub, el aviso «stream.offline» llega al instante (onStreamEnded).
