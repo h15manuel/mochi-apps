@@ -11,7 +11,7 @@ public class EmpujeService extends FirebaseMessagingService {
     @Override public void onMessageReceived(RemoteMessage m) {
         if (!"casa".equals(m.getData().get("t"))) return;
         String prueba = m.getData().get("p");
-        if (prueba != null) { Empuje.volvio(getApplicationContext(), prueba); return; }
+        if (prueba != null) Empuje.volvio(getApplicationContext(), prueba);
         if (!Transport.get(this).casa.recoger(17_000)) RecogerJob.pronto(getApplicationContext());
     }
 

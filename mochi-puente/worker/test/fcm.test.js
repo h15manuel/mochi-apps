@@ -34,6 +34,14 @@ test("a Google solo le llega «hay algo», con prioridad alta y sin notificació
   assert.deepEqual(JSON.parse(g.pedidos[1].body), { message: { token: TOK, data: { t: "casa" }, android: { priority: "HIGH", ttl: "86400s", collapse_key: "casa" } } });
 });
 
+test("un aviso no reemplaza a una prueba que espera", async () => {
+  const g = google();
+  await g.push(TOK, { t: "casa", p: "abcdef01" });
+  const m = JSON.parse(g.pedidos[1].body).message;
+  assert.equal(m.android.collapse_key, "prueba");
+  assert.deepEqual(m.data, { t: "casa", p: "abcdef01" });
+});
+
 test("token que ya no existe: fuera; otro error: reintentar", async () => {
   const mal = (s, c) => google(() => res(s, { error: { details: c ? [{ errorCode: c }] : [] } })).push(TOK, { t: "casa" });
   assert.equal(await mal(404, "UNREGISTERED"), "fuera");

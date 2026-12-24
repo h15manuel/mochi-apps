@@ -62,6 +62,17 @@ final class Avisos implements Transport.EventListener {
         nm.createNotificationChannel(tw);
     }
 
+    /** 5.17: Google dejó de despertar a la app y Android no deja partir la conexión fija con la app cerrada. */
+    static void abrela(Context ctx, boolean mostrar) {
+        NotificationManager nm = ctx.getSystemService(NotificationManager.class);
+        if (!mostrar) { nm.cancel("abrela", 2); return; }
+        channels(ctx);
+        PendingIntent pi = PendingIntent.getActivity(ctx, 0, new Intent(ctx, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        nm.notify("abrela", 2, new Notification.Builder(ctx, CH_TV).setSmallIcon(R.drawable.ic_n_alerta).setColor(Color.parseColor(DETALLE))
+                .setContentTitle("Abre Mochi TV un momento").setContentText("Los avisos de la tele están llegando con atraso")
+                .setContentIntent(pi).setAutoCancel(true).setOnlyAlertOnce(true).build());
+    }
+
     private static String clock(long sec) {
         return sec <= 0 ? "—" : new SimpleDateFormat("HH:mm", Locale.US).format(new Date(sec * 1000));
     }

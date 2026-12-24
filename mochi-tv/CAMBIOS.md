@@ -4,7 +4,7 @@
 - Firebase (FCM): Cloudflare le pide a Google que despierte a Mochi TV cuando hay un aviso; ella lo recoge por Casa y se va. Sin
   servicio fijo no sale en «aplicaciones activas» ni deja una notificación permanente.
 - La conexión fija (`EscuchaService`) queda de respaldo: se apaga recién cuando una prueba da la vuelta completa, se vuelve a probar
-  cada día y regresa si una falla. `RecogerJob` recoge cada 3 h por si un aviso no llegó.
+  cada 3 h y regresa si fallan dos (o pide abrir la app). El acuse de cada aviso sale después de mostrarlo. `RecogerJob` recoge cada 3 h por si un aviso no llegó.
 - Necesita el conector 1.16.0. La Hija no cambia.
 
 ## 5.16

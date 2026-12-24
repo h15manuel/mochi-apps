@@ -718,12 +718,13 @@ public final class Transport {
     }
 
     private final java.util.concurrent.ExecutorService avisos = java.util.concurrent.Executors.newSingleThreadExecutor();
-    void avisoCasa(String texto) { avisos.execute(() -> handleEvent(texto)); }
+    /** 5.17: el acuse va después de mostrarlo. Si Android cierra la app a medio camino, el conector lo manda de nuevo. */
+    void avisoCasa(String texto, String n) { avisos.execute(() -> { handleEvent(texto); casa.acuse(n); }); }
 
     /** 5.17: el conector ya mandó todo lo que esperaba. Va en la misma fila: corre cuando el último aviso ya se mostró. */
-    void finCasa() {
+    void finCasa(WsMin w) {
         avisos.execute(() -> {
-            casa.fin();
+            if (!casa.fin(w)) return;   // el de una conexión anterior no dice nada de esta
             EventListener l = events;
             if (l != null) try { l.alDia(); } catch (Exception e) { Bitacora.w("CASA", "al día: " + e.getClass().getSimpleName()); }
         });
@@ -820,7 +821,7 @@ public final class Transport {
             String id = ev.optString("id");
             long ts = ev.optLong("ts");
             if (System.currentTimeMillis() / 1000 - ts > 24 * 3600) return;
-            if (!firstTime(id)) return;
+            if (yaVisto(id)) return;
             if (!"watching".equals(ev.optString("ev"))) Bitacora.i("AVISO", "de " + deviceName(slot) + ": " + ev.optString("ev"));
             // 4.12: el pulso (cada 10 min, firmado) trae la dirección Wi‑Fi de la tele; si el router le dio otra, se aprende sola
             final JSONObject pd = ev.optJSONObject("d");
@@ -832,7 +833,8 @@ public final class Transport {
             JSONObject datos = ev.optJSONObject("d") == null ? new JSONObject() : ev.getJSONObject("d");
             if (ev.has("foto")) datos.put("foto", ev.optString("foto"));   // 5.15: lo que muestra la tele, en el aviso de directo
             if (l != null) l.onEvent(ev.optString("ev"), datos, ts, slot);
-        } catch (Exception e) {
+            anotarVisto(id);   // recién ahora: uno a medio mostrar tiene que poder repetirse
+        } catch (Throwable e) {   // también falta de memoria con una foto: un aviso malo no puede botar la app cada vez que llega
             Bitacora.w(TAG, "aviso: " + e);
         }
     }
@@ -842,9 +844,8 @@ public final class Transport {
     private final java.util.LinkedHashSet<String> seen = new java.util.LinkedHashSet<>();
     private boolean seenLoaded;
 
-    /** true la primera vez que llega este id de aviso; se recuerdan los últimos [SEEN_MAX] (también entre reinicios). */
-    private boolean firstTime(String id) {
-        if (id == null || id.isEmpty()) return true;
+    /** Los últimos [SEEN_MAX] avisos mostrados se recuerdan también entre reinicios. */
+    private boolean yaVisto(String id) {
         synchronized (seen) {
             if (!seenLoaded) {
                 seenLoaded = true;
@@ -852,15 +853,20 @@ public final class Transport {
                 String[] old = prefs.getString("seen_events", "").split("\\|");
                 for (int i = old.length - 1; i >= 0; i--) if (!old[i].isEmpty()) seen.add(old[i]);
             }
-            if (seen.contains(id)) return false;
+            return id != null && !id.isEmpty() && seen.contains(id);
+        }
+    }
+
+    private void anotarVisto(String id) {
+        if (id == null || id.isEmpty()) return;
+        synchronized (seen) {
             seen.add(id);
             java.util.Iterator<String> it = seen.iterator();
             while (seen.size() > SEEN_MAX && it.hasNext()) { it.next(); it.remove(); }
             StringBuilder sb = new StringBuilder("|");
             java.util.List<String> all = new java.util.ArrayList<>(seen);
             for (int i = all.size() - 1; i >= 0; i--) sb.append(all.get(i)).append('|');
-            prefs.edit().putString("seen_events", sb.toString()).apply();
-            return true;
+            prefs.edit().putString("seen_events", sb.toString()).commit();   // antes del acuse
         }
     }
 

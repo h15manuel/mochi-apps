@@ -35,8 +35,8 @@ export function crearPush(json, pedir = (...a) => fetch(...a)) {
   return async function despertar(token, datos) {
     const r = await pedir(`https://fcm.googleapis.com/v1/projects/${c.project_id}/messages:send`, { method: "POST", signal: AbortSignal.timeout(ESPERA_MS),
       headers: { authorization: "Bearer " + await entrar(), "content-type": "application/json" },
-      // si el celular está apagado, al prenderlo basta con el último «despierta»
-      body: JSON.stringify({ message: { token, data: datos, android: { priority: "HIGH", ttl: "86400s", collapse_key: "casa" } } }) });
+      // si el celular está apagado, al prenderlo basta con el último «despierta»; la prueba va aparte para que no la reemplace
+      body: JSON.stringify({ message: { token, data: datos, android: { priority: "HIGH", ttl: "86400s", collapse_key: datos.p ? "prueba" : "casa" } } }) });
     if (r.ok) return "ok";
     if (r.status === 401) acceso = null;
     const e = await r.json().catch(() => null);

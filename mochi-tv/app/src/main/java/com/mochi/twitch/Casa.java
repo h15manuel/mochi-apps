@@ -91,7 +91,35 @@ final class Casa {
     boolean alDia() { return alDia; }
 
     /** Los avisos que esperaban ya se mostraron (Transport lo llama después del último). */
-    void fin() { synchronized (aviso) { alDia = ws != null; fines++; aviso.notifyAll(); } }
+    boolean fin(WsMin w) {
+        synchronized (aviso) {
+            if (ws != w) return false;
+            alDia = true;
+            fines++;
+            aviso.notifyAll();
+            return true;
+        }
+    }
+
+    /** «Este aviso ya se mostró»: el conector lo borra. Si no sale, lo manda de nuevo al conectar y se descarta por repetido. */
+    void acuse(String n) {
+        WsMin w = ws;
+        if (w != null) try { w.sendText(new JSONObject().put("t", "ok").put("n", n).toString()); } catch (Exception e) { if (ws == w) cortar(); }
+    }
+
+    /** ¿Contesta? Lo que el conector mandó antes del «pong» ya llegó. */
+    private static boolean contesta(WsMin w, long ms) {
+        long desde = reloj();
+        try {
+            w.sendText("ping");
+            while (reloj() - desde < ms) {
+                Thread.sleep(100);
+                if (w.callada() < reloj() - desde) return true;
+            }
+        } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        catch (Exception ignored) { }
+        return false;
+    }
 
     /** Se conecta, espera a que lleguen y se muestren los avisos guardados y vuelve. false = hay que intentarlo de nuevo. */
     boolean recoger(long ms) {
@@ -101,8 +129,11 @@ final class Casa {
         int antes;
         synchronized (aviso) { antes = fines; }
         WsMin w = ws;
-        if (w != null && w.callada() < 5_000) return t.mostrados(limite - reloj());   // viva recién: el aviso llega por ahí mismo
-        if (w != null && !t.ocupada()) cortar();   // puede estar muerta sin saberlo: una nueva trae todo lo guardado
+        if (w != null && (alDia || w.callada() > 5_000)) {   // si recién conectó, basta con esperar su «fin»
+            if (contesta(w, 4_000)) { if (alDia) return t.mostrados(limite - reloj()); }   // viva: el aviso llegó por ahí mismo
+            else if (t.ocupada()) return false;   // puede ser una subida lenta: no se corta una orden a medias
+            else if (ws == w) cortar();   // muerta sin saberlo: una nueva trae todo lo guardado
+        }
         if (!esperar(ms)) return false;
         synchronized (aviso) {
             while (fines == antes) {
@@ -122,7 +153,12 @@ final class Casa {
             try { empuje(w); } catch (Exception e) { if (ws == w) cortar(); }
         }, "casa-empuje").start();
     }
-    private void empuje(WsMin w) throws Exception { JSONObject m = Empuje.saludo(ctx); if (m != null) w.sendText(m.toString()); }
+    private void empuje(WsMin w) throws Exception {
+        JSONObject m = Empuje.saludo(ctx);
+        if (m == null) return;
+        try { w.sendText(m.toString()); }
+        catch (Exception e) { Empuje.noSalio(ctx, m.optString("p")); throw e; }
+    }
 
     void despertar() { synchronized (aviso) { fallos = 0; aviso.notifyAll(); } }
     private void cortar() { WsMin w = ws; ws = null; if (w != null) w.close(); }
@@ -203,11 +239,10 @@ final class Casa {
                 switch (j.optString("t")) {
                     case "res": t.resCasa(j); break;
                     case "estado": confirmar(j.optJSONArray("teles")); break;
-                    case "fin": t.finCasa(); break;
+                    case "fin": t.finCasa(w); break;
                     case "no": t.noCasa(j.optString("id")); break;
                     case "aviso":
-                        t.avisoCasa(j.optString("m"));   // mostrar puede tardar: Transport lo hace en orden, en otro hilo
-                        w.sendText(new JSONObject().put("t", "ok").put("n", j.optString("n")).toString());
+                        t.avisoCasa(j.optString("m"), j.optString("n"));   // mostrar puede tardar: Transport lo hace en orden, en otro hilo
                         break;
                     default:
                 }

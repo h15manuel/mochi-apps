@@ -93,7 +93,9 @@ Dos caminos (Wi‑Fi y Casa) con **la misma clave secreta compartida** (`mailbox
   `{t:"casa"}`, sin decir qué tele ni qué pasó. Ella se conecta, recibe los avisos guardados y después **`fin`** (ya llegó todo).
   El pulso (`u`) y `watching` (`p`) no despiertan. Si una tele se calla 26 min, o vuelve, también despierta.
   - **Prueba:** con `p`, el conector devuelve ese mismo texto por Google. La conexión fija se apaga recién cuando una prueba vuelve;
-    se repite cada día y, si una no vuelve en 10 min, regresa la conexión fija. Además recoge cada 3 h por su cuenta.
+    se repite cada 3 h (cuando recoge por su cuenta) y, si dos seguidas no vuelven en 10 min, regresa la conexión fija; si Android no
+    la deja partir con la app cerrada, una notificación pide abrirla.
+  - **Acuse:** `ok {n}` sale después de mostrar el aviso; si la app se cierra antes, el conector lo repite y se descarta por `id`.
   - Sin el secreto `FIREBASE_SERVICE_ACCOUNT`, o en una compilación sin Firebase, todo sigue con la conexión fija.
 
 ## 4. Avisos (Hija → Mamá)
