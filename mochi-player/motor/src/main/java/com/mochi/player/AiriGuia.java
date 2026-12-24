@@ -19,14 +19,13 @@ import org.json.JSONObject;
  * abre ningún archivo ni JSON. Todo queda en el aparato (prefs «airi»); lo visto en privado no se anota ni se comenta.
  */
 final class AiriGuia {
-    static final int NORMAL = 0, CALLADA = 1, SIN = 2;
-    private static final String[] MODOS = { "Normal", "Callada (solo responde)", "Sin Airi" };
+    static final int NORMAL = AiriCasa.NORMAL, CALLADA = AiriCasa.CALLADA, SIN = AiriCasa.SIN;
     private static final long ENTRE_IDEAS = 75_000L, NOTA_VALE = 45 * AiriSabe.DIA;
 
     private final PlayerActivity a;
     private final SharedPreferences p;
-    private final AiriSabe.Memoria memoria;
     private final Random azar = new Random();
+    private int modoPuesto, lookPuesto;       // lo que se ve ahora: Ajustes los puede cambiar mientras tanto
     private final java.util.concurrent.ExecutorService io = java.util.concurrent.Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "airi-guia"); t.setPriority(Thread.MIN_PRIORITY); return t; });
     // resumen del historial: solo se cambia en el hilo principal
     private List<AiriSabe.Serie> series = new ArrayList<>();
@@ -38,71 +37,54 @@ final class AiriGuia {
 
     AiriGuia(PlayerActivity act) {
         a = act; p = a.getSharedPreferences("airi", 0);
-        memoria = AiriSabe.Memoria.leer(p.getString("dicho", ""));
-        AiriMini.ponerLook(look());
+        modoPuesto = modo(); lookPuesto = look();
+        AiriMini.ponerLook(lookPuesto);
     }
 
     // ---------------------------------------------------------------- modo y look
 
-    int modo() { int m = p.getInt("modo", NORMAL); return m < NORMAL || m > SIN ? NORMAL : m; }
+    int modo() { return AiriCasa.modo(a); }
     /** ¿Puede hablar por su cuenta? Las respuestas a lo que se hace y los avisos del video salen en todos los modos. */
     boolean conversa() { return modo() == NORMAL; }
-    int look() { return AiriLooks.hoy(p.getInt("look", AiriLooks.ORIGINAL)); }
+    int look() { return AiriLooks.hoy(AiriCasa.look(a)); }
 
-    String resumenAjuste() { return "Airi: " + new String[] { "normal", "callada", "apagada" }[modo()]; }
-
-    /** enPanel: desde los controles del video; si no, ventana de opciones. */
-    void menu(final boolean enPanel) {
-        List<PlayerActivity.Item> it = new ArrayList<>();
-        for (int i = 0; i < MODOS.length; i++) { final int m = i; it.add(new PlayerActivity.Item(MODOS[i], m == modo(), () -> { if (enPanel) a.closePanel(); ponerModo(m); })); }
-        if (modo() != SIN) it.add(new PlayerActivity.Item("Look: " + AiriLooks.nombre(p.getInt("look", 0)), false, () -> menuLook(enPanel)));
-        if (enPanel) a.showPanel("Airi", it); else a.sheet("Airi", it);
-    }
-    private void menuLook(boolean enPanel) {
-        List<PlayerActivity.Item> it = new ArrayList<>();
-        int hoy = p.getInt("look", 0);
-        for (int i = AiriLooks.FECHA; i < AiriLooks.NOMBRES.length; i++) {
-            final int v = i;
-            PlayerActivity.Item x = new PlayerActivity.Item(AiriLooks.nombre(v), v == hoy, () -> { if (enPanel) a.closePanel(); ponerLook(v); });
-            if (v == AiriLooks.ORIGINAL) it.add(0, x); else it.add(x);
-        }
-        if (enPanel) a.showPanel("Look de Airi", it); else a.sheet("Look de Airi", it);
-    }
-    private void ponerModo(int m) {
-        p.edit().putInt("modo", m).apply();
+    /** Se vuelve al reproductor: si en Ajustes cambió cuánto habla o su look, se nota aquí. */
+    void alDia() {
+        int m = modo(), l = look();
+        if (a.airi == null || m == modoPuesto && l == lookPuesto) return;
+        modoPuesto = m; lookPuesto = l;
+        AiriMini.ponerLook(l);
         a.airi.soloGlobo(m == SIN);
-        if (!a.movil && m != SIN) a.airi.cargar(look());
+        if (!a.movil && m != SIN) a.airi.cargar(l);
         a.airi.hush();
         pintarTira(); if (a.tactil != null) a.tactil.verAiri(m != SIN);
         a.updateAiri();
-        if (m == SIN) a.toast("Airi descansa. Vuelve cuando quieras desde aquí mismo");
-        else if (a.movil) a.toast(m == NORMAL ? "¡Hola de nuevo!" : "Airi: calladita y contigo");
-        else a.airiSay(Airi.WAVE, m == NORMAL ? "¡Aquí estoy! 💜" : "Shh… hablo solo si hace falta 🤫", 3000);
-    }
-    private void ponerLook(int v) {
-        p.edit().putInt("look", v).apply();
-        AiriMini.ponerLook(look());
-        if (a.movil) { a.toast("Look de Airi: " + AiriLooks.nombre(v)); if (tira != null && tira.getChildCount() > 0) tira.getChildAt(0).invalidate(); }
-        else { a.airi.cargar(look()); a.airiSay(Airi.JUMP, "¿Qué tal me queda? 💜", 3500); }
     }
 
     // ---------------------------------------------------------------- lo que sabe
 
     /** Relee el historial en segundo plano; después, listo (en el hilo principal, puede ser null). */
     void leer(final Runnable listo) {
-        final String rec = a.prefs.getString("recents", "[]"), notas = p.getString("series", "{}");
         final List<FuenteWeb.Serie> nuevos = a.feed == null ? new ArrayList<>() : a.feed.anime;
         try { io.execute(() -> {
-            final List<AiriSabe.Serie> l = new ArrayList<>(); int medias = 0; boolean dob = false;
-            try {
-                JSONObject n = new JSONObject(notas); JSONArray r = new JSONArray(rec); List<JSONObject> todo = new ArrayList<>();
-                for (int i = 0; i < r.length(); i++) todo.add(r.getJSONObject(i));
-                for (JSONObject o : FuenteWeb.porSerie(todo)) { if (o.optLong("p") > 0) medias++; if (l.size() < 8) { AiriSabe.Serie s = serie(o, n, nuevos); if (s != null) l.add(s); } }
-                dob = Preferencias.DUB.equals(Preferencias.audio(a, "av1_audio"));
-            } catch (Exception e) { android.util.Log.w("MochiPlayer", "airi: historial " + e.getClass().getSimpleName()); }
-            final int m = medias; final boolean d = dob;
-            a.h.post(() -> { series = l; aMedias = m; veAnime = !l.isEmpty(); prefiereDoblado = d; leidoA = System.currentTimeMillis(); if (listo != null) listo.run(); });
+            final Leido x = historial(a, nuevos);
+            a.h.post(() -> { series = x.series; aMedias = x.aMedias; veAnime = !x.series.isEmpty(); prefiereDoblado = x.doblado; leidoA = System.currentTimeMillis(); if (listo != null) listo.run(); });
         }); } catch (java.util.concurrent.RejectedExecutionException ignored) { }
+    }
+
+    /** El historial resumido, para el reproductor y para Inicio ({@link AiriCasa}). */
+    static final class Leido { final List<AiriSabe.Serie> series = new ArrayList<>(); int aMedias; boolean doblado; }
+    /** Lee del disco: nunca en el hilo principal. */
+    static Leido historial(android.content.Context c, List<FuenteWeb.Serie> nuevos) {
+        Leido x = new Leido();
+        try {
+            JSONObject n = new JSONObject(c.getSharedPreferences("airi", 0).getString("series", "{}"));
+            JSONArray r = new JSONArray(c.getSharedPreferences("p", 0).getString("recents", "[]")); List<JSONObject> todo = new ArrayList<>();
+            for (int i = 0; i < r.length(); i++) todo.add(r.getJSONObject(i));
+            for (JSONObject o : FuenteWeb.porSerie(todo)) { if (o.optLong("p") > 0) x.aMedias++; if (x.series.size() < 8) { AiriSabe.Serie s = serie(o, n, nuevos); if (s != null) x.series.add(s); } }
+            x.doblado = Preferencias.DUB.equals(Preferencias.audio(c, "av1_audio"));
+        } catch (Exception e) { android.util.Log.w("MochiPlayer", "airi: historial " + e.getClass().getSimpleName()); }
+        return x;
     }
 
     /** Una tarjeta de «Seguir viendo» en limpio; null si no es de un sitio con series. */
@@ -173,12 +155,7 @@ final class AiriGuia {
     // ---------------------------------------------------------------- lo que dice
 
     private String decir(List<AiriSabe.Frase> l) {
-        long ya = System.currentTimeMillis();
-        AiriSabe.Frase f = AiriSabe.elegir(l, memoria, ya, azar);
-        if (f == null) return null;
-        memoria.dicho(f.clave, ya);
-        p.edit().putString("dicho", memoria.guardar()).apply();
-        return f.texto;
+        return AiriCasa.decir(a, l);   // una sola memoria: lo que contó en Inicio no lo repite aquí
     }
 
     /** Algo útil para un rato libre, según la pantalla que se ve. null = mejor no decir nada (hace un gesto y ya). */
@@ -187,10 +164,7 @@ final class AiriGuia {
         if (!conversa() || a.isSheetOpen() || ya - ultimaIdea < ENTRE_IDEAS && ya >= ultimaIdea) return null;
         if (ya - leidoA > 5 * AiriSabe.MIN || ya < leidoA) leer(null);   // para la próxima
         List<AiriSabe.Frase> l = new ArrayList<>();
-        if (a.cine != null && a.cine.isOpen()) {
-            l.add(AiriSabe.consejo("qr", "Elige un horario y te muestro\nel QR para comprar 🎟"));
-            l.add(AiriSabe.consejo("aera", "Las salas Aera tienen\nsonido Dolby Atmos 🔊"));
-        } else if (a.home.getVisibility() == View.VISIBLE) inicio(l);
+        if (a.home.getVisibility() == View.VISIBLE) inicio(l);
         String t = decir(l);
         if (t != null) ultimaIdea = ya;
         return t;
@@ -201,19 +175,8 @@ final class AiriGuia {
         l.addAll(AiriSabe.deSeries(series, System.currentTimeMillis(), a.movil, prefiereDoblado));
         l.addAll(AiriSabe.funciones(contexto()));
         if (a.feed == null) return;
-        for (MuvixParse.Movie m : a.feed.nowMovies) {
-            if (m.presale) l.add(new AiriSabe.Frase("pre:" + m.key, 3, 2 * AiriSabe.DIA, 3, AiriSabe.con("", m.title, "") + "\nya está en preventa en Muvix 🎟"));
-            String s = a.feed.summary(m);
-            if (s != null && s.startsWith("Hoy")) l.add(new AiriSabe.Frase("hoy:" + m.key, 3, AiriSabe.DIA, 3, AiriSabe.con("", m.title, "") + "\n" + s + " 🍿"));
-        }
-        for (int i = 0; i < a.feed.soonMovies.size() && i < 4; i++) {
-            MuvixParse.Movie m = a.feed.soonMovies.get(i);
-            l.add(new AiriSabe.Frase("est:" + m.key, 3, 2 * AiriSabe.DIA, 3, "El " + Muvix.shortDate(m.date) + " llega a Muvix\n" + AiriSabe.con("", m.title, " 🎬")));
-        }
-        Calendar k = Calendar.getInstance();
-        for (Catalog.Title t : a.feed.list("soon")) l.add(AiriSabe.estreno(t.id, t.name, AiriSabe.dias(t.date, k.get(Calendar.YEAR), k.get(Calendar.MONTH) + 1, k.get(Calendar.DAY_OF_MONTH))));
-        List<Catalog.Title> tr = a.feed.list("trend");
-        if (!tr.isEmpty()) l.add(new AiriSabe.Frase("top:" + tr.get(0).id, 3, 3 * AiriSabe.DIA, 2, "Lo más visto de la semana:\n" + AiriSabe.con("", tr.get(0).name, " 🔥")));
+        AiriCasa.deCine(l, a.feed.nowMovies, a.feed.soonMovies, a.feed::summary);
+        AiriCasa.deTmdb(l, a.feed.list("soon"), a.feed.list("trend"));
     }
 
     /** Al llegar a la portada: felicita si terminó una serie; si no, saluda (una vez cada tanto) y cuenta lo más útil. */
@@ -221,7 +184,7 @@ final class AiriGuia {
         if (modo() == SIN) { pendiente = null; return; }
         leer(() -> {
             if (a.home.getVisibility() != View.VISIBLE || !a.visible) return;
-            String f = pendiente; pendiente = null;
+            String f = pendiente; pendiente = null; AiriCasa.felicitar(null);
             if (!conversa()) { linea = null; pintarTira(); return; }
             Calendar k = Calendar.getInstance(); long ya = System.currentTimeMillis();
             boolean saluda = saludoA == 0 || ya < saludoA || ya - saludoA > 4 * AiriSabe.HORA;
@@ -248,7 +211,7 @@ final class AiriGuia {
 
     /** Primera imagen. desde: dónde retomó. */
     String alPartir(long desde) {
-        pendiente = null;
+        pendiente = null; AiriCasa.felicitar(null);
         FuenteWeb.Video v = a.webVideo;
         if (a.privateNow) return a.live ? "¡Estamos en vivo!" : "¡Listo! Que lo disfrutes";
         vioCapitulo(v);
@@ -287,7 +250,9 @@ final class AiriGuia {
         for (AiriSabe.Serie s : series) if (em == null && v.id.equals(s.clave)) em = s.emision;
         java.util.Set<String> vistos = a.vistos(v.id);   // este capítulo se marca recién al guardar
         int n = vistos.size() + (vistos.contains(FuenteWeb.numero(v.numero)) ? 0 : 1);
-        return pendiente = AiriSabe.alTerminar(v.serie == null ? FuenteWeb.nombreDe(v.id).replace('-', ' ') : v.serie, v.capitulos.size(), n, em);
+        pendiente = AiriSabe.alTerminar(v.serie == null ? FuenteWeb.nombreDe(v.id).replace('-', ' ') : v.serie, v.capitulos.size(), n, em);
+        AiriCasa.felicitar(pendiente);   // si al salir se vuelve a Inicio, lo celebra ahí
+        return pendiente;
     }
 
     /** Alguien tocó algo y Airi estaba dormida. */

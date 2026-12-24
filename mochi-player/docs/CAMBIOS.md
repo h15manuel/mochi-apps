@@ -358,3 +358,16 @@ rehace y se borra en la misma etapa.
 324. Pruebas nuevas: `NovedadesTest` y los tonos dinámicos en `DisenoTest`.
 325. Las series de AnimeAV1 con nombres larguísimos (más de 120 letras) ya se abren y se pueden sumar a «Viendo». Antes la app las rechazaba.
 326. Al volver a una pantalla que dejaste bajada, el color de arriba ya no reaparece sobre el contenido.
+
+## Adiós a la ficha de cine vieja, y Airi en Mochi Play
+
+327. **Se borró la ficha de cine vieja** (`CineScreen`, 405 líneas), con el sí de Nacho (23/12). La portada anterior abre la nueva. `UnaSolaAppTest` impide que vuelva.
+328. **Airi vive en Inicio**: cuenta qué capítulo sale hoy, qué te toca, qué hay en el cine y trucos de la app. Tocarla hace que cuente otra cosa. Es una fila más: no flota ni tapa nada.
+329. Si terminas una serie, lo celebra al volver a Inicio. Antes solo lo hacía en la portada vieja.
+330. **Ajustes › Airi**: normal, callada o sin Airi, y sus once looks más «Según la fecha», probándolos ahí mismo. Es la única entrada: se fueron las dos del reproductor.
+331. Callada, acompaña en Inicio y solo habla si la tocas.
+332. Un cambio en Ajustes se nota al volver al video, sin reiniciarlo.
+333. **`AiriCasa`** es el único dueño de cuánto habla, su look y lo que ya dijo: lo que contó en Inicio no lo repite en el video.
+334. Sus consejos ya no nombran lugares que no existen («Inicio › Más»), y da los suyos en la ficha de cine.
+335. Con «Reducir animaciones», Airi se queda quieta.
+336. Pruebas nuevas: `AiriSabeTest` y `airiTieneUnSoloDueno`.

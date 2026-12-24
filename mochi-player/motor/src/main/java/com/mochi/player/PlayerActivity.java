@@ -114,8 +114,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     boolean viaIptv;
     /** Pedidos por el Panel Casita para la cámara: RTSP por TCP de entrada y sin dejar rastro en recientes. */
     boolean nextTcp, nextPrivate, privateNow, nextExternal, external;
-    /** Ficha de cine (Muvix Talca) y datos del inicio (TMDB + cartelera). */
-    CineScreen cine;
+    /** Datos de la portada (TMDB + cartelera). */
     HomeFeed feed;
     long resumePos;
     boolean puenteConfiable; long puenteGen;
@@ -225,6 +224,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         super.onStart();
         if (inicioAlVolver) { inicioAlVolver = false; if (irAInicio()) return; }
         visible = true;
+        guia.alDia();
         if (portadaVieja) { portadaVieja = false; if (home.getVisibility() == View.VISIBLE) fillHome(false); }
         if (redPendiente != null) { Runnable r = redPendiente; redPendiente = null; r.run(); }
         if (movil && player != null && url != null) {
@@ -471,7 +471,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
         prefs.edit().putString("cached_url", privateNow ? "" : u).apply();
         final int s = ++session;
         home.setVisibility(View.GONE);
-        if (cine != null) cine.hide();
         hideOverlay();
         greeted = false; dlCheered = false; airiHold = 0; sinRed = false;
         if (chPlaying == null && !privateNow && Enlace.de(u) == null) {
@@ -2142,14 +2141,10 @@ public class PlayerActivity extends Activity implements Player.Listener {
             return super.dispatchKeyEvent(e);
         }
         // barra lateral de la portada: ↑ ↓ dentro de la barra, → al contenido
-        if (home.getVisibility() == View.VISIBLE && !cine.isOpen() && (railKey(e) || homeVKey(e))) return true;
+        if (home.getVisibility() == View.VISIBLE && (railKey(e) || homeVKey(e))) return true;
         // filas horizontales en las pantallas (no en el video sin menú, donde ←/→ adelantan)
-        if ((home.getVisibility() == View.VISIBLE || cine.isOpen()
+        if ((home.getVisibility() == View.VISIBLE
                 || overlay.getVisibility() == View.VISIBLE) && rowKey(e)) return true;
-        if (cine.isOpen()) {
-            if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) { if (e.getAction() == KeyEvent.ACTION_UP) cine.back(); return true; }
-            return super.dispatchKeyEvent(e);
-        }
         if (addBox.getVisibility() == View.VISIBLE) {
             if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) { if (e.getAction() == KeyEvent.ACTION_UP) closeAdd(); return true; }
             return super.dispatchKeyEvent(e);
@@ -2256,7 +2251,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     }
 
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
-        if (movil && url != null && home.getVisibility() != View.VISIBLE && !cine.isOpen()
+        if (movil && url != null && home.getVisibility() != View.VISIBLE
                 && addBox.getVisibility() != View.VISIBLE && !isSheetOpen()) {
             if (panel.getVisibility() == View.VISIBLE) {
                 android.graphics.Rect r = new android.graphics.Rect(); panel.getGlobalVisibleRect(r);
@@ -2347,7 +2342,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         int av = Avisos.cuantas(this);
         if (av > 0) it.add(new Item("Avisos de capítulos nuevos: " + av + (av == 1 ? " serie" : " series"), false, this::ajustesAvisos));
         // 6.0: el monitor de FPS se cambia en un solo lugar del reproductor: Más › Información
-        it.add(new Item(guia.resumenAjuste(), false, () -> guia.menu(false)));
+        it.add(new Item("Airi: cuánto habla y su look", false, () -> Motor.abrirAjustes(this, "airi")));
         sheet("Ajustes", it);
     }
 
@@ -2407,7 +2402,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (ultimaMarca != null && System.currentTimeMillis() < ultimaMarcaHasta) it.add(new Item("Deshacer: " + ultimaMarcaTexto, false, () -> { closePanel(); deshacerMarca(); }));
         it.add(new Item("Información", infoOn || prefs.getBoolean("monitor", false), this::menuInfo));
         if (webVideo != null) it.add(new Item("Ver en el navegador de Mochi", false, this::alNavegador));
-        it.add(new Item(guia.resumenAjuste(), false, () -> guia.menu(true)));
+        // 6.0: cuánto habla Airi y su look se eligen en un solo lugar: Ajustes › Airi
         showPanel("Más", it);
     }
 
@@ -2643,8 +2638,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         });
         airi.setVisibility(View.INVISIBLE);
         airi.ideas = guia::idea;
-        airi.pantalla = () -> cine != null && cine.isOpen() ? cine.view()
-                : home;
+        airi.pantalla = () -> home;
         root.addView(airi, new FrameLayout.LayoutParams(-1, -1));
 
         // Miniaturas: un segundo reproductor mudo dibuja aquí y se le saca una foto
@@ -2679,8 +2673,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
         root.addView(ab, new FrameLayout.LayoutParams(dp(640), -2, Gravity.CENTER));
 
         buildHome();
-        cine = new CineScreen(this);
-        root.addView(cine.view(), new FrameLayout.LayoutParams(-1, -1));
         feed = new HomeFeed(this);
         feed.onSummary = this::refreshSummaries;
         airi.bringToFront();
@@ -2710,7 +2702,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     static final int HEAD = 76;
     LinearLayout homeRows, rail;
     View engranaje;  // ajustes, arriba a la derecha (solo en el celular)
-    View veloInicio, veloCine;   // sombra bajo la barra de estado (solo en el celular)
+    View veloInicio;   // sombra bajo la barra de estado (solo en el celular)
     View homeCard;   // la hora y la marca, arriba a la derecha (solo en la tele)
     AlignScroll homeScroll;
     TextView clockView, pageTitle;
@@ -3057,7 +3049,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
     void modal(boolean on) {
         int m = on ? ViewGroup.FOCUS_BLOCK_DESCENDANTS : ViewGroup.FOCUS_AFTER_DESCENDANTS;
         ((ViewGroup) home).setDescendantFocusability(m);
-        if (cine != null) ((ViewGroup) cine.view()).setDescendantFocusability(m);
     }
 
     void ask(String title, String sub, String hint, boolean isUrl, TextCb cb) {
@@ -3104,7 +3095,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
      * un video la foto saldría negra: ahí queda el velo oscuro de siempre).
      */
     void frost() {
-        boolean menus = home.getVisibility() == View.VISIBLE || (cine != null && cine.isOpen());
+        boolean menus = home.getVisibility() == View.VISIBLE;
         Bitmap b = menus ? Ui.frosted(root) : null;
         if (b == null) { scrim.setBackgroundColor(Ui.SCRIM); return; }
         android.graphics.drawable.BitmapDrawable bd = new android.graphics.drawable.BitmapDrawable(getResources(), b);
@@ -3358,7 +3349,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
         panel.setVisibility(View.GONE);
         infoView.setVisibility(View.GONE); infoOn = false;
         status(null, false);
-        if (cine != null && cine.isOpen()) cine.hide();
         boolean wasHome = home.getVisibility() == View.VISIBLE;
         if (movil) Movil.modoVideo(this, false);
         home.setVisibility(View.VISIBLE);
@@ -3530,7 +3520,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 String sum = feed.summary(m);
                 View card = posterCard(row, m.poster(), m.title, sum != null ? sum : m.presale ? "Preventa · cargando horarios…" : "Cargando horarios…",
                         sum != null && sum.startsWith("Hoy") ? GREEN : ACCENT, m.presale ? "PREVENTA" : m.rooms.isEmpty() ? null : TextUtils.join(" · ", m.rooms),
-                        m.presale ? PINK : BLUE, 0, () -> cine.open(m, feed.merged.get(m.key)), null);
+                        m.presale ? PINK : BLUE, 0, () -> Motor.abrirCine(this, m.key), null);
                 movieSubs.put(m.key, (TextView) ((ViewGroup) card).getChildAt(2));
                 final MuvixParse.Movie fm = m;
                 final View.OnFocusChangeListener base = card.getOnFocusChangeListener();
@@ -3544,7 +3534,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (mh != null && !feed.soonMovies.isEmpty()) {
             row = section("Próximamente en Muvix", "fecha de estreno en Chile");
             for (final MuvixParse.Movie m : feed.soonMovies) {
-                posterCard(row, m.poster(), m.title, "Estreno " + Muvix.shortDate(m.date), PEACH, null, 0, 0, () -> cine.open(m, null), m.title + "\nEstreno: " + m.date);
+                posterCard(row, m.poster(), m.title, "Estreno " + Muvix.shortDate(m.date), PEACH, null, 0, 0, () -> Motor.abrirCine(this, m.key), m.title + "\nEstreno: " + m.date);
             }
         }
 
@@ -3562,7 +3552,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
         // 6. Más (6.0: sin «Actualizar»: la cartelera y los estrenos se piden solos al abrir y cada 10 minutos)
         row = section("Más", null);
-        action(row, "💜", "Airi", guia.modo() == AiriGuia.SIN ? "apagada" : "cuánto habla y look", () -> guia.menu(false), null, "Elige cuánto hablo\ny de qué color ando 💜");
+        action(row, "💜", "Airi", guia.modo() == AiriGuia.SIN ? "apagada" : "cuánto habla y look", () -> Motor.abrirAjustes(this, "airi"), null, "Elige cuánto hablo\ny de qué color ando 💜");
     }
 
     void tmdbRow(String title, String hint, List<Catalog.Title> items, boolean ranked, boolean dates) {
@@ -3807,7 +3797,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (airi == null) return;
         if (movil) { airi.setVisibility(View.GONE); return; }
         boolean menu = overlay.getVisibility() == View.VISIBLE, hm = home.getVisibility() == View.VISIBLE,
-                top = hm || (cine != null && cine.isOpen());
+                top = hm;
         airi.setBrowse(top);
         if (!top) airi.moveTo(-1); // con el video vuelve a su rincón
         boolean show = airiBusy || menu || top || System.currentTimeMillis() < airiHold;

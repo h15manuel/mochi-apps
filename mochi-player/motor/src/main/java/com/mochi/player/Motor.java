@@ -204,6 +204,11 @@ public final class Motor {
         if (clave != null) enMochiPlay(c, "titulo:" + clave);
     }
 
+    /** La ficha de una película de la cartelera, en Mochi Play. */
+    static void abrirCine(Context c, String clave) { if (Cine.claveValida(clave)) enMochiPlay(c, "cine:" + clave); }
+    /** Un grupo de Ajustes de Mochi Play. */
+    static void abrirAjustes(Context c, String grupo) { enMochiPlay(c, "ajustes:" + grupo); }
+
     /** «Buscar»: el único buscador es Explorar. */
     static void abrirExplorar(Context c) { enMochiPlay(c, "tab:EXPLORE"); }
 

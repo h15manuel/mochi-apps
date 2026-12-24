@@ -131,7 +131,6 @@ final class Movil {
         a.homeCard.setVisibility(View.GONE);
         ViewGroup cont = (ViewGroup) a.homeScroll.getParent();
         cont.addView(a.veloInicio = velo(a), cont.indexOfChild(a.homeScroll) + 1, new FrameLayout.LayoutParams(-1, 0, Gravity.TOP));
-        ((ViewGroup) a.cine.view()).addView(a.veloCine = velo(a), new FrameLayout.LayoutParams(-1, 0, Gravity.TOP));
         // barra de abajo: píldora de vidrio con ícono y nombre
         a.rail.removeAllViews();
         a.rail.setOrientation(LinearLayout.HORIZONTAL);
@@ -192,7 +191,7 @@ final class Movil {
 
     /** Vuelve a calcular todo lo que depende del tamaño, el giro, la cámara, las barras y el teclado. */
     static void medidas(PlayerActivity a) {
-        if (a.home == null || a.cine == null || a.panel == null) return;
+        if (a.home == null || a.feed == null || a.panel == null) return;
         boolean ancho = ancho(a);
         int abajo = Math.max(a.bB, a.dp(8));
         a.tactil.bordes(a.bL, a.bT, a.bR, a.bB);
@@ -201,7 +200,7 @@ final class Movil {
         margen(a.homeScroll, 0, 0, 0, 0);
         margen(a.pageTitle, a.dp(22), a.bT + a.dp(14), 0, 0);
         margen(a.engranaje, 0, a.bT + a.dp(4), a.dp(16), 0);
-        for (View v : new View[] { a.veloInicio, a.veloCine }) if (v != null && v.getLayoutParams().height != a.bT + a.dp(20)) { v.getLayoutParams().height = a.bT + a.dp(20); v.requestLayout(); }
+        for (View v : new View[] { a.veloInicio }) if (v != null && v.getLayoutParams().height != a.bT + a.dp(20)) { v.getLayoutParams().height = a.bT + a.dp(20); v.requestLayout(); }
         a.homeScroll.inset = a.bT + a.dp(60);
         a.homeRows.setPadding(a.dp(12), a.bT + a.dp(56), 0, abajo + a.dp(96));
         FrameLayout.LayoutParams r = (FrameLayout.LayoutParams) a.rail.getLayoutParams();
@@ -225,6 +224,5 @@ final class Movil {
             q.width = ancho ? a.dp(520) : -1; q.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
             q.setMargins(a.dp(12), a.bT + a.dp(ancho ? 8 : 90), a.dp(12), 0); b.setLayoutParams(q);
         }
-        a.cine.medidasMovil();
     }
 }

@@ -69,6 +69,15 @@ final class Muvix {
     }
 
     /** Ficha con horarios de Talca. Si no hay internet, devuelve la última leída (si hay). */
+    /** Los horarios ya leídos de una película, sin red; null si no hay. */
+    static MuvixParse.Detail guardado(Context c, MuvixParse.Film f) {
+        synchronized (Muvix.class) { MuvixParse.Detail d = details.get(f.code); if (d != null) return d; }
+        try {
+            String html = readCache(c, "d2_" + f.code.replaceAll("[^A-Za-z0-9-]", ""));
+            return html == null ? null : MuvixParse.detail(html, f.code, CINEMA);
+        } catch (Exception e) { return null; }
+    }
+
     static MuvixParse.Detail detail(Context c, MuvixParse.Film f) throws Exception {
         String key = "d2_" + f.code.replaceAll("[^A-Za-z0-9-]", "");
         synchronized (Muvix.class) {

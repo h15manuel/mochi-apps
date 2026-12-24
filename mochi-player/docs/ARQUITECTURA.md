@@ -26,9 +26,10 @@ Las dependencias van en un solo sentido: `app` → `motor` → `nucleo`. Las pan
 | `Reproduccion` | motor (pendiente) | qué suena, pausa, minuto, velocidad, calidad, temporizador y continuar | pendiente; es lo más delicado y va al final |
 | `Canales` | motor/Canales.java | listas IPTV, favoritos, grupos, vistos y señal; las pantallas solo reciben ids opacos | **hecho** (el guardado de listas está en `Iptv`) |
 | `Novedades` | motor/Novedades.java | capítulos nuevos de AnimeAV1 con su hora, hasta dos semanas; lo leen Inicio, su pantalla, los avisos y la portada anterior | **hecho** |
+| `AiriCasa` | motor/AiriCasa.java | cuánto habla Airi, su look y lo que ya dijo; lo usan Inicio, Ajustes, cine y el reproductor | **hecho** (prueba `DuenosTest`) |
 | `Historial` | motor/Historial.java | videos y canales recientes, nombre y foto de cada video; lee la cola del reproductor | **hecho** |
 | `Avisos` | nucleo (pendiente) | qué se avisa y qué ya se avisó | en parte: `notified` ya guarda el orden; falta unir los dos revisores (etapa 7) |
-| `Ajustes` | nucleo (pendiente) | las demás preferencias, incluidos el permiso de la IA y Airi | pendiente |
+| `Ajustes` | nucleo (pendiente) | las demás preferencias, incluido el permiso de la IA | pendiente |
 | `Sincronizacion` | nucleo (pendiente) | cuenta de Drive, última vez, pendientes y errores | etapa 6; espera el proyecto de Google Cloud |
 
 **Excepciones conocidas** (dentro de `Db`, al sincronizar con AniList, no por una pantalla): `mergeParts` une las partes de una temporada (regla en `domain/Unir.kt`) y la sincronización recorta el episodio si el total publicado bajó. Pasarán a `Biblioteca` cuando se rehaga la sincronización (etapa 6).

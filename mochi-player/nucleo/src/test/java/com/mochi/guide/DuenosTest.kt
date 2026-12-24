@@ -53,7 +53,7 @@ class DuenosTest {
     private val congeladas = mapOf(
         // 28: cómo se ve Explorar (lista o cuadrícula)
         "Store.kt" to 28, "Net.kt" to 2, "MainActivity.kt" to 3,
-        "PlayerActivity.java" to 10, "AiriGuia.java" to 4, "Iptv.java" to 3,
+        "PlayerActivity.java" to 10, "AiriGuia.java" to 1, "AiriCasa.java" to 3, "Iptv.java" to 3,
         "Avisos.java" to 2, "ClaveVieja.java" to 1, "EmbedActivity.java" to 1,
         // 3: «videos de páginas web», que escribía la búsqueda vieja
         "Preferencias.java" to 3,
@@ -84,6 +84,12 @@ class DuenosTest {
         }
         val listas = donde(Regex("""putString\(\s*"lists"""")) - setOf("Iptv.java")
         assertTrue("guardan las listas sin pasar por Iptv: $listas", listas.isEmpty())
+    }
+
+    /** Cuánto habla Airi, su look y lo que ya dijo: solo AiriCasa (Inicio, Ajustes y el reproductor la comparten). */
+    @Test fun airiTieneUnSoloDueno() {
+        val fuera = donde(Regex("""put(Int|String)\(\s*"(modo|look|dicho)"""")) - setOf("AiriCasa.java")
+        assertTrue("guardan ajustes de Airi sin pasar por AiriCasa: $fuera", fuera.isEmpty())
     }
 
     /** Con qué se ven las películas y series y por dónde vas: solo Reproducir. */

@@ -1,0 +1,151 @@
+package com.mochi.player;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.view.View;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.List;
+import java.util.Random;
+
+/**
+ * Airi en Mochi Play: lo que muestran Inicio, la ficha de cine y Ajustes. Es la misma del reproductor: único dueño de cuánto
+ * habla, su look y lo que ya dijo (así no se repite de una pantalla a otra). Nada de esto sale del aparato.
+ */
+public final class AiriCasa {
+    private AiriCasa() { }
+    public static final int NORMAL = 0, CALLADA = 1, SIN = 2;
+    /** Gestos. */
+    public static final int SALUDA = Airi.WAVE, SALTA = Airi.JUMP, QUIETA = Airi.IDLE;
+    /** Lo que dice en Ajustes al cambiarla. */
+    public static final String HOLA = "¡Hola! Aquí estoy 💜", DE_NUEVO = "¡Hola de nuevo! 💜", CALLADITA = "Shh… hablo solo si me tocas 🤫", LOOK_NUEVO = "¿Qué tal me queda? 💜";
+    private static final long DURA = 10 * AiriSabe.MIN;
+    private static final Random AZAR = new Random();
+
+    /** Lo que dice y con qué gesto. [texto] null = nada. */
+    public static final class Dicho {
+        public final String texto; public final int gesto;
+        Dicho(String texto, int gesto) { this.texto = texto; this.gesto = gesto; }
+    }
+    /** Un capítulo que se emite hoy de algo que estás viendo. */
+    public static final class Hoy {
+        final String clave, titulo, hora; final int episodio;
+        public Hoy(String clave, String titulo, int episodio, String hora) { this.clave = clave; this.titulo = titulo; this.episodio = episodio; this.hora = hora; }
+    }
+
+    // ---------------------------------------------------------------- modo y look
+
+    private static SharedPreferences p(Context c) { return c.getSharedPreferences("airi", 0); }
+    public static int modo(Context c) { int m = p(c).getInt("modo", NORMAL); return m < NORMAL || m > SIN ? NORMAL : m; }
+    public static void ponerModo(Context c, int m) { if (m >= NORMAL && m <= SIN) p(c).edit().putInt("modo", m).apply(); }
+
+    /** El elegido (-1 = según la fecha). */
+    public static int look(Context c) { return p(c).getInt("look", AiriLooks.ORIGINAL); }
+    public static void ponerLook(Context c, int v) {
+        if (v < AiriLooks.FECHA || v >= AiriLooks.NOMBRES.length) return;
+        p(c).edit().putInt("look", v).apply();
+        AiriMini.ponerLook(AiriLooks.hoy(v));
+    }
+    public static int[] looks() {
+        int[] l = new int[AiriLooks.NOMBRES.length + 1];
+        l[1] = AiriLooks.FECHA;   // primero el original, después «según la fecha» y el resto
+        for (int i = 1; i < AiriLooks.NOMBRES.length; i++) l[i + 1] = i;
+        return l;
+    }
+    public static String nombreLook(int v) { return AiriLooks.nombre(v); }
+
+    /** Su figura. Repite el gesto [vueltas] veces y se queda tranquila; [fija]: no se mueve. Solo en el hilo principal. */
+    public static View figura(Context c, int gesto, int vueltas, boolean fija) {
+        AiriMini.ponerLook(AiriLooks.hoy(look(c)));
+        AiriMini v = new AiriMini(c, gesto, vueltas); v.fija = fija;
+        return v;
+    }
+
+    // ---------------------------------------------------------------- lo que dice
+
+    private static AiriSabe.Memoria memoria;
+    private static String felicita, linea; private static long lineaA;
+
+    /** La más útil que todavía no ha repetido; null = mejor callarse. */
+    static synchronized String decir(Context c, List<AiriSabe.Frase> l) {
+        if (memoria == null) memoria = AiriSabe.Memoria.leer(p(c).getString("dicho", ""));
+        long ya = System.currentTimeMillis();
+        AiriSabe.Frase f = AiriSabe.elegir(l, memoria, ya, AZAR);
+        if (f == null) return null;
+        memoria.dicho(f.clave, ya);
+        p(c).edit().putString("dicho", memoria.guardar()).apply();
+        return f.texto;
+    }
+
+    /** Terminaste una serie: lo celebra en la próxima pantalla. null = ya lo hizo. */
+    static synchronized void felicitar(String t) { felicita = t; }
+
+    static void deCine(List<AiriSabe.Frase> l, List<MuvixParse.Movie> hoy, List<MuvixParse.Movie> pronto, java.util.function.Function<MuvixParse.Movie, String> resumen) {
+        for (MuvixParse.Movie m : hoy) {
+            if (m.presale) l.add(new AiriSabe.Frase("pre:" + m.key, 3, 2 * AiriSabe.DIA, 3, AiriSabe.con("", m.title, "") + "\nya está en preventa en Muvix 🎟"));
+            String s = resumen.apply(m);
+            if (s != null && s.startsWith("Hoy")) l.add(new AiriSabe.Frase("hoy:" + m.key, 3, AiriSabe.DIA, 3, AiriSabe.con("", m.title, "") + "\n" + s + " 🍿"));
+        }
+        for (int i = 0; i < pronto.size() && i < 4; i++) {
+            MuvixParse.Movie m = pronto.get(i);
+            if (m.date != null) l.add(new AiriSabe.Frase("est:" + m.key, 3, 2 * AiriSabe.DIA, 3, "El " + Muvix.shortDate(m.date) + " llega a Muvix\n" + AiriSabe.con("", m.title, " 🎬")));
+        }
+    }
+    static void deTmdb(List<AiriSabe.Frase> l, List<Catalog.Title> pronto, List<Catalog.Title> top) {
+        Calendar k = Calendar.getInstance();
+        for (Catalog.Title t : pronto) l.add(AiriSabe.estreno(t.id, t.name, AiriSabe.dias(t.date, k.get(Calendar.YEAR), k.get(Calendar.MONTH) + 1, k.get(Calendar.DAY_OF_MONTH))));
+        if (!top.isEmpty()) l.add(new AiriSabe.Frase("top:" + top.get(0).id, 3, 3 * AiriSabe.DIA, 2, "Lo más visto de la semana:\n" + AiriSabe.con("", top.get(0).name, " 🔥")));
+    }
+
+    private static boolean hayRed(Context c) {
+        try {
+            android.net.ConnectivityManager m = (android.net.ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
+            return m == null || m.getActiveNetwork() != null;
+        } catch (RuntimeException e) { return true; }
+    }
+
+    /**
+     * Lo que cuenta en Inicio. Dura 10 minutos (no cambia al ir y volver); [otra]: la tocaron y quiere contar algo más.
+     * Solo usa lo que ya está guardado. Lee del disco: nunca en el hilo principal.
+     */
+    public static Dicho enInicio(Context c, boolean tele, List<Hoy> hoy, boolean otra) {
+        int modo = modo(c); long ya = System.currentTimeMillis();
+        if (modo == SIN || modo == CALLADA && !otra) return new Dicho(null, SALUDA);
+        String antes;
+        synchronized (AiriCasa.class) {
+            if (felicita != null) { linea = felicita; felicita = null; lineaA = ya; return new Dicho(linea, SALTA); }
+            if (!otra && linea != null && ya >= lineaA && ya - lineaA < DURA) return new Dicho(linea, SALUDA);
+            antes = linea;
+        }
+        AiriGuia.Leido x = AiriGuia.historial(c, Novedades.guardadas(c));
+        Muvix.Home h = Muvix.guardada(c);
+        List<MuvixParse.Movie> cartelera = h == null ? new ArrayList<>() : MuvixParse.group(h.now), pronto = h == null ? new ArrayList<>() : MuvixParse.group(h.soon);
+        List<AiriSabe.Frase> l = new ArrayList<>();
+        if (!hayRed(c)) l.add(new AiriSabe.Frase("sinred", 8, 10 * AiriSabe.MIN, 0, "Estamos sin internet…\nEn cuanto vuelva, seguimos 📡"));
+        for (Hoy s : hoy) l.add(AiriSabe.hoySale(s.clave, s.titulo, s.episodio, s.hora));
+        l.addAll(AiriSabe.deSeries(x.series, ya, !tele, x.doblado));
+        Calendar k = Calendar.getInstance();
+        AiriSabe.Contexto t = new AiriSabe.Contexto();
+        t.movil = !tele; t.veAnime = !x.series.isEmpty(); t.saltaPreguntando = "boton".equals(c.getSharedPreferences("p", 0).getString("saltar", "boton"));
+        t.iaApagada = !ProveedorIA.permitida(c); t.avisos = tele ? 0 : Avisos.cuantas(c); t.hora = k.get(Calendar.HOUR_OF_DAY); t.mes = k.get(Calendar.MONTH) + 1;
+        l.addAll(AiriSabe.funciones(t));
+        deCine(l, cartelera, pronto, m -> { MuvixParse.Detail d = Muvix.guardado(c, m.main()); return d == null ? null : MuvixParse.summary(d, k); });
+        HomeFeed.Listas g = HomeFeed.guardadas(c);
+        deTmdb(l, g.de.getOrDefault("soon", new ArrayList<>()), g.de.getOrDefault("trend", new ArrayList<>()));
+        String d = decir(c, l);
+        if (d == null || d.equals(antes)) d = AiriSabe.dato(x.series);
+        if (d == null || d.equals(antes)) d = cartelera.isEmpty() ? "¿Qué vemos hoy?" : "Hay " + cartelera.size() + " películas en Muvix Talca 🍿";
+        if (d.equals(antes)) d = "Por ahora es todo lo que sé.\n¡Que lo disfrutes! 💜";
+        synchronized (AiriCasa.class) { linea = d; lineaA = ya; }
+        return new Dicho(d, otra ? SALTA : SALUDA);
+    }
+
+    /** Un consejo en la ficha de cine; null = nada nuevo que decir. */
+    public static String enCine(Context c) {
+        if (modo(c) != NORMAL) return null;
+        List<AiriSabe.Frase> l = new ArrayList<>();
+        l.add(AiriSabe.consejo("qr", "Elige un horario y te muestro\ncómo comprar tu entrada 🎟"));
+        l.add(AiriSabe.consejo("aera", "Las salas Aera tienen\nsonido Dolby Atmos 🔊"));
+        return decir(c, l);
+    }
+}

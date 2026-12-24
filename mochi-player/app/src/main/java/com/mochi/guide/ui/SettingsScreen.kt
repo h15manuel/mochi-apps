@@ -84,6 +84,8 @@ private val GRUPOS = listOf(
         "tmplayer netflix crunchyroll disney prime video max hbo paramount apple pluto servicios botones streaming"),
     Grupo("avisos", "Uso", androidx.compose.material.icons.Icons.Rounded.NotificationsActive, Formas.Sol, 6, "Avisos", "Episodios nuevos y estrenos de la semana",
         "avisos notificaciones episodios nuevos estrenos semana probar"),
+    Grupo("airi", "Uso", androidx.compose.material.icons.Icons.Rounded.Face, Formas.Galleta, 0, "Airi", "Cuánto habla y su look",
+        "airi asistente habla callada look pelo color navidad halloween sakura consejos apagar", ancha = true),
     Grupo("respaldo", "Datos y conexiones", androidx.compose.material.icons.Icons.Rounded.CloudSync, Formas.Rafaga, 5, "Respaldo", "Copia en Drive, exportar, importar y espacio",
         "respaldo copia seguridad nube drive google exportar importar zip json csv planilla restaurar espacio almacenamiento memoria megas liberar cache"),
     Grupo("fuentes", "Datos y conexiones", androidx.compose.material.icons.Icons.Rounded.Key, Formas.Gema, 3, "Fuentes y claves", "Si cada una está respondiendo, y tus claves",
@@ -192,6 +194,7 @@ private fun Pagina(g: Grupo, onBack: () -> Unit) {
             "personalizacion" -> item { PersonalizacionPage() }
             "botones" -> item { BotonesPage() }
             "avisos" -> item { AvisosPage() }
+            "airi" -> item { AiriPage() }
             "respaldo" -> {
                 item { ColumnasAjustes { Rotulo("Copia automática"); NubeCard(); Hairline(); Rotulo("En un archivo"); BackupBlock(); Hairline(); Rotulo("Espacio"); EspacioCard() } }
             }

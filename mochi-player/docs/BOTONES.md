@@ -131,7 +131,7 @@ Clases:
 |---|---|---|---|
 | Volver | SettingsScreen:130, :160 | Atrás | SOBRA? en tele: repite Atrás del control |
 | Buscar ajustes y borrar texto | SettingsScreen:132/:190, :210 | Busca | QUEDA |
-| Grupos: Personalización, Botones de la ficha, Avisos, Respaldo, Fuentes y claves | SettingsScreen:81-92, :217 | Abre el grupo. No hay grupo para reproductor, IA, Airi ni monitor | QUEDA |
+| Grupos: Personalización, Botones de la ficha, Avisos, Respaldo, Fuentes y claves | SettingsScreen:81-92, :217 | Abre el grupo. También Airi e IA. No hay grupo para reproductor ni monitor | QUEDA |
 | Buscar logos | FuentesPage | Ya se hace una vez al día (MainActivity:121-128) | SOBRA? |
 | Revisar de nuevo; tocar una fuente | FuentesPage | Prueba las conexiones; despliega su nota y controles | QUEDA |
 | Videos de páginas web | FuentesPage | Reproductor o navegador | QUEDA |
@@ -312,16 +312,17 @@ El plan agrega «Imagen» a la barra; hoy no está.
 
 | Texto | Archivo:línea | Qué hace | Clase |
 |---|---|---|---|
-| Tráiler, días, horas, Listo (QR) | CineScreen:110, :305, :347/:380, :174 | Cine | QUEDA |
-| Volver (tele) | CineScreen:112 | Atrás | SOBRA?: repite Atrás del control |
-| Reintentar | CineScreen:224 | Tras un error | QUEDA |
+| Tráiler, días, horas, Listo (QR) | FichaCine (antes CineScreen, ya borrada) | Cine | HECHO |
+| Volver | FichaCine | Atrás | HECHO |
+| Reintentar | FichaCine | Tras un error | HECHO |
 | Resumen | FichaAv1 (antes AnimeScreen) | Despliega | HECHO |
 | Reproducir ep. N / Seguir / Reintentar | FichaAv1 (antes AnimeScreen) | Botón principal | HECHO |
 | Otras temporadas | FichaAv1 y panel Capítulos (antes AnimeScreen) | Elige temporada | HECHO |
 | Avisarme / Te aviso | FichaAv1 (antes AnimeScreen) | Aviso (solo celular) | HECHO [DOBLE: un solo sistema] |
 | Primero el último / el 1 | FichaAv1 (antes AnimeScreen); se guarda en `Prefs` | Orden | HECHO |
 | Capítulo: ▶ y ✓ | CapituloFila (antes AnimeScreen, manteniendo apretado) | Reproduce; el ✓ marca visto | HECHO: igual que la ficha de Guide |
-| Menú Airi: modo y aspecto | AiriGuia:56-71 | Ajusta la guía | QUEDA (una sola entrada, en Ajustes de Guide, que aún no existe) |
+| Airi: cuánto habla y su look | Ajustes › Airi (AiriUi) | Una sola entrada para toda la app y el reproductor | HECHO |
+| Airi en Inicio | HomeScreen (AiriUi) | Tocarla: cuenta otra cosa | HECHO |
 
 ## Para preguntarle a Nacho
 

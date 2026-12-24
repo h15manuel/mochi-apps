@@ -25,6 +25,7 @@ final class AiriMini extends View {
     private final Rect de = new Rect(); private final RectF a = new RectF();
     private final int vueltas;   // cuántas veces repite el gesto antes de quedarse quieta (0 = mientras se vea)
     private int fila; private long desde;
+    boolean fija;                // sin moverse: «Reducir animaciones»
 
     AiriMini(Context c, int fila, int vueltas) {
         super(c);
@@ -44,7 +45,7 @@ final class AiriMini extends View {
         final Bitmap b = FILAS[fila];
         if (b == null) { pedir(); return; }
         int n = Airi.FRAMES[fila], k = (int) ((SystemClock.uptimeMillis() - desde) * Airi.FPS[fila] / 1000);
-        boolean quieta = vueltas > 0 && k >= n * vueltas;
+        boolean quieta = fija || vueltas > 0 && k >= n * vueltas;
         int col = quieta ? 0 : k % n;
         // la figura ocupa el centro de la celda: se recortan los costados vacíos
         int margen = Airi.CW / 6;

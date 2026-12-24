@@ -126,16 +126,16 @@ final class AiriSabe {
         List<Frase> f = new ArrayList<>();
         if (c.veAnime) {
             if (c.saltaPreguntando) f.add(funcion("opening", "¿Te aburre el opening? En el video,\n«Opening y ending» lo salta solo ⏭"));
-            f.add(funcion("ficha", (c.movil ? "Mantén apretado un capítulo nuevo:" : "Mantén OK en un capítulo nuevo:") + "\nves la serie entera y por dónde vas."));
+            f.add(funcion("ficha", (c.movil ? "En «Capítulos nuevos», toca uno:" : "En «Capítulos nuevos», elige uno:") + "\nves la serie entera y por dónde vas."));
             f.add(funcion("idioma", "Elige el idioma de un anime una vez\ny lo recuerdo para los que siguen."));
             f.add(funcion("velocidad", "Si cambias la velocidad de un anime,\nla guardo solo para esa serie."));
             if (c.movil && c.avisos == 0) f.add(funcion("avisos", "¿Te aviso cuando salga un capítulo?\nEn la serie, toca «Avisarme» 🔔"));
             if (!c.movil) f.add(funcion("avisos", "En tu celular te aviso si sale otro:\nen la serie, «Avisarme» 🔔"));
         }
-        if (!c.dormirPuesto && (c.hora >= 21 || c.hora < 5)) f.add(funcion("dormir", "¿Lo ves acostado? En «Más» hay un\ntemporizador que pausa solo 😴"));
-        if (c.movil && c.iaApagada) f.add(funcion("ia", "Tu IA puede poner capítulos aquí.\nSe activa en Ajustes, si quieres."));
+        if (!c.dormirPuesto && (c.hora >= 21 || c.hora < 5)) f.add(funcion("dormir", "¿Acostado? En el video, «Más» tiene un\ntemporizador que pausa solo 😴"));
+        if (c.movil && c.iaApagada) f.add(funcion("ia", "Tu IA puede poner capítulos aquí.\nSe activa en Ajustes › IA, si quieres."));
         if (!c.movil) f.add(funcion("ia", "También puedes pedirle a tu IA que\nponga un canal en la tele 📺"));
-        f.add(new Frase("fn:airi", 4, 30 * DIA, 1, c.mes == 12 ? "¿Me pongo el look de Navidad? 🎄\nEn Inicio › Más › Airi." : "¿Hablo mucho? ¿Otro color de pelo?\nEn Inicio › Más › Airi 💜"));
+        f.add(new Frase("fn:airi", 4, 30 * DIA, 1, c.mes == 12 ? "¿Me pongo el look de Navidad? 🎄\nEn Ajustes › Airi." : "¿Hablo mucho? ¿Otro color de pelo?\nEn Ajustes › Airi 💜"));
         return f;
     }
 
@@ -234,6 +234,11 @@ final class AiriSabe {
         if (m <= 2) { a--; m += 12; }
         return 365L * a + a / 4 - a / 100 + a / 400 + (153 * (m - 3) + 2) / 5 + d;
     }
+    /** Hoy se emite un capítulo de algo que se está viendo. [hora]: «11:30». */
+    static Frase hoySale(String clave, String titulo, int episodio, String hora) {
+        return new Frase("hoysale:" + clave + ":" + episodio, 8, 6 * HORA, 2, con("Hoy sale el " + episodio + " de ", titulo, "") + "\nSe estrena a las " + hora + ", hora de Chile 📺");
+    }
+
     /** Un estreno cercano; null si ya pasó o falta mucho. */
     static Frase estreno(String id, String titulo, int dias) {
         if (dias < 0 || dias > 21 || titulo == null) return null;
