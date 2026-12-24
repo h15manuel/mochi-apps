@@ -372,6 +372,21 @@ object Tmdb {
         return Extras(found, logo?.let { IMG + it }, overview)
     }
 
+    /** Resultados de una búsqueda con su imagen horizontal (16:9). Los nombres vienen en inglés y en su idioma. */
+    suspend fun horizontales(key: String, titulo: String, pelicula: Boolean): List<com.mochi.guide.domain.Horizontal.Candidata> {
+        val r = get(key, "/search/${if (pelicula) "movie" else "tv"}", mapOf("query" to titulo, "include_adult" to "false"))
+            ?.optJSONArray("results") ?: return emptyList()
+        return (0 until r.length()).mapNotNull { r.optJSONObject(it) }.map { o ->
+            val generos = o.optJSONArray("genre_ids")
+            com.mochi.guide.domain.Horizontal.Candidata(
+                nombres = listOf("name", "original_name", "title", "original_title").map { o.optString(it) }.filter { it.isNotBlank() },
+                anio = o.optString(if (pelicula) "release_date" else "first_air_date").take(4).toIntOrNull(),
+                animacion = (0 until (generos?.length() ?: 0)).any { generos!!.optInt(it) == 16 },
+                imagen = o.optString("backdrop_path").takeIf { it.startsWith("/") }?.let { "https://image.tmdb.org/t/p/w1280$it" },
+            )
+        }
+    }
+
     /** Temporadas de una serie: (número, fecha de estreno «aaaa-mm-dd»). Sin la temporada 0 (especiales). */
     suspend fun seasons(key: String, tvId: Int): List<Pair<Int, String?>> {
         val arr = get(key, "/tv/$tvId", mapOf("language" to "es-MX"))?.optJSONArray("seasons") ?: return emptyList()

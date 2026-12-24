@@ -221,73 +221,89 @@ class Covers(private val context: Context) {
 
     fun cached(path: String): ImageBitmap? = cache.get(path)
 
-    /** Ya buscadas en esta sesión (con o sin panorámica), para no volver a preguntarle a AniList. */
+    /** Ya buscadas en esta sesión (con o sin imagen horizontal), para no volver a preguntar. */
     private val fondosVistos = java.util.concurrent.ConcurrentHashMap<Int, String>()
 
-    fun fondoEnCache(anilistId: Int): ImageBitmap? =
-        fondosVistos[anilistId]?.takeIf { it.isNotEmpty() }?.let { cache.get("fundido:$it") }
+    /** De dónde sale la horizontal oficial en 16:9 (la pone [AppGraph]). Sin ella queda el banner de AniList. */
+    @Volatile var horizontal: (suspend (Int) -> String?)? = null
+
+    private fun claveFondo(path: String, forma: Float) = "fundido:%.2f:%s".format(java.util.Locale.ROOT, forma, path)
+
+    fun fondoEnCache(anilistId: Int, forma: Float): ImageBitmap? =
+        fondosVistos[anilistId]?.takeIf { it.isNotEmpty() }?.let { cache.get(claveFondo(it, forma)) }
 
     /**
-     * Imagen panorámica (banner de AniList) de una temporada, para el fondo de la tele. Queda en la caché del aparato
-     * (no en el respaldo); si la obra no tiene, se anota y se vuelve a probar a la semana. null = no hay.
+     * Imagen horizontal oficial de una temporada, para el fondo de la tele: la de TMDB (16:9) y, si no hay una segura, el
+     * banner de AniList, que es mucho más alargado y se ve con acercamiento. Queda en la caché del aparato (no en el
+     * respaldo); si la obra no tiene, se anota y se vuelve a probar a la semana. [forma]: ancho dividido por alto del lugar
+     * donde va. null = no hay.
      */
-    suspend fun fondo(anilistId: Int): ImageBitmap? = withContext(Dispatchers.IO) {
-        fondosVistos[anilistId]?.let { k -> return@withContext if (k.isEmpty()) null else cargarFundido(k) }
-        runCatching {
-            val dir = File(context.cacheDir, "fondos").apply { mkdirs() }
-            val file = File(dir, "$anilistId.jpg")
-            val none = File(dir, "$anilistId.none")
+    suspend fun fondo(anilistId: Int, forma: Float): ImageBitmap? = withContext(Dispatchers.IO) {
+        fondosVistos[anilistId]?.let { k -> return@withContext if (k.isEmpty()) null else cargarFundido(k, forma) }
+        val dir = File(context.cacheDir, "fondos").apply { mkdirs() }
+        var fallo = false
+        suspend fun guardada(nombre: String, buscar: suspend () -> String?): File? {
+            val file = File(dir, "$nombre.jpg")
+            val none = File(dir, "$nombre.none")
             val semana = 7L * 24 * 3600 * 1000
-            if (!file.exists() && !(none.exists() && System.currentTimeMillis() - none.lastModified() < semana)) {
-                val url = com.mochi.guide.net.AniList.banner(anilistId)
-                if (url == null) none.writeText("") else {
-                    val bytes = com.mochi.guide.net.Http.download(url)
+            if (file.exists()) return file
+            if (none.exists() && System.currentTimeMillis() - none.lastModified() < semana) return null
+            return try {
+                val url = buscar()
+                val bmp = url?.let { com.mochi.guide.net.Http.download(it) }?.let { bytes ->
                     val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
                     var sample = 1
                     while (opts.outWidth / (sample * 2) >= 1280) sample *= 2
-                    val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
-                    if (bmp == null) none.writeText("") else FileOutputStream(file).use { bmp.compress(webp(), 80, it) }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
                 }
-            }
-            if (file.exists()) { fondosVistos[anilistId] = file.absolutePath; cargarFundido(file.absolutePath) } else { fondosVistos[anilistId] = ""; null }
-        }.getOrNull()
+                if (bmp == null) { none.writeText(""); null } else {
+                    // Primero a un nombre provisorio: si se corta a la mitad no queda una imagen dañada.
+                    val parcial = File(dir, "$nombre.parcial")
+                    FileOutputStream(parcial).use { bmp.compress(webp(), 85, it) }
+                    file.takeIf { parcial.renameTo(it) }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { fallo = true; null }
+        }
+        val file = horizontal?.let { h -> guardada("$anilistId-h") { h(anilistId) } }
+            ?: guardada("$anilistId") { com.mochi.guide.net.AniList.banner(anilistId) }
+        // Si algo falló (sin internet), no se da por buscada: se prueba de nuevo la próxima vez.
+        if (!fallo) fondosVistos[anilistId] = file?.absolutePath.orEmpty()
+        file?.let { cargarFundido(it.absolutePath, forma) }
     }
 
     /**
-     * La panorámica con el fundido ya pintado en la imagen (abajo transparente y más tenue a la izquierda, donde va el
-     * texto). Se hace una sola vez al cargarla: así la pantalla la dibuja tal cual, sin capas extra en la GPU (antes el
-     * fundido se calculaba en cada cuadro y en la tele pesaba al mover el carrusel).
+     * La horizontal recortada a la forma de su lugar, con la sombra de la izquierda (donde va el texto) y el fundido de
+     * abajo ya pintados. Se hace una sola vez al cargarla: la pantalla la dibuja tal cual, sin capas extra en la GPU.
+     * Es opaca: antes la sombra se hacía dejándola transparente y se veía otra imagen detrás.
      */
-    private fun cargarFundido(path: String): ImageBitmap? {
-        val clave = "fundido:$path"
+    private fun cargarFundido(path: String, forma: Float): ImageBitmap? {
+        val clave = claveFondo(path, forma)
         cache.get(clave)?.let { return it }
         val src = BitmapFactory.decodeFile(path) ?: return null
-        val w = src.width; val h = src.height
-        val out = src.copy(Bitmap.Config.ARGB_8888, true)
-        src.recycle()
+        val w = minOf(src.width, Math.round(src.height * forma)).coerceAtLeast(1)
+        val h = minOf(src.height, Math.round(src.width / forma)).coerceAtLeast(1)
+        val x = (src.width - w) / 2
+        // Lo que sobra de alto se corta más de abajo: las caras suelen estar arriba.
+        val y = ((src.height - h) * 0.3f).toInt()
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = android.graphics.Canvas(out)
-        val dstIn = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
-        fun alfa(a: Float) = android.graphics.Color.argb((a * 255).toInt(), 0, 0, 0)
-        val vertical = android.graphics.Paint().apply {
-            xfermode = dstIn
+        c.drawBitmap(src, -x.toFloat(), -y.toFloat(), null)
+        src.recycle()
+        fun negro(a: Float) = android.graphics.Color.argb((a * 255).toInt(), 0, 0, 0)
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), android.graphics.Paint().apply {
             shader = android.graphics.LinearGradient(
-                0f, 0f, 0f, h.toFloat(), intArrayOf(alfa(1f), alfa(1f), alfa(0.4f), alfa(0f)),
-                floatArrayOf(0f, 0.55f, 0.8f, 1f), android.graphics.Shader.TileMode.CLAMP,
+                0f, 0f, w.toFloat(), 0f, intArrayOf(negro(0.5f), negro(0.25f), negro(0f), negro(0f)),
+                floatArrayOf(0f, 0.4f, 0.65f, 1f), android.graphics.Shader.TileMode.CLAMP,
             )
-        }
-        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), vertical)
-        // En pantalla se ve solo el centro (la imagen es más ancha que el fondo, ≈ 2,2:1): el degradé va sobre esa parte.
-        val visible = (h * 2.2f).coerceAtMost(w.toFloat())
-        val x0 = (w - visible) / 2f
-        val horizontal = android.graphics.Paint().apply {
-            xfermode = dstIn
+        })
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), android.graphics.Paint().apply {
+            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
             shader = android.graphics.LinearGradient(
-                x0, 0f, x0 + visible, 0f, intArrayOf(alfa(0.55f), alfa(0.8f), alfa(1f), alfa(1f)),
-                floatArrayOf(0f, 0.45f, 0.7f, 1f), android.graphics.Shader.TileMode.CLAMP,
+                0f, 0f, 0f, h.toFloat(), intArrayOf(negro(1f), negro(1f), negro(0.4f), negro(0f)),
+                floatArrayOf(0f, 0.6f, 0.84f, 1f), android.graphics.Shader.TileMode.CLAMP,
             )
-        }
-        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), horizontal)
+        })
         return out.asImageBitmap().also { cache.put(clave, it) }
     }
 
@@ -474,7 +490,7 @@ class AppGraph private constructor(context: Context) {
     val secrets = com.mochi.guide.net.Secrets.de(context)
     /** Único dueño de tu seguimiento: todo cambio de progreso, estado u opinión pasa por aquí. */
     val biblioteca = Biblioteca(context, store)
-    val sync = Sync(store, covers, secrets, prefs, biblioteca)
+    val sync = Sync(store, covers, secrets, prefs, biblioteca).also { covers.horizontal = it::horizontal }
     /** Temporadas y capítulos, iguales para la ficha y para el reproductor. */
     val capitulos = Capitulos(store, sync, prefs)
     val ui = UiState()

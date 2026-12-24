@@ -209,6 +209,20 @@ class Sync(
         return added
     }
 
+    /** Dirección de la imagen horizontal oficial (16:9, TMDB) de esta temporada o película. null = no hay una segura. */
+    suspend fun horizontal(anilistId: Int): String? {
+        val key = secrets.get(Secrets.TMDB) ?: return null
+        val p = store.productions.firstOrNull { it.anilistId == anilistId } ?: return null
+        val f = store.franchise(p.franchiseId) ?: return null
+        val nombres = com.mochi.guide.domain.Horizontal.nombres(p.title, titlesFor(f))
+        val anio = p.startDate?.take(4)?.toIntOrNull()
+        for (n in nombres.take(3)) {
+            val hallada = com.mochi.guide.domain.Horizontal.elegir(nombres, anio, Tmdb.horizontales(key, n, p.kind == Kind.MOVIE))
+            if (hallada != null) return hallada.imagen
+        }
+        return null
+    }
+
     /** Prueban la fuente con tu clave, sin mostrarla a la pantalla. Lanzan el motivo si no funciona. */
     suspend fun probarTmdb() = Tmdb.probar(secrets.get(Secrets.TMDB) ?: throw SourceException("Falta la clave"))
     suspend fun probarMal() { Mal.anime(secrets.get(Secrets.MAL) ?: throw SourceException("Falta el client ID"), 1) }

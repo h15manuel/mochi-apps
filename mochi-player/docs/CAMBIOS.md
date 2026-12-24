@@ -427,3 +427,15 @@ Pedido de Nacho, con dos capturas marcadas: que no moleste, que use el espacio v
 376. En la tele lo elegido vuelve a bajar hasta el borde (48 en vez de 100): se ve más contenido, porque ella ya no necesita ese lugar.
 377. Revisión del representante: con un video encima ya no lee la pantalla ni conversa, una respuesta que no pediste nunca se pone sobre una portada, una preventa no se anuncia como «en cartelera» y una «Temporada 2» no se confunde con la de otra serie.
 378. Pruebas nuevas: `AiriLugarTest` (pantallas reales y 300 al azar) y `AiriCuentaTest`. Reemplazan a `AiriVivaTest`.
+
+## Portada de la tele: el control y las dos imágenes oficiales
+
+Pedido de Nacho: «cuando estás en Inicio y bajas y bajas pasa a otra carátula, y el error de la portada horizontal».
+
+379. **↓ desde la portada baja a la fila de abajo.** Antes se iba al botón «Ficha» de la serie siguiente, que está escondida al lado, y la portada cambiaba sola.
+380. **Cada fila recuerda su tarjeta:** la primera vez entras por la primera, y después por donde quedaste. Antes caía en la que estuviera más cerca, casi siempre la tercera.
+381. En la última serie de la portada, → ya no se escapa a la barra de arriba (y ← tampoco en la primera).
+382. Al volver a la portada, Inicio sube completo: a veces quedaba cortada bajo la barra.
+383. **Dos imágenes oficiales, sin mezclarse:** la horizontal de fondo y la vertical a la derecha. La horizontal se dibujaba semitransparente y detrás se veía la vertical difuminada. También en las fichas.
+384. **La horizontal ahora es la de TMDB (16:9).** Se elige solo si el nombre coincide y es animación (`Horizontal`, con pruebas); si no, el banner de AniList, y si tampoco hay, la vertical difuminada.
+385. La sombra de arriba ya no oscurece la portada vertical.

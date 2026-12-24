@@ -1,5 +1,7 @@
 package com.mochi.guide.ui
 
+import kotlinx.coroutines.isActive
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.border
 
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -177,7 +179,18 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
         item(key = "hero") {
             if (carousel.isNotEmpty()) {
                 // Tele: al volver al carrusel con ↑, Inicio sube del todo (se ve el saludo, no queda a medias).
-                Box(Modifier.onFocusChanged { if (it.hasFocus && tele) scope.launch { lista.animateScrollToItem(0) } }) {
+                // Espera un poco y comprueba: el desplazamiento propio del foco la dejaba cortada bajo la barra.
+                var enPortada by remember { mutableStateOf(false) }
+                Box(Modifier.onFocusChanged {
+                    enPortada = it.hasFocus
+                    if (it.hasFocus && tele) scope.launch {
+                        repeat(3) {
+                            kotlinx.coroutines.delay(90)
+                            if (!enPortada || (lista.firstVisibleItemIndex == 0 && lista.firstVisibleItemScrollOffset == 0)) return@launch
+                            try { lista.animateScrollToItem(0) } catch (e: kotlinx.coroutines.CancellationException) { if (!isActive) throw e }
+                        }
+                    }
+                }) {
                     HeroCarousel(carousel, onOpen, onSettings)
                 }
             } else {
@@ -223,9 +236,10 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
                 val fila = androidx.compose.foundation.lazy.rememberLazyListState()
                 val primera = seguir.first().id
                 var antes by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(primera) }
-                LaunchedEffect(primera) { if (antes != primera) { antes = primera; fila.scrollToItem(0) } }
-                LazyRow(Modifier.quedaEnLaFila(), state = fila, contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(seguir, key = { it.id }) { r -> Box(Modifier.appear(seguir.indexOf(r))) { SeguirCard(r, if (primeroEn == "seguir" && seguir.indexOf(r) == 0) Modifier.focusRequester(primero) else Modifier) { com.mochi.player.Motor.abrirReciente(context, r.id) } } }
+                val memoria = rememberMemoriaFila()
+                LaunchedEffect(primera) { if (antes != primera) { antes = primera; memoria.ultimo = null; fila.scrollToItem(0) } }
+                LazyRow(Modifier.entraDondeEstaba(memoria, primera).quedaEnLaFila(), state = fila, contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(seguir, key = { it.id }) { r -> Box(Modifier.enFila(memoria, r.id).appear(seguir.indexOf(r))) { SeguirCard(r, if (primeroEn == "seguir" && seguir.indexOf(r) == 0) Modifier.focusRequester(primero) else Modifier) { com.mochi.player.Motor.abrirReciente(context, r.id) } } }
                 }
             }
         }
@@ -243,8 +257,9 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
                     }
                 }
                 item(key = "cine-$titulo") {
-                    LazyRow(Modifier.quedaEnLaFila(), contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(pelis, key = { it.clave }) { m -> Box(Modifier.recordarFoco("cine-${m.clave}").appear(pelis.indexOf(m))) { PeliculaCard(m, if (primeroEn == "cine" && pelis === cines.first && pelis.indexOf(m) == 0) Modifier.focusRequester(primero) else Modifier) { onPelicula(m.clave) } } }
+                    val memoria = rememberMemoriaFila()
+                    LazyRow(Modifier.entraDondeEstaba(memoria, pelis.first().clave).quedaEnLaFila(), contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(pelis, key = { it.clave }) { m -> Box(Modifier.enFila(memoria, m.clave).recordarFoco("cine-${m.clave}").appear(pelis.indexOf(m))) { PeliculaCard(m, if (primeroEn == "cine" && pelis === cines.first && pelis.indexOf(m) == 0) Modifier.focusRequester(primero) else Modifier) { onPelicula(m.clave) } } }
                     }
                 }
             }
@@ -259,9 +274,10 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
                     }
                 }
                 item(key = "tend-$titulo") {
-                    LazyRow(Modifier.quedaEnLaFila(), contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val memoria = rememberMemoriaFila()
+                    LazyRow(Modifier.entraDondeEstaba(memoria, lista.first().clave).quedaEnLaFila(), contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(lista, key = { it.clave }) { x ->
-                            Box(Modifier.recordarFoco("t${x.clave}").appear(lista.indexOf(x))) {
+                            Box(Modifier.enFila(memoria, x.clave).recordarFoco("t${x.clave}").appear(lista.indexOf(x))) {
                                 Caratula(x.imagen, x.nombre, listOfNotNull(x.anio.takeIf { it > 0 }?.toString(), x.nota.takeIf { it > 0 }?.let { "★ " + String.format(java.util.Locale.ROOT, "%.1f", it) }).joinToString(" · ")) { onTitulo(x.clave) }
                             }
                         }
@@ -333,7 +349,7 @@ private fun HeroCarousel(items: List<Production>, onOpen: (Long) -> Unit, onSett
     }
     DisposableEffect(Unit) { onDispose { g.ui.homeTint = null } }
     // 600 dp en el teléfono; en la tele (540 dp de alto) no más del 80 % de la pantalla, para que se vean los botones.
-    val heroH = minOf(600, (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.8f).toInt())
+    val heroH = altoPortada(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp)
     val heroScope = rememberCoroutineScope()
     // Tele: el foco arranca en «Ficha» de la serie visible y la acompaña al pasar con ← →
     // (si no, quedaba en el botón de la serie anterior, fuera de la pantalla).
@@ -343,6 +359,7 @@ private fun HeroCarousel(items: List<Production>, onOpen: (Long) -> Unit, onSett
     // Qué botón de la serie visible tiene el foco (lo avisa HeroPage): ← → pasan de serie solo desde los bordes.
     var botonPrimero by remember { mutableStateOf(true) }
     var botonUltimo by remember { mutableStateOf(true) }
+    var conFoco by remember { mutableStateOf(-1) }
     LaunchedEffect(Unit) { if (tele) { kotlinx.coroutines.delay(350); enfocar(pager.currentPage) } }
     // ↓ u OK desde la barra de arriba: el foco baja a «Ficha» de la serie visible.
     val bajar = g.ui.bajarInicio
@@ -350,21 +367,29 @@ private fun HeroCarousel(items: List<Production>, onOpen: (Long) -> Unit, onSett
     LaunchedEffect(bajar) { if (bajar != bajarAntes && tele) enfocar(pager.currentPage) }
     Box(
         Modifier.fillMaxWidth().height(heroH.dp).onPreviewKeyEvent { e ->
-            // Control remoto: ← → pasan de serie. En la primera serie, ← sigue de largo (al menú de la tele).
+            // Control remoto: ← → pasan de serie. En la primera y en la última se queda ahí: antes el foco se escapaba a la barra de arriba.
             if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
             val p = pager.currentPage
             when (e.key) {
                 // Con «Marcar ep. N visto» a la izquierda de «Ficha», ← → se mueven entre los botones; solo desde el último
                 // (→) o el primero (←) pasan de serie. Antes → desde «Marcar» cambiaba de serie y «Ficha» quedaba inalcanzable.
-                androidx.compose.ui.input.key.Key.DirectionRight -> if (p < items.size - 1 && botonUltimo) { heroScope.launch { pager.animateScrollToPage(p + 1); enfocar(p + 1) }; true } else false
-                androidx.compose.ui.input.key.Key.DirectionLeft -> if (p > 0 && botonPrimero) { heroScope.launch { pager.animateScrollToPage(p - 1); enfocar(p - 1) }; true } else false
+                androidx.compose.ui.input.key.Key.DirectionRight -> if (botonUltimo) { if (p < items.size - 1) heroScope.launch { pager.animateScrollToPage(p + 1); enfocar(p + 1) }; true } else false
+                androidx.compose.ui.input.key.Key.DirectionLeft -> if (botonPrimero) { if (p > 0) heroScope.launch { pager.animateScrollToPage(p - 1); enfocar(p - 1) }; true } else false
                 else -> false
             }
         },
     ) {
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
-            HeroPage(items[page], { (pager.currentPage - page) + pager.currentPageOffsetFraction }, onOpen, fichas.getOrNull(page)) { primero, ultimo ->
-                if (page == pager.currentPage) { botonPrimero = primero; botonUltimo = ultimo }
+            // Tele: los botones de las series de al lado, que no se ven, no reciben el foco. Con ↓ el control se iba a la
+            // «Ficha» de la siguiente y la portada cambiaba sola. La que ya lo tiene lo conserva mientras se desliza.
+            Box(
+                if (!tele) Modifier else Modifier
+                    .onFocusChanged { if (it.hasFocus) conFoco = page }
+                    .focusProperties { canFocus = page == pager.currentPage || page == conFoco },
+            ) {
+                HeroPage(items[page], { (pager.currentPage - page) + pager.currentPageOffsetFraction }, onOpen, fichas.getOrNull(page)) { primero, ultimo ->
+                    if (page == pager.currentPage) { botonPrimero = primero; botonUltimo = ultimo }
+                }
             }
         }
         // En la tele el saludo va debajo de la barra de arriba.
@@ -391,6 +416,11 @@ private fun HeroCarousel(items: List<Production>, onOpen: (Long) -> Unit, onSett
         }
     }
 }
+
+private fun altoPortada(pantalla: Int) = minOf(600, (pantalla * 0.8f).toInt())
+
+/** Qué parte del alto de la portada ocupa la imagen horizontal en la tele. */
+private const val ALTO_FONDO = 0.92f
 
 /** Cuánto se está deslizando (0 = página quieta, 1 = a mitad de camino entre dos). */
 private fun swipeAmount(off: Float): Float = (abs(off - Math.round(off)) * 4f).coerceIn(0f, 1f)
@@ -420,6 +450,10 @@ private fun HeroPage(
     val feather = with(density) { 96.dp.toPx() }
     val wide = anchoTele()
     val ambientBlur = with(density) { 28.dp.toPx() }
+
+    // Tele: la horizontal oficial de fondo. La vertical difuminada solo queda si la obra no tiene horizontal.
+    val pantalla = androidx.compose.ui.platform.LocalConfiguration.current
+    val fondo = rememberFondoTele(p.anilistId, pantalla.screenWidthDp / (altoPortada(pantalla.screenHeightDp) * ALTO_FONDO))
 
     // La portada «respira»: un acercamiento y desplazamiento muy lento, de ida y vuelta. En la tele NO: cada cuadro
     // volvía a desenfocar la imagen a pantalla completa y la TV-Box (2 GB) dibujaba a ~8 cuadros por segundo, con el
@@ -470,6 +504,7 @@ private fun HeroPage(
                     val s = 1.08f + 0.07f * kk
                     scaleX = s
                     scaleY = s
+                    alpha = 1f - fondo.visible
                     compositingStrategy = CompositingStrategy.Offscreen
                     val b = if (wide) maxOf(ambientBlur, maxBlur * swipeAmount(off)) else maxBlur * swipeAmount(off)
                     renderEffect = if (b >= 1f && Build.VERSION.SDK_INT >= 31) BlurEffect(b, b, TileMode.Clamp) else null
@@ -486,10 +521,9 @@ private fun HeroPage(
             initialsSize = 120,
         )
         if (wide) {
-            // Tele: la imagen panorámica de la temporada de fondo (si AniList la tiene); la portada sigue a la derecha.
             FondoPanoramico(
-                p.anilistId,
-                Modifier.fillMaxWidth().fillMaxHeight(0.8f).graphicsLayer {
+                fondo,
+                Modifier.fillMaxWidth().fillMaxHeight(ALTO_FONDO).graphicsLayer {
                     val off = pageOffset()
                     val kk = if (motion.reduce) 0.5f else k
                     translationX = off * size.width * 0.45f
@@ -497,26 +531,6 @@ private fun HeroPage(
                     scaleX = s
                     scaleY = s
                 },
-            )
-        }
-        if (wide) {
-            // Tele: la portada es vertical y la pantalla apaisada. En vez de estirarla y recortarla, va completa a la
-            // derecha (sin recorte) sobre el fondo difuminado de la misma imagen; el texto queda a la izquierda.
-            Cover(
-                cover, p.tint ?: f.tint, f.title,
-                Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = 56.dp, top = 120.dp, bottom = 48.dp)
-                    .fillMaxHeight()
-                    .aspectRatio(2f / 3f)
-                    .graphicsLayer {
-                        val off = pageOffset()
-                        translationX = off * size.width * 0.6f
-                        alpha = 1f - abs(off).coerceIn(0f, 1f) * 0.7f
-                    }
-                    .clip(Forma.Tarjeta)
-                    .border(1.dp, Pal.Linea, Forma.Tarjeta),
-                initialsSize = 72,
             )
         }
         // Tele: todo en proporción al ancho (32", 55" o 70": a 1080p el diseño es el mismo, solo más grande).
@@ -561,6 +575,26 @@ private fun HeroPage(
         }
         // Sombra suave solo arriba (barra de estado y saludo); abajo no hay franja: el texto se adapta a la imagen.
         Box(Modifier.fillMaxWidth().height(if (wide) 300.dp else 220.dp).background(Brush.verticalGradient(0f to Pal.Velo, 0.6f to Pal.SobreImagen, 1f to Color.Transparent)))
+        if (wide) {
+            // Tele: la portada es vertical y la pantalla apaisada. En vez de estirarla y recortarla, va completa a la
+            // derecha (sin recorte) y encima de la sombra de arriba, que la oscurecía; el texto queda a la izquierda.
+            Cover(
+                cover, p.tint ?: f.tint, f.title,
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 56.dp, top = 120.dp, bottom = 48.dp)
+                    .fillMaxHeight()
+                    .aspectRatio(2f / 3f)
+                    .graphicsLayer {
+                        val off = pageOffset()
+                        translationX = off * size.width * 0.6f
+                        alpha = 1f - abs(off).coerceIn(0f, 1f) * 0.7f
+                    }
+                    .clip(Forma.Tarjeta)
+                    .border(1.dp, Pal.Linea, Forma.Tarjeta),
+                initialsSize = 72,
+            )
+        }
         Column(
             Modifier
                 .align(Alignment.BottomStart)

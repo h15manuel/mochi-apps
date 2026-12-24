@@ -528,6 +528,15 @@ private fun Backdrop(f: Franchise, progress: () -> Float) {
             if (wide) maxOf(b, 24) else b
         }
     }
+    // Tele: la horizontal oficial de la temporada que estás viendo (o la primera), nítida. Si no hay, queda la portada difuminada.
+    val store = LocalGraph.current.store
+    val fondoId = remember(f.id, store.productions) {
+        val prods = store.productionsOf(f.id).filter { it.anilistId != null }
+        (prods.filter { it.tracking?.status == com.mochi.guide.data.Status.WATCHING || it.tracking?.status == com.mochi.guide.data.Status.REWATCHING }
+            .maxByOrNull { it.tracking!!.updatedAt } ?: prods.firstOrNull())?.anilistId
+    }
+    val altoFondo = heroDp() * 0.85f
+    val fondo = rememberFondoTele(fondoId, androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / altoFondo)
     Box(
         Modifier
             .fillMaxWidth()
@@ -535,7 +544,7 @@ private fun Backdrop(f: Franchise, progress: () -> Float) {
             .graphicsLayer {
                 val p = progress()
                 // Tele: el ambiente baja rápido a un rastro suave; si no, la portada queda de fantasma detrás de las temporadas.
-                alpha = if (wide) 1f - (p * 2.5f).coerceIn(0f, 1f) * 0.8f else 1f - p * 0.7f
+                alpha = if (wide) (1f - (p * 2.5f).coerceIn(0f, 1f) * 0.8f) * (1f - fondo.visible) else 1f - p * 0.7f
                 val sc = 1.02f + p * 0.1f
                 scaleX = sc
                 scaleY = sc
@@ -573,16 +582,9 @@ private fun Backdrop(f: Franchise, progress: () -> Float) {
         }
     }
     if (wide) {
-        // Tele: la panorámica de la temporada que estás viendo (o la primera) de fondo, nítida, sobre el ambiente.
-        val store = LocalGraph.current.store
-        val fondoId = remember(f.id, store.productions) {
-            val prods = store.productionsOf(f.id).filter { it.anilistId != null }
-            (prods.filter { it.tracking?.status == com.mochi.guide.data.Status.WATCHING || it.tracking?.status == com.mochi.guide.data.Status.REWATCHING }
-                .maxByOrNull { it.tracking!!.updatedAt } ?: prods.firstOrNull())?.anilistId
-        }
         FondoPanoramico(
-            fondoId,
-            Modifier.fillMaxWidth().height((heroDp() * 0.85f).dp).graphicsLayer {
+            fondo,
+            Modifier.fillMaxWidth().height(altoFondo.dp).graphicsLayer {
                 val p = progress()
                 alpha = 1f - (p * 4f).coerceIn(0f, 1f)
                 translationY = -p * size.height * 0.15f

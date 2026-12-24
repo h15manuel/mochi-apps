@@ -311,6 +311,46 @@ fun Modifier.quedaEnLaFila(): Modifier = this.focusProperties {
     }
 }.focusGroup()
 
+/** Dónde quedó el foco en una fila de tarjetas de la tele. */
+class MemoriaFila internal constructor(private val guardado: androidx.compose.runtime.MutableState<String?>) {
+    internal val focos = HashMap<String, androidx.compose.ui.focus.FocusRequester>()
+    internal var dentro = false
+    internal var ultimo: String? by guardado
+}
+
+@Composable
+fun rememberMemoriaFila(): MemoriaFila {
+    val guardado = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    return remember { MemoriaFila(guardado) }
+}
+
+/**
+ * Tele: al entrar a la fila con ↑ ↓ el foco cae en la tarjeta donde estabas o, la primera vez, en la primera. Antes caía en
+ * la que quedara más cerca de lo anterior: bajando desde la portada, se saltaba las primeras.
+ */
+@Composable
+fun Modifier.entraDondeEstaba(fila: MemoriaFila, primera: String): Modifier {
+    if (!anchoTele()) return this
+    return this.onFocusChanged {
+        val entra = it.hasFocus && !fila.dentro && TeclaTele.vertical()
+        fila.dentro = it.hasFocus
+        if (entra) (fila.ultimo?.let { u -> fila.focos[u] } ?: fila.focos[primera])?.let { f -> runCatching { f.requestFocus() } }
+    }
+}
+
+/** Cada tarjeta de una fila con [entraDondeEstaba]. */
+@Composable
+fun Modifier.enFila(fila: MemoriaFila, clave: String): Modifier {
+    if (!anchoTele()) return this
+    val foco = remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.runtime.DisposableEffect(fila, clave) {
+        fila.focos[clave] = foco
+        onDispose { if (fila.focos[clave] === foco) fila.focos.remove(clave) }
+    }
+    // Donde cae al entrar no cuenta: la fila lo manda a su lugar.
+    return this.focusRequester(foco).onFocusChanged { if (it.hasFocus && (fila.dentro || !TeclaTele.vertical())) fila.ultimo = clave }
+}
+
 /** Una fila que se desliza llega hasta el borde de la pantalla, aunque la lista donde está tenga margen. */
 fun Modifier.hastaElBorde(margen: Dp): Modifier = this.layout { medible, c ->
     val m = margen.roundToPx()
@@ -778,22 +818,34 @@ fun BotonTexto(
  * hacia abajo y hacia la izquierda (ahí va el texto). Si la obra no tiene, no dibuja nada y queda el fondo de siempre.
  */
 @Composable
-fun FondoPanoramico(anilistId: Int?, modifier: Modifier = Modifier) {
-    if (anilistId == null || !anchoTele()) return
-    val covers = LocalGraph.current.covers
-    var bmp by remember(anilistId) { mutableStateOf(covers.fondoEnCache(anilistId)) }
-    val aparece = remember(anilistId) { androidx.compose.animation.core.Animatable(if (bmp != null) 1f else 0f) }
-    LaunchedEffect(anilistId) {
-        if (bmp == null) bmp = covers.fondo(anilistId)
-        if (bmp != null) aparece.animateTo(1f, androidx.compose.animation.core.tween(700))
-    }
-    val b = bmp ?: return
+fun FondoPanoramico(fondo: FondoTele, modifier: Modifier = Modifier) {
+    val b = fondo.imagen ?: return
     Image(
         b, contentDescription = null, contentScale = ContentScale.Crop,
-        alignment = androidx.compose.ui.BiasAlignment(0f, -0.4f),
-        // El fundido ya viene pintado en la imagen (Covers.fondo): aquí solo se dibuja, sin capa extra.
-        modifier = modifier.graphicsLayer { alpha = aparece.value },
+        // Ya viene recortada a esta forma y con el fundido pintado (Covers.fondo): aquí solo se dibuja, sin capa extra.
+        alignment = Alignment.BottomCenter,
+        modifier = modifier.graphicsLayer { alpha = fondo.visible },
     )
+}
+
+/** La imagen horizontal de una temporada y cuánto se ve ya. Lo de atrás se apaga a la par: nunca dos imágenes a la vez. */
+class FondoTele internal constructor(inicial: ImageBitmap?) {
+    internal var imagen by mutableStateOf(inicial)
+    internal val aparece = androidx.compose.animation.core.Animatable(if (inicial != null) 1f else 0f)
+    val visible: Float get() = aparece.value
+}
+
+/** [forma]: ancho dividido por alto del lugar donde va. En el teléfono no se busca nada. */
+@Composable
+fun rememberFondoTele(anilistId: Int?, forma: Float): FondoTele {
+    val covers = LocalGraph.current.covers
+    val id = anilistId?.takeIf { anchoTele() }
+    val fondo = remember(id, forma) { FondoTele(id?.let { covers.fondoEnCache(it, forma) }) }
+    LaunchedEffect(fondo) {
+        if (id != null && fondo.imagen == null) fondo.imagen = covers.fondo(id, forma)
+        if (fondo.imagen != null) fondo.aparece.animateTo(1f, androidx.compose.animation.core.tween(700))
+    }
+    return fondo
 }
 
 /** Lo elegido (filtros, pestañas, días): gris claro con letra blanca, igual en toda la app. */
