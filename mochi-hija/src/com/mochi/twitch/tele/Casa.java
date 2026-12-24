@@ -180,7 +180,7 @@ final class Casa {
             java.util.List<String> todos;
             synchronized (cola) { todos = new java.util.ArrayList<>(cola.values()); }
             for (String a : todos) w.sendText(a);
-            alDia = w;
+            if (ws == w) alDia = w;   // un hilo de una conexión vieja no la pisa
         }
     }
 }
