@@ -221,7 +221,12 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
         if (seguir.isNotEmpty()) {
             item(key = "seguir-title") { SectionTitle("Seguir viendo", Modifier.padding(horizontal = margen)) }
             item(key = "seguir") {
-                LazyRow(contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Lo recién visto pasa a ser el primero: la fila vuelve al comienzo para que se vea (si nada cambió, queda donde estaba).
+                val fila = androidx.compose.foundation.lazy.rememberLazyListState()
+                val primera = seguir.first().id
+                var antes by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(primera) }
+                LaunchedEffect(primera) { if (antes != primera) { antes = primera; fila.scrollToItem(0) } }
+                LazyRow(state = fila, contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(seguir, key = { it.id }) { r -> Box(Modifier.appear(seguir.indexOf(r))) { SeguirCard(r, if (primeroEn == "seguir" && seguir.indexOf(r) == 0) Modifier.focusRequester(primero) else Modifier) { com.mochi.player.Motor.abrirReciente(context, r.id) } } }
                 }
             }

@@ -385,3 +385,4 @@ rehace y se borra en la misma etapa.
 345. **Limpieza con inventario de dos agentes ECC**: unas 800 líneas que nadie usaba, comprobadas una por una. Se fueron el fondo y las tarjetas de la portada, 17 íconos, el desenfoque viejo, una conversión de portadas que ya no aplica y más de 80 `import`.
 346. La revisión de capítulos nuevos se reprograma al abrir la app. Antes, si Android la perdía, no volvía hasta abrir el reproductor.
 347. Los horarios del cine se bajan por adelantado desde Inicio: la ficha abre al instante y Airi puede decir qué dan hoy. Solo lo hacía la portada vieja.
+348. Al volver de un video, «Seguir viendo» muestra primero lo recién visto. Antes quedaba escondido a la izquierda.
