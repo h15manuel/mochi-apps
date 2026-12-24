@@ -71,6 +71,8 @@ class Destinos internal constructor(inicial: List<String>, val guardado: Saveabl
         const val CANALES = "canales:"
         /** Una película de la cartelera de Muvix Talca: «cine:avengers doomsday». */
         const val CINE = "cine:"
+        /** Los capítulos nuevos de AnimeAV1, hora por hora. */
+        const val NUEVOS = "nuevos"
         const val RECAP = "recap"
         const val AJUSTES = "ajustes"
 

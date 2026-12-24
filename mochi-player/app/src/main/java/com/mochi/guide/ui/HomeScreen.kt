@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.sp
 import com.mochi.guide.data.Production
 import com.mochi.guide.data.Status
 import com.mochi.guide.domain.Franchising
+import com.mochi.guide.domain.intentar
 import com.mochi.guide.domain.Progress
 import com.mochi.guide.domain.SourceMedia
 import kotlinx.coroutines.CancellationException
@@ -94,7 +95,7 @@ private const val CAROUSEL_MAX = 6
 
 
 @Composable
-fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> Unit, onLibrary: () -> Unit, onPelicula: (String) -> Unit) {
+fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> Unit, onLibrary: () -> Unit, onPelicula: (String) -> Unit, onNuevos: () -> Unit, onTitulo: (String) -> Unit) {
     val g = LocalGraph.current
     val store = g.store
     val context = LocalContext.current
@@ -132,6 +133,17 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
         LoUltimo.cines = value
         value = kotlinx.coroutines.withContext(io) { com.mochi.player.Motor.cartelera(context, false, true) to com.mochi.player.Motor.cartelera(context, true, false) }
         LoUltimo.cines = value
+    }
+    // Capítulos nuevos de AnimeAV1 y tendencias de la semana: primero lo guardado y después al día (20 min y 6 h). Si la red
+    // falla queda lo guardado; el motivo se ve al abrir «Capítulos nuevos».
+    val nuevos by androidx.compose.runtime.produceState(LoUltimo.nuevos, vuelta) {
+        for (red in listOf(false, true)) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { intentar { com.mochi.player.Motor.nuevosAv1(context, red, false) } }
+            .getOrNull()?.takeIf { it.isNotEmpty() }?.let { value = it; LoUltimo.nuevos = it }
+    }
+    val tendencias by androidx.compose.runtime.produceState(LoUltimo.tendencias, vuelta) {
+        for (red in listOf(false, true)) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            intentar { com.mochi.player.Titulos.tendencias(context, false, red) to com.mochi.player.Titulos.tendencias(context, true, red) }
+        }.getOrNull()?.takeIf { it.first.isNotEmpty() || it.second.isNotEmpty() }?.let { value = it; LoUltimo.tendencias = it }
     }
     // Tele: sin carrusel (biblioteca vacía), ↓ desde la barra de arriba no tenía adónde ir y el foco quedaba pegado.
     // Ahora baja a lo primero de la pantalla: «Ir a Explorar», o la primera tarjeta de «Seguir viendo» o de la cartelera.
@@ -216,6 +228,11 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
                 }
             }
         }
+        // Lo último que salió, hacia abajo y con su hora. La lista completa es su propia pantalla.
+        if (nuevos.isNotEmpty()) {
+            item(key = "nuevos-title") { SectionTitle("Capítulos nuevos", Modifier.padding(horizontal = margen), action = "AnimeAV1 ›", onAction = onNuevos) }
+            item(key = "nuevos") { NuevosCard(nuevos.take(3), Modifier.padding(horizontal = margen).recordarFoco("nuevos"), onNuevos) }
+        }
         listOf("Hoy en cines" to cines.first, "Próximos estrenos" to cines.second).forEach { (titulo, pelis) ->
             if (pelis.isNotEmpty()) {
                 item(key = "cine-t-$titulo") {
@@ -231,13 +248,23 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
                 }
             }
         }
-        if (watching.isNotEmpty()) {
-            item(key = "row-title") {
-                SectionTitle("También estás viendo", Modifier.padding(horizontal = margen), action = "Biblioteca", onAction = onLibrary)
-            }
-            item(key = "row") {
-                LazyRow(contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(watching, key = { it.id }) { p -> Box(Modifier.recordarFoco("p${p.id}").appear(watching.indexOf(p))) { SmallCard(p, onOpen) } }
+        // Tendencias de la semana (TMDB), como en la portada anterior del reproductor: abren su ficha.
+        listOf("Películas en tendencia" to tendencias.first, "Series en tendencia" to tendencias.second).forEach { (titulo, lista) ->
+            if (lista.isNotEmpty()) {
+                item(key = "tend-t-$titulo") {
+                    Column(Modifier.padding(horizontal = margen)) {
+                        Text("Esta semana", color = Pal.Muted, fontSize = Letra.Detalle)
+                        Text(titulo, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                item(key = "tend-$titulo") {
+                    LazyRow(contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(lista, key = { it.clave }) { x ->
+                            Box(Modifier.recordarFoco("t${x.clave}").appear(lista.indexOf(x))) {
+                                Caratula(x.imagen, x.nombre, listOfNotNull(x.anio.takeIf { it > 0 }?.toString(), x.nota.takeIf { it > 0 }?.let { "★ " + String.format(java.util.Locale.ROOT, "%.1f", it) }).joinToString(" · ")) { onTitulo(x.clave) }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -590,40 +617,6 @@ private fun HeroPage(
     }
 }
 
-@Composable
-private fun SmallCard(p: Production, onOpen: (Long) -> Unit) {
-    val g = LocalGraph.current
-    val f = g.store.franchise(p.franchiseId) ?: return
-    val total = p.totalEpisodes
-    val ep = p.tracking?.episode ?: 0
-    // El aro de foco va alrededor de la portada (no tapa el texto de abajo).
-    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    Column(
-        Modifier.width(132.dp).tarjetaClic(source, Forma.Portada) { g.ui.produccionPedida = p.id; onOpen(f.id) },
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Box(Modifier.anilloPortada(source, Forma.Portada)) {
-            Cover(p.coverPath ?: f.coverPath, p.tint ?: f.tint, f.title, Modifier.fillMaxWidth().height(176.dp).clip(Forma.Portada))
-            Text(
-                when {
-                    p.airingStatus == "NOT_YET_RELEASED" && ep == 0 -> "Pronto"
-                    total != null -> "$ep/$total"
-                    ep == 0 -> "Sin empezar"
-                    else -> "Ep. $ep"
-                },
-                color = Pal.Text, fontSize = Letra.Minimo, fontWeight = FontWeight.Bold,
-                modifier = Modifier.align(Alignment.TopStart).padding(8.dp).clip(Forma.Completa)
-                    .background(Pal.Velo).padding(horizontal = 9.dp, vertical = 4.dp),
-            )
-            Progress.fraction(p.tracking, total)?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 10.dp), height = 4.dp, color = Pal.Text) }
-        }
-        // Tele: el logo de la serie en vez del nombre escrito (como en Explorar y Biblioteca).
-        if (anchoTele() && f.logoPath != null) TitleLogo(f, maxHeight = 40.dp, fontSize = 13, maxLines = 1)
-        else Text(f.title, fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(p.title, fontSize = Letra.Detalle, color = Pal.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
 /** Una sugerencia (todavía no está en tu catálogo). */
 @Composable
 fun RecCard(m: SourceMedia, onClick: () -> Unit) {
@@ -676,21 +669,25 @@ private object LoUltimo {
     var seguir = emptyList<com.mochi.player.Motor.Reciente>()
     var avisos = emptyList<com.mochi.guide.domain.AvisoEnApp>()
     var cines = emptyList<com.mochi.player.Motor.Pelicula>() to emptyList<com.mochi.player.Motor.Pelicula>()
+    var nuevos = emptyList<com.mochi.player.Motor.NuevoAv1>()
+    var tendencias = emptyList<com.mochi.player.Titulos.Titulo>() to emptyList<com.mochi.player.Titulos.Titulo>()
 }
 
 /** Una película de la cartelera: misma forma que las sugerencias. Tocar abre sus horarios. */
 @Composable
-internal fun PeliculaCard(m: com.mochi.player.Motor.Pelicula, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun PeliculaCard(m: com.mochi.player.Motor.Pelicula, modifier: Modifier = Modifier, onClick: () -> Unit) =
+    Caratula(m.imagen, m.titulo, when { m.fecha != null -> "Estreno ${m.fecha}"; m.preventa -> "Preventa"; else -> "En cines" }, modifier, onClick)
+
+/** Una carátula de las filas de Inicio: imagen, nombre y un detalle. */
+@Composable
+private fun Caratula(imagen: String?, titulo: String, detalle: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
         modifier.width(126.dp).tarjetaClic(source, Forma.Portada, onClick),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        RemoteCover(m.imagen, null, m.titulo, Modifier.fillMaxWidth().height(172.dp).anilloPortada(source, Forma.Portada).clip(Forma.Portada))
-        Text(m.titulo, fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(
-            when { m.fecha != null -> "Estreno ${m.fecha}"; m.preventa -> "Preventa"; else -> "En cines" },
-            fontSize = Letra.Detalle, color = Pal.Muted, maxLines = 1,
-        )
+        RemoteCover(imagen, null, titulo, Modifier.fillMaxWidth().height(172.dp).anilloPortada(source, Forma.Portada).clip(Forma.Portada))
+        Text(titulo, fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (detalle.isNotEmpty()) Text(detalle, fontSize = Letra.Detalle, color = Pal.Muted, maxLines = 1)
     }
 }

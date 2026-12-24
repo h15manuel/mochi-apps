@@ -728,16 +728,19 @@ fun AvanceImportacion(soloEnCurso: Boolean = false) {
 
 /**
  * Tono dinámico del fondo: pasa por los colores de las portadas de lo que estás viendo, uno cada [cadaMin] minutos
- * (el fondo ya cambia de color con una transición suave). null si está apagado o no hay colores.
+ * (el fondo ya cambia de color con una transición suave). Va con el reloj: al abrir la app sigue donde iba, en vez de
+ * partir siempre del mismo color. null si está apagado o no hay colores.
  */
 @Composable
 fun tonoDinamico(on: Boolean, colores: List<Int>, cadaMin: Int): Int? {
     if (!on || colores.isEmpty()) return null
-    var i by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    LaunchedEffect(on, cadaMin) {
-        while (true) { kotlinx.coroutines.delay(cadaMin.coerceAtLeast(1) * 60_000L); i++ }
+    val cada = cadaMin.coerceAtLeast(1) * 60_000L
+    var turno by remember(cada) { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis() / cada) }
+    LaunchedEffect(cada) {
+        while (true) { kotlinx.coroutines.delay(cada - System.currentTimeMillis() % cada + 50); turno = System.currentTimeMillis() / cada }
     }
-    return colores[i % colores.size]
+    val tonos = remember(colores) { tonosDinamicos(colores) }
+    return tonos[(turno % tonos.size).toInt()]
 }
 
 /** Tonos fijos para elegir (kawaii, sin lila): sakura, durazno, limón, matcha, menta, cielo, coral y noche. */

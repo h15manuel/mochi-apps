@@ -96,6 +96,20 @@ class DisenoTest {
         listOf(0xFF808080, 0xFFFFFFFF, 0xFF000000, 0xFF8A8784).map { it.toInt() }.forEach { c -> assertEquals(0f, aHsl(tonoLimpio(c)).second, 0.01f) }
     }
 
+    /** Cinco portadas cálidas quedaban todas del mismo rosado y «Dinámico» parecía no cambiar. */
+    @Test fun losTonosDinamicosSeDistinguenEntreSi() {
+        val calidas = listOf(0xFFB5651D, 0xFFFFC107, 0xFFC0392B, 0xFFFF6347, 0xFFD2B48C).map { it.toInt() }
+        val mezcla = listOf(0xFF1E90FF, 0xFF808080, 0xFF2070E0, 0xFFFF0090, 0xFFB5651D).map { it.toInt() }
+        listOf(calidas to 4, mezcla to 4).forEach { (portadas, minimo) ->
+            val h = tonosDinamicos(portadas).map { c -> aHsl(c).also { (m, s, l) -> assertTrue("café: $m", m !in 18f..72f); assertTrue(s in 0.43f..0.62f); assertTrue(l in 0.25f..0.34f) }.first }
+            assertTrue("$h", h.size >= minimo)
+            h.forEachIndexed { i, a -> h.drop(i + 1).forEach { b -> val d = kotlin.math.abs(a - b).let { minOf(it, 360f - it) }; assertTrue("$h", d >= 32f) } }
+            // El fondo vuelve a limpiar el color: no debe moverlo.
+            tonosDinamicos(portadas).forEach { c -> assertEquals(aHsl(c).first, aHsl(tonoLimpio(c)).first, 2.5f) }
+        }
+        assertEquals(1, tonosDinamicos(listOf(0xFF808080.toInt())).size)
+    }
+
     @Test fun unTonoElegidoAManoConservaSuColor() {
         val limon = 0xFFFFE89A.toInt()
         assertEquals(aHsl(limon).first, aHsl(tonoLimpio(limon, elegido = true)).first, 2.5f)

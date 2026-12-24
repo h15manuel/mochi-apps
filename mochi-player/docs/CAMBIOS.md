@@ -344,3 +344,15 @@ rehace y se borra en la misma etapa.
 313. En cine, una fecha de estreno que ya pasó no se muestra.
 314. Los puntos de «Tono del fondo» muestran el color que de verdad se usa. En Fuentes, el uso de cada una se lee completo.
 315. La ficha de cine vieja usa el mismo filtro de YouTube que la nueva.
+
+## Tono dinámico, capítulos nuevos y tendencias
+
+316. **El tono «Dinámico» se nota.** Al limpiar los colores, casi todas las portadas cálidas quedaban del mismo rosado: el fondo cambiaba, pero al mismo color. Ahora cada portada da un tono claramente distinto de los demás, sin cafés.
+317. «Dinámico» sigue donde iba al volver a abrir la app; antes partía siempre del primer color. Con una sola serie en «Viendo», Ajustes explica que hay un solo color.
+318. **«Capítulos nuevos · AnimeAV1»** en Inicio: los tres últimos, hacia abajo y con su hora.
+319. Al tocarlo se abre una **cronología por día**: a la izquierda, la hora en que cada capítulo apareció en AnimeAV1 (la publica el sitio); dentro, el estreno en Japón según el Calendario. Se puede ver, abrir la ficha o sumar a «Viendo».
+320. La unión con tu biblioteca y con el Calendario es siempre por el número de MyAnimeList. Si el sitio no lo dice, no se ofrece agregar.
+321. AnimeAV1 solo publica los últimos 20: la app guarda los que ya leyó, hasta dos semanas. **`Novedades`** es su único dueño.
+322. **«Películas en tendencia» y «Series en tendencia»** en Inicio, bajo «Próximos estrenos». Son las listas de la semana de TMDB que tenía la portada anterior; el anime queda fuera porque tiene su propia ficha.
+323. Se fue «También estás viendo»: repetía lo de arriba. Todo lo que sigues está en Biblioteca.
+324. Pruebas nuevas: `NovedadesTest` y los tonos dinámicos en `DisenoTest`.

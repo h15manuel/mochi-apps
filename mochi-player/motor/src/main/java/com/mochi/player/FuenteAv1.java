@@ -80,14 +80,22 @@ final class FuenteAv1 extends FuenteWeb {
     @Override java.util.List<Serie> recientes() throws IOException { return nuevos(bajar("/")); }
     static java.util.List<Serie> nuevos(String html) {
         java.util.List<Serie> l = new java.util.ArrayList<>();
-        Matcher m = Pattern.compile("media:\\{id:(\\d+),slug:\"([a-z0-9-]+)\",title:\"" + T + "\"\\},number:(\\d*\\.?\\d+)").matcher(html == null ? "" : html);
+        Matcher m = Pattern.compile("media:\\{id:(\\d+),slug:\"([a-z0-9-]+)\",title:\"" + T + "\"\\},number:(\\d*\\.?\\d+)(?:,publishedAt:\"([^\"]{10,40})\")?").matcher(html == null ? "" : html);
         while (m.find() && l.size() < 24) {
             Serie s = new Serie();
             s.id = m.group(2); s.titulo = texto(m.group(3)); s.numero = Double.parseDouble(m.group(4));
             s.imagen = CDN + "/screenshots/" + m.group(1) + "/" + numero(s.numero) + ".jpg";
+            s.salio = hora(m.group(5));
             l.add(s);
         }
         return l;
+    }
+
+    /** «2026-12-23 17:45:52.72+00» (hora universal) a segundos Unix; 0 si no se entiende. */
+    static long hora(String s) {
+        Matcher m = Pattern.compile("(\\d{4}-\\d{2}-\\d{2})[ T](\\d{2}:\\d{2}:\\d{2})(?:\\.\\d+)?(?:\\+00(?::?00)?|Z)").matcher(s == null ? "" : s);
+        if (!m.matches()) return 0;
+        try { return java.time.LocalDateTime.parse(m.group(1) + "T" + m.group(2)).toEpochSecond(java.time.ZoneOffset.UTC); } catch (Exception e) { return 0; }
     }
 
     /** Busca series por nombre (el sitio usa los nombres japoneses en letras latinas). */

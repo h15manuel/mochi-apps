@@ -23,6 +23,31 @@ internal fun tonoLimpio(argb: Int, elegido: Boolean = false): Int {
     }
 }
 
+/** Colores que se ven limpios sobre negro: rosado, magenta, violeta, azul, celeste, verde agua y verde. */
+private val MATICES = floatArrayOf(350f, 310f, 270f, 230f, 195f, 160f, 125f)
+/** Con menos separación que esto, dos tonos oscuros se ven iguales. */
+private const val SEPARA = 34f
+
+private fun distancia(a: Float, b: Float): Float = abs(a - b).let { min(it, 360f - it) }
+
+/**
+ * Los tonos por los que pasa «Dinámico», uno por portada y siempre distintos entre sí. Muchas portadas son cálidas y al
+ * limpiarlas quedaban todas del mismo rosado: el fondo cambiaba y no se notaba. La primera conserva su color; la que se
+ * parece a una anterior pasa al color limpio libre más cercano. Las grises se saltan, salvo que no haya otra.
+ */
+internal fun tonosDinamicos(colores: List<Int>): List<Int> {
+    val usados = ArrayList<Float>()
+    val tonos = colores.mapNotNull { c ->
+        val (h, s, l) = aHsl(tonoLimpio(c))
+        if (s < 0.05f) return@mapNotNull null
+        val libre = if (usados.none { distancia(it, h) < SEPARA }) h
+            else MATICES.filter { m -> usados.none { distancia(it, m) < SEPARA } }.minByOrNull { distancia(it, h) } ?: return@mapNotNull null
+        usados += libre
+        deHsl(libre, s.coerceIn(0.45f, 0.60f), l.coerceIn(0.27f, 0.32f))
+    }
+    return tonos.ifEmpty { colores.take(1).map { tonoLimpio(it) } }
+}
+
 /** Matiz (0..360), saturación y luz (0..1). */
 internal fun aHsl(argb: Int): Triple<Float, Float, Float> {
     val r = (argb shr 16 and 0xFF) / 255f

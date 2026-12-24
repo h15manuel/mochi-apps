@@ -138,7 +138,11 @@ internal fun PersonalizacionPage() {
     val prefs = LocalGraph.current.prefs
     // El mismo tono que va a usar el fondo: el de lo que estás viendo, o el que elegiste.
     val viendo = LocalGraph.current.store.coloresViendo()
-    val tint = Color(if (prefs.tonoModo == 2) prefs.tonoFijo else viendo.firstOrNull() ?: TONOS_FIJOS[0].first)
+    val tint = Color(when (prefs.tonoModo) {
+        2 -> prefs.tonoFijo
+        1 -> tonoDinamico(true, viendo, prefs.tonoCada) ?: TONOS_FIJOS[0].first
+        else -> viendo.firstOrNull() ?: TONOS_FIJOS[0].first
+    })
     var editingName by remember { mutableStateOf(false) }
 
     ColumnasAjustes {
@@ -255,7 +259,7 @@ private fun Tono() {
         Text("Tono del fondo", fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto, modifier = Modifier.weight(1f))
         // Las bolitas de color que va a usar.
         val muestra = when (modo) {
-            1 -> colores.ifEmpty { listOf(TONOS_FIJOS[0].first) }.take(6)
+            1 -> tonosDinamicos(colores.ifEmpty { listOf(TONOS_FIJOS[0].first) })
             2 -> listOf(prefs.tonoFijo)
             else -> colores.take(1)
         }
@@ -267,7 +271,7 @@ private fun Tono() {
             val pasos = listOf(1, 5, 10, 20)
             Opcion("Cambia cada")
             PillChoice(pasos.map { "$it min" }, pasos.indexOf(prefs.tonoCada).coerceAtLeast(0)) { prefs.updateTonoCada(pasos[it]) }
-            Ayuda("Va pasando por los colores de las portadas de lo que estás viendo")
+            Ayuda(if (tonosDinamicos(colores).size > 1) "Va pasando por los colores de las portadas de lo que estás viendo" else "Con una sola serie en «Viendo» hay un solo color: cambia cuando sigas otra")
         }
         2 -> {
             // Dos filas de cuatro: cada color se puede tocar sin apuntar.

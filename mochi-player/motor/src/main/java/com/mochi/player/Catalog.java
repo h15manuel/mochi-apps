@@ -52,7 +52,7 @@ final class Catalog {
             org.json.JSONObject o = new org.json.JSONObject();
             try {
                 o.put("id", id).put("src", idSource).put("n", name).put("y", year).put("k", kind.name()).put("i", imageUrl).put("o", overview)
-                        .put("b", backdropUrl).put("d", date).put("r", rating).put("t", tmdbId);
+                        .put("b", backdropUrl).put("d", date).put("r", rating).put("t", tmdbId).put("a", anime);
             } catch (Exception ignored) { }
             return o;
         }
@@ -64,6 +64,7 @@ final class Catalog {
             t.date = o.isNull("d") ? null : o.optString("d", null);
             t.rating = o.optDouble("r", 0);
             t.tmdbId = o.optLong("t", 0);
+            t.anime = o.optBoolean("a", false);
             if (t.tmdbId > 0) Tmdb.TMDB_IDS.put(t, t.tmdbId);
             return t;
         }

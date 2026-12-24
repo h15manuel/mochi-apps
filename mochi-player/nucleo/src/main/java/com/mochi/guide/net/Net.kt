@@ -206,6 +206,12 @@ object AniList {
         return out
     }
 
+    /** La obra con ese número de MyAnimeList; null si AniList no la tiene. */
+    suspend fun byMal(mal: Int): SourceMedia? {
+        val q = "query (\$mal: Int) { Page(perPage: 1) { media(idMal: \$mal, type: ANIME) { $FIELDS } } }"
+        return parsePage(query(q, JSONObject().put("mal", mal))).firstOrNull()
+    }
+
     /** Recomendaciones de la comunidad de AniList para cada obra pedida (id → recomendadas, mejor valoradas primero). */
     suspend fun recommendations(ids: List<Int>): Map<Int, List<SourceMedia>> {
         if (ids.isEmpty()) return emptyMap()

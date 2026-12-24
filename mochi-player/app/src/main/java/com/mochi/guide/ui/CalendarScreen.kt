@@ -60,8 +60,8 @@ import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-private val ES: Locale = Locale.forLanguageTag("es-CL")
-private val CHILE: ZoneId = ZoneId.of("America/Santiago")
+internal val ES: Locale = Locale.forLanguageTag("es-CL")
+internal val CHILE: ZoneId = ZoneId.of("America/Santiago")
 
 private fun seasonName(s: String) = when (s) {
     "WINTER" -> "Invierno"
@@ -70,8 +70,8 @@ private fun seasonName(s: String) = when (s) {
     else -> "Otoño"
 }
 
-private fun dayLabel(d: LocalDate) = d.format(DateTimeFormatter.ofPattern("EEE d MMM", ES))
-private fun timeLabel(epoch: Long) = Instant.ofEpochSecond(epoch).atZone(CHILE).format(DateTimeFormatter.ofPattern("HH:mm"))
+internal fun dayLabel(d: LocalDate) = d.format(DateTimeFormatter.ofPattern("EEE d MMM", ES))
+internal fun timeLabel(epoch: Long) = Instant.ofEpochSecond(epoch).atZone(CHILE).format(DateTimeFormatter.ofPattern("HH:mm"))
 
 /**
  * Calendario de TODO el anime (no solo tu catálogo), con datos de AniList:
@@ -364,7 +364,7 @@ private fun AiringCard(a: AniList.Airing, mine: Boolean, onAdd: () -> Unit, onCl
 
 /** «＋ Viendo»: suma la obra a tu lista con un toque. */
 @Composable
-private fun AddButton(onAdd: () -> Unit) {
+internal fun AddButton(onAdd: () -> Unit) {
     FocoSurface(onClick = onAdd, shape = Forma.Completa, color = Pal.Alta, contentColor = Pal.Text) {
         Text("+ Viendo", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = Letra.Detalle, fontWeight = FontWeight.Bold, maxLines = 1)
     }

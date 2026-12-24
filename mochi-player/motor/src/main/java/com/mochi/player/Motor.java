@@ -270,6 +270,21 @@ public final class Motor {
         return x == null ? null : new SerieAv1(x);
     }
 
+    /** Un capítulo recién publicado en AnimeAV1. [salio]: cuándo, en segundos Unix (0 = el sitio no lo dice). */
+    public static final class NuevoAv1 {
+        public final String clave, titulo, numero, imagen; public final long salio;
+        NuevoAv1(FuenteWeb.Serie x) { clave = x.id; titulo = x.titulo; numero = FuenteWeb.numero(x.numero); imagen = x.imagen; salio = x.salio; }
+    }
+    /**
+     * Los capítulos nuevos de AnimeAV1, del más nuevo al más viejo (hasta dos semanas). Sin [red], lo guardado. Con [red], al
+     * día si pasaron 20 min; [forzar] lo pide ya. Si el sitio no responde lanza el error. Nunca en el hilo principal.
+     */
+    public static java.util.List<NuevoAv1> nuevosAv1(Context c, boolean red, boolean forzar) throws java.io.IOException {
+        java.util.List<NuevoAv1> out = new java.util.ArrayList<>();
+        for (FuenteWeb.Serie x : red ? Novedades.leer(c, forzar) : Novedades.guardadas(c)) out.add(new NuevoAv1(x));
+        return out;
+    }
+
     /** Lo empezado o terminado de una serie de AnimeAV1, por número de capítulo; lo último que viste va primero. */
     public static java.util.Map<String, Avance> avancesDe(Context c, String clave) {
         java.util.Map<String, Avance> out = new java.util.LinkedHashMap<>();

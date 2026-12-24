@@ -48,6 +48,8 @@ abstract class FuenteWeb {
         /** Otras temporadas: {id, título, año}. */
         final List<String[]> otras = new ArrayList<>();
         double numero = -1;
+        /** Cuándo se publicó ese capítulo en el sitio (segundos Unix); 0 = no lo dice. */
+        long salio;
         boolean tv = true;   // serie de televisión (no película, especial ni corto)
         final List<Double> capitulos = new ArrayList<>();
         double ultimo() { double u = -1; for (double d : capitulos) u = Math.max(u, d); return u; }

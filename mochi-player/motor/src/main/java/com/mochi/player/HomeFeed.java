@@ -26,6 +26,7 @@ final class HomeFeed {
         { "now", "movie/now_playing" },
         { "soon", "movie/upcoming" },
         { "tv", "trending/tv/week" },
+        { "pelis", "trending/movie/week" },
     };
     static final long TMDB_TTL = 6 * 3600_000L;
 
@@ -89,7 +90,8 @@ final class HomeFeed {
             animeAndando = true;   // aparte: si el sitio no responde, no atrasa la portada
             new Thread(() -> {
                 try {
-                    final List<FuenteWeb.Serie> a = FuenteWeb.nuevos();
+                    List<FuenteWeb.Serie> todos = Novedades.leer(c, force);
+                    final List<FuenteWeb.Serie> a = new ArrayList<>(todos.subList(0, Math.min(24, todos.size())));
                     if (!a.isEmpty()) main.post(() -> { animeTime = System.currentTimeMillis(); anime = a; if (l != null) l.changed(); });
                 } catch (Exception ignored) { }   // sin la fila, nada más
                 main.post(() -> animeAndando = false);
@@ -123,14 +125,11 @@ final class HomeFeed {
                 }
             }
             if (p instanceof Catalog.Tmdb && (force || System.currentTimeMillis() - tmdbTime > TMDB_TTL || lists.isEmpty())) {
-                Map<String, List<Catalog.Title>> got = new LinkedHashMap<>();
                 try {
-                    for (String[] x : LISTS) got.put(x[0], ((Catalog.Tmdb) p).list(x[1]));
+                    final Listas g = alDia(c, (Catalog.Tmdb) p, force);
                     tmdbError = null;
-                    final Map<String, List<Catalog.Title>> g = got;
-                    main.post(() -> { lists.clear(); lists.putAll(g); });
-                    tmdbTime = System.currentTimeMillis();
-                    writeCache(got);
+                    main.post(() -> { lists.clear(); lists.putAll(g.de); });
+                    tmdbTime = g.hora;
                     changed = true;
                 } catch (Catalog.CatalogException e) {
                     tmdbError = e.getMessage();
@@ -144,37 +143,53 @@ final class HomeFeed {
 
     // ---------------------------------------------------------------- caché en disco
 
-    private File file() { return new File(c.getCacheDir(), "home_tmdb.json"); }
+    /** Las listas de TMDB y cuándo se leyeron. Las usan la portada anterior y las tendencias de Inicio. */
+    static final class Listas { long hora; final Map<String, List<Catalog.Title>> de = new LinkedHashMap<>(); }
 
-    private void readCache() {
+    private static File file(Context c) { return new File(c.getCacheDir(), "home_tmdb.json"); }
+
+    /** Lo guardado (al instante). Vacío si nunca se leyó. */
+    static Listas guardadas(Context c) {
+        Listas g = new Listas();
         try {
-            File f = file();
-            if (!f.exists()) return;
+            File f = file(c);
+            if (!f.exists()) return g;
             JSONObject o = new JSONObject(new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8"));
-            tmdbTime = o.optLong("time");
+            g.hora = o.optLong("time");
             for (String[] x : LISTS) {
                 JSONArray a = o.optJSONArray(x[0]);
+                if (a == null) g.hora = 0;   // lo guardó una versión sin esa lista: se vuelve a pedir
                 List<Catalog.Title> l = new ArrayList<>();
                 if (a != null) for (int i = 0; i < a.length(); i++) l.add(Catalog.Title.from(a.getJSONObject(i)));
-                lists.put(x[0], l);
+                g.de.put(x[0], l);
             }
-        } catch (Exception ignored) { }
+        } catch (Exception e) { return new Listas(); }
+        return g;
     }
 
-    private void writeCache(Map<String, List<Catalog.Title>> got) {
+    /** Las listas al día: lo guardado si tiene menos de 6 h; si no, se piden a TMDB y se guardan. Red. */
+    static synchronized Listas alDia(Context c, Catalog.Tmdb p, boolean force) throws Catalog.CatalogException {
+        Listas g = guardadas(c);
+        if (!force && g.hora > 0 && System.currentTimeMillis() - g.hora < TMDB_TTL) return g;
+        Listas n = new Listas();
+        for (String[] x : LISTS) n.de.put(x[0], p.list(x[1]));
+        n.hora = System.currentTimeMillis();
         try {
-            JSONObject o = new JSONObject().put("time", System.currentTimeMillis());
-            for (Map.Entry<String, List<Catalog.Title>> e : got.entrySet()) {
+            JSONObject o = new JSONObject().put("time", n.hora);
+            for (Map.Entry<String, List<Catalog.Title>> e : n.de.entrySet()) {
                 JSONArray a = new JSONArray();
                 for (Catalog.Title t : e.getValue()) a.put(t.json());
                 o.put(e.getKey(), a);
             }
             File tmp = new File(c.getCacheDir(), "home_tmdb.tmp");
             try (FileOutputStream out = new FileOutputStream(tmp)) { out.write(o.toString().getBytes("UTF-8")); }
-            tmp.renameTo(file());
+            tmp.renameTo(file(c));
         } catch (Exception ignored) { }
+        return n;
     }
 
+    private void readCache() { Listas g = guardadas(c); tmdbTime = g.hora; lists.putAll(g.de); }
+
     /** Al cambiar la clave de TMDB: se olvida lo guardado. */
-    void reset() { lists.clear(); tmdbTime = 0; file().delete(); }
+    void reset() { lists.clear(); tmdbTime = 0; file(c).delete(); }
 }

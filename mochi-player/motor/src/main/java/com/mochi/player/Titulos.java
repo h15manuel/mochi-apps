@@ -65,6 +65,19 @@ public final class Titulos {
     public static Titulo recordado(String clave) { synchronized (VISTOS) { return VISTOS.get(clave); } }
     private static Titulo guardar(Titulo t) { synchronized (VISTOS) { VISTOS.put(t.clave, t); } return t; }
 
+    /**
+     * Tendencias de la semana en TMDB: películas o series. Sin [red], lo guardado (al instante). El anime queda fuera: tiene
+     * su propia ficha, con sus temporadas y tu seguimiento. Con [red] puede fallar; nunca en el hilo principal.
+     */
+    public static List<Titulo> tendencias(Context c, boolean series, boolean red) throws IOException {
+        HomeFeed.Listas l;
+        try { l = red ? HomeFeed.alDia(c, tmdb(c), false) : HomeFeed.guardadas(c); } catch (Catalog.CatalogException e) { throw new IOException(e.getMessage(), e); }
+        List<Titulo> out = new ArrayList<>();
+        List<Catalog.Title> de = l.de.get(series ? "tv" : "pelis");
+        if (de != null) for (Catalog.Title t : de) if (!t.anime && t.tmdbId > 0) out.add(guardar(new Titulo(t)));
+        return out;
+    }
+
     private static Catalog.Tmdb tmdb(Context c) throws IOException {
         Catalog.CatalogProvider p = Catalog.current(c);
         if (p instanceof Catalog.Tmdb) return (Catalog.Tmdb) p;

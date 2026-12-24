@@ -64,6 +64,12 @@ class Sync(
         return fid
     }
 
+    /** Lo mismo desde un número de MyAnimeList (los capítulos de AnimeAV1): nunca se busca por nombre. */
+    suspend fun addWatchingMal(mal: Int): Long {
+        val m = (try { AniList.byMal(mal) } catch (e: Exception) { throw report(e) }) ?: throw SourceException("AniList todavía no tiene esta serie")
+        return addWatching(m.id)
+    }
+
     /** Importa una obra por su ID de AniList (pidiendo sus datos completos, con relaciones). */
     suspend fun importById(id: Int): Long {
         val full = try { AniList.byIds(listOf(id)) } catch (e: Exception) { throw report(e) }

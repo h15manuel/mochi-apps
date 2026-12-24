@@ -271,6 +271,7 @@ fun AnimeApp(graph: AppGraph) {
                 if (it !in destinos.pila) { destinos.cerrarTodo(); tab = Tab.LIBRARY; destinos.abrir(Destinos.EN_VIVO) }
                 destinos.abrir(it)
             }
+            pending == Destinos.NUEVOS -> { destinos.cerrarTodo(); tab = Tab.HOME; destinos.abrir(Destinos.NUEVOS) }
             pending == Destinos.EN_VIVO -> { destinos.cerrarTodo(); tab = Tab.LIBRARY; destinos.abrir(Destinos.EN_VIVO) }
             pending == "proximamente" -> { destinos.cerrarTodo(); graph.ui.calendarTab = 2; tab = Tab.CALENDAR }
             // Para las capturas automáticas (y accesos directos): abrir una pestaña, un grupo de Ajustes o el Calendario.
@@ -389,11 +390,16 @@ fun AnimeApp(graph: AppGraph) {
                     )
                     s.startsWith(Destinos.TITULO) -> FichaTitulo(s.removePrefix(Destinos.TITULO), onBack = { if (destinos.cima == s) atras() })
                     s.startsWith(Destinos.CINE) -> FichaCine(s.removePrefix(Destinos.CINE), onBack = { if (destinos.cima == s) atras() })
+                    s == Destinos.NUEVOS -> CapitulosNuevosScreen(
+                        onBack = { if (destinos.cima == s) atras() }, onSerie = { if (destinos.cima == s) abrirDestino(Destinos.AV1 + it) },
+                        onCalendario = { if (destinos.cima == s) { destinos.cerrarTodo(); graph.ui.calendarTab = 0; tab = Tab.CALENDAR } },
+                    )
                     s == Destinos.EN_VIVO -> EnVivoScreen(onBack = { if (destinos.cima == s) atras() }, onPagina = { if (destinos.cima == s) abrirDestino(Destinos.CANALES + it) })
                     s.startsWith(Destinos.CANALES) -> CanalesScreen(
                         s.removePrefix(Destinos.CANALES), onBack = { if (destinos.cima == s) atras() }, onOtroId = { if (destinos.cima == s) destinos.reemplazar(Destinos.CANALES + it) },
                     )
-                    s == Tab.HOME.name -> HomeScreen(onOpen = open, onExplore = { tab = Tab.EXPLORE }, onSettings = { abrirDestino(Destinos.AJUSTES) }, onLibrary = { tab = Tab.LIBRARY }, onPelicula = { if (destinos.cima == null) abrirDestino(Destinos.CINE + it) })
+                    s == Tab.HOME.name -> HomeScreen(onOpen = open, onExplore = { tab = Tab.EXPLORE }, onSettings = { abrirDestino(Destinos.AJUSTES) }, onLibrary = { tab = Tab.LIBRARY }, onPelicula = { if (destinos.cima == null) abrirDestino(Destinos.CINE + it) },
+                        onNuevos = { if (destinos.cima == null) abrirDestino(Destinos.NUEVOS) }, onTitulo = { if (destinos.cima == null) abrirDestino(Destinos.TITULO + it) })
                     s == Tab.EXPLORE.name -> ExploreScreen(
                         // Dos toques casi juntos: el segundo cae mientras se abre la primera ficha y no debe abrir otra encima.
                         onOpen = { if (destinos.cima == null) open(it) }, onTitulo = { if (destinos.cima == null) abrirDestino(Destinos.TITULO + it) },
