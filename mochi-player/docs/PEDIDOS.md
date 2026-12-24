@@ -7,7 +7,7 @@ comprobar en un aparato), **a medias**, **falta**.
 
 | Pedido | Estado |
 |---|---|
-| Un solo ecosistema: «no una aplicación dentro de otra» | a medias: el anime ya no abre pantallas viejas; cine tiene su ficha propia (falta probarla); faltan los ajustes viejos y la portada |
+| Un solo ecosistema: «no una aplicación dentro de otra» | a medias: el anime ya no abre pantallas viejas; cine tiene su ficha propia; faltan los ajustes viejos y la portada |
 | Un botón de reproducir en cada capítulo de la ficha | visto en el celular (b130); falta la tele |
 | Cada capítulo con imagen, número, nombre, duración y avance | visto en el celular (b130); falta la tele |
 | Si no se puede ver, decir la fecha o el motivo | escrito |
@@ -24,9 +24,9 @@ comprobar en un aparato), **a medias**, **falta**.
 
 | Pedido | Estado |
 |---|---|
-| Cartelera y películas de cine sin saltar a la app vieja | escrito; falta probarlo y el visto bueno de Nacho para borrar la ficha vieja |
+| Cartelera y películas de cine sin saltar a la app vieja | visto en el celular (b151); falta la tele y el visto bueno de Nacho para borrar la ficha vieja |
 | IPTV y Videos en una sola sección, con un solo botón | visto en el celular (b135): «En vivo y videos», en Biblioteca; falta la tele y tu visto bueno para borrar lo viejo |
-| Borrar el navegador de canales y las pestañas IPTV y Videos viejas | escrito, con el sí de Nacho (23/12); falta probarlo |
+| Borrar el navegador de canales y las pestañas IPTV y Videos viejas | visto en el celular (b151), con el sí de Nacho (23/12); falta la tele |
 | Películas y series dentro de Explorar, con su ficha y sus temporadas | visto en el celular (b131); falta la tele |
 | La fuente (servidor y subtítulos) dentro de la ficha, solo en películas y series | visto en el celular (b131); falta la tele |
 | Borrar la búsqueda vieja del Reproductor | visto en el celular (b133); falta la tele |
@@ -42,7 +42,7 @@ comprobar en un aparato), **a medias**, **falta**.
 | Airi más viva y el resto de las acciones por IA | falta |
 | Diseño más como Mochy Music, que no parezca de Nokia antiguo | visto en el celular; falta la tele y tu opinión |
 | El color de la portada arriba, bajando de a poco al negro | visto en el celular; falta tu opinión |
-| Después del diseño, seguir con cine | escrito; falta probarlo |
-| Ajustes acorde a los de su Mochy Music | escrito; falta probarlo |
-| «Deshacer» en los avisos | escrito; falta probarlo |
+| Después del diseño, seguir con cine | visto en el celular (b151); falta la tele |
+| Ajustes acorde a los de su Mochy Music | visto en el celular (b151); falta la tele |
+| «Deshacer» en los avisos | visto en el celular (b147); en la tele no aparece |
 | Una base de diseño (carpeta y zip) para empezar otras apps | al final, cuando el diseño esté aprobado |
