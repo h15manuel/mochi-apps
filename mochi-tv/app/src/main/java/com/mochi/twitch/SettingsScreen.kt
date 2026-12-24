@@ -134,7 +134,7 @@ private fun EstaTele(app: AppState, s: JSONObject) {
                 }
                 Gap(8.dp)
             }
-            if (peers != null) OptionRow("Reparto entre teles", peersText(peers) ?: "Nunca muestran las dos el mismo directo") {
+            if (peers != null) OptionRow("Reparto entre teles", peersText(peers, app.devices) ?: "Nunca muestran las dos el mismo directo") {
                 MSwitch(app.cfg("share_streams", peers.optBoolean("enabled", true))) { on -> app.setCfg("share_streams", on, if (on) "Reparto entre teles activado" else "Reparto entre teles desactivado") }
             }
             val guard = app.cfg("memory_guard", g.optBoolean("enabled"))
@@ -232,17 +232,17 @@ private fun Dispositivos(app: AppState) {
     val tr = app.transport
     Section(
         Ic.link, "Dispositivos",
-        info = listOf("Teles" to if (app.devices.size == 1) "1 tele" else "${app.devices.size} teles", "Fuera de casa" to if (tr.telegramReady()) "Funciona fuera de casa" else "Falta el bot"),
+        info = listOf("Teles" to if (app.devices.size == 1) "1 tele" else "${app.devices.size} teles", "Fuera de casa" to fueraDeCasa(app)),
         more = {
             app.devices.forEach { d -> OptionRow(d.name, "Cambiar el nombre o quitarla", Ic.tv, onClick = { app.sheet = Sheet.Tele(d.slot) }) }
-            OptionRow("Agregar una tele", "En la tele abre Mochi Hija y toca «Vincular un celular»", Ic.link, onClick = { app.openPair(give = true) })
-            OptionRow("Fuera de casa", if (tr.telegramReady()) "Cambiar el bot de Mochi TV" else "Falta poner el bot de Mochi TV", Ic.key, onClick = { app.sheet = Sheet.Bot })
+            OptionRow("Añadir una tele", "En la tele abre Mochi Hija y toca «Vincular un celular»", Ic.link, onClick = { app.openPair() })
             Gap(12.dp)
             Label("Cambiar de celular")
             OptionRow("Guardar una copia", "Un archivo cifrado con contraseña, para el celular nuevo", Ic.upload, onClick = { app.sheet = Sheet.Backup(export = true) })
             OptionRow("Traer una copia", "En el celular nuevo, con la misma contraseña", Ic.key, onClick = { app.sheet = Sheet.Backup(export = false) })
-            OptionRow("Traer desde la tele", "Sin copia: con el código que muestra la tele", Ic.tv, onClick = { app.openPair(give = false) })
+            OptionRow("Traer desde la tele", "Sin copia: vincúlala y te pasa sus claves", Ic.tv, onClick = { app.openPair() })
             Avanzado("dispositivos") {
+                OptionRow("Bot de Telegram", if (tr.telegramReady()) "De respaldo, por ahora" else "Sin bot. Ya no hace falta", Ic.key, onClick = { app.sheet = Sheet.Bot })
                 var armed by remember { mutableStateOf(false) }
                 LaunchedEffect(armed) { if (armed) { delay(4000); armed = false } }
                 OptionRow(if (armed) "¿Seguro? Toca otra vez" else "Renovar la clave de la tele", "Solo con la tele encendida y en el Wi‑Fi de casa", Ic.refresh,
@@ -296,11 +296,24 @@ private fun Registro(app: AppState) {
 
 fun versionName(c: android.content.Context): String = try { c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: "?" } catch (e: Exception) { "?" }
 
+/** Cómo está el camino de Cloudflare para la tele elegida, en pocas palabras. */
+fun fueraDeCasa(app: AppState): String {
+    val tr = app.transport
+    val c = app.state?.optJSONObject("casa")
+    return when {
+        !tr.casa.hayConector() -> "Falta la dirección del conector"
+        !tr.casaReady() -> if (c == null && app.fresh) "Actualiza Mochi Hija" else "Se activa sola en casa"
+        !tr.casa.conectada() -> tr.casa.error().ifEmpty { "Conectando…" }
+        app.fresh && c != null && !c.optBoolean("conectada") -> "La tele se está conectando"
+        else -> "Conectada"
+    }
+}
+
 /** «Chromecast muestra xodalive (Kick)» con lo que dicen las otras teles; null si ninguna muestra nada. */
-fun peersText(peers: org.json.JSONObject): String? {
+fun peersText(peers: org.json.JSONObject, teles: List<Transport.Dev>): String? {
     val list = peers.optJSONArray("others").objects()
     if (list.isEmpty()) return null
     return list.joinToString(" · ") { o ->
-        o.optString("name").ifEmpty { "Otra tele" } + " muestra " + o.optString("ch") + if (o.optString("pf") == "kick") " (Kick)" else ""
+        (teles.firstOrNull { it.hid.isNotEmpty() && it.hid == o.optString("id") }?.name ?: o.optString("name").ifEmpty { "Otra tele" }) + " muestra " + o.optString("ch") + if (o.optString("pf") == "kick") " (Kick)" else ""
     }
 }

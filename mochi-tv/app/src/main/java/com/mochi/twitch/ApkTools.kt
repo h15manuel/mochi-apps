@@ -65,7 +65,7 @@ object ApkTools {
             ai.publicSourceDir = f.path
             o.put("package", pi.packageName).put("name", pm.getApplicationLabel(ai).toString())
                 .put("version", pi.versionName ?: "").put("version_code", pi.longVersionCode)
-                .put("telegram_max_mb", Transport.TELEGRAM_MAX shr 20)
+                .put("telegram_max_mb", Transport.CASA_MAX shr 20)
                 .put("signer", signer(pi))
             try {
                 val d = ai.loadIcon(pm)

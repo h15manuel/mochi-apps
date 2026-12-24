@@ -97,8 +97,8 @@ fun HomeScreen(app: AppState, actions: Actions) {
             Dot(p.live)
             Text("Sin conexión con la tele", color = p.live, fontFamily = Fonts.semi, fontSize = 14.sp)
         } else {
-            Icon(if (app.route == "telegram") Ic.send else Ic.wifi, null, Modifier.size(18.dp), tint = p.on)
-            Text(if (app.route == "telegram") "Fuera de casa" else if (app.loading && !app.fresh) "Conectando" else "En casa", color = p.on, fontFamily = Fonts.semi, fontSize = 14.sp)
+            Icon(if (app.route == "wifi" || app.route.isEmpty()) Ic.wifi else Ic.send, null, Modifier.size(18.dp), tint = p.on)
+            Text(if (app.route == "casa" || app.route == "telegram") "Fuera de casa" else if (app.loading && !app.fresh) "Conectando" else "En casa", color = p.on, fontFamily = Fonts.semi, fontSize = 14.sp)
             if (!temp.isNaN()) { Dot(tempColor(temp)); Text("${Math.round(temp)}°", color = p.on, fontFamily = Fonts.semi, fontSize = 14.sp) }
         }
     }
@@ -110,7 +110,7 @@ fun HomeScreen(app: AppState, actions: Actions) {
     // ── avisos que importan (cortos) ──
     // el motor de la tele solo se nombra si falla; tocarlo lo vuelve a intentar
     if (app.fresh && !shizOk) { Notice(Ic.chip, "La tele no puede ejecutar órdenes", "Reintentar", p.live) { app.reintentarTele() }; Gap(10.dp) }
-    app.newTv?.let { tv -> Notice(Ic.tv, tv.name.ifEmpty { "Tele nueva" } + " espera sus claves", "Vincular") { app.openPair(give = true, address = tv.address) }; Gap(10.dp) }
+    app.newTv?.let { tv -> Notice(Ic.tv, tv.name.ifEmpty { "Tele nueva" } + " está lista para vincular", "Vincular") { app.openPair(tv.address) }; Gap(10.dp) }
     val tvUp = app.tvUpdate()
     val hijaUp = if (app.fresh) app.hijaUpdate() else null
     if (tvUp != null) { Notice(Ic.upload, if (app.updBusy == "tv") "Descargando… ${app.updProgress} %" else "Mochi TV ${tvUp.version}", "Actualizar") { app.openNews("tv") }; Gap(10.dp) }

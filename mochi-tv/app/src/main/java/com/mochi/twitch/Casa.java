@@ -1,0 +1,190 @@
+package com.mochi.twitch;
+
+import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.Network;
+
+import org.json.JSONObject;
+
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * Casa (5.15, protocolo 24): el camino entre este celular y sus teles cuando no están en el mismo Wi‑Fi, por el conector de
+ * Cloudflare. Reemplaza a los bots de Telegram. No depende del permiso de Claude: es otra ruta y otra etiqueta de firma.
+ *
+ * El celular entra con la llave de PuenteMama (Android Keystore) y le dice al conector cuáles son sus teles. Todo lo que
+ * pasa va en sobres cifrados con la clave de cada tele, que Cloudflare no tiene (Transport los arma y los abre).
+ */
+final class Casa {
+    static final String RUTA = "/casa/v1";
+    private static final String ETIQUETA = "mochi-casa-v1";
+    private static final long[] ESPERAS = {2_000, 5_000, 15_000, 60_000, 300_000};
+    /** El conector corta con mensajes de más de 1 MiB. */
+    static final int MAX = 1000 * 1024;
+
+    private final Context ctx;
+    private final Transport t;
+    private final Object aviso = new Object();
+    private Thread hilo;
+    private volatile WsMin ws;
+    private volatile String error = "";
+    private volatile Network red;
+    private int fallos, malos;
+
+    Casa(Context ctx, Transport t) { this.ctx = ctx; this.t = t; }
+
+    boolean hayConector() { return !PuenteMama.conector(ctx).isEmpty(); }
+    boolean conectada() { return ws != null; }
+    /** Por qué no conecta, en palabras simples; vacío si está bien. */
+    String error() { return ws != null ? "" : error; }
+
+    /** ¿Hay conector y alguna tele registrada (o por registrar)? */
+    private boolean activa() { return hayConector() && hayTele(); }
+    private boolean hayTele() { return t.telesDeCasa().length() > 0; }
+
+    synchronized void iniciar() {
+        if (hilo != null) return;
+        hilo = new Thread(this::loop, "casa");
+        hilo.setDaemon(true);
+        hilo.start();
+        try {
+            ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+            cm.registerDefaultNetworkCallback(new ConnectivityManager.NetworkCallback() {
+                @Override public void onAvailable(Network n) {
+                    boolean otra = !n.equals(red);
+                    red = n;
+                    if (otra && ws != null) cortar();   // el socket quedó en la red anterior: mejor uno nuevo que esperar a que venza
+                    despertar();
+                }
+            });
+        } catch (Exception e) { Bitacora.w("CASA", "sin avisos de red: " + e.getClass().getSimpleName()); }
+    }
+
+    void despertar() { synchronized (aviso) { fallos = 0; aviso.notifyAll(); } }
+    private void cortar() { WsMin w = ws; ws = null; if (w != null) w.close(); }
+
+    /** Espera a que haya conexión (al abrir la app o al cambiar de red tarda un par de segundos). */
+    boolean esperar(long ms) {
+        iniciar();
+        if (ws != null) return true;
+        despertar();
+        long fin = System.currentTimeMillis() + ms;
+        synchronized (aviso) {
+            int antes = malos;
+            while (ws == null && malos - antes < 2) {   // rechazado, o dos intentos sin llegar: no hace falta esperar más
+                long queda = fin - System.currentTimeMillis();
+                if (queda <= 0) return false;
+                try { aviso.wait(queda); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return false; }
+            }
+        }
+        return ws != null;
+    }
+
+    private void loop() {
+        while (true) {
+            long inicio = System.currentTimeMillis();
+            if (activa()) {
+                try { sesion(); }
+                catch (WsMin.HttpRefused e) {
+                    error = e.code == 401 ? "El conector no reconoce a este celular" : e.code == 429 ? "Muchos intentos, espera un poco" : "El conector no está disponible (" + e.code + ")";
+                    Bitacora.w("CASA", error);
+                    synchronized (aviso) { fallos = Math.max(fallos, 3); malos += 2; aviso.notifyAll(); }
+                } catch (Exception e) {
+                    error = "Sin conexión con el conector";
+                    Bitacora.w("CASA", "Conexión: " + e.getClass().getSimpleName());
+                    synchronized (aviso) { malos++; aviso.notifyAll(); }
+                } finally { cortar(); }
+            }
+            synchronized (aviso) {
+                if (System.currentTimeMillis() - inicio > 3 * 60_000) fallos = 0;
+                long espera = activa() ? ESPERAS[Math.min(fallos++, ESPERAS.length - 1)] : 10 * 60_000;
+                try { aviso.wait(espera + (long) (Math.random() * espera / 4)); } catch (InterruptedException e) { return; }
+            }
+        }
+    }
+
+    private void sesion() throws Exception {
+        String host = PuenteMama.conector(ctx), nonce = pedirNonce(host);
+        Map<String, String> h = new LinkedHashMap<>();
+        h.put("X-Mochi-Rol", "mama");
+        h.put("X-Mochi-Id", "mama");
+        h.put("X-Mochi-Nonce", nonce);
+        h.put("X-Mochi-Firma", PuenteMama.firmar(nonce + "|mama|mama|" + host + "|" + ETIQUETA));
+        WsMin w = WsMin.connect(host, RUTA, h, 150_000);
+        w.sendText(teles().toString());
+        error = "";
+        synchronized (aviso) { ws = w; aviso.notifyAll(); }
+        Bitacora.i("CASA", "Conectada: las teles se pueden manejar desde fuera de casa");
+        Thread latido = new Thread(() -> {
+            try { while (ws == w) { Thread.sleep(60_000 + (long) (Math.random() * 60_000)); w.sendText("ping"); } }
+            catch (InterruptedException ignored) { }
+            catch (Exception e) { if (ws == w) cortar(); }
+        }, "casa-ping");
+        latido.setDaemon(true);
+        latido.start();
+        t.listaPendiente();
+        try {
+            while (ws == w) {
+                String m = w.read();
+                if (m == null) break;
+                if (m.equals("pong")) continue;
+                JSONObject j;
+                try { j = new JSONObject(m); } catch (Exception e) { continue; }
+                switch (j.optString("t")) {
+                    case "res": t.resCasa(j); break;
+                    case "no": t.noCasa(j.optString("id")); break;
+                    case "aviso":
+                        t.avisoCasa(j.optString("m"));   // mostrar puede tardar: Transport lo hace en orden, en otro hilo
+                        w.sendText(new JSONObject().put("t", "ok").put("n", j.optString("n")).toString());
+                        break;
+                    default:
+                }
+            }
+        } finally { latido.interrupt(); }
+    }
+
+    private JSONObject teles() throws Exception { return new JSONObject().put("t", "teles").put("teles", t.telesDeCasa()); }
+
+    /** Vuelve a mandar la lista de teles (se agregó o se quitó una). */
+    void avisarTeles() {
+        new Thread(() -> {
+            iniciar();
+            WsMin w = ws;
+            try { if (w != null) w.sendText(teles().toString()); else despertar(); }   // al conectar se manda sola
+            catch (Exception e) { cortar(); }
+        }, "casa-teles").start();
+    }
+
+    /** false = no salió (no hay conexión). Un error después de mandar no se sabe: ahí responde el tiempo de espera. */
+    boolean mandar(JSONObject m) {
+        WsMin w = ws;
+        if (w == null) return false;
+        String s = m.toString();
+        if (s.length() > MAX) throw new IllegalArgumentException("Pesa demasiado para mandarlo fuera de casa");
+        try { w.sendText(s); return true; }
+        catch (Exception e) { if (ws == w) cortar(); return false; }
+    }
+
+    private static String pedirNonce(String host) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL("https", host, 443, RUTA + "/nonce").openConnection();
+        try {
+            c.setRequestMethod("POST");
+            c.setConnectTimeout(10_000);
+            c.setReadTimeout(10_000);
+            c.setDoOutput(true);
+            c.setFixedLengthStreamingMode(0);
+            c.getOutputStream().close();
+            int code = c.getResponseCode();
+            if (code != 200) throw new WsMin.HttpRefused("HTTP/1.1 " + code);
+            try (InputStream in = c.getInputStream()) {
+                String nonce = new JSONObject(new String(Transport.readAll(in), "UTF-8")).getString("nonce");
+                if (!nonce.matches("[A-Za-z0-9_.-]{10,120}")) throw new Exception("nonce raro");
+                return nonce;
+            }
+        } finally { c.disconnect(); }
+    }
+}

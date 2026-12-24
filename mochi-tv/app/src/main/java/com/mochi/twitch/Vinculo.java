@@ -32,7 +32,7 @@ import javax.crypto.spec.SecretKeySpec;
  * Este archivo es igual en Mochi TV y en Mochi Hija (cambia solo el paquete). Java puro, sin nada de Android, para poder
  * probarlo en el computador (pruebas/vinculo).
  */
-final class Vinculo {
+public final class Vinculo {
     static final int INTENTOS = 5;
     static final long VENTANA_MS = 120_000, SESION_MS = 90_000;
     private static final SecureRandom AZAR = new SecureRandom();
@@ -83,7 +83,7 @@ final class Vinculo {
     }
 
     /** Lo acordado: el número que tienen que mostrar los dos y la clave para el último mensaje. */
-    static final class Acuerdo {
+    public static final class Acuerdo {
         final String numero;
         private final byte[] ida, vuelta;   // celular → tele, tele → celular
         private Acuerdo(String numero, byte[] ida, byte[] vuelta) { this.numero = numero; this.ida = ida; this.vuelta = vuelta; }
@@ -124,7 +124,7 @@ final class Vinculo {
     }
 
     // ── el celular (llama) ───────────────────────────────────────────────────
-    static final class Llama {
+    public static final class Llama {
         final String sid = hex(azar(16)), nombre;
         private final KeyPair k = claves();
         private final String nonce = b64(azar(32)), publica = b64(k.getPublic().getEncoded());

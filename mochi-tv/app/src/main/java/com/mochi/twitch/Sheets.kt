@@ -67,7 +67,7 @@ fun ColumnScope.SheetContent(app: AppState, s: Sheet, actions: Actions) {
         is Sheet.Tele -> TeleSheet(app, s)
         Sheet.Devices -> DevicesSheet(app)
         Sheet.AddAdb -> AddAdbSheet(app)
-        Sheet.PegarEnlace -> EnlaceSheet(null, cerrar = { app.closeSheet() }, vincular = { app.openPair(give = false) })
+        Sheet.PegarEnlace -> EnlaceSheet(null, cerrar = { app.closeSheet() }, vincular = { app.openPair() })
         Sheet.Bot -> BotSheet(app)
         is Sheet.Novedades -> NovedadesSheet(app, s.app)
         is Sheet.Backup -> BackupSheet(app, s, actions)
@@ -384,121 +384,81 @@ private fun kindOf(u: String): String {
     }
 }
 
-// ── vincular con código ──────────────────────────────────────────────────────
+// ── vincular ─────────────────────────────────────────────────────────────────
 @Composable
 private fun PairSheet(app: AppState, s: Sheet.Pair) = Scroll {
     val p = LocalPal.current
-    var addr by remember { mutableStateOf(s.address ?: "") }
-    var code by remember { mutableStateOf("") }
-    var manual by remember { mutableStateOf(false) }
-    var add by remember { mutableStateOf(s.add) }
-    var newName by remember { mutableStateOf("") }
-    var botToken by remember { mutableStateOf("") }
-    // Al abrir: buscar la tele en el Wi‑Fi (mDNS + recorrer la red). No hace falta escribir la IP.
-    androidx.compose.runtime.LaunchedEffect(Unit) { app.scanTeles() }
-    SheetTitle(if (!s.give) "Traer las claves desde mi tele" else if (add) "Agregar otra tele" else "Vincular tele nueva")
-    Sub(
-        if (s.give) "En la tele nueva, Mochi Hija muestra un código de 6 números. Mochi TV la busca sola en tu Wi‑Fi."
-        else "En tu tele, abre Mochi Hija y toca «Vincular un celular». Mochi TV la busca sola en tu Wi‑Fi.",
-        maxLines = 4, modifier = Modifier.padding(horizontal = 6.dp),
-    )
-    Gap(12.dp)
-    if (s.give) {
-        Segmented(listOf("Es otra tele" to Ic.add, "Reemplaza a " + app.devices.first().name to Ic.refresh), if (add) 0 else 1) { add = it == 0 }
-        Gap(8.dp)
-        Sub(
-            if (add) "Se suma a tu lista con su propio bot y su propia clave: las dos teles no se pisan. Después eliges cuál manejar arriba, en Inicio."
-            else "La tele nueva recibe las mismas claves que " + app.devices.first().name + " (para cuando cambias un aparato por otro).",
-            maxLines = 4, modifier = Modifier.padding(horizontal = 6.dp),
-        )
-        Gap(12.dp)
-        if (add) {
-            Label("Nombre", modifier = Modifier.padding(start = 6.dp))
-            Gap(6.dp)
-            Field(newName, "TV-Box", androidx.compose.ui.text.input.KeyboardType.Text) { newName = it.take(40) }
-            Gap(10.dp)
-            Label("Token del bot de esta tele", modifier = Modifier.padding(start = 6.dp))
-            Gap(6.dp)
-            Field(botToken, "123456789:ABC… (de @BotFather)", androidx.compose.ui.text.input.KeyboardType.Password, password = true) { botToken = it.trim() }
-            Gap(6.dp)
-            Sub("Queda solo en este celular y en la tele, cifrado. Agrega ese bot como administrador del canal privado. Sin token funciona solo por Wi‑Fi.", maxLines = 4, modifier = Modifier.padding(horizontal = 6.dp))
-            Gap(12.dp)
+    val q = app.pareo
+    val lado = Modifier.padding(horizontal = 6.dp)
+    LaunchedEffect(Unit) { if (s.address != null) app.pairStart(s.address) else app.scanTeles() }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (!app.pairEspera) app.pairReset() } }
+    when {
+        app.pairDone -> {
+            SheetTitle("Lista")
+            Sub(app.pairMsg.orEmpty() + ". Ya la puedes manejar desde aquí, en casa y fuera de casa.", maxLines = 4, modifier = lado)
+            Gap(18.dp)
+            BigButton("Listo", Modifier.fillMaxWidth().height(56.dp), icon = Ic.check) { app.closeSheet() }
         }
-    }
-    // teles encontradas en el Wi‑Fi que esperan este tipo de vinculación
-    val want = if (s.give) "recibir" else "entregar"
-    val found = app.teles.values.filter { it.mode == want }.sortedBy { it.address }
-    // una sola tele encontrada: queda elegida sola
-    androidx.compose.runtime.LaunchedEffect(found.map { it.address }) {
-        if (addr.isEmpty() && found.size == 1) addr = found[0].address
-    }
-    val chosen = found.firstOrNull { it.address == addr }
-    if (found.isNotEmpty()) {
-        Label(if (found.size == 1) "Tele encontrada" else "Elige la tele", modifier = Modifier.padding(start = 6.dp))
-        Gap(6.dp)
-        found.forEach { t ->
-            val sel = addr == t.address
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(if (sel) p.secCont else p.surfHigh).tap { addr = t.address }.padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Icon(Ic.tv, null, Modifier.size(24.dp), tint = if (sel) p.onSecCont else p.on)
-                androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
-                    Text(t.name.ifEmpty { "Mochi Hija" }, color = if (sel) p.onSecCont else p.on, fontFamily = Fonts.semi, fontSize = 16.sp, maxLines = 1)
-                    Sub(t.address.substringBefore(':'), color = if (sel) p.onSecCont else p.onVar, maxLines = 1)
-                }
-                if (sel) Icon(Ic.check, null, Modifier.size(20.dp), tint = p.onSecCont)
+        q != null -> {
+            SheetTitle(if (app.pairEspera) "Ahora en la tele" else "¿Es el mismo número?")
+            Sub(if (app.pairEspera) "Con el control, elige «Sí, es el mismo» en " + q.name + "." else "Tiene que ser igual al que muestra " + q.name + ".", maxLines = 3, modifier = lado)
+            Gap(16.dp)
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(p.surfHigh).padding(vertical = 28.dp), contentAlignment = Alignment.Center) {
+                Text(q.numero.take(3) + " " + q.numero.drop(3), color = p.on, fontFamily = Fonts.number, fontSize = 52.sp, letterSpacing = 3.sp, maxLines = 1)
             }
-            Gap(6.dp)
+            Gap(12.dp)
+            if (q.trae && !app.pairEspera) { Sub("Esa tele ya está configurada: le va a pasar sus claves a este celular.", maxLines = 3, modifier = lado); Gap(12.dp) }
+            if (app.pairEspera) BigButton("Esperando a la tele…", Modifier.fillMaxWidth().height(56.dp), icon = Ic.tv, enabled = false) { }
+            else {
+                BigButton("Sí, es el mismo", Modifier.fillMaxWidth().height(56.dp), icon = Ic.check) { app.pairYes() }
+                Gap(10.dp)
+                BigButton("No", Modifier.fillMaxWidth().height(56.dp), tonal = true) { app.pairNo() }
+            }
         }
-        Gap(6.dp)
-    } else {
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(p.surfHigh).padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(if (app.scanning) Ic.search else Ic.tv, null, Modifier.size(22.dp), tint = p.on)
-            Sub(
-                if (app.scanning) "Buscando la tele en el Wi‑Fi…"
-                else "No encontré ninguna tele mostrando un código. Revisa que esté en el mismo Wi‑Fi y con el código en pantalla.",
-                color = p.on, maxLines = 3, modifier = Modifier.weight(1f),
-            )
-        }
-        Gap(8.dp)
-        if (!app.scanning) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BigButton("Buscar de nuevo", Modifier.weight(1f), icon = Ic.refresh, tonal = true) { app.scanTeles() }
+        else -> {
+            var ip by remember { mutableStateOf("") }
+            var manual by remember { mutableStateOf(false) }
+            val found = app.teles.values.sortedBy { it.address }
+            SheetTitle("Añadir una tele")
+            Sub("En la tele abre Mochi Hija y toca «Vincular un celular». Tienen que estar en el mismo Wi‑Fi.", maxLines = 3, modifier = lado)
+            Gap(14.dp)
+            app.pairMsg?.let { Sub(it, color = p.on, maxLines = 4, modifier = lado); Gap(12.dp) }
+            found.forEach { tv ->
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(p.surfHigh).tap { if (!app.pairBusy) app.pairStart(tv.address) }.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(Ic.tv, null, Modifier.size(24.dp), tint = p.on)
+                    Column(Modifier.weight(1f)) {
+                        Text(tv.name.ifEmpty { "Mochi Hija" }, color = p.on, fontFamily = Fonts.semi, fontSize = 17.sp, maxLines = 1)
+                        Sub(if (tv.mode == "entregar") "Ya configurada" else "Tele nueva", maxLines = 1)
+                    }
+                    Sub(if (app.pairBusy) "Conectando…" else "Vincular", color = p.on, maxLines = 1)
+                }
+                Gap(8.dp)
+            }
+            if (found.isEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(p.surfHigh).padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(if (app.scanning) Ic.search else Ic.tv, null, Modifier.size(22.dp), tint = p.on)
+                    Sub(if (app.pairBusy) "Conectando con la tele…" else if (app.scanning) "Buscando teles en el Wi‑Fi…" else "No encontré ninguna tele esperando.", color = p.on, maxLines = 2, modifier = Modifier.weight(1f))
+                }
+                Gap(8.dp)
+            }
+            if (!app.scanning && !app.pairBusy) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton("Buscar de nuevo", Modifier.weight(1f), icon = Ic.refresh, tonal = true) { app.teles = emptyMap(); app.scanTeles() }
                 BigButton(if (manual) "Ocultar IP" else "Escribir la IP", Modifier.weight(1f), tonal = true) { manual = !manual }
             }
-            Gap(10.dp)
+            if (manual) {
+                Gap(12.dp)
+                Field(ip, "192.168.1.x (sale en la tele)", androidx.compose.ui.text.input.KeyboardType.Uri) { ip = it.trim() }
+                Gap(10.dp)
+                BigButton("Vincular con esa IP", Modifier.fillMaxWidth().height(56.dp), icon = Ic.link, enabled = !app.pairBusy && ip.isNotBlank()) { app.pairStart(ip) }
+            }
         }
     }
-    if (manual && found.isEmpty()) {
-        Label("IP de la tele (la muestra en pantalla)", modifier = Modifier.padding(start = 6.dp))
-        Gap(6.dp)
-        Field(addr, "192.168.1.x", androidx.compose.ui.text.input.KeyboardType.Uri) { addr = it.trim() }
-        Gap(12.dp)
-    }
-    Label(if (chosen != null && chosen.name.isNotEmpty()) "Código de " + chosen.name else "Código de la tele", modifier = Modifier.padding(start = 6.dp))
-    Gap(6.dp)
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(p.surfHigh).height(72.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) {
-            if (code.isEmpty()) Text("000 000", color = p.onVar.copy(alpha = .5f), fontFamily = Fonts.number, fontSize = 34.sp)
-            BasicTextField(
-                code, { v -> code = v.filter { it.isDigit() }.take(6) }, Modifier.fillMaxWidth(), singleLine = true,
-                textStyle = TextStyle(color = p.on, fontFamily = Fonts.number, fontSize = 34.sp, letterSpacing = 6.sp),
-                cursorBrush = SolidColor(p.pri),
-                keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword, imeAction = ImeAction.Done),
-            )
-        }
-    }
-    Gap(14.dp)
-    app.pairMsg?.let { Sub(it, color = if (app.pairDone) p.ok else p.on, maxLines = 5, modifier = Modifier.padding(horizontal = 6.dp)); Gap(10.dp) }
-    if (app.pairDone) BigButton("Listo", Modifier.fillMaxWidth().height(56.dp), icon = Ic.check) { app.sheet = null }
-    else BigButton(if (app.pairBusy) "Vinculando…" else if (addr.isBlank()) "Esperando la tele…" else "Vincular", Modifier.fillMaxWidth().height(56.dp), icon = Ic.link,
-        enabled = !app.pairBusy && code.length == 6 && addr.isNotBlank()) { app.pair(s.give, addr, code, s.give && add, newName, botToken) }
-    Gap(8.dp)
-    Sub("Las claves viajan cifradas solo por el Wi‑Fi de casa. El código vence a los 5 minutos y cambia después de 3 intentos fallidos.", maxLines = 4, modifier = Modifier.padding(horizontal = 6.dp))
 }
 
 // ── elegir qué aparato manejar ───────────────────────────────────────────────

@@ -5,15 +5,8 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
 import android.util.Base64
-import org.bouncycastle.crypto.agreement.jpake.JPAKEParticipant
-import org.bouncycastle.crypto.agreement.jpake.JPAKEPrimeOrderGroups
-import org.bouncycastle.crypto.agreement.jpake.JPAKERound1Payload
-import org.bouncycastle.crypto.agreement.jpake.JPAKERound2Payload
-import org.bouncycastle.crypto.agreement.jpake.JPAKERound3Payload
-import org.bouncycastle.crypto.digests.SHA256Digest
 import org.json.JSONArray
 import org.json.JSONObject
-import java.math.BigInteger
 import java.net.HttpURLConnection
 import java.net.Inet4Address
 import java.net.InetAddress
@@ -27,15 +20,15 @@ import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Vincular con la tele usando el código de 6 dígitos que muestra su pantalla (ver Pairing.java en la Hija).
- * El código es la contraseña de un J-PAKE: con la clave que sale se cifran las claves (AES-256-GCM).
- * Todo por el Wi‑Fi de casa, solo a IPs privadas. Nunca por Telegram ni por internet.
+ * Vincular una tele (5.15, protocolo 24): el mismo número en la tele y en el celular, y «Sí» en los dos. La parte delicada
+ * está en Vinculo; aquí están buscar la tele en el Wi‑Fi y las claves que se pasan al final.
+ * Todo por el Wi‑Fi de casa, solo a IPs privadas, y siempre con una persona mirando las dos pantallas.
  */
 object Vincular {
     const val SERVICE = "_mochihija._tcp."
     private val rnd = SecureRandom()
 
-    /** Tele encontrada en el Wi‑Fi (anunciada solo mientras muestra un código). [name]: nombre del aparato (Hija 2.5+). */
+    /** Tele encontrada en el Wi‑Fi (anunciada solo mientras espera a un celular). [name]: nombre del aparato (Hija 2.5+). */
     data class Tele(val address: String, val mode: String, val name: String = "")
 
     // ── buscar en el Wi‑Fi (NSD / mDNS) ──────────────────────────────────────
@@ -86,7 +79,7 @@ object Vincular {
     // ── buscar recorriendo la red (por si el router no deja pasar el mDNS) ──────
     /**
      * Pregunta «hola» al puerto de Mochi Hija en cada dirección del Wi‑Fi (la /24 del celular).
-     * Solo contesta una tele que está mostrando un código. Tarda unos segundos.
+     * Solo contesta una tele que está esperando a un celular. Tarda unos segundos.
      */
     fun sweep(ctx: Context, port: Int = 8767, onFound: (Tele) -> Unit) {
         val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
@@ -124,10 +117,10 @@ object Vincular {
     /** La red activa, solo si es el Wi‑Fi (o cable) de casa; si no, error. */
     fun homeNetwork(ctx: Context): android.net.Network {
         val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
-        val net = cm.activeNetwork ?: throw Exception("Conectate al Wi‑Fi de casa")
+        val net = cm.activeNetwork ?: throw Exception("Conéctate al Wi‑Fi de casa")
         val caps = cm.getNetworkCapabilities(net)
         if (caps == null || !(caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)))
-            throw Exception("Conectate al Wi‑Fi de casa")
+            throw Exception("Conéctate al Wi‑Fi de casa")
         return net
     }
 
@@ -160,180 +153,78 @@ object Vincular {
 
     fun hello(addr: String): JSONObject = post(addr, "hola", JSONObject())
 
-    /**
-     * J-PAKE completo + mensaje final cifrado. [payload] es lo que se manda a la tele;
-     * devuelve lo que contesta la tele, ya descifrado.
-     */
-    fun exchange(addr: String, code: String, payload: JSONObject, progress: (String) -> Unit): JSONObject {
-        if (!code.matches(Regex("\\d{6}"))) throw Exception("El código tiene 6 números")
-        val sid = ByteArray(16).also { rnd.nextBytes(it) }.joinToString("") { "%02x".format(it) }
-        val me = JPAKEParticipant("mochi-tv", code.toCharArray(), JPAKEPrimeOrderGroups.NIST_2048, SHA256Digest(), rnd)
-        progress("Conectando con la tele…")
-        val r1 = post(addr, "r1", JSONObject().put("sid", sid).put("r1", r1To(me.createRound1PayloadToSend())))
-        me.validateRound1PayloadReceived(r1From(r1.getJSONObject("r1")))
-        progress("Comprobando el código…")
-        val r2 = post(addr, "r2", JSONObject().put("sid", sid).put("r2", r2To(me.createRound2PayloadToSend())))
-        me.validateRound2PayloadReceived(r2From(r2.getJSONObject("r2")))
-        val keying = me.calculateKeyingMaterial()
-        val mine = me.createRound3PayloadToSend(keying)
-        val r3 = post(addr, "r3", JSONObject().put("sid", sid).put("r3", JSONObject().put("id", mine.participantId).put("mac", mine.macTag.toString(16))))
-        val t3 = r3.getJSONObject("r3")
-        try { me.validateRound3PayloadReceived(JPAKERound3Payload(t3.getString("id"), BigInteger(t3.getString("mac"), 16)), keying) }
-        catch (e: Exception) { throw Exception("La tele no confirmó el código: empieza de nuevo") }
-        progress("Pasando las claves…")
-        val key = sessionKey(sid, keying)
-        val sealed = seal(key, sid, "tv>hija", payload.toString().toByteArray())
-        val reply = post(addr, "fin", sealed.put("sid", sid))
-        return JSONObject(String(open(key, sid, "hija>tv", reply.getString("iv"), reply.getString("ct"))))
+    /** Una vinculación a medias: el número ya está en las dos pantallas y falta que digan que sí. */
+    class Pareo internal constructor(val address: String, val name: String, internal val id: String, internal val mode: String,
+                                     internal val version: String, internal val llama: Vinculo.Llama, internal val acuerdo: Vinculo.Acuerdo) {
+        val numero: String get() = acuerdo.numero
+        /** La tele ya tenía claves: se las pasa a este celular. */
+        val trae: Boolean get() = mode == "entregar"
     }
 
-    // ── vincular (lo usan la pantalla y el ADB, el mismo camino) ─────────────
-    /** Cómo terminó: [msg] para la pantalla, [name] de la tele y [newSlot] si se agregó OTRA tele. Nunca claves. */
-    data class Hecho(val msg: String, val name: String, val newSlot: String? = null)
-
-    /**
-     * Vincula con la tele de [address] usando el [code] que muestra su pantalla. Va en un hilo de fondo (red y J-PAKE).
-     * give: darle las claves de este celular a una tele nueva («recibir»); si no, traerlas desde la tele («entregar»).
-     * add: es OTRA tele (se agrega a la lista con su propio bot y su propia clave del buzón).
-     */
-    fun pairWith(t: Transport, give: Boolean, address: String, code: String, add: Boolean, addName: String, botToken: String,
-                 progress: (String) -> Unit): Hecho {
+    /** Hasta mostrar el número. Todavía no se manda ninguna clave. */
+    fun empezar(ctx: Context, address: String): Pareo {
+        homeNetwork(ctx)
         val addr = parseAddress(address)
-        val hi = hello(addr)
-        if (give && hi.optString("mode") != "recibir") throw Exception("Esa tele ya tiene claves. Para pasárselas a este celular usa «Traer las claves desde mi tele».")
-        if (!give && hi.optString("mode") != "entregar") throw Exception("En la tele toca «Vincular un celular» para que muestre el código.")
-        val device = hi.optString("device").ifEmpty { "la tele" }
-        return if (give && add) {
-            // OTRA tele: su propio bot y su propia clave del buzón; se agrega a la lista sin tocar las demás
-            val bundle = bundleForExtraTv(t, botToken)
-            val name = addName.trim().ifEmpty { hi.optString("device").ifEmpty { "Tele " + (t.devices().size + 1) } }
-            val r = exchange(addr, code, JSONObject().put("claves", bundle), progress)
-            val slot = t.addDevice(name)
-            afterGiveExtra(t, slot, bundle, r.optString("address").ifEmpty { addr })
-            t.on(slot) { notePaired(t, r.optString("version"), trusted = true) }
-            t.renameDevice(slot, name)
-            Hecho(if (bundle.optString("telegram_token").isEmpty()) "$name agregada ✦ Funciona por Wi‑Fi. Para usarla fuera de casa le falta su bot."
-                  else "$name agregada ✦ Con su propio bot. Agrega ese bot como administrador del canal privado para manejarla fuera de casa.", name, slot)
-        } else if (give) {
-            val bundle = bundleForNewTv(t)
-            if (bundle.optString("mailbox_key").length < 32) throw Exception("Este celular no tiene claves para darle a la tele")
-            val r = exchange(addr, code, JSONObject().put("claves", bundle), progress)
-            afterGive(t, r.optString("address").ifEmpty { addr })
-            notePaired(t, r.optString("version"), trusted = true)
-            Hecho(if (bundle.optString("telegram_token").isEmpty()) "Tele vinculada ✦ Funciona por Wi‑Fi. Para que funcione fuera de casa, primero copia las claves de tu tele actual (le falta el bot de la tele)."
-                  else "Tele vinculada ✦ Ya tiene todas sus claves y quedó funcionando.", device)
-        } else {
-            val r = exchange(addr, code, JSONObject().put("pedir", true), progress)
-            afterReceive(t, r.getJSONObject("claves"), r.optString("address").ifEmpty { addr })
-            notePaired(t, hi.optString("name"), trusted = false)
-            Hecho(if (t.telegramReady()) "Listo ✦ Este celular tiene las claves de la tele."
-                  else "Listo ✦ Ya funciona en casa. Para usarlo fuera de casa importa tu copia cifrada (trae el bot de Mochi TV).", device)
-        }
+        if (hello(addr).optInt("v") != 2) throw Exception("Esa tele tiene una Mochi Hija antigua. Actualízala y prueba de nuevo")
+        val yo = (android.provider.Settings.Global.getString(ctx.contentResolver, "device_name") ?: "").ifBlank { android.os.Build.MODEL }
+            .replace(Regex("\\p{Cntrl}"), "").trim().take(40)
+        val ll = Vinculo.Llama(yo)
+        val r = post(addr, "uno", JSONObject().put("sid", ll.sid).put("c", ll.compromiso).put("nombre", ll.nombre))
+        val info = r.getString("info")
+        val ac = ll.acordar(r.getString("pub"), r.getString("n"), info)
+        post(addr, "dos", JSONObject().put("sid", ll.sid).put("n", ll.nonce()).put("pub", ll.publica()))
+        val j = JSONObject(info)   // va dentro del número: si alguien lo cambia, los números no coinciden
+        val mode = j.getString("mode")
+        if (mode != "recibir" && mode != "entregar") throw Exception("Respuesta inválida de la tele")
+        return Pareo(addr, j.optString("device").replace(Regex("\\p{Cntrl}"), "").trim().take(40).ifEmpty { "Tele" }, j.optString("id"), mode, j.optString("version"), ll, ac)
     }
+
+    /** Cómo terminó: [name] de la tele y su lugar en la lista. */
+    data class Hecho(val name: String, val slot: String)
 
     /**
-     * 5.1: la vinculación dice qué Mochi Hija es. Desde la 2.26 (protocolo 13) entiende el sobre cifrado: así la primera
-     * orden después de vincular ya va cifrada, sin esperar a que un «state» sin cifrar diga el protocolo.
-     * trusted: viene del mensaje final cifrado con el código (`version`); el nombre de «hola» no, y solo puede subirlo.
+     * La persona dijo «Sí» aquí. Espera el «Sí» de la tele y recién entonces pasan las claves, cifradas con lo acordado.
+     * Una tele sin claves recibe las suyas (nuevas, distintas de las de otras teles); una que ya tenía se las pasa a este celular.
      */
-    fun notePaired(t: Transport, version: String, trusted: Boolean) {
-        val v = version.removePrefix("Mochi Hija").removePrefix("hija").trim()
-        if (v.isNotEmpty() && v[0].isDigit() && Updater.cmp(v, "2.26") >= 0) t.noteProto(Transport.SEAL_PROTO, trusted)
-    }
-
-    /**
-     * 5.3: vincular por ADB, sin tocar la pantalla del celular (lo llama SetupReceiver, que solo puede mandar el shell).
-     * Por ADB entra solo el código de 6 números de la tele: las claves nunca pasan por ahí ni salen en la respuesta.
-     * Sin [ip] busca la tele en el Wi‑Fi (mDNS y, si no aparece, recorriendo la red). Devuelve «ok: …» o «error: …».
-     */
-    fun headless(ctx: Context, code: String, ip: String?, give: Boolean): String {
-        // Tope de 50 s en total: el broadcast en segundo plano muere a los 60 s. Antes de cada paso largo revisas lo que queda.
-        val deadline = System.currentTimeMillis() + 50_000
-        val label = if (give) "dar" else "traer"
-        return try {
-            if (!code.matches(Regex("\\d{6}"))) throw Exception("El código tiene 6 números")
-            homeNetwork(ctx)   // solo con el Wi‑Fi de casa, igual que en la pantalla
-            val t = Transport.get(ctx)
-            val slot = t.activeSlot()
-            val h = t.on(slot) {
-                val addr = if (ip.isNullOrBlank()) findTele(ctx, if (give) "recibir" else "entregar", deadline) else parseAddress(ip)
-                checkTime(deadline)
-                // igual que «Vincular tele nueva»: si ya hay una tele con claves, la nueva se AGREGA (sin bot: solo Wi‑Fi)
-                val add = give && t.on(Transport.MAIN) { t.pref("key").length >= 32 }
-                pairWith(t, give, addr, code, add, "", "") { }
-            }
-            try { ctx.startForegroundService(android.content.Intent(ctx, EscuchaService::class.java)) } catch (e: Exception) { }
-            Bitacora.i("VINCULAR", "por ADB ($label): vinculada " + h.name)   // solo el resultado, nunca claves
-            "ok: vinculada " + h.name
-        } catch (e: Exception) {
-            // si la respuesta de la tele no es JSON válido, no repites nada de lo que mandó
-            val why = if (e is org.json.JSONException) "respuesta inválida de la tele" else (e.message ?: "No se pudo vincular").take(160)
-            Bitacora.w("VINCULAR", "por ADB ($label) falló: $why")
-            "error: $why"
+    fun terminar(t: Transport, q: Pareo, espera: () -> Unit): Hecho {
+        val conocida = t.devices().firstOrNull { q.id.isNotEmpty() && it.hid == q.id }?.slot
+        val vacia = t.on(Transport.MAIN) { t.pref("key").length < 32 }
+        val claves = when {
+            q.trae -> null
+            conocida != null && t.on(conocida) { t.pref("key").length >= 32 } -> t.on(conocida) { bundleForNewTv(t) }   // la misma tele, reinstalada
+            else -> bundleForExtraTv(t)
         }
-    }
-
-    /** Si quedan menos de 5 s del tope de [headless], corta con un error claro. */
-    private fun checkTime(deadline: Long) {
-        if (deadline - System.currentTimeMillis() < 5000) throw Exception("se acabó el tiempo, prueba otra vez con vincular_ip")
-    }
-
-    /** Busca UNA tele que muestre código en [mode]. Si hay más de una, no adivina: pide la IP. */
-    private fun findTele(ctx: Context, mode: String, deadline: Long): String {
-        checkTime(deadline)
-        val found = java.util.concurrent.ConcurrentHashMap<String, Tele>()
-        val f = Finder(ctx) { tele -> if (tele.mode == mode) found[tele.address] = tele }
-        f.start()
-        try {
-            val until = System.currentTimeMillis() + 8000
-            while (found.isEmpty() && System.currentTimeMillis() < until) Thread.sleep(250)
-            Thread.sleep(if (found.isEmpty()) 0 else 1000)   // un ratito más, por si hay otra
-        } finally { f.stop() }
-        if (found.isEmpty()) { checkTime(deadline); sweep(ctx) { tele -> if (tele.mode == mode) found[tele.address] = tele } }
-        return when (found.size) {
-            0 -> throw Exception(if (mode == "recibir") "no encontré una tele nueva mostrando código (pásame vincular_ip)" else "no encontré la tele mostrando código (en la tele toca «Vincular un celular» o pásame vincular_ip)")
-            1 -> found.keys.first()
-            else -> throw Exception("hay más de una tele mostrando código: pásame vincular_ip")
+        val msg = q.acuerdo.sellar(true, (if (claves == null) JSONObject().put("pedir", true) else JSONObject().put("claves", claves)).toString())
+        val hasta = System.currentTimeMillis() + 85_000
+        var r: JSONObject? = null
+        while (r == null) {
+            if (System.currentTimeMillis() > hasta) throw Exception("Se acabó el tiempo. Falta decir que sí en la tele")
+            val x = try { post(q.address, "fin", JSONObject().put("sid", q.llama.sid).put("m", msg)) }
+                catch (e: java.io.IOException) { null }   // un corte del Wi‑Fi: la tele repite la misma respuesta
+            if (x != null && x.has("m")) r = JSONObject(q.acuerdo.abrir(false, x.getString("m")))
+            else { if (x != null) espera(); Thread.sleep(1000) }
         }
-    }
-
-    private fun sessionKey(sid: String, keying: BigInteger): ByteArray {
-        val d = MessageDigest.getInstance("SHA-256")
-        d.update("mochi-vincular-v1|$sid|".toByteArray())
-        d.update(keying.toByteArray())
-        return d.digest()
-    }
-
-    private fun seal(key: ByteArray, sid: String, dir: String, plain: ByteArray): JSONObject {
-        val iv = ByteArray(12).also { rnd.nextBytes(it) }
-        val c = Cipher.getInstance("AES/GCM/NoPadding")
-        c.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv))
-        c.updateAAD("$sid|$dir".toByteArray())
-        return JSONObject().put("iv", b64(iv)).put("ct", b64(c.doFinal(plain)))
-    }
-
-    private fun open(key: ByteArray, sid: String, dir: String, iv: String, ct: String): ByteArray {
-        val c = Cipher.getInstance("AES/GCM/NoPadding")
-        c.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, unb64(iv)))
-        c.updateAAD("$sid|$dir".toByteArray())
-        return c.doFinal(unb64(ct))
+        val fin: JSONObject = r
+        val suyas = claves ?: fin.getJSONObject("claves")
+        val clave = suyas.optString("mailbox_key")
+        if (clave.length < 32) throw Exception("La tele no tiene clave")
+        val slot = conocida
+            ?: t.devices().firstOrNull { d -> t.on(d.slot) { t.pref("key") == clave } }?.slot
+            ?: if (vacia) Transport.MAIN else t.addDevice(q.name)
+        t.on(slot) {
+            if (!t.setPref("key", clave)) throw Exception("No pude guardar la clave cifrada en este celular")
+            t.setChannel(suyas.optLong("mailbox_channel", 0))
+            t.setPref("tele_bundle", suyas.toString())
+            if (t.pref("twitch_id").isEmpty() && suyas.optString("twitch_client_id").isNotEmpty()) t.configureTwitch(suyas.getString("twitch_client_id"), suyas.optString("twitch_client_secret"))
+            runCatching { t.setLan(parseAddress(fin.optString("address").ifEmpty { q.address })) }.onFailure { t.setLan(q.address) }
+            t.noteProto(fin.optInt("proto"), true)
+        }
+        t.noteDevice(slot, q.id, q.name)
+        return Hecho(t.deviceName(slot), slot)
     }
 
     private fun b64(b: ByteArray) = Base64.encodeToString(b, Base64.NO_WRAP)
     private fun unb64(s: String) = Base64.decode(s, Base64.NO_WRAP)
-
-    private fun hx(b: BigInteger) = b.toString(16)
-    private fun zkp(p: Array<BigInteger>) = JSONArray().apply { p.forEach { put(hx(it)) } }
-    private fun zkp(a: JSONArray): Array<BigInteger> {
-        if (a.length() != 2) throw Exception("Respuesta inválida de la tele")
-        return arrayOf(BigInteger(a.getString(0), 16), BigInteger(a.getString(1), 16))
-    }
-    private fun r1To(p: JPAKERound1Payload) = JSONObject().put("id", p.participantId).put("gx1", hx(p.gx1)).put("gx2", hx(p.gx2))
-        .put("zkp1", zkp(p.knowledgeProofForX1)).put("zkp2", zkp(p.knowledgeProofForX2))
-    private fun r1From(o: JSONObject) = JPAKERound1Payload(o.getString("id"), BigInteger(o.getString("gx1"), 16), BigInteger(o.getString("gx2"), 16),
-        zkp(o.getJSONArray("zkp1")), zkp(o.getJSONArray("zkp2")))
-    private fun r2To(p: JPAKERound2Payload) = JSONObject().put("id", p.participantId).put("a", hx(p.a)).put("zkp", zkp(p.knowledgeProofForX2s))
-    private fun r2From(o: JSONObject) = JPAKERound2Payload(o.getString("id"), BigInteger(o.getString("a"), 16), zkp(o.getJSONArray("zkp")))
 
     // ── claves de la tele guardadas en el teléfono ───────────────────────────
     private val TELE_TEXT = arrayOf("telegram_token", "mailbox_key", "twitch_client_id", "twitch_client_secret", "eventsub_refresh_token",
@@ -355,45 +246,16 @@ object Vincular {
     }
 
     /**
-     * Claves para una tele MÁS (la segunda, la de la pieza…): su propio bot y una clave del buzón NUEVA (así ninguna
-     * orden de una tele sirve para la otra). Lo demás (canal, tu chat, Twitch, Kick) se copia de la tele principal.
+     * Claves para una tele nueva: una clave del buzón propia (así ninguna orden de una tele sirve para la otra). Lo demás
+     * (canal, tu chat, Twitch, Kick) se copia de la tele principal, si hay.
      */
-    fun bundleForExtraTv(t: Transport, botToken: String): JSONObject {
+    fun bundleForExtraTv(t: Transport): JSONObject {
         val main = t.on(Transport.MAIN) { bundleForNewTv(t) }
         val out = JSONObject()
         TELE_NUM.forEach { if (main.optLong(it, 0) != 0L) out.put(it, main.getLong(it)) }
         TELE_TEXT.filter { it != "telegram_token" && it != "mailbox_key" }.forEach { if (main.optString(it).isNotEmpty()) out.put(it, main.getString(it)) }
         out.put("mailbox_key", ByteArray(32).also { rnd.nextBytes(it) }.joinToString("") { "%02x".format(it) })
-        val tok = botToken.trim()
-        if (tok.isNotEmpty()) {
-            if (!tok.matches(Regex("\\d{5,15}:[A-Za-z0-9_-]{30,60}"))) throw Exception("Ese token de bot no parece válido (es como 123456:ABC…)")
-            if (tok == main.optString("telegram_token")) throw Exception("Ese es el bot de la otra tele: cada tele necesita su propio bot")
-            out.put("telegram_token", tok)
-        }
         return out
-    }
-
-    /** La tele agregada recibió sus claves: guardarlas en su lugar (slot) del teléfono. */
-    fun afterGiveExtra(t: Transport, slot: String, bundle: JSONObject, address: String?) {
-        t.on(slot) {
-            t.setPref("key", bundle.getString("mailbox_key"))
-            t.setChannel(bundle.optLong("mailbox_channel", 0))
-            t.setPref("tele_bundle", bundle.toString())
-            afterGive(t, address)
-        }
-    }
-
-    /** Una tele nueva recibió las claves: guardar su dirección. */
-    fun afterGive(t: Transport, address: String?) { address?.let { runCatching { t.setLan(parseAddress(it)) } } }
-
-    /** Un celular nuevo recibió las claves de la tele: dejar la app lista en casa y guardar la copia para futuras teles. */
-    fun afterReceive(t: Transport, k: JSONObject, address: String?) {
-        if (k.optString("mailbox_key").length < 32) throw Exception("La tele no tiene clave del buzón")
-        t.setPref("key", k.getString("mailbox_key"))
-        t.setChannel(k.optLong("mailbox_channel", 0))
-        if (t.pref("twitch_id").isEmpty() && k.optString("twitch_client_id").isNotEmpty()) t.configureTwitch(k.getString("twitch_client_id"), k.optString("twitch_client_secret"))
-        t.setPref("tele_bundle", k.toString())
-        afterGive(t, address)
     }
 
     // ── copia cifrada con contraseña (PBKDF2-SHA256 + AES-256-GCM) ───────────

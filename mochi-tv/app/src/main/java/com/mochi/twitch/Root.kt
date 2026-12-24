@@ -152,7 +152,7 @@ private fun MochiScreen(act: MainActivity) {
         }
     }
 
-    // Estado cada 10 s por Wi‑Fi o 30 s por Telegram, solo con la app a la vista.
+    // Estado cada 10 s por Wi‑Fi o 15 s desde fuera de casa, solo con la app a la vista.
     LaunchedEffect(act.resumed) {
         if (!act.resumed) return@LaunchedEffect
         app.checkUpdates()
@@ -160,7 +160,7 @@ private fun MochiScreen(act: MainActivity) {
         // La captura se pide junto con el estado (antes esperaba a que llegara el estado: por Telegram, segundos de más).
         // 4.12: estado primero; captura solo de las teles que están en un directo (las dos, no solo la elegida)
         app.shotsOnOpen()
-        while (true) { delay(if (app.route == "telegram") 30_000 else 10_000); app.refresh() }
+        while (true) { delay(when (app.route) { "telegram" -> 30_000L; "casa" -> 15_000L; else -> 10_000L }); app.refresh() }
     }
 
     Box(Modifier.fillMaxSize().background(p.bg)) {
@@ -259,7 +259,7 @@ private fun Onboarding(app: AppState) {
             Gap(6.dp)
             Sub("En la tele abre Mochi Hija y toca «Vincular un celular»: aparece un código de 6 números. Después toca aquí abajo y escríbelo.", maxLines = 5)
             Gap(14.dp)
-            BigButton("Vincular con mi tele", Modifier.fillMaxWidth(), icon = Ic.tv) { app.openPair(give = false) }
+            BigButton("Vincular con mi tele", Modifier.fillMaxWidth(), icon = Ic.tv) { app.openPair() }
             Gap(10.dp)
             BigButton("Importar copia cifrada", Modifier.fillMaxWidth(), icon = Ic.key, tonal = true) { app.sheet = Sheet.Backup(export = false) }
         }
@@ -456,7 +456,7 @@ private fun sheetKey(s: Sheet): String = when (s) {
     Sheet.Keyboard -> "kb"
     Sheet.Shot -> "shot"
     Sheet.PlutoPick -> "pluto"
-    is Sheet.Pair -> "pair:" + s.give
+    is Sheet.Pair -> "pair"
     is Sheet.Backup -> "backup:" + s.export
     Sheet.AddAdb -> "adb"
     Sheet.Bot -> "bot"

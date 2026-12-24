@@ -30,8 +30,8 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * Habla con la tele por dos caminos con el mismo protocolo firmado (HMAC-SHA256):
- * Wi-Fi de casa (HTTP directo, rápido) o el canal privado de Telegram (buzón).
+ * Habla con la tele con el mismo protocolo firmado (HMAC-SHA256) y cifrado por tres caminos, en este orden: Wi‑Fi de casa
+ * (HTTP directo, rápido), Casa (Cloudflare, 5.15) y, mientras exista, el canal privado de Telegram.
  */
 public final class Transport {
     static final String TAG = "tele";
@@ -42,6 +42,7 @@ public final class Transport {
     private volatile boolean polling;
     private Thread poller;
     volatile String lastRoute = "";
+    final Casa casa;
 
     static final class Pending {
         final CountDownLatch done = new CountDownLatch(1);
@@ -54,6 +55,7 @@ public final class Transport {
         final boolean bin;
         JSONObject reply;   // ya abierta: {"re","ok","z"} o {"re","ok":false,"e"}
         byte[] file;        // ya descifrado
+        volatile boolean ausente;   // Casa: la tele no está conectada (la orden no llegó a ninguna parte)
         Pending(String sealKey, boolean bin) { this.sealKey = sealKey; this.bin = bin; }
     }
 
@@ -128,18 +130,27 @@ public final class Transport {
         this.ctx = ctx.getApplicationContext();
         this.prefs = ctx.getSharedPreferences("tele", Context.MODE_PRIVATE);
         Bitacora.init(ctx);
+        this.casa = new Casa(this.ctx, this);
     }
 
     /** Órdenes cuya respuesta es un archivo (captura, registro) y no un JSON. */
     private static boolean binary(String cmd, JSONObject args) { return cmd.equals("shot") || (cmd.equals("log") && args.has("hours")); }
 
-    /** Con la clave del buzón y la dirección de la tele ya funciona en casa; el bot suma el camino por Telegram. */
+    /** Con la clave del buzón y la dirección de la tele ya funciona en casa; Casa (o el bot, mientras exista) suma el camino desde fuera. */
     boolean configured() {
-        return pref("key").length() >= 32 && (telegramReady() || !lanAddress().isEmpty());
+        return pref("key").length() >= 32 && (casaReady() || telegramReady() || !lanAddress().isEmpty());
     }
 
     /** ¿Hay bot de Mochi TV y canal? Sin eso, solo Wi‑Fi de casa. */
     boolean telegramReady() { return pref("token").length() > 20 && channel() != 0; }
+
+    /** ¿La tele elegida se puede manejar por Casa? (quedó registrada en el conector que se usa ahora) */
+    boolean casaReady() {
+        String host = PuenteMama.conector(ctx);
+        return !host.isEmpty() && !pref("casa_pub").isEmpty() && host.equals(pref("casa_host")) && !hid().isEmpty();
+    }
+
+    private String hid() { JSONObject d = devJson(activeSlot()); return d == null ? "" : d.optString("hid"); }
 
     String lanAddress() { return prefs.getString(sk("lan"), ""); }
     /** La primera tele conserva la dirección de siempre como respaldo; las demás necesitan la suya. */
@@ -159,7 +170,7 @@ public final class Transport {
      */
     static final String MAIN = "1";
     private static final java.util.Set<String> SCOPED = new java.util.HashSet<>(java.util.Arrays.asList(
-            "key", "lan", "channel", "tele_bundle", "last_route", "proto"));
+            "key", "lan", "channel", "tele_bundle", "last_route", "proto", "casa_pub", "casa_host"));
     /** Mientras dura un pedido, la tele queda fija aunque en la pantalla elijas otra. */
     private final ThreadLocal<String> pinned = new ThreadLocal<>();
     private final Map<String, Long> lanDown = new java.util.concurrent.ConcurrentHashMap<>();
@@ -268,6 +279,7 @@ public final class Transport {
         if (slot.equals(prefs.getString("active_dev", MAIN))) e.putString("active_dev", MAIN);
         e.apply();
         synchronized (plain) { for (String k : SCOPED) plain.remove(k + "@" + slot); }
+        casa.avisarTeles();   // 5.15: el conector también la olvida y la corta
         PuenteMama.olvidar(ctx, slot);   // 5.11: sus permisos de Claude no los hereda la próxima tele que use este número
     }
 
@@ -286,9 +298,9 @@ public final class Transport {
         return s;
     }
 
-    /** Orden solo por Wi‑Fi (nunca por Telegram), por ejemplo para cambiar la clave. */
+    /** Orden solo por Wi‑Fi (nunca por Casa ni Telegram), por ejemplo para cambiar la clave. */
     JSONObject lanOnly(String cmd, JSONObject args) throws Exception {
-        if (!onWifi()) throw new Exception("Conectate al Wi‑Fi de casa");
+        if (!onWifi()) throw new Exception("Conéctate al Wi‑Fi de casa");
         return lan(cmd, args).json;
     }
 
@@ -359,7 +371,12 @@ public final class Transport {
                 lanDown.put(activeSlot(), System.currentTimeMillis() + 20_000);
             }
         }
-        if (!telegramReady()) throw new Exception(onWifi() ? "La tele no responde por Wi‑Fi" : "Fuera de casa hace falta el bot de Mochi TV (importa tu copia cifrada)");
+        // 5.15: de Casa a Telegram se pasa solo si la orden seguro no llegó; si llegó y no hubo respuesta, repetirla la haría dos veces
+        if (casaReady()) {
+            try { Result r = porCasa(cmd, args, null, binary(cmd, args) ? 45 : 25); lastRoute = "casa"; return r; }
+            catch (NoLlego e) { if (!telegramReady()) throw new Exception(e.getMessage()); }
+        }
+        if (!telegramReady()) throw new Exception(onWifi() ? "La tele no responde por Wi‑Fi" : "Abre Mochi TV una vez en casa, con la tele encendida, para poder usarla desde fuera");
         Result r = telegram(cmd, args);
         lastRoute = "telegram";
         return r;
@@ -376,7 +393,7 @@ public final class Transport {
 
     /** Como lanOnly, pero con el id del pedido fijado (la orden rotate_key lo usa como dato asociado del cifrado). */
     JSONObject lanOnlyWithId(String cmd, JSONObject args, String id) throws Exception {
-        if (!onWifi()) throw new Exception("Conectate al Wi‑Fi de casa");
+        if (!onWifi()) throw new Exception("Conéctate al Wi‑Fi de casa");
         return lan(cmd, args, id).json;
     }
 
@@ -426,6 +443,7 @@ public final class Transport {
         if (binary(cmd, args)) return new Result("wifi", null, data);
         JSONObject j = new JSONObject(new String(data, "UTF-8"));
         rememberLan(j, seal);
+        if (seal && cmd.equals("state")) registrarEnCasa(j);
         return new Result("wifi", j, null);
     }
 
@@ -463,6 +481,8 @@ public final class Transport {
     // ── instalar una APK en la tele ─────────────────────────────────────────
     interface Progress { void on(int percent); }
 
+    /** Por Casa la APK va en trozos (5.15). */
+    static final long CASA_MAX = 60L << 20;
     /** Telegram solo deja que un bot baje archivos de hasta 20 MB. */
     static final long TELEGRAM_MAX = 20L << 20;
 
@@ -478,9 +498,13 @@ public final class Transport {
             lastRoute = "wifi";
             return r;
         }
-        if (!telegramReady()) throw new Exception("La tele no responde por Wi‑Fi");
+        if (casaReady() && apk.length() <= CASA_MAX) {
+            try { Result r = casaInstall(apk, progress); lastRoute = "casa"; return r; }
+            catch (NoLlego e) { if (!telegramReady() || apk.length() > TELEGRAM_MAX) throw new Exception(e.getMessage()); }
+        }
+        if (!telegramReady() && !casaReady()) throw new Exception("La tele no responde por Wi‑Fi");
         if (apk.length() > TELEGRAM_MAX)
-            throw new Exception("Fuera de casa la tele solo puede bajar APK de hasta 20 MB (esta pesa " + (apk.length() >> 20) + " MB). Conectate al Wi‑Fi de casa.");
+            throw new Exception("Fuera de casa se pueden mandar APK de hasta " + (casaReady() ? 60 : 20) + " MB (esta pesa " + (apk.length() >> 20) + " MB). Conéctate al Wi‑Fi de casa.");
         Result r = telegramInstall(apk, progress);
         lastRoute = "telegram";
         return r;
@@ -673,7 +697,27 @@ public final class Transport {
     // fijaba la lista, la pantalla quedaba trabada esperando el mismo candado y Android cerraba la app («no responde»).
     private final Object listLock = new Object();
 
-    void pinLists(String payload) throws Exception { synchronized (listLock) { pinLists0(payload); } }
+    void pinLists(String payload) throws Exception {
+        prefs.edit().putString("casa_lista", payload).apply();
+        listaPendiente();
+        synchronized (listLock) { pinLists0(payload); }
+    }
+
+    /** 5.15: la lista por Casa, un sobre para cada tele (el conector guarda el último y se lo da a la que estaba apagada). */
+    void listaPendiente() {
+        String payload = prefs.getString("casa_lista", "");
+        if (payload.isEmpty() || !casa.conectada()) return;   // al conectar se intenta de nuevo
+        for (Dev d : devices()) try {
+            boolean salio = on(d.slot, () -> {
+                String key = pref("key");
+                if (!casaReady() || key.length() < 32) return true;
+                String texto = new JSONObject().put("lista", payload).put("s", new JSONObject().put(d.hid, hmacWith(key, payload.getBytes("UTF-8")))).toString();
+                return casa.mandar(new JSONObject().put("t", "lista").put("to", d.hid).put("m", Sobre.seal(key, "lista|" + d.hid, texto.getBytes("UTF-8"))));
+            });
+            if (!salio) return;
+        } catch (Exception e) { Bitacora.w("CASA", "lista: " + e.getClass().getSimpleName()); }
+        if (payload.equals(prefs.getString("casa_lista", ""))) prefs.edit().remove("casa_lista").apply();
+    }
 
     private void pinLists0(String payload) throws Exception {
         java.util.Map<Long, JSONObject> sigs = new java.util.HashMap<>();
@@ -702,6 +746,114 @@ public final class Transport {
         }
     }
 
+    // ── Casa (Cloudflare, protocolo 24) ──────────────────────────────────────
+    /** La orden seguro no le llegó a la tele: se puede probar por otro camino. */
+    private static final class NoLlego extends Exception { NoLlego(String m) { super(m); } }
+
+    /** Las teles que el conector tiene que dejar entrar: id y llave pública de cada una. */
+    JSONArray telesDeCasa() {
+        JSONArray a = new JSONArray();
+        for (Dev d : devices()) try {
+            on(d.slot, () -> casaReady() ? a.put(new JSONObject().put("id", d.hid).put("pub", pref("casa_pub"))) : null);
+        } catch (Exception ignored) { }
+        return a;
+    }
+
+    private Result porCasa(String cmd, JSONObject args, byte[] trozo, int seg) throws Exception {
+        if (!casa.esperar(8000)) throw new NoLlego(casa.error().isEmpty() ? "Sin conexión con la tele" : casa.error());
+        String id = newId(), key = pref("key");
+        JSONObject inner = new JSONObject().put("id", id).put("cmd", cmd).put("a", args).put("ts", System.currentTimeMillis() / 1000.0);
+        addTo(inner);
+        JSONObject m = new JSONObject().put("t", "orden").put("to", hid()).put("id", id).put("m", envelope(inner, true).toString());
+        if (trozo != null) m.put("b", Base64.encodeToString(Sobre.sealBytes(key, "trozo|" + id, trozo), Base64.NO_WRAP));
+        Pending p = new Pending(key, binary(cmd, args));
+        synchronized (pending) { pending.put(id, p); }
+        try {
+            if (!casa.mandar(m)) throw new NoLlego("Sin conexión con la tele");
+            if (!p.done.await(seg, TimeUnit.SECONDS)) throw new Exception("La tele no respondió");
+        } finally {
+            synchronized (pending) { pending.remove(id); }
+        }
+        if (p.ausente) throw new NoLlego(deviceName(activeSlot()) + " está apagada o sin internet");
+        if (!p.reply.optBoolean("ok")) throw new Exception(p.reply.optString("e", "La tele dio un error"));
+        if (binary(cmd, args)) return new Result("casa", null, p.file);
+        JSONObject j = unzip(p.reply.getString("z"));
+        rememberLan(j, true);
+        return new Result("casa", j, null);
+    }
+
+    /** La APK en trozos cifrados; con el último, la tele compara el SHA‑256 de la orden firmada e instala. */
+    private Result casaInstall(java.io.File apk, Progress progress) throws Exception {
+        String tr = newId(), sha = ApkTools.INSTANCE.sha256(apk);
+        long size = apk.length(), sent = 0;
+        byte[] buf = new byte[512 * 1024];
+        try (InputStream in = new java.io.FileInputStream(apk)) {
+            for (int i = 0; ; i++) {
+                int n = 0, r;
+                while (n < buf.length && (r = in.read(buf, n, buf.length - n)) > 0) n += r;
+                if (n == 0) throw new Exception("La APK cambió mientras se mandaba");
+                boolean ultimo = sent + n >= size;
+                JSONObject a = new JSONObject().put("tr", tr).put("i", i);
+                if (i == 0) a.put("size", size).put("sha256", sha);
+                Result res;
+                try { res = porCasa("apk", a, java.util.Arrays.copyOf(buf, n), ultimo ? 360 : 60); }
+                catch (NoLlego e) { if (i == 0) throw e; throw new Exception("Se cortó la conexión con la tele. Prueba de nuevo"); }
+                sent += n;
+                if (progress != null) progress.on((int) (sent * 100 / size));
+                if (ultimo) return res;
+            }
+        }
+    }
+
+    void resCasa(JSONObject j) {
+        try { respuesta(j.optString("m"), true, () -> j.has("b") ? Base64.decode(j.getString("b"), Base64.DEFAULT) : null); }
+        catch (Exception e) { Bitacora.w("CASA", "respuesta: " + e.getClass().getSimpleName()); }
+    }
+
+    void noCasa(String id) {
+        Pending p;
+        synchronized (pending) { p = pending.get(id); }
+        if (p == null) return;
+        p.ausente = true;
+        p.done.countDown();
+    }
+
+    private final java.util.concurrent.ExecutorService avisos = java.util.concurrent.Executors.newSingleThreadExecutor();
+    void avisoCasa(String texto) { avisos.execute(() -> handleEvent(texto)); }
+
+    private final Map<String, Long> registroAt = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Al ver una tele por el Wi‑Fi de casa (con su respuesta cifrada): si todavía no usa Casa, se registra en el conector y se le
+     * dice a cuál conectarse. Así las teles ya vinculadas pasan solas, sin volver a vincular.
+     */
+    private void registrarEnCasa(JSONObject st) {
+        final String host = PuenteMama.conector(ctx), slot = activeSlot();
+        JSONObject c = st.optJSONObject("casa"), dev = st.optJSONObject("device");
+        if (host.isEmpty() || c == null || dev == null || dev.optString("id").isEmpty()) return;
+        if (casaReady() && dev.optString("id").equals(hid()) && host.equals(c.optString("host")) && !"sin registrar".equals(c.optString("error"))) return;
+        Long antes = registroAt.get(slot);
+        if (antes != null && System.currentTimeMillis() - antes < 60_000) return;
+        registroAt.put(slot, System.currentTimeMillis());
+        noteDevice(slot, dev.optString("id"), dev.optString("name"));
+        new Thread(() -> {
+            try {
+                on(slot, () -> {
+                    String pub = lanOnly("puente_pub", new JSONObject()).optString("pub");
+                    if (!pub.matches("[A-Za-z0-9_-]{100,200}")) throw new Exception("la tele no dio su llave");
+                    setPref("casa_pub", pub);
+                    setPref("casa_host", host);
+                    if (!casa.esperar(12_000)) throw new Exception(casa.error().isEmpty() ? "sin conexión con el conector" : casa.error());
+                    casa.avisarTeles();
+                    Thread.sleep(1500);   // que el conector ya la conozca cuando la tele toque la puerta
+                    lanOnly("casa", new JSONObject().put("host", host));
+                    Bitacora.i("CASA", deviceName(slot) + " ya se puede manejar desde fuera de casa");
+                    return null;
+                });
+            } catch (Exception e) { Bitacora.w("CASA", "No pude registrar " + deviceName(slot) + ": " + e.getMessage()); }
+        }, "casa-registrar").start();
+    }
+
     // ── Telegram ────────────────────────────────────────────────────────────
     /** 5.4: un canal cualquiera de las teles (todas usan el canal privado del buzón). */
     long anyChannel() {
@@ -722,7 +874,7 @@ public final class Transport {
         long id = me.getLong("id");
         JSONObject chat;
         try { chat = apiWith(token, "getChat", "chat_id=" + channel).getJSONObject("result"); }
-        catch (Exception e) { throw new Exception("El bot @" + me.optString("username") + " no ve el canal: agregalo como administrador del canal privado"); }
+        catch (Exception e) { throw new Exception("El bot @" + me.optString("username") + " no ve el canal: agrégalo como administrador del canal privado"); }
         for (Dev d : devices()) {
             // Ningún bot de tele (se compara el id del bot, así sirve aunque el token se haya renovado)
             String tb;
@@ -884,14 +1036,21 @@ public final class Transport {
         String text = post.optString("text", post.optString("caption", ""));
         if (text.startsWith("{\"e\"") || text.startsWith("{\"v\"")) { handleEvent(text); return; }
         if (!text.startsWith("{\"re\"")) return;
+        respuesta(text, false, () -> {
+            JSONObject doc = post.optJSONObject("document");
+            return doc != null ? download(doc.getString("file_id")) : null;
+        });
+    }
+
+    /** Una respuesta de la tele, por Casa o por Telegram. Las dos pasan por la misma revisión. */
+    private void respuesta(String text, boolean porCasa, java.util.concurrent.Callable<byte[]> archivo) {
         try {
             JSONObject reply = new JSONObject(text);
             String id = reply.optString("re");
             Pending p;
             synchronized (pending) { p = pending.get(id); }
             if (p == null || p.done.getCount() == 0) return;
-            JSONObject doc = post.optJSONObject("document");
-            byte[] file = doc != null ? download(doc.getString("file_id")) : null;
+            byte[] file = archivo.call();
             if (p.sealKey != null) {
                 // 5.1: la orden fue cifrada, así que la tele (proto 13) contesta cifrado. Lo que no venga en sobre, o no
                 // abra con la clave de ESA tele, se descarta (no completa el pedido: la respuesta verdadera puede llegar igual).
@@ -901,7 +1060,7 @@ public final class Transport {
                     reply = openReply(reply, id, p.sealKey);
                 } else if (p.bin && reply.optBoolean("ok") && "g1".equals(reply.optString("f")) && file != null) {
                     file = Sobre.openBytes(p.sealKey, "archivo|" + id, file);
-                } else if (!reply.optBoolean("ok") && PLAIN_TOO_BIG.equals(reply.optString("e"))) {
+                } else if (!porCasa && !reply.optBoolean("ok") && PLAIN_TOO_BIG.equals(reply.optString("e"))) {
                     // la Hija manda este único error sin cifrar (la respuesta no cabía en un mensaje): se muestra un texto
                     // fijo, así un mensaje falso no puede poner nada propio en pantalla
                     reply = new JSONObject().put("re", id).put("ok", false).put("e", PLAIN_TOO_BIG);
@@ -955,7 +1114,9 @@ public final class Transport {
             // 5.5: el pulso trae el estado del Puente directo; si al boleto le queda poco, se renueva
             if ("pulse".equals(ev.optString("ev")) && pd != null && pd.has("puente")) PuenteMama.alPulso(ctx, slot, pd.optJSONObject("puente"));
             EventListener l = events;
-            if (l != null) l.onEvent(ev.optString("ev"), ev.optJSONObject("d") == null ? new JSONObject() : ev.getJSONObject("d"), ts, slot);
+            JSONObject datos = ev.optJSONObject("d") == null ? new JSONObject() : ev.getJSONObject("d");
+            if (ev.has("foto")) datos.put("foto", ev.optString("foto"));   // 5.15: lo que muestra la tele, en el aviso de directo
+            if (l != null) l.onEvent(ev.optString("ev"), datos, ts, slot);
         } catch (Exception e) {
             Bitacora.w(TAG, "aviso: " + e);
         }

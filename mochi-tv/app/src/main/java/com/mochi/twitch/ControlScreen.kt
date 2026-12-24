@@ -61,7 +61,9 @@ fun ControlScreen(app: AppState) {
         return
     }
 
-    Segmented(listOf("Botones" to Ic.remote, "Touchpad" to Ic.touch), if (pad) 1 else 0) { i ->
+    // 5.15: desde fuera de casa van los botones; el touchpad necesita el Wi‑Fi de casa
+    val lejos = app.adbTarget == null && app.route == "casa"
+    if (!lejos) Segmented(listOf("Botones" to Ic.remote, "Touchpad" to Ic.touch), if (pad) 1 else 0) { i ->
         pad = i == 1
         if (pad) app.touch("p") else app.touchClose()
     }
@@ -70,7 +72,7 @@ fun ControlScreen(app: AppState) {
     androidx.compose.runtime.LaunchedEffect(app.ctrlTarget) { if (pad) app.touch("p") }
     Gap(18.dp)
 
-    if (!pad) {
+    if (!pad || lejos) {
         // ── cruceta ──
         Box(Modifier.fillMaxWidth().padding(horizontal = 40.dp).aspectRatio(1f).clip(CircleShape).background(p.card)) {
             val k = { key: String -> haptic(false); app.controlKey(key) }

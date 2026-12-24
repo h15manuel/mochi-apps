@@ -38,7 +38,7 @@ sealed class Sheet {
     object Shot : Sheet()
     object PlutoPick : Sheet()
     /** give = darle claves a una tele nueva · take = recibirlas de la tele (celular nuevo) */
-    data class Pair(val give: Boolean, val address: String? = null, val add: Boolean = false) : Sheet()
+    data class Pair(val address: String? = null) : Sheet()
     /** Renombrar o quitar una tele de la lista. */
     data class Tele(val slot: String) : Sheet()
     /** Lista de aparatos para elegir cuál manejar. */
@@ -83,7 +83,7 @@ fun <T> Result<T>.keepCancel(): Result<T> = onFailure { if (it is CancellationEx
 
 /** Todo lo que la pantalla muestra y las órdenes que manda a la tele. */
 /** Versión del protocolo que entiende esta Mochi TV (ver protocolo/PROTOCOLO.md). */
-const val PROTO = 19
+const val PROTO = 24
 
 class AppState(private val act: MainActivity, private val scope: CoroutineScope) {
     private val t = Transport.get(act)
@@ -281,7 +281,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     private fun readHistory() = try { JSONArray(Avisos.history(act)).objects() } catch (e: Exception) { emptyList() }
 
     // ── pedidos ──────────────────────────────────────────────────────────────
-    /** Twitch lo consulta el teléfono; lo demás, la tele (Wi‑Fi o Telegram). */
+    /** Twitch lo consulta el teléfono; lo demás, la tele (Wi‑Fi, Casa o Telegram). */
     private fun raw(cmd: String, args: JSONObject): JSONObject = when {
         cmd == "search" && tw.configured() -> JSONObject().put("results", tw.search(args.optString("q"))).put("_route", "phone")
         cmd == "followed" -> JSONObject().put("live", tw.followedLive())
@@ -293,7 +293,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     }
 
     private fun noteRoute(r: String) {
-        if ((r == "wifi" || r == "telegram") && r != route) { route = r; t.setPref("last_route", r) }
+        if ((r == "wifi" || r == "casa" || r == "telegram") && r != route) { route = r; t.setPref("last_route", r) }
     }
 
     suspend fun call(cmd: String, args: JSONObject = JSONObject(), quiet: Boolean = false): JSONObject? = try {
@@ -405,7 +405,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
             refresh()
             if (slot != activeSlot) return
             if (livePlaying(state)) { loadShot(quiet = true); return }
-            delay(if (route == "telegram") 12_000 else 5_000)
+            delay(when (route) { "telegram" -> 12_000L; "casa" -> 8_000L; else -> 5_000L })
         }
     }
 
@@ -1090,11 +1090,16 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         }
     }
 
-    // ── vincular con código ──────────────────────────────────────────────────
+    // ── vincular ─────────────────────────────────────────────────────────────
     var teles by mutableStateOf<Map<String, Vincular.Tele>>(emptyMap())
+    /** La vinculación a medias (su número está en pantalla); null = todavía eligiendo la tele. */
+    var pareo by mutableStateOf<Vincular.Pareo?>(null)
     var pairBusy by mutableStateOf(false)
+    /** Dijiste que sí aquí y falta en la tele. */
+    var pairEspera by mutableStateOf(false)
     var pairMsg by mutableStateOf<String?>(null)
     var pairDone by mutableStateOf(false)
+    private var pairJob: Job? = null
     private var finder: Vincular.Finder? = null
     val transport get() = t
 
@@ -1129,33 +1134,58 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     /** Tele nueva esperando claves (anunciada en el Wi‑Fi). */
     val newTv get() = teles.values.firstOrNull { tv -> tv.mode == "recibir" && devices.none { d -> runCatching { t.on(d.slot) { t.lanAddress() } }.getOrDefault("") == tv.address } }
 
-    /** add: es OTRA tele (se agrega a la lista) y no un reemplazo de la que manejas. Por defecto, si ya hay una tele vinculada. */
-    fun openPair(give: Boolean, address: String? = null, add: Boolean? = null) {
-        pairMsg = null; pairDone = false; pairBusy = false
-        sheet = Sheet.Pair(give, address, add ?: (give && t.on(Transport.MAIN) { t.pref("key").length >= 32 }))
+    fun openPair(address: String? = null) {
+        pairReset()
+        sheet = Sheet.Pair(address)
     }
 
-    fun pair(give: Boolean, address: String, code: String, add: Boolean = false, addName: String = "", botToken: String = "") {
+    fun pairReset() { pairJob?.cancel(); pareo = null; pairMsg = null; pairDone = false; pairBusy = false; pairEspera = false }
+
+    /** Tocaste una tele: las dos pantallas muestran el número. */
+    fun pairStart(address: String) {
         if (pairBusy) return
-        pairBusy = true; pairDone = false; pairMsg = "Conectando con la tele…"
-        scope.launch {
+        pairReset()
+        pairBusy = true
+        pairJob = scope.launch {
+            try { pareo = withContext(Dispatchers.IO) { Vincular.empezar(act, address) } }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { pairMsg = pairError(e) }
+            pairBusy = false
+        }
+    }
+
+    /** «Sí, es el mismo» en el celular. */
+    fun pairYes() {
+        val q = pareo ?: return
+        if (pairBusy) return
+        pairBusy = true; pairEspera = true; pairMsg = null
+        pairJob = scope.launch {
             try {
-                // 5.3: el mismo camino que usa la vinculación por ADB (Vincular.pairWith)
-                val h = withContext(Dispatchers.IO) {
-                    Vincular.pairWith(t, give, address, code, add, addName, botToken) { m -> scope.launch { pairMsg = m } }
-                }
-                val msg = h.msg
-                val newSlot = h.newSlot
-                pairMsg = msg; pairDone = true
+                // si cierras la hoja mientras pasan las claves, igual termina: la tele y el celular tienen que quedar con la misma
+                val h = withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) { Vincular.terminar(t, q) { } }
+                Bitacora.i("VINCULAR", "Vinculada " + h.name)
+                pairDone = true; pairMsg = h.name + " quedó vinculada"
                 teles = emptyMap()
                 devices = t.devices()
-                newSlot?.let { t.setActive(it); activeSlot = it; state = null; fresh = false; shot = null; loadCache() }
+                if (activeSlot != h.slot) { t.setActive(h.slot); activeSlot = h.slot; state = null; shot = null; loadCache() }
+                fresh = false
                 try { act.startForegroundService(android.content.Intent(act, EscuchaService::class.java)) } catch (e: Exception) { }
-                refresh()
-            } catch (e: Exception) {
-                pairMsg = e.message ?: "No se pudo vincular"; Bitacora.w("VINCULAR", "falló: " + pairMsg)
-            }
-            pairBusy = false
+                launch { refresh() }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { pareo = null; pairMsg = pairError(e) }
+            pairBusy = false; pairEspera = false
+        }
+    }
+
+    /** «No»: los números no eran iguales. No se mandó nada. */
+    fun pairNo() { pairReset(); pairMsg = "No se vinculó. Si los números no eran iguales, empieza de nuevo en la tele." }
+
+    private fun pairError(e: Exception): String {
+        Bitacora.w("VINCULAR", "falló: " + e.javaClass.simpleName)
+        return when (e) {
+            is java.io.IOException -> "La tele no responde. Revisa que siga en «Vincular un celular»"
+            is java.security.GeneralSecurityException, is org.json.JSONException -> "La vinculación se cortó. Empieza de nuevo"
+            else -> e.message ?: "No se pudo vincular"
         }
     }
 
@@ -1194,7 +1224,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
                 withContext(Dispatchers.IO) { Vincular.rotateKey(t) }
                 snack("Clave del buzón cambiada en la tele y en este celular ✦")
             } catch (e: Exception) {
-                snack((e.message ?: "No se pudo") + ". Si la tele dejó de responder, vincúlala de nuevo con su código.")
+                snack((e.message ?: "No se pudo") + ". Si la tele dejó de responder, vincúlala de nuevo.")
             }
         }
     }

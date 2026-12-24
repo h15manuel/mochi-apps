@@ -71,7 +71,7 @@ final class PuenteMama {
         g.generateKeyPair();
     }
 
-    private static String firmar(String texto) throws Exception {
+    static String firmar(String texto) throws Exception {
         mamaPub();   // crea la llave si todavía no existe
         Signature s = Signature.getInstance("SHA256withECDSA");
         s.initSign((PrivateKey) ks().getKey(ALIAS, null));

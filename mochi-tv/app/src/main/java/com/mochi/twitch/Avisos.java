@@ -105,7 +105,9 @@ final class Avisos implements Transport.EventListener {
                     String ch = d.optString("ch"), name = d.optString("name", ch);
                     JSONObject info = !kick && twitch.configured() ? twitch.channel(ch) : new JSONObject();
                     Bitmap av = Cards.decode(PhoneTwitch.image(info.optString("avatar")));
-                    Bitmap prev = Cards.decode(PhoneTwitch.image(info.optString("preview")));
+                    // 5.15: la foto de lo que muestra la tele; si no viene, la vista previa de Twitch
+                    Bitmap prev = foto(d.optString("foto"));
+                    if (prev == null) prev = Cards.decode(PhoneTwitch.image(info.optString("preview")));
                     String game = info.optString("game", d.optString("game"));
                     int viewers = info.optInt("viewers", d.optInt("viewers"));
                     int racha = kick ? 0 : racha(ctx, slot, ch, name);
@@ -319,6 +321,19 @@ final class Avisos implements Transport.EventListener {
         return new Notification.Builder(ctx, channel).setSmallIcon(icono).setColor(Color.parseColor(peligro ? PELIGRO : DETALLE))
                 .setContentTitle(title).setContentText(text).setContentIntent(abrirApp(ctx, false)).setAutoCancel(true)
                 .setStyle(new Notification.BigTextStyle().bigText(text));
+    }
+
+    /** La foto que mandó la tele (JPEG chico, dentro del aviso cifrado). null si no hay o no se puede leer. */
+    private static Bitmap foto(String b64) {
+        if (b64.isEmpty() || b64.length() > 300_000) return null;
+        try {
+            byte[] b = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeByteArray(b, 0, b.length, o);
+            if (o.outWidth < 1 || o.outWidth > 1280 || o.outHeight > 1280) return null;
+            return android.graphics.BitmapFactory.decodeByteArray(b, 0, b.length);
+        } catch (Exception e) { return null; }
     }
 
     /** Aviso corto de la tele, sin imagen. */
