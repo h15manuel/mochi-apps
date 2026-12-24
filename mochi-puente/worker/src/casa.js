@@ -1,4 +1,4 @@
-// Casa (1.15, protocolo 24): el camino entre Mochi TV (Mamá, en el celular) y sus Mochi Hija cuando no están en el mismo
+// Casa (1.15, protocolos 24 y 25): el camino entre Mochi TV (Mamá, en el celular) y sus Mochi Hija cuando no están en el mismo
 // Wi‑Fi. Reemplaza a los bots de Telegram. No tiene nada que ver con lo que usa la IA (/tele/v1 y /mcp): otra ruta, otro
 // Durable Object y otra etiqueta de firma, así lo firmado para un lado no sirve en el otro.
 //
@@ -17,6 +17,7 @@ export const RUTA = "/casa/v1";
 export const ETIQUETA = "mochi-casa-v1";
 const ID_RE = /^[A-Za-z0-9_-]{4,40}$/;          // id de la Hija (deviceId)
 const PEDIDO_RE = /^[a-f0-9]{8,40}$/;           // id de cada orden
+const AVISO_RE = /^[a-f0-9]{1,16}$/;             // id que le pone la tele a su aviso
 const PUB_RE = /^[A-Za-z0-9_-]{100,200}$/;
 export const MAX_MSG = 1024 * 1024;             // orden con un trozo de APK, o una captura
 export const MAX_AVISO = 256 * 1024;            // aviso con foto de 640 px
@@ -25,7 +26,7 @@ export const MAX_AVISOS = 200;
 export const GUARDA_MS = 24 * 3600_000;
 const MAX_TELES = 10;
 const MUESTRA_MS = 25 * 60_000;                 // lo que vale «muestro tal canal» si la tele no lo repite (Peers.java)
-const VIVA_MS = 150_000;                        // las dos apps hacen ping cada 60–120 s
+const VIVA_MS = 150_000;                        // las dos apps hacen ping a los 40 s de silencio
 
 const objeto = (x) => x && typeof x === "object" && !Array.isArray(x);
 
@@ -199,6 +200,9 @@ export class Nucleo {
     const todos = await this.pendientes();
     if (todos.length > MAX_AVISOS) await this.borrar(todos.slice(0, todos.length - MAX_AVISOS).map(([k]) => k));
     if (mama) this.mandar(mama, { t: "aviso", n, de: id, m: m.m });
+    // proto 25: la tele lo guarda hasta saber que quedó aquí (una conexión muerta puede tardar un minuto en notarse)
+    const ws = typeof m.i === "string" && AVISO_RE.test(m.i) && this.socket("tele:" + id);
+    if (ws) this.mandar(ws, { t: "ok", i: m.i });
   }
 
   /** A las demás teles solo les llega qué muestra esta. */

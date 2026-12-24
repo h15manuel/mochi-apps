@@ -4,7 +4,13 @@
 de Hola Soy Germán») y Claude maneje las apps del celular, sin ADB ni depuración.
 
 - Paquete `com.mochi.puente` · Celular (A55) · Android 12 o más nuevo.
-- Versión **1.13** (conector 1.14.0). El `versionCode` es el número de compilación.
+- Versión **1.13** (conector 1.15.1). El `versionCode` es el número de compilación.
+
+> **Conector 1.15.1 (24/12/2026):** le confirma a cada tele que guardó su aviso, para que lo repita si se perdió (protocolo 25).
+>
+> **Conector 1.15.0 (24/12/2026): Casa.** Mochi TV y sus Mochi Hija hablan por aquí cuando no están en el mismo Wi‑Fi (`src/casa.js`, ruta
+> `/casa/v1`, protocolo 24 de Mochi Twitch). Reemplaza a los bots de Telegram. Es aparte de lo que usa la IA: otro Durable Object, otra
+> firma, y ninguna herramienta nueva. Todo pasa cifrado con claves que Cloudflare no tiene.
 
 > **Conector 1.14.0 (24/12/2026): Mochi Player ya no existe, es Mochi Play.** Las IA ven ese nombre en todo (las herramientas siguen
 > llamándose `player_*` para no romper conexiones). Si Mochi Play está cerrada en la tele, el conector la abre y repite la orden solo
