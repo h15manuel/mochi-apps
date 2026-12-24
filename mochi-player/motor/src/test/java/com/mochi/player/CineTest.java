@@ -60,6 +60,12 @@ public class CineTest {
         for (String u : new String[] { null, "", "http://youtube.com/x", "https://malyoutube.com/x", "https://youtube.com.otro.cl/x", "intent://youtube.com" }) assertFalse(String.valueOf(u), Cine.deYoutube(u));
     }
 
+    @Test public void losDatosSeLeenBien() {
+        assertEquals("Acción", Cine.genero("Accion")); assertEquals("Animación", Cine.genero(" Animacion "));
+        assertEquals("Ciencia Ficción", Cine.genero("Ciencia Ficcion")); assertEquals("Drama", Cine.genero("Drama"));
+        assertEquals("+14", Cine.edad(" 14")); assertEquals("TE", Cine.edad("TE"));
+    }
+
     @Test public void unaClaveEsSoloTexto() {
         assertTrue(Cine.claveValida("avengers doomsday")); assertTrue(Cine.claveValida("duna parte 1 2021"));
         for (String s : new String[] { null, "", "../x", "https://a", "a:b", "ÑA" }) assertFalse(String.valueOf(s), Cine.claveValida(s));

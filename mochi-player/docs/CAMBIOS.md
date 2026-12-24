@@ -331,3 +331,5 @@ rehace y se borra en la misma etapa.
 300. Los tonos fijos se tocan sin apuntar (48 de ancho) y se dice cuál está elegido.
 301. El respaldo muestra el estado de la copia en la misma fila del interruptor, y «Espacio» separa portadas, caché y videos.
 302. La versión quedó en una línea al final. Ninguna opción se quitó.
+303. Al volver de una ficha, Inicio queda exactamente donde estaba: las filas de «Seguir viendo» y de cine ya no llegan tarde.
+304. En la ficha de cine, el género lleva su tilde y la edad se lee «+14».

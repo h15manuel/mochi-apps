@@ -46,6 +46,14 @@ public final class Cine {
         }
     }
 
+    /** Muvix escribe los géneros sin tildes. */
+    static String genero(String g) {
+        return g.trim().replaceAll("(?i)(\\p{L})cion\\b", "$1ción").replaceAll("(?i)\\bfantasia\\b", "Fantasía").replaceAll("(?i)\\bbiografia\\b", "Biografía");
+    }
+
+    /** «14» suelto no se entiende: «+14». */
+    static String edad(String r) { String e = r.trim(); return e.matches("\\d+") ? "+" + e : e; }
+
     /** ¿Es una clave de la cartelera? («avengers doomsday»): solo letras, números y espacios. */
     public static boolean claveValida(String s) { return s != null && s.matches("[a-z0-9][a-z0-9 ]{0,200}"); }
 
@@ -107,8 +115,8 @@ public final class Cine {
 
         List<String> datos = new ArrayList<>();
         if (d.minutes > 0) datos.add(d.minutes < 60 ? d.minutes + " min" : d.minutes / 60 + " h " + d.minutes % 60 + " min");
-        if (!vacio(d.genre).isEmpty()) datos.add(d.genre);
-        if (!vacio(d.rating).isEmpty()) datos.add(d.rating);
+        if (!vacio(d.genre).isEmpty()) datos.add(genero(d.genre));
+        if (!vacio(d.rating).isEmpty()) datos.add(edad(d.rating));
         if (f.tRating > 0) datos.add("★ " + String.format(Locale.ROOT, "%.1f", f.tRating));
         datos.addAll(m.rooms);
         if (m.variants.size() > 1) datos.add(m.variants.size() + " versiones");

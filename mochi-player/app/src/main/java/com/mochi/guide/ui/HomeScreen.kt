@@ -117,18 +117,20 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
         ciclo?.addObserver(o)
         onDispose { ciclo?.removeObserver(o) }
     }
-    val seguir by androidx.compose.runtime.produceState(emptyList<com.mochi.player.Motor.Reciente>(), vuelta) {
+    val seguir by androidx.compose.runtime.produceState(LoUltimo.seguir, vuelta) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.mochi.player.Motor.seguirViendo(context, 12) }
+        LoUltimo.seguir = value
     }
     // Avisos de capítulos nuevos dentro de la app (solo los guarda la tele: ahí casi no se ven las notificaciones)
-    var avisos by remember { mutableStateOf(emptyList<com.mochi.guide.domain.AvisoEnApp>()) }
-    LaunchedEffect(vuelta, store.productions) { avisos = com.mochi.guide.notif.Avisos.enApp(context) }
+    var avisos by remember { mutableStateOf(LoUltimo.avisos) }
+    LaunchedEffect(vuelta, store.productions) { avisos = com.mochi.guide.notif.Avisos.enApp(context); LoUltimo.avisos = avisos }
     // Cartelera y próximos estrenos de Muvix Talca (los mismos del reproductor): primero lo guardado, al instante, y
     // después puesto al día si pasaron 30 min. Sin internet queda lo guardado; si nunca se leyó, la fila no aparece.
-    val cines by androidx.compose.runtime.produceState(emptyList<com.mochi.player.Motor.Pelicula>() to emptyList<com.mochi.player.Motor.Pelicula>(), vuelta) {
+    val cines by androidx.compose.runtime.produceState(LoUltimo.cines, vuelta) {
         val io = kotlinx.coroutines.Dispatchers.IO
         value = kotlinx.coroutines.withContext(io) { com.mochi.player.Motor.cartelera(context, false, false) to com.mochi.player.Motor.cartelera(context, true, false) }
         value = kotlinx.coroutines.withContext(io) { com.mochi.player.Motor.cartelera(context, false, true) to com.mochi.player.Motor.cartelera(context, true, false) }
+        LoUltimo.cines = value
     }
     // Tele: sin carrusel (biblioteca vacía), ↓ desde la barra de arriba no tenía adónde ir y el foco quedaba pegado.
     // Ahora baja a lo primero de la pantalla: «Ir a Explorar», o la primera tarjeta de «Seguir viendo» o de la cartelera.
@@ -663,6 +665,16 @@ private fun SeguirCard(r: com.mochi.player.Motor.Reciente, modifier: Modifier = 
         val falta = if (r.durMs > r.posMs) (r.durMs - r.posMs) / 60000 else 0
         Text(if (r.siguiente) "Capítulo siguiente" else if (falta > 0) "Quedan $falta min" else "Seguir", fontSize = Letra.Detalle, color = Pal.Muted)
     }
+}
+
+/**
+ * Lo último que mostró Inicio. Al volver de una ficha las filas ya están: si llegaran un momento después, la lista
+ * sería más corta al armarse y no podría quedar donde estaba. Enseguida se vuelve a leer lo de verdad.
+ */
+private object LoUltimo {
+    var seguir = emptyList<com.mochi.player.Motor.Reciente>()
+    var avisos = emptyList<com.mochi.guide.domain.AvisoEnApp>()
+    var cines = emptyList<com.mochi.player.Motor.Pelicula>() to emptyList<com.mochi.player.Motor.Pelicula>()
 }
 
 /** Una película de la cartelera: misma forma que las sugerencias. Tocar abre sus horarios. */
