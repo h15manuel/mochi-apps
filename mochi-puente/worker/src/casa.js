@@ -24,6 +24,7 @@ const MAX_LISTA = 64 * 1024;
 export const MAX_AVISOS = 200;
 export const GUARDA_MS = 24 * 3600_000;
 const MAX_TELES = 10;
+const MUESTRA_MS = 25 * 60_000;                 // lo que vale «muestro tal canal» si la tele no lo repite (Peers.java)
 const VIVA_MS = 150_000;                        // las dos apps hacen ping cada 60–120 s
 
 const objeto = (x) => x && typeof x === "object" && !Array.isArray(x);
@@ -75,6 +76,8 @@ export class Nucleo {
   }
 
   socket(etiqueta) { return this.ctx.getWebSockets(etiqueta).filter((ws) => this.viva(ws)).pop() || null; }
+  /** El celular dormido deja de hacer ping, pero un mensaje lo despierta: se le habla mientras el socket siga abierto. */
+  mama() { return this.ctx.getWebSockets("mama").filter((ws) => ws.readyState === 1).pop() || null; }
   mandar(ws, m) { try { ws.send(JSON.stringify(m)); return true; } catch { return false; } }
   async teles() { return (await this.st.get("teles")) || {}; }
 
@@ -101,14 +104,14 @@ export class Nucleo {
       if (lista) this.mandar(ws, { t: "lista", m: lista });
       for (const [clave, v] of await this.st.list({ prefix: "muestra:" })) {
         const de = clave.slice(8);
-        if (de !== q.id) this.mandar(ws, { t: "muestra", de, p: v });
+        if (de !== q.id && Date.now() - v.at < MUESTRA_MS) this.mandar(ws, { t: "muestra", de, p: v.p });
       }
       await this.avisarEstado();
     }
   }
 
   async avisarEstado() {
-    const mama = this.socket("mama");
+    const mama = this.mama();
     if (mama) this.mandar(mama, { t: "estado", teles: Object.keys(await this.teles()).map((id) => ({ id, on: !!this.socket("tele:" + id) })) });
   }
 
@@ -178,7 +181,7 @@ export class Nucleo {
   }
 
   async deTele(id, m) {
-    const mama = this.socket("mama");
+    const mama = this.mama();
     if (m.t === "res") {
       if (mama && typeof m.id === "string" && PEDIDO_RE.test(m.id) && typeof m.m === "string")
         this.mandar(mama, { t: "res", de: id, id: m.id, m: m.m, ...(typeof m.b === "string" ? { b: m.b } : {}) });
@@ -187,7 +190,7 @@ export class Nucleo {
     if (m.t !== "aviso" || typeof m.m !== "string" || m.m.length > MAX_AVISO) return;
     const p = m.p === undefined ? null : muestraLimpia(m.p);
     if (p) {
-      if (p.ch) await this.st.put("muestra:" + id, p); else await this.st.delete("muestra:" + id);
+      if (p.ch) await this.st.put("muestra:" + id, { p, at: Date.now() }); else await this.st.delete("muestra:" + id);
       await this.contarMuestra(id, p);
     }
     // «u»: solo interesa el último de su clase (el pulso); los demás se guardan en orden. No se borra hasta que el celular diga que lo tiene.
