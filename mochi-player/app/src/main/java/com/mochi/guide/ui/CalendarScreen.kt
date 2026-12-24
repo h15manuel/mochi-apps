@@ -1,13 +1,11 @@
 package com.mochi.guide.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,9 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Surface
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -477,7 +471,7 @@ private fun SeasonButton(text: String, on: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun MediaCard(m: SourceMedia, mine: Boolean, extra: String? = null, onClick: () -> Unit) {
+private fun MediaCard(m: SourceMedia, mine: Boolean, onClick: () -> Unit) {
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
         Modifier.tarjetaClic(source, Forma.Portada, onClick),
@@ -498,7 +492,7 @@ private fun MediaCard(m: SourceMedia, mine: Boolean, extra: String? = null, onCl
             ).joinToString(" · "),
             color = Pal.Muted, fontSize = Letra.Minimo, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-        val st = extra ?: when (m.status) {
+        val st = when (m.status) {
             "RELEASING" -> "En emisión"
             "NOT_YET_RELEASED" -> Calendario.startDate(m)?.let { d -> if (m.startDay != null) "Desde el ${dayLabel(d)}" else null } ?: "Próximamente"
             "HIATUS" -> "En pausa"

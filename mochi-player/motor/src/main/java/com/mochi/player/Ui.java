@@ -18,7 +18,6 @@ import android.util.TypedValue;
 import android.view.View;
 import android.view.animation.PathInterpolator;
 import android.widget.TextView;
-import java.io.File;
 import java.util.HashMap;
 import java.util.Map;
 

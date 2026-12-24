@@ -716,10 +716,6 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 10) {
         )
     }
 
-    fun setSynopsis(franchiseId: Long, text: String) {
-        writableDatabase.execSQL("UPDATE franchise SET synopsis = ? WHERE id = ?", arrayOf<Any>(text, franchiseId))
-    }
-
     /** Actualiza solo la próxima emisión (para el calendario). */
     fun updateAiring(productionId: Long, status: String?, nextAt: Long?, nextEp: Int?, total: Int?) {
         writableDatabase.execSQL(

@@ -7,7 +7,7 @@ object Mensajes {
         m == null -> "No pude traer los datos 😵 Prueba de nuevo en un ratito."
         m.contains("limitando", true) -> "Muchas búsquedas seguidas 😅 Espera un minuto y prueba de nuevo."
         m.contains("no encontró", true) -> "No encontré ese anime 🤔"
-        m.contains("rechazó", true) -> "La clave guardada no funciona 🔑 Revisala en Ajustes → Fuentes y claves."
+        m.contains("rechazó", true) -> "La clave guardada no funciona 🔑 Revísala en Ajustes → Fuentes y claves."
         m.contains("sin conexión", true) -> "Parece que no hay conexión 📡 Prueba de nuevo en un ratito."
         m.contains("respondió", true) || m.contains(":") || m.contains("no devolvió", true) ->
             "La fuente de datos no responde ahora 😵 Prueba de nuevo en un ratito."

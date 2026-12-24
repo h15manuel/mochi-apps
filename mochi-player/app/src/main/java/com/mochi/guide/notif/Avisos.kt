@@ -50,7 +50,6 @@ object Avisos {
     private val ZONE: ZoneId = ZoneId.of("America/Santiago")
 
     fun channels(context: Context) {
-        if (Build.VERSION.SDK_INT < 26) return
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH_EPISODES, "Episodios nuevos", NotificationManager.IMPORTANCE_HIGH).apply {
             description = "Cuando sale un capítulo de algo que estás viendo"

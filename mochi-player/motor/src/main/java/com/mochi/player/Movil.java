@@ -15,8 +15,6 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 
 /** 5.0: lo que cambia en el celular respecto de la tele: ventana, bordes, giro y ventana flotante. */
 final class Movil {

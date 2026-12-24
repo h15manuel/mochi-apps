@@ -77,12 +77,6 @@ class Store(context: Context) {
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("ajustes", Context.MODE_PRIVATE)
 
-    init {
-        // 0.17: se quitaron el Ayudante de TMPlayer y los enlaces de Telegram; se borra lo que hayan dejado guardado.
-        val viejas = sp.all.keys.filter { it.startsWith("tg_") || it == "ayudante_ofrecido" }
-        if (viejas.isNotEmpty()) sp.edit().apply { viejas.forEach(::remove) }.apply()
-    }
-
     var tintEnabled by mutableStateOf(sp.getBoolean("tint", true))
         private set
     /** Explorar: 1 = lista, 2 o 3 = cuadrícula de esas columnas (en la tele caben más). */
@@ -302,35 +296,6 @@ class Covers(private val context: Context) {
             .getOrNull()?.also { cache.put(path, it) }
     }
 
-    private val lum = java.util.concurrent.ConcurrentHashMap<String, Float>()
-
-    fun cachedLuminance(path: String, from: Float = 0.55f, to: Float = 0.95f): Float? = lum["$path|$from|$to"]
-
-    /**
-     * Brillo promedio (0 = negro, 1 = blanco) de la franja de la imagen donde va el texto (de [from] a [to] de
-     * alto). Sirve para elegir texto claro u oscuro y que siempre se lea.
-     */
-    suspend fun luminance(path: String, from: Float = 0.55f, to: Float = 0.95f): Float? = withContext(Dispatchers.IO) {
-        val key = "$path|$from|$to"
-        lum[key] ?: runCatching {
-            val b = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = 8 }) ?: return@runCatching null
-            var sum = 0.0
-            var n = 0
-            var y = (b.height * from).toInt()
-            while (y < (b.height * to).toInt().coerceAtMost(b.height)) {
-                var x = 0
-                while (x < b.width) {
-                    val c = b.getPixel(x, y)
-                    sum += (0.2126 * ((c shr 16) and 0xFF) + 0.7152 * ((c shr 8) and 0xFF) + 0.0722 * (c and 0xFF)) / 255.0
-                    n++
-                    x += 2
-                }
-                y += 2
-            }
-            if (n == 0) null else (sum / n).toFloat()
-        }.getOrNull()?.also { lum[key] = it }
-    }
-
     /** Portada de un resultado de búsqueda (sin guardar en disco): baja una vez y queda en la caché. [lado]: tamaño máximo; el normal es de miniatura, un fondo pide más. */
     suspend fun loadRemote(url: String, lado: Int = 360): ImageBitmap? = withContext(Dispatchers.IO) {
         cache.get(url) ?: runCatching {
@@ -428,36 +393,10 @@ class Covers(private val context: Context) {
     /** Bytes de imágenes guardadas (portadas y logos) y de cachés (miniaturas, panorámicas). */
     suspend fun espacio(): Pair<Long, Long> = withContext(Dispatchers.IO) { peso(dir()) to peso(context.cacheDir) }
 
-    /** Borra las cachés (se vuelven a bajar si hacen falta) y achica las imágenes guardadas que sigan grandes. */
+    /** Borra las cachés (se vuelven a bajar si hacen falta). */
     suspend fun liberar() = withContext(Dispatchers.IO) {
         listOf("miniaturas", "fondos").forEach { File(context.cacheDir, it).deleteRecursively() }
         cache.evictAll()
-        achicarViejas()
-    }
-
-    /**
-     * Una vez: las portadas y logos guardados antes (JPEG/PNG grandes) se pasan a WebP chico en el MISMO archivo (la ruta
-     * no cambia, así no hay que tocar la base; Android reconoce el formato por el contenido). Los que ya son WebP se
-     * saltean. Devuelve cuántos bytes se liberaron.
-     */
-    suspend fun achicarViejas(): Long = withContext(Dispatchers.IO) {
-        var liberado = 0L
-        dir().listFiles()?.forEach { f ->
-            runCatching {
-                val cabeza = ByteArray(12).also { b -> f.inputStream().use { it.read(b) } }
-                val esWebp = String(cabeza, 0, 4, Charsets.US_ASCII) == "RIFF" && String(cabeza, 8, 4, Charsets.US_ASCII) == "WEBP"
-                if (esWebp) return@runCatching
-                val bmp = BitmapFactory.decodeFile(f.path) ?: return@runCatching
-                val logo = f.name.startsWith("logo-")
-                val chico = reducir(bmp, if (logo) 700 else MAX_PORTADA)
-                val tmp = File(f.parentFile, f.name + ".tmp")
-                FileOutputStream(tmp).use { chico.compress(webp(), if (logo) 88 else 82, it) }
-                val antes = f.length()
-                if (tmp.length() in 1 until antes) { tmp.renameTo(f); liberado += antes - f.length() } else tmp.delete()
-                cache.remove(f.path)
-            }
-        }
-        liberado
     }
 
     private fun decode(uri: Uri, minSide: Int): Bitmap? {

@@ -17,7 +17,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -65,7 +64,6 @@ object Pal {
     /** Hojas que suben desde abajo. */
     val HojaFondo = Color(0xFF111113)
     /** Línea fina: solo donde un borde hace falta (una imagen oscura sobre negro). */
-    val Border = Color(0x14FFFFFF)
     val Linea = Color(0x1FFFFFFF)
     val Text = Color(0xFFF5F5F7)
     val Muted = Color(0xFFA6A6AE)
@@ -84,9 +82,6 @@ object Pal {
     val Velo = Color(0xB3000000)
     /** Superficie sobre un fondo de color (Tu Recap, íconos de Ajustes). */
     val Cristal = Color(0x33FFFFFF)
-    /** Texto sobre una imagen clara, y su versión tenue. */
-    val TextoOscuro = Color(0xFF15131C)
-    val MutedOscuro = Color(0xFF2E2A3A)
     /** Texto tenue sobre una imagen oscura. */
     val MutedImagen = Color(0xFFE4E4EA)
 }

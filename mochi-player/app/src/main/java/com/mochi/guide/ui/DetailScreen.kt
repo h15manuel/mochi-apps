@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,13 +42,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -75,11 +71,9 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.platform.LocalDensity
 import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -1239,8 +1233,7 @@ private fun ServiceButton(name: String, logoUrl: String?, compacto: Boolean = fa
         modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Ver en $name" },
     ) {
         Row(
-            // Compacto (fila de la cabecera en la tele): solo el logo del servicio, así entran todos en la fila.
-            Modifier.padding(start = if (compacto) 4.dp else 8.dp, end = if (compacto) 4.dp else 16.dp).height(48.dp),
+            Modifier.padding(start = 8.dp, end = 16.dp).height(48.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -1248,14 +1241,14 @@ private fun ServiceButton(name: String, logoUrl: String?, compacto: Boolean = fa
             if (b != null) {
                 androidx.compose.foundation.Image(
                     b, contentDescription = null,
-                    modifier = Modifier.size(if (compacto) 40.dp else 32.dp).clip(RoundedCornerShape(if (compacto) 20.dp else 9.dp)),
+                    modifier = Modifier.size(32.dp).clip(Forma.Chica),
                 )
             } else {
                 Box(Modifier.size(32.dp).clip(Forma.Chica).background(Pal.Alta), contentAlignment = Alignment.Center) {
                     Icon(AppIcons.Play, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
             }
-            if (!compacto) Text(name, fontWeight = FontWeight.Bold, fontSize = Letra.Texto, maxLines = 1)
+            Text(name, fontWeight = FontWeight.Bold, fontSize = Letra.Texto, maxLines = 1)
         }
     }
 }
@@ -1340,10 +1333,6 @@ private fun Recommendations(f: Franchise, onOpenOther: (Long) -> Unit) {
         Text("Sugerencias de la comunidad de AniList.", color = Pal.Muted, fontSize = Letra.Minimo, modifier = Modifier.padding(horizontal = margenFicha()))
     }
 }
-
-/** «aaaa-mm-dd» → «vie 11 dic». */
-internal fun shortDate(iso: String): String = com.mochi.guide.domain.SePuedeVer.fechaCorta(iso)
-
 
 /** Tu opinión de una producción: nota del 1 al 10 (o sin nota), favorito y notas. No cambia el progreso. */
 @Composable

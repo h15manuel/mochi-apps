@@ -42,7 +42,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
@@ -493,23 +492,6 @@ private fun logoIsDark(img: androidx.compose.ui.graphics.ImageBitmap): Boolean =
 
 /** Colores de texto que se leen sobre una imagen, según qué tan clara es. */
 data class Legible(val text: Color, val muted: Color, val shadow: androidx.compose.ui.graphics.Shadow)
-
-/**
- * Para textos sobre una portada (no el título ni el logo, que ya están hechos para verse): blanco con sombra si la
- * imagen es oscura; casi negro con un halo claro si es muy clara.
- */
-@Composable
-fun rememberLegible(path: String?): Legible {
-    val covers = LocalGraph.current.covers
-    var lum by remember(path) { mutableStateOf(path?.let { covers.cachedLuminance(it) }) }
-    LaunchedEffect(path) { if (path != null && lum == null) lum = covers.luminance(path) }
-    val light = (lum ?: 0f) > 0.62f
-    return if (light) {
-        Legible(Pal.TextoOscuro, Pal.MutedOscuro, androidx.compose.ui.graphics.Shadow(Color(0x99FFFFFF), androidx.compose.ui.geometry.Offset(0f, 1f), 8f))
-    } else {
-        Legible(Color.White, Pal.MutedImagen, androidx.compose.ui.graphics.Shadow(Color(0xB3000000), androidx.compose.ui.geometry.Offset(0f, 1.5f), 10f))
-    }
-}
 
 /** Texto claro con sombra, para la parte de abajo de una imagen que se funde con el fondo oscuro. */
 @Composable

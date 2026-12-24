@@ -60,7 +60,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -73,18 +72,15 @@ import androidx.compose.ui.graphics.BlurEffect
 import android.os.Build
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.mochi.guide.data.Production
 import com.mochi.guide.data.Status
 import com.mochi.guide.domain.Franchising
 import com.mochi.guide.domain.intentar
 import com.mochi.guide.domain.Progress
 import com.mochi.guide.domain.SourceMedia
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -411,7 +407,6 @@ private fun HeroPage(
     val total = p.totalEpisodes
     val ep = t?.episode ?: 0
     val cover = p.coverPath ?: f.coverPath
-    val legible = rememberLegible(cover)
     // Abajo la portada se funde con el fondo oscuro de la app: ahí el texto va siempre claro con sombra, aunque la
     // portada sea clara (si no, quedaba gris oscuro sobre oscuro).
     val onFade = sobreOscuro()

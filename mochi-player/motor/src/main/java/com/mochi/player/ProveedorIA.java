@@ -250,15 +250,15 @@ public class ProveedorIA extends ContentProvider {
     private static JSONObject avisarme(Context c, JSONObject a) throws Exception {
         boolean on = a.optBoolean("activar", true);
         if (!on) {   // quitar no usa la red: funciona aunque el sitio ya no tenga la serie
-            List<String[]> con = new ArrayList<>();
-            for (String[] x : Avisos.lista(c)) {
-                boolean es = x[0].equals(a.optString("serie"));
-                if (a.optString("serie").isEmpty()) for (String n : nombres(a)) es |= calza(x[1], n);
+            List<Motor.AvisoAv1> con = new ArrayList<>();
+            for (Motor.AvisoAv1 x : Avisos.lista(c)) {
+                boolean es = x.clave.equals(a.optString("serie"));
+                if (a.optString("serie").isEmpty()) for (String n : nombres(a)) es |= calza(x.titulo, n);
                 if (es) con.add(x);
             }
             if (con.isEmpty()) throw new IllegalArgumentException("No tenías un aviso con ese nombre");
             StringBuilder t = new StringBuilder();
-            for (String[] x : con) { Avisos.seguir(c, x[0], x[1], 0, false); t.append(t.length() > 0 ? ", " : "").append(x[1]); }
+            for (Motor.AvisoAv1 x : con) { Avisos.seguir(c, x.clave, x.titulo, 0, false); t.append(t.length() > 0 ? ", " : "").append(x.titulo); }
             return new JSONObject().put("titulo", t.toString()).put("activo", false);
         }
         FuenteWeb.Serie s = null;

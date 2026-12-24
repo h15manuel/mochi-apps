@@ -24,7 +24,6 @@ import androidx.lifecycle.lifecycleScope
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -45,7 +44,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -150,11 +148,10 @@ class MainActivity : ComponentActivity() {
                 intentar { graph.sync.fillLogos() }
                 marca.edit().putString("logos", hoy).apply()
             }
-            // Una vez al día: portadas que falten de tu biblioteca, y las viejas (JPEG/PNG) pasadas a WebP chico.
+            // Una vez al día: portadas que falten de tu biblioteca.
             if (marca.getString("portadas", "") != hoy) {
                 kotlinx.coroutines.delay(4000)
                 graph.sync.portadasBiblioteca()
-                intentar { graph.covers.achicarViejas() }
                 intentar { graph.sync.recortarPortadas() }
                 marca.edit().putString("portadas", hoy).apply()
             }
@@ -177,7 +174,6 @@ enum class Tab(val label: String, val icon: ImageVector) {
 
 @Composable
 fun AnimeApp(graph: AppGraph) {
-    val context = androidx.compose.ui.platform.LocalContext.current
     val store = graph.store
     val prefs = graph.prefs
     LaunchedEffect(Unit) { store.refresh() }
@@ -204,7 +200,6 @@ fun AnimeApp(graph: AppGraph) {
     val focos = remember { Focos() }
     val detailId = destinos.ficha
     val settings = destinos.cima == Destinos.AJUSTES
-    val recap = destinos.cima == Destinos.RECAP
     val pantalla: () -> String = { destinos.cima ?: tab.name }
     // Si la tarjeta de donde se salió ya no está, el pedido de foco se olvida (si no, saltaría más tarde).
     LaunchedEffect(focos.alVolver) { if (focos.alVolver != null) { kotlinx.coroutines.delay(1500); focos.alVolver = null } }

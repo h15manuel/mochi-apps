@@ -169,10 +169,10 @@ private fun FilaAccion(a: Accion) {
 
 /** La pregunta antes de borrar. El foco parte en «No». */
 @Composable
-fun HojaConfirmar(titulo: String, texto: String, boton: String, onCerrar: () -> Unit, no: String = "No, dejarlo", onSi: () -> Unit) = Hoja(
+fun HojaConfirmar(titulo: String, texto: String, boton: String, onCerrar: () -> Unit, onSi: () -> Unit) = Hoja(
     onDismissRequest = onCerrar,
     title = { Text(titulo) },
     text = { Text(texto, color = Pal.Muted) },
     confirmButton = { BotonTexto(onClick = onSi, peligro = true) { Text(boton) } },
-    dismissButton = { BotonTexto(onClick = onCerrar) { Text(no) } },
+    dismissButton = { BotonTexto(onClick = onCerrar) { Text("No, dejarlo") } },
 )

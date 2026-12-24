@@ -1,15 +1,10 @@
 package com.mochi.player;
 
 import android.content.SharedPreferences;
-import android.view.Gravity;
-import android.view.View;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Random;
 import org.json.JSONArray;
 import org.json.JSONObject;
 

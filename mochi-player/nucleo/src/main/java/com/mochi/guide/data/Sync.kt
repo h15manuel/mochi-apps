@@ -40,10 +40,6 @@ class Sync(
     var progress by mutableStateOf<String?>(null)
         private set
 
-    /** Último error de una fuente, para mostrar en Ajustes → Diagnóstico. */
-    var lastError by mutableStateOf<String?>(null)
-        private set
-
     /** Estrenos de la temporada actual (se piden una vez por sesión). */
     var seasonCache: List<List<SourceMedia>>? = null
         private set
@@ -802,7 +798,7 @@ class Sync(
         }
         // La sinopsis en español reemplaza solo a la de AniList (en inglés) o a una vacía, nunca a la tuya.
         if (ex.overview != null && (f.synopsis.isBlank() || f.synopsis == englishSynopsis)) {
-            store.write { it.setSynopsis(fid, ex.overview) }
+            store.write { it.setFranchiseSynopsis(fid, ex.overview) }
         }
         return added
     }
@@ -839,7 +835,6 @@ class Sync(
             is IOException -> "Parece que no hay conexión 📡 Prueba de nuevo en un ratito."
             else -> "Algo salió mal 😵 Prueba de nuevo."
         }
-        lastError = msg
         return SourceException(msg)
     }
 }

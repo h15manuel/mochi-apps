@@ -439,15 +439,6 @@ object Tmdb {
         return overviews to out
     }
 
-    /** ID de una serie de TMDB por nombre (preferentemente japonesa), para producciones que TMDB tiene aparte. */
-    suspend fun searchTv(key: String, title: String, year: Int?): Int? {
-        val params = mutableMapOf("query" to title, "include_adult" to "false")
-        if (year != null) params["first_air_date_year"] = year.toString()
-        val arr = get(key, "/search/tv", params)?.optJSONArray("results") ?: return null
-        val list = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
-        return (list.firstOrNull { it.optString("original_language") == "ja" } ?: list.firstOrNull())?.optInt("id")
-    }
-
     data class Provider(val name: String, val logoUrl: String?, val type: String)
     data class WhereToWatch(val providers: List<Provider>, val link: String?)
 
