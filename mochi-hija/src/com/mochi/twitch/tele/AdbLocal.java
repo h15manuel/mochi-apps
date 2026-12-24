@@ -99,6 +99,7 @@ final class AdbLocal {
                     kind = "fijo";
                     fails = 0;
                     Log.i("LLAVE", "ADB en puerto fijo (" + p + "): la Hija maneja la tele sin Shizuku");
+                    Core.wakeAlive();   // que lance el núcleo ahora y no en la próxima vuelta (hasta 1 min después)
                     return;
                 } catch (TlsPort e) {
                     seen = "dinamico";
