@@ -338,6 +338,8 @@ private fun WeekTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia) -
 private fun AiringCard(a: AniList.Airing, mine: Boolean, onAdd: () -> Unit, onClick: () -> Unit) {
     val m = a.media
     val last = m.episodes?.let { a.episode >= it } == true
+    val agregable = !mine && a.episode <= 2
+    val tele = anchoTele()
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.width(50.dp).padding(top = 14.dp), horizontalAlignment = Alignment.End) {
             Text(timeLabel(a.airingAt), fontSize = Letra.Texto, fontWeight = FontWeight.Bold)
@@ -357,9 +359,11 @@ private fun AiringCard(a: AniList.Airing, mine: Boolean, onAdd: () -> Unit, onCl
                     )
                     if (mine) MineTag(m)
                 }
-                if (!mine && a.episode <= 2) AddButton(onAdd)
+                if (agregable && !tele) AddButton(onAdd)
             }
         }
+        // Tele: al lado de la tarjeta. Adentro, el control no llegaba.
+        if (agregable && tele) Box(Modifier.align(Alignment.CenterVertically)) { AddButton(onAdd) }
     }
 }
 
@@ -591,7 +595,9 @@ private fun UpcomingTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedi
 
 @Composable
 private fun ListRow(m: SourceMedia, mine: Boolean, onAdd: (() -> Unit)? = null, detail: String, onClick: () -> Unit) {
-    GlassCard(Modifier.fillMaxWidth(), radius = 18.dp, onClick = onClick) {
+    val tele = anchoTele()
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    GlassCard(Modifier.weight(1f), radius = 18.dp, onClick = onClick) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             RemoteCover(m.coverUrl, Franchising.parseColor(m.coverColor), m.displayTitle, Modifier.width(44.dp).height(62.dp).clip(Forma.Chica))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -602,8 +608,10 @@ private fun ListRow(m: SourceMedia, mine: Boolean, onAdd: (() -> Unit)? = null, 
                 )
                 if (mine) MineTag(m)
             }
-            if (!mine && onAdd != null) AddButton(onAdd)
+            if (!mine && onAdd != null && !tele) AddButton(onAdd)
         }
+    }
+        if (!mine && onAdd != null && tele) AddButton(onAdd)
     }
 }
 

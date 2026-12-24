@@ -233,7 +233,10 @@ private fun FilaNuevo(n: Motor.NuevoAv1, estrenos: Map<Pair<Int, Int>, AniList.A
         }.padding(vertical = 6.dp),
     ) {
         Text(if (n.salio > 0) timeLabel(n.salio) else "", Modifier.width(78.dp).padding(top = 14.dp), fontSize = Letra.Texto, fontWeight = FontWeight.Bold, maxLines = 1)
-        GlassCard(Modifier.weight(1f).recordarFoco("nuevo-${n.clave}/${n.numero}").then(foco), radius = 20.dp, onClick = onFicha) {
+        // Tele: la tarjeta entera se quedaba con el foco y no se podía entrar a sus botones. Ahí se enfocan los botones, y uno abre la ficha.
+        val tele = anchoTele()
+        val alVolver = Modifier.recordarFoco("nuevo-${n.clave}/${n.numero}")
+        GlassCard(Modifier.weight(1f).then(if (tele) Modifier else alVolver), radius = 20.dp, onClick = if (tele) null else onFicha) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     RemoteCover(n.imagen, null, n.titulo, Modifier.width(96.dp).height(56.dp).clip(Forma.Chica))
@@ -249,14 +252,15 @@ private fun FilaNuevo(n: Motor.NuevoAv1, estrenos: Map<Pair<Int, Int>, AniList.A
                     val d = diaDe(e.airingAt)
                     Text("Estreno en Japón: " + (if (n.salio > 0 && d == diaDe(n.salio)) "" else dayLabel(d) + ", ") + timeLabel(e.airingAt), color = Pal.Muted, fontSize = Letra.Detalle)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BotonFila(if (visto) "Ver de nuevo" else "Ver", AppIcons.Play) { Motor.reproducirDe(context, n.clave, n.numero) }
+                Row(Modifier.quedaEnLaFila(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BotonFila(if (visto) "Ver de nuevo" else "Ver", AppIcons.Play, foco) { Motor.reproducirDe(context, n.clave, n.numero) }
+                    if (tele) BotonFila("Ficha", null, alVolver, onFicha)
                     if (sigue) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(start = 6.dp)) {
                         Icon(AppIcons.Check, null, Modifier.size(16.dp), tint = acento())
                         Text(if (visto) "Visto" else produccion?.tracking?.status?.label ?: "En tu lista", color = acento(), fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold)
                     }
                     // Sin su número de MyAnimeList no se ofrece: agregar por el nombre podría traer otra serie.
-                    else if ((union?.mal ?: 0) > 0) BotonFila(if (agregando) "Agregando…" else "Viendo", AppIcons.Plus, agregar)
+                    else if ((union?.mal ?: 0) > 0) BotonFila(if (agregando) "Agregando…" else "Viendo", AppIcons.Plus, onClick = agregar)
                     // No se pudo leer su página: sin ella no se sabe si la sigues ni cuándo se estrenó.
                     else if (fallo) BotonFila("Reintentar", AppIcons.Refresh) { intento++ }
                 }
@@ -266,10 +270,10 @@ private fun FilaNuevo(n: Motor.NuevoAv1, estrenos: Map<Pair<Int, Int>, AniList.A
 }
 
 @Composable
-private fun BotonFila(texto: String, icono: ImageVector, onClick: () -> Unit) {
-    FocoSurface(onClick = onClick, shape = Forma.Completa, color = Pal.Alta, contentColor = Pal.Text) {
+private fun BotonFila(texto: String, icono: ImageVector?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    FocoSurface(onClick = onClick, modifier = modifier, shape = Forma.Completa, color = Pal.Alta, contentColor = Pal.Text) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(icono, null, Modifier.size(16.dp), tint = Pal.Text)
+            if (icono != null) Icon(icono, null, Modifier.size(16.dp), tint = Pal.Text)
             Text(texto, fontSize = Letra.Detalle, fontWeight = FontWeight.Bold, maxLines = 1)
         }
     }

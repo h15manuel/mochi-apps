@@ -399,3 +399,4 @@ rehace y se borra en la misma etapa.
 356. **Importar un respaldo en la tele.** La TCL no trae selector de archivos, así que «Importar» no podía abrir nada. Si hay un respaldo copiado en la carpeta de la app, Ajustes › Respaldo lo ofrece con su nombre. Nunca se importa solo.
 357. Airi ya no cambia de frase sola al volver a Inicio (dos preguntas casi a la vez se pisaban).
 358. El Calendario pasa al día nuevo si lo dejas abierto a medianoche, y con «Cine» ya no muestra la nota sobre los horarios del anime.
+359. **En la tele, el control llega a «Ver», «Ficha» y «+ Viendo»** en Capítulos nuevos y en el Calendario. Antes la tarjeta se quedaba con el foco y no se podía entrar a sus botones.
