@@ -210,7 +210,7 @@ private fun MochiScreen(act: MainActivity) {
         if (app.configured) {
             // mini reproductor de la tele y barra flotante solo con íconos
             Column(Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = uiAlpha }.windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 16.dp, vertical = 10.dp)) {
-                if (app.tab != 0) TvMini(app)
+                if (app.tab != 0 && app.tab != 2) TvMini(app)
                 Gap(10.dp)
                 FloatingNav(app)
             }

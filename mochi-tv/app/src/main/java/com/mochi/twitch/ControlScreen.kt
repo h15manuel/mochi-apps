@@ -72,7 +72,7 @@ fun ControlScreen(app: AppState) {
 
     if (!pad) {
         // ── cruceta ──
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).padding(horizontal = 36.dp).clip(CircleShape).background(p.card)) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 40.dp).aspectRatio(1f).clip(CircleShape).background(p.card)) {
             val k = { key: String -> haptic(false); app.controlKey(key) }
             DirKey(Ic.up, Modifier.align(Alignment.TopCenter)) { k("up") }
             DirKey(Ic.down, Modifier.align(Alignment.BottomCenter)) { k("down") }

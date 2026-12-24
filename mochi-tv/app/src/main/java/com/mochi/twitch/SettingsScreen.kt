@@ -63,7 +63,7 @@ private fun Apariencia(act: MainActivity, actions: Actions) {
     val w = act.wall
     Section(
         Ic.palette, "Apariencia",
-        info = listOf("Fondo" to if (w != null) "Con foto" else "Sin foto", "Tamaño" to "${look.ui} %"),
+        info = listOf("Fondo" to if (w != null) "Con foto de fondo" else "Sin foto de fondo"),
         more = {
             if (w != null) {
                 Image(w, null, Modifier.fillMaxWidth().height(130.dp).clip(R28), contentScale = ContentScale.Crop)
@@ -98,8 +98,8 @@ private fun EstaTele(app: AppState, s: JSONObject) {
     Section(
         Ic.home, "Esta tele · " + app.activeName,
         info = listOfNotNull(
-            tw?.let { "Sesión de Twitch" to if (app.twitchSession) "Iniciada" else "Sin iniciar" },
-            "Tele compartida" to if (pz.optBoolean("enabled")) (if (pz.optBoolean("busy")) "En uso" else "Activada") else "Desactivada",
+            tw?.let { "Twitch" to if (app.twitchSession) "Twitch con sesión" else "Twitch sin sesión" },
+            if (pz.optBoolean("enabled")) "Tele compartida" to (if (pz.optBoolean("busy")) "En uso" else "Compartida") else null,
         ),
         more = {
             if (tw != null) {
@@ -232,7 +232,7 @@ private fun Dispositivos(app: AppState) {
     val tr = app.transport
     Section(
         Ic.link, "Dispositivos",
-        info = listOf("Teles" to app.devices.size.toString(), "Fuera de casa" to if (tr.telegramReady()) "Funciona" else "Falta el bot"),
+        info = listOf("Teles" to if (app.devices.size == 1) "1 tele" else "${app.devices.size} teles", "Fuera de casa" to if (tr.telegramReady()) "Funciona fuera de casa" else "Falta el bot"),
         more = {
             app.devices.forEach { d -> OptionRow(d.name, "Cambiar el nombre o quitarla", Ic.tv, onClick = { app.sheet = Sheet.Tele(d.slot) }) }
             OptionRow("Agregar una tele", "En la tele abre Mochi Hija y toca «Vincular un celular»", Ic.link, onClick = { app.openPair(give = true) })
@@ -260,8 +260,8 @@ private fun AcercaDe(act: MainActivity) {
     Section(
         Ic.info, "Acerca de",
         info = listOf(
-            "Mochi TV" to versionName(act) + (if (tvNew != null) " → ${tvNew.version}" else ""),
-            "Mochi Hija" to (app.state?.optString("version", "—")?.removePrefix("hija ") ?: "—") + (if (hijaNew != null) " → ${hijaNew.version}" else ""),
+            "Mochi TV" to "Mochi TV " + versionName(act) + (if (tvNew != null) " → ${tvNew.version}" else ""),
+            "Mochi Hija" to "Hija " + (app.state?.optString("version", "—")?.removePrefix("hija ") ?: "—") + (if (hijaNew != null) " → ${hijaNew.version}" else ""),
         ),
         open = tvNew != null || hijaNew != null,
         always = if (tvNew == null && hijaNew == null) null else { {
@@ -283,7 +283,7 @@ private fun Registro(app: AppState) {
     val kb = remember(app.logBusy) { app.logSizeKb() }
     Section(
         Ic.chip, "Registro",
-        info = listOf("Guarda" to "1 semana", "Ocupa" to if (kb < 1024) "$kb kB" else "${kb / 1024} MB"),
+        info = listOf("Guarda" to "Última semana", "Ocupa" to if (kb < 1024) "$kb kB" else "${kb / 1024} MB"),
         more = {
             Sub(if (app.logBusy) "Armando el registro…" else "Para mandárselo a Claude si algo falla.")
             Gap(12.dp)
