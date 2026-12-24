@@ -136,6 +136,14 @@ test("una tele quitada se corta al tiro, no vuelve y se olvida lo suyo", async (
   assert.deepEqual(c.dos.de("muestra").pop(), { t: "muestra", de: "tele-uno", p: {} });
 });
 
+test("celular dormido (sin ping): el aviso igual se le manda, y queda guardado", async () => {
+  const c = await lista();
+  c.mama.at.desde = 0;
+  await c.di(c.uno, { t: "aviso", m: "sobre" });
+  assert.equal(c.mama.de("aviso").length, 1);
+  assert.equal((await c.n.pendientes()).length, 1);
+});
+
 test("una tele quitada con el socket todavía abierto tampoco habla", async () => {
   const c = await lista();
   c.datos.set("teles", { "tele-dos": P.otra });
@@ -195,6 +203,8 @@ test("reparto: a la otra tele solo le llega qué se muestra, limpio", async () =
   assert.equal(c.dos.de("aviso").length, 0);
   c.dos.close();
   assert.equal((await c.entra("tele", "tele-dos", P.otra)).de("muestra").length, 1);   // al volver se entera
+  for (const [k, v] of c.datos) if (k.startsWith("muestra:")) v.at -= 26 * 60_000;
+  assert.equal((await c.entra("tele", "tele-dos", P.otra)).de("muestra").length, 0);   // uno viejo ya no vale
   assert.equal(muestraLimpia({ pf: "otra", ch: "abc" }), null);
   assert.equal(muestraLimpia({ pf: "kick", ch: "a;rm" }), null);
   assert.deepEqual(muestraLimpia({ ch: "" }), {});
