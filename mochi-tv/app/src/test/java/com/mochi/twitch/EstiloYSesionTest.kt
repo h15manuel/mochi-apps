@@ -34,7 +34,7 @@ class EstiloYSesionTest {
         assertFalse(TwitchSesion.enTele(null))
     }
 
-    private fun rel(vararg n: Updater.Nota) = Updater.Rel("tv", "5.16", 30, "u", "n", 5.0, n.toList())
+    private fun rel(vararg n: Updater.Nota) = Updater.Rel("tv", "5.16", 30, 1L, "n", 5.0, n.toList())
 
     @Test fun `las novedades juntan las versiones saltadas y no confian en el texto`() {
         val r = rel(Updater.Nota("5.14", 10, "5.14\n- a"), Updater.Nota("5.16", 30, "5.16\n- **c**\n\nCommit abc"), Updater.Nota("5.15", 20, ""))
