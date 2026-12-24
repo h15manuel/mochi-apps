@@ -439,3 +439,4 @@ Pedido de Nacho: «cuando estás en Inicio y bajas y bajas pasa a otra carátula
 383. **Dos imágenes oficiales, sin mezclarse:** la horizontal de fondo y la vertical a la derecha. La horizontal se dibujaba semitransparente y detrás se veía la vertical difuminada. También en las fichas.
 384. **La horizontal ahora es la de TMDB (16:9).** Se elige solo si el nombre coincide y es animación (`Horizontal`, con pruebas); si no, el banner de AniList, y si tampoco hay, la vertical difuminada.
 385. La sombra de arriba ya no oscurece la portada vertical.
+386. Airi ya no dice «te toca el 1» de una serie que solo se abrió: puede que la hayas visto en otra parte.

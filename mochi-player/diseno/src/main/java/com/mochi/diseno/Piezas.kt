@@ -46,6 +46,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +75,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 
 /** ¿Pantalla ancha (tele, tablet)? Desde 840 dp el diseño usa columnas y menú al costado. */
 @Composable
@@ -330,10 +332,15 @@ fun rememberMemoriaFila(): MemoriaFila {
 @Composable
 fun Modifier.entraDondeEstaba(fila: MemoriaFila, primera: String): Modifier {
     if (!anchoTele()) return this
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     return this.onFocusChanged {
         val entra = it.hasFocus && !fila.dentro && TeclaTele.vertical()
         fila.dentro = it.hasFocus
-        if (entra) (fila.ultimo?.let { u -> fila.focos[u] } ?: fila.focos[primera])?.let { f -> runCatching { f.requestFocus() } }
+        if (entra) {
+            val destino = fila.ultimo?.takeIf { u -> u in fila.focos } ?: primera
+            // En el cuadro siguiente: pedido aquí mismo, el movimiento que está terminando lo pisaba.
+            scope.launch { androidx.compose.runtime.withFrameNanos { }; if (fila.dentro) runCatching { fila.focos[destino]?.requestFocus() } }
+        }
     }
 }
 

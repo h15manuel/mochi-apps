@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import com.mochi.guide.data.Covers
+import kotlinx.coroutines.launch
 import com.mochi.guide.data.Franchise
 import com.mochi.guide.data.Status
 
@@ -332,10 +333,15 @@ fun rememberMemoriaFila(): MemoriaFila {
 @Composable
 fun Modifier.entraDondeEstaba(fila: MemoriaFila, primera: String): Modifier {
     if (!anchoTele()) return this
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     return this.onFocusChanged {
         val entra = it.hasFocus && !fila.dentro && TeclaTele.vertical()
         fila.dentro = it.hasFocus
-        if (entra) (fila.ultimo?.let { u -> fila.focos[u] } ?: fila.focos[primera])?.let { f -> runCatching { f.requestFocus() } }
+        if (entra) {
+            val destino = fila.ultimo?.takeIf { u -> u in fila.focos } ?: primera
+            // En el cuadro siguiente: pedido aquí mismo, el movimiento que está terminando lo pisaba.
+            scope.launch { androidx.compose.runtime.withFrameNanos { }; if (fila.dentro) runCatching { fila.focos[destino]?.requestFocus() } }
+        }
     }
 }
 

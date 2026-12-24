@@ -56,6 +56,8 @@ final class AiriSabe {
         Boolean emision;          // null = no se sabe
         boolean sirve() { return clave != null && titulo != null && !titulo.trim().isEmpty() && cap >= 0; }
         boolean aMedias() { return !visto && pos > 0 && dur > pos; }
+        /** Se abrió el capítulo 1 y no se vio: no es «lo que te toca» (puede que ya la hayas visto en otra parte). */
+        boolean sinEmpezar() { return !visto && pos <= 0 && cap <= 1; }
     }
 
     /** Cuántos capítulos quedan por ver, contando el que toca; -1 si no se sabe. */
@@ -93,6 +95,7 @@ final class AiriSabe {
                         + "\n" + (n == 1 ? "Es justo el que te toca ✨" : "Te faltan " + n + " para ponerte al día.")));
                 continue;
             }
+            if (s.sinEmpezar()) continue;
             if (s.aMedias()) {
                 if (pasado > 14 * DIA) f.add(new Frase("retomar:" + s.clave, 4, 5 * DIA, 3, con("Hace " + hace(pasado) + " dejaste ", s.titulo, "")
                         + "\nen el capítulo " + num(s.cap) + ". ¿La retomamos?"));
@@ -114,7 +117,7 @@ final class AiriSabe {
         for (Serie s : l) if (s != null && s.sirve() && hayNuevo(s)) return con("Salió el " + num(s.nuevo) + " de ", s.titulo, " ✨");
         for (Serie s : l) if (s != null && s.sirve()) {
             if (s.aMedias()) return con("Quedaste en el " + num(s.cap) + " de ", s.titulo, "");
-            if (!s.visto) return con("Te toca el " + num(s.cap) + " de ", s.titulo, "");
+            if (!s.visto && !s.sinEmpezar()) return con("Te toca el " + num(s.cap) + " de ", s.titulo, "");
         }
         return null;
     }
