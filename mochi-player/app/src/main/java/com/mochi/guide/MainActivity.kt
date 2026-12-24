@@ -116,12 +116,19 @@ class MainActivity : ComponentActivity() {
 
     /** Anota la última flecha del control (para que «elegir al pasar» solo actúe con ← →). */
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
-        if (event.action == android.view.KeyEvent.ACTION_DOWN) com.mochi.guide.ui.TeclaTele.registrar(event.keyCode)
+        if (event.action == android.view.KeyEvent.ACTION_DOWN) { com.mochi.guide.ui.TeclaTele.registrar(event.keyCode); com.mochi.guide.ui.AiriEventos.tecla(window) }
         return super.dispatchKeyEvent(event)
+    }
+
+    /** Airi mira dónde tocas. Solo se anota: el toque sigue su camino. */
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) com.mochi.guide.ui.AiriEventos.toco(ev.x, ev.y)
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun onStop() {
         super.onStop()
+        com.mochi.player.AiriCasa.soltar()
         // Al salir de la app: copia en Drive en un minuto, por si cambiaste algo (si nada cambió, no escribe).
         com.mochi.guide.data.CopiaNube.pronto(this)
     }
@@ -300,9 +307,12 @@ fun AnimeApp(graph: AppGraph) {
     // Tele: Android TV mueve las listas para dejar lo elegido a un tercio de la pantalla («pivote»), lo que corría
     // Inicio y la ficha apenas tenían foco. Acá solo se mueve lo justo, dejando lugar arriba para la barra.
     val densidad = androidx.compose.ui.platform.LocalDensity.current
-    val desplazamiento = remember(densidad) {
+    val contexto = androidx.compose.ui.platform.LocalContext.current
+    val conAiri = remember(com.mochi.guide.ui.AiriEventos.cambio) { com.mochi.player.AiriCasa.modo(contexto) != com.mochi.player.AiriCasa.SIN }
+    val desplazamiento = remember(densidad, conAiri) {
         val arriba = with(densidad) { 96.dp.toPx() }
-        val abajo = with(densidad) { 48.dp.toPx() }
+        // Con Airi a la vista, lo elegido queda más arriba de donde ella se para.
+        val abajo = with(densidad) { (if (conAiri) 100.dp else 48.dp).toPx() }
         object : androidx.compose.foundation.gestures.BringIntoViewSpec {
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
                 val inicio = offset - arriba
@@ -431,6 +441,7 @@ fun AnimeApp(graph: AppGraph) {
                 BottomBar(tab, onSelect = { tab = it })
             }
         }
+        if (conAiri) com.mochi.guide.ui.AiriViva(pantalla(), Tab.entries.indexOf(tab), Tab.entries.size, conMenu, Modifier.matchParentSize())
     }
     }
 }

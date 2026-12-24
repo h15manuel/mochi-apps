@@ -82,6 +82,7 @@ fun Hoja(
     val centrada = tele || conf.screenWidthDp > conf.screenHeightDp
     val quieta = LocalMotion.current.reduce
     val cerrar by rememberUpdatedState(onDismissRequest)
+    androidx.compose.runtime.DisposableEffect(Unit) { AiriEventos.hojas++; onDispose { AiriEventos.hojas-- } }
     Dialog(onDismissRequest = { cerrar() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val ventana = (LocalView.current.parent as? DialogWindowProvider)?.window
         SideEffect {

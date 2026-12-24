@@ -120,7 +120,6 @@ fun FichaCine(clave: String, onBack: () -> Unit) {
                         if (fn.enlace == null) toast(context, "Ese horario no trae un enlace de compra de Muvix") else elegida = Triple(f.dias[d], s, fn)
                     } }
                     item(key = "nota") { Text("${Cine.LUGAR} · se compra en muvix.cl", margen, color = Pal.Muted, fontSize = Letra.Minimo) }
-                    item(key = "airi") { AiriEnCine(margen) }
                 }
             }
         }

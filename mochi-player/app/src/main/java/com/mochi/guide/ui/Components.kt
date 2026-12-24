@@ -363,6 +363,7 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, action: String? = 
 /** Mientras carga: siluetas con la forma de lo que viene, latiendo suave. [texto] lo dice el lector de pantalla. */
 @Composable
 fun Siluetas(texto: String, modifier: Modifier = Modifier, filas: Int = 5, ancho: Dp = 128.dp, alto: Dp = 72.dp) {
+    androidx.compose.runtime.DisposableEffect(Unit) { AiriEventos.cargando++; onDispose { AiriEventos.cargando-- } }
     val quieto = LocalMotion.current.reduce
     val late = androidx.compose.animation.core.rememberInfiniteTransition(label = "siluetas")
     val a by late.animateFloat(
@@ -385,6 +386,8 @@ fun Siluetas(texto: String, modifier: Modifier = Modifier, filas: Int = 5, ancho
 /** Mensaje para cuando no hay nada que mostrar. */
 @Composable
 fun EmptyNote(title: String, body: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
+    // Airi reacciona: con pena si algo falló, pensando si no hay nada.
+    LaunchedEffect(title) { AiriEventos.pasa(if (title.startsWith("No pude") || title.startsWith("No se pudo") || title.startsWith("Uy")) Momento.ERROR else Momento.VACIO) }
     GlassCard(modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)

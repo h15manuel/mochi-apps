@@ -400,3 +400,14 @@ rehace y se borra en la misma etapa.
 357. Airi ya no cambia de frase sola al volver a Inicio (dos preguntas casi a la vez se pisaban).
 358. El Calendario pasa al día nuevo si lo dejas abierto a medianoche, y con «Cine» ya no muestra la nota sobre los horarios del anime.
 359. **En la tele, el control llega a «Ver», «Ficha» y «+ Viendo»** en Capítulos nuevos y en el Calendario. Antes la tarjeta se quedaba con el foco y no se podía entrar a sus botones.
+
+## Airi viva en toda la app
+
+360. **Una sola Airi, en todas las pantallas** (`AiriViva`), diseñada con tres agentes ECC: uno miró cómo debía vivir, otro qué hacía la anterior y otro que no molestara. Se fueron su fila en Inicio y la de la ficha de cine.
+361. **En el celular vive parada sobre la barra de abajo.** Camina hasta la sección que eliges, mira dónde tocas y reacciona. Si no la necesitas, se agacha y asoma la cabeza; al deslizar se esconde detrás de la barra. Tocarla hace que te cuente algo.
+362. **En la tele pasea por el borde de abajo**, mira lo elegido en 16 direcciones y se aparta si lo tapa. El control nunca pasa por ella, y lo elegido queda siempre más arriba.
+363. **Reacciona:** salta al marcar un capítulo o sumar una serie, celebra al terminarla, busca mientras algo carga, se pone triste si falla o se va el internet y piensa si no hay resultados. A los cuatro minutos sin uso se duerme.
+364. **Habla poco:** un globo por minuto y tres cada diez, nunca junto a un aviso, con una hoja abierta, escribiendo o deslizando. Si la tocas, responde siempre.
+365. Vuelven los saludos de los días de fiesta y el recuento de videos a medias.
+366. Dibuja como mucho seis filas a la vez (unos 7 MB) y suelta todo al salir de la app. Con «Reducir animaciones» no se mueve.
+367. Pruebas nuevas: `AiriVivaTest` (nunca se para encima de lo elegido) y cuánto habla, en `AiriSabeTest`.

@@ -132,7 +132,7 @@ final class AiriSabe {
             if (c.movil && c.avisos == 0) f.add(funcion("avisos", "¿Te aviso cuando salga un capítulo?\nEn la serie, toca «Avisarme» 🔔"));
             if (!c.movil) f.add(funcion("avisos", "En tu celular te aviso si sale otro:\nen la serie, «Avisarme» 🔔"));
         }
-        if (!c.dormirPuesto && (c.hora >= 21 || c.hora < 5)) f.add(funcion("dormir", "¿Acostado? En el video, «Más» tiene un\ntemporizador que pausa solo 😴"));
+        if (!c.dormirPuesto && (c.hora >= 21 || c.hora < 5)) f.add(funcion("dormir", "¿Ya en la cama? En «Más» del video hay un\ntemporizador que pausa solo 😴"));
         if (c.movil && c.iaApagada) f.add(funcion("ia", "Tu IA puede poner capítulos aquí.\nSe activa en Ajustes › IA, si quieres."));
         if (!c.movil) f.add(funcion("ia", "También puedes pedirle a tu IA que\nponga un canal en la tele 📺"));
         f.add(new Frase("fn:airi", 4, 30 * DIA, 1, c.mes == 12 ? "¿Me pongo el look de Navidad? 🎄\nEn Ajustes › Airi." : "¿Hablo mucho? ¿Otro color de pelo?\nEn Ajustes › Airi 💜"));
@@ -223,6 +223,15 @@ final class AiriSabe {
         if (m <= 2) { a--; m += 12; }
         return 365L * a + a / 4 - a / 100 + a / 400 + (153 * (m - 3) + 2) / 5 + d;
     }
+    /** Un día especial: se dice una sola vez ese día. null si es un día cualquiera. */
+    static Frase fiesta(int dia, int mes) {
+        String t = mes == 12 && (dia == 24 || dia == 25) ? "¡Feliz Navidad! 🎄\nGracias por ver anime conmigo."
+                : mes == 1 && dia == 1 ? "¡Feliz año nuevo! 🎆\n¿Con qué serie partimos?"
+                : mes == 9 && (dia == 18 || dia == 19) ? "¡Felices Fiestas Patrias! 🇨🇱\nUn capítulo y una empanada." : null;
+        return t == null ? null : new Frase("fiesta:" + mes + "-" + dia, 12, 20 * HORA, 1, t);
+    }
+    static Frase aMedias(int n) { return n < 2 ? null : new Frase("medias:" + n, 3, 2 * DIA, 2, "Tienes " + n + " videos a medias.\nEstán en «Seguir viendo» ▶"); }
+
     /** Hoy se emite un capítulo de algo que se está viendo. [hora]: «11:30». */
     static Frase hoySale(String clave, String titulo, int episodio, String hora) {
         return new Frase("hoysale:" + clave + ":" + episodio, 8, 6 * HORA, 2, con("Hoy sale el " + episodio + " de ", titulo, "") + "\nSe estrena a las " + hora + ", hora de Chile 📺");

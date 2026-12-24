@@ -209,6 +209,7 @@ fun AnimeBackground(
                 // Lo que sobra al subir quiere decir que ya se llegó arriba.
                 bajado = if (available.y > 0.5f) 0f else (bajado - consumed.y).coerceAtLeast(0f)
                 quedo[pantalla] = bajado
+                if (consumed.y != 0f) AiriEventos.deslizo()
                 return Offset.Zero
             }
         }

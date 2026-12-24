@@ -103,6 +103,7 @@ fun CalendarScreen(onOpen: (Long) -> Unit, onPelicula: (String) -> Unit) {
             try {
                 g.sync.addWatching(m.id)
                 toast(context, "¡${m.displayTitle} está en «Viendo»!")
+                AiriEventos.pasa(Momento.BIEN)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

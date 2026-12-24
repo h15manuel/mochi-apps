@@ -210,6 +210,7 @@ private fun FilaNuevo(n: Motor.NuevoAv1, estrenos: Map<Pair<Int, Int>, AniList.A
                 try {
                     if (produccion != null) g.biblioteca.verViendo(produccion.id) else g.sync.addWatchingMal(union!!.mal)
                     toast(context, "¡${n.titulo} está en «Viendo»!")
+                    AiriEventos.pasa(Momento.BIEN)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

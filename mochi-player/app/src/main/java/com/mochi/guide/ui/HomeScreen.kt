@@ -141,7 +141,6 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
             intentar { com.mochi.player.Titulos.tendencias(context, false, red) to com.mochi.player.Titulos.tendencias(context, true, red) }
         }.getOrNull()?.takeIf { it.first.isNotEmpty() || it.second.isNotEmpty() }?.let { value = it; LoUltimo.tendencias = it }
     }
-    val airi = remember(vuelta) { com.mochi.player.AiriCasa.modo(context) != com.mochi.player.AiriCasa.SIN }
     // Tele: sin carrusel (biblioteca vacía), ↓ desde la barra de arriba no tenía adónde ir y el foco quedaba pegado.
     // Ahora baja a lo primero de la pantalla: «Ir a Explorar», o la primera tarjeta de «Seguir viendo» o de la cartelera.
     val primero = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -216,7 +215,6 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
                 }
             }
         }
-        if (airi) item(key = "airi") { AiriEnInicio(vuelta, Modifier.padding(horizontal = margen).recordarFoco("airi")) }
         // Mochi Play: lo que dejaste a medias en el reproductor (no solo anime). Tocar sigue donde quedaste.
         if (seguir.isNotEmpty()) {
             item(key = "seguir-title") { SectionTitle("Seguir viendo", Modifier.padding(horizontal = margen)) }

@@ -111,6 +111,7 @@ fun kotlinx.coroutines.CoroutineScope.conDeshacer(
 ) {
     launch {
         val r = b.accion()
+        if (r is com.mochi.guide.data.Biblioteca.Resultado.Hecho) AiriEventos.anotado(r.marca)
         if (r is com.mochi.guide.data.Biblioteca.Resultado.Hecho && Avisador.aLaVista) Avisador.mostrar(texto) {
             SIN_PANTALLA.launch {
                 val ok = com.mochi.guide.domain.intentar { b.deshacer(r.marca) }.getOrDefault(false)

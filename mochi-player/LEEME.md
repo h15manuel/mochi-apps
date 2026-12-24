@@ -391,7 +391,7 @@ Rediseño integral para Google TV con Material 3 Expressive (tema oscuro), sin q
   explicaciones en 6 h. Entre dos ideas pasan 75 s como mínimo. Si no hay nada nuevo que decir, no habla.
 - **Momentos:** saludo según la hora y las fiestas, cuánto queda al pausar, el temporizador si es tarde (una vez por noche, al
   partir), felicitación al terminar el último capítulo, aviso si se cae el internet. A los 4 min sin tocar nada se duerme y no redibuja.
-- **Dónde está:** en Inicio (tocarla hace que cuente otra cosa), al final de los horarios en la ficha de cine y sobre el video.
+- **Dónde está:** en toda la app (celular: sobre la barra de abajo; tele: pasea por el borde de abajo) y sobre el video. Nunca tapa lo elegido.
 - **Cuánto habla:** Ajustes › Airi, para toda la app. Normal, callada (solo responde si la tocas) o sin Airi.
 - **Look:** original (lo de siempre), según la fecha (Navidad, Fiestas Patrias, Halloween) o uno fijo.
 - **Celular:** no flota. Va dentro del contenido, chica: en la pantalla de carga, en una línea del Inicio y en los vacíos.
