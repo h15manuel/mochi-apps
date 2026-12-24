@@ -131,10 +131,11 @@ final class Casa {
         WsMin w = ws;
         if (w != null && (alDia || w.callada() > 5_000)) {   // si recién conectó, basta con esperar su «fin»
             if (contesta(w, 4_000)) { if (alDia) return t.mostrados(limite - reloj()); }   // viva: el aviso llegó por ahí mismo
+            else if (Thread.currentThread().isInterrupted()) return false;   // cancelaron el trabajo: no dice nada de la conexión
             else if (t.ocupada()) return false;   // puede ser una subida lenta: no se corta una orden a medias
             else if (ws == w) cortar();   // muerta sin saberlo: una nueva trae todo lo guardado
         }
-        if (!esperar(ms)) return false;
+        if (!esperar(Math.max(1, limite - reloj()))) return false;
         synchronized (aviso) {
             while (fines == antes) {
                 long queda = limite - reloj();
