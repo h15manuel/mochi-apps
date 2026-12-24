@@ -74,7 +74,7 @@ sin que él tenga que explicarlo.
      - **Tele compartida** (`Pieza`, solo si `pieza_mode`; antes «Modo pieza»): escucha HDMI‑CEC; si alguien usa la tele
        en esta entrada, sale del directo, cierra las apps y pone el automático en pausa hasta que quede libre.
      - **Reparto entre teles** (`Peers`, `share_streams`, desde 2.11): anuncia en el canal qué directo muestra y salta
-       los que ya muestra otra tele (protocolo sección 8). Nunca dos teles con el mismo directo.
+       los que ya muestra otra tele (protocolo sección 8). El automático nunca repite un directo; a mano sí se puede.
      - **Teclas del control** (`Teclas`, solo con `pieza_mode`, desde 2.18): un `getevent` por Shizuku que avisa cuando
        aprietan ENCENDIDO o INICIO en el control real (no ve `input keyevent`, Google Home ni Cast).
      - **Guardián de memoria** (`Guard`, solo si `memory_guard`): máximo N apps en segundo plano.

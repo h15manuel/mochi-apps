@@ -154,12 +154,12 @@ final class Core {
                 lastMode = mode;
             }
             if (!ok && downSince == 0) downSince = System.currentTimeMillis();
-            if (!ok && !warned && System.currentTimeMillis() - downSince > 90_000) {
-                warned = true;
-                try { buzon.event("shizuku", new JSONObject().put("ok", false).put("mode", lastMode).put("kind", AdbLocal.kind)); } catch (Exception ignored) { }
-            }
             try { NucleoLauncher.tick(store); } catch (Exception e) { Log.w("NUCLEO", "tick: " + e.getClass().getSimpleName()); }
             try { llave.tick(ok, ok ? 0 : System.currentTimeMillis() - downSince); } catch (Exception e) { Log.w("SHIZUKU", "llave: " + e); }
+            if (!ok && !warned && System.currentTimeMillis() - downSince > 90_000) {   // después de llave.tick: ya se sabe si quedó normal
+                warned = true;
+                try { buzon.event("shizuku", new JSONObject().put("ok", false).put("mode", lastMode).put("kind", AdbLocal.kind).put("normal", llave.normal())); } catch (Exception ignored) { }
+            }
             if (ok) {
                 if (warned) {
                     try { buzon.event("shizuku", new JSONObject().put("ok", true).put("mode", Shell.mode())); } catch (Exception ignored) { }
@@ -2012,7 +2012,9 @@ final class Core {
             if (!peers.takenByOther("twitch", c) && !failedRecently("twitch", c)) { first = c; break; }
         }
         boolean confirmedLive = !confirmed.isEmpty() && info.containsKey(confirmed.toLowerCase()) && info.get(confirmed.toLowerCase()).optBoolean("live");
-        if (confirmedLive && store.st.optString("last_source").equals("auto") && peers.takenByOther("twitch", confirmed)) {
+        // si ya no se muestra (saliste con el control), no hay nada que ceder: abrir otro taparía lo que estás viendo
+        boolean mostrando = !peers.showing().optString("ch").isEmpty();
+        if (confirmedLive && mostrando && store.st.optString("last_source").equals("auto") && peers.takenByOther("twitch", confirmed)) {
             // otra tele tiene este mismo directo y le corresponde: esta pasa al siguiente de la lista
             Log.i("REPARTO", "Otra tele muestra " + confirmed + ": paso al siguiente de la lista");
             yieldTo(first, Device.TWITCH);
@@ -2080,7 +2082,8 @@ final class Core {
             if (!peers.takenByOther("kick", c) && !failedRecently("kick", c)) { first = c; break; }
         }
         boolean confirmedLive = !confirmed.isEmpty() && info.containsKey(confirmed.toLowerCase()) && info.get(confirmed.toLowerCase()).optBoolean("live");
-        if (confirmedLive && store.st.optString("last_source").equals("auto") && peers.takenByOther("kick", confirmed)) {
+        boolean mostrando = !peers.showing().optString("ch").isEmpty();
+        if (confirmedLive && mostrando && store.st.optString("last_source").equals("auto") && peers.takenByOther("kick", confirmed)) {
             Log.i("REPARTO", "Otra tele muestra " + confirmed + " en Kick: paso al siguiente de la lista");
             yieldTo(first, device.kickPkg());
             return;

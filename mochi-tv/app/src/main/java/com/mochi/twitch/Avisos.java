@@ -164,7 +164,7 @@ final class Avisos implements Transport.EventListener {
                     boolean ok = d.optBoolean("ok");
                     tele("motor", ok ? R.drawable.ic_n_tele : R.drawable.ic_n_alerta, !ok,
                             ok ? "La tele responde de nuevo" : "La tele no puede ejecutar órdenes",
-                            ok ? "Ya se puede controlar" : "sin_permiso".equals(d.optString("kind")) ? "En la tele marca «Permitir siempre» y toca Permitir"
+                            ok ? "Ya se puede controlar" : "sin_permiso".equals(d.optString("kind")) ? "En la tele marca «Permitir siempre» y toca Permitir" + (d.optBoolean("normal") ? ". Mientras tanto funciona normal" : "")
                                     : d.optBoolean("normal") ? "Mientras tanto funciona normal: el control y Google Home la prenden como siempre" : "Mochi Hija lo reintenta sola; si se reinició, puede tardar un minuto");
                     break;
                 }

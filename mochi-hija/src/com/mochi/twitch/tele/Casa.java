@@ -22,6 +22,7 @@ final class Casa {
 
     private final Core core;
     private final Object wake = new Object(), salida = new Object();
+    private WsMin alDia;   // la conexión que ya mandó lo pendiente; antes de eso, lo nuevo espera en la cola (con «salida»)
     private volatile WsMin ws;
     private volatile boolean conectada;
     private volatile String error = "";
@@ -93,7 +94,10 @@ final class Casa {
         }, "casa-ping");
         latido.start();
         try {
-            vaciarCola(w);
+            // en otro hilo: mientras sube lo pendiente hay que seguir leyendo (los «ok», los «pong» y las órdenes)
+            new Thread(() -> {
+                try { vaciarCola(w); } catch (Exception e) { if (ws == w) cortar(); }
+            }, "casa-cola").start();
             while (core.running && ws == w) {
                 String m = w.read();
                 if (m == null) break;
@@ -165,7 +169,7 @@ final class Casa {
                 while (cola.size() > EN_COLA) cola.remove(cola.keySet().iterator().next());
             }
             WsMin w = ws;
-            if (w != null) try { w.sendText(s); } catch (Exception e) { if (ws == w) cortar(); }
+            if (w != null && w == alDia) try { w.sendText(s); } catch (Exception e) { if (ws == w) cortar(); }
             }
         } catch (Exception e) { Log.w("CASA", "aviso: " + e.getClass().getSimpleName()); }
     }
@@ -176,6 +180,7 @@ final class Casa {
             java.util.List<String> todos;
             synchronized (cola) { todos = new java.util.ArrayList<>(cola.values()); }
             for (String a : todos) w.sendText(a);
+            alDia = w;
         }
     }
 }

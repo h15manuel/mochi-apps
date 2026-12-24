@@ -239,7 +239,7 @@ Nunca manda `Image View On`/`One Touch Play`; si encuentra `hdmi_control_one_tou
 
 ## 8. Reparto entre teles (proto 9, Hija 2.11)
 
-Objetivo: dos teles con listas parecidas nunca muestran el mismo directo. Si el Chromecast está con el n.º 1 de la
+Objetivo: que el automático de dos teles con listas parecidas nunca abra el mismo directo (a mano sí se puede repetir). Si el Chromecast está con el n.º 1 de la
 lista, la TV-Box abre el siguiente en vivo (Twitch y después Kick). Funciona sin Mamá.
 
 - **Anuncio:** cada Hija manda `watching` por Casa cuando empieza a mostrar un directo (al pedirlo, no al
@@ -250,6 +250,7 @@ lista, la TV-Box abre el siguiente en vivo (Twitch y después Kick). Funciona si
   **salte** un canal. Nunca abren, cierran ni cambian nada.
 - **Si sales del directo con el control**, a los 2 minutos se deja de anunciar. Si vuelves a él a mano no se anuncia de nuevo:
   la Hija no sabe en qué canal estás, y anunciar uno que no muestras sacaría a la otra tele de ese directo.
+  Mientras tanto otra tele puede abrirlo, y esta no «cede» (no abre otro directo encima de lo que estés viendo).
 - **Conflicto** (las dos quieren el mismo canal): se lo queda la que lo abrió **a mano**; si las dos son automáticas, la que
   lo abrió **antes** (`since`); si empatan, la de `device.id` menor. La otra pasa al siguiente en vivo libre de su lista;
   si no queda ninguno, vuelve al inicio. Lo abierto a mano nunca cede.
