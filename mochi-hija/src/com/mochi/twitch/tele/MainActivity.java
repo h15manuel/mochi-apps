@@ -195,19 +195,35 @@ public class MainActivity extends Activity {
 
     /** ADB fijo: la tele vuelve a preguntar «¿Permitir la depuración?»; con Shizuku pregunta Shizuku. */
     private void pedirPermiso() {
-        AdbLocal.retryNow();
-        AdbLocal.ready();
+        AdbLocal.preguntar();
         NucleoLauncher.retryNow();
         if (!"sin_permiso".equals(AdbLocal.kind)) try { Shizuku.requestPermission(7); } catch (Throwable ignored) { }
+    }
+
+    /**
+     * ¿La tele ya se reinició con la depuración activada? Si después de eso el puerto sigue cerrado, reiniciar otra vez no sirve:
+     * esta tele no abre la depuración por red sola.
+     */
+    private boolean yaReiniciada() {
+        Core c = HijaService.core;
+        if (c == null) return false;
+        int ahora = Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, 0);
+        if (!global(Settings.Global.ADB_ENABLED)) { if (c.store.st.has("adb_desde")) { c.store.st.remove("adb_desde"); c.store.saveState(); } return false; }
+        if (!c.store.st.has("adb_desde")) c.store.setState("adb_desde", ahora);
+        return c.store.st.optInt("adb_desde") != ahora;
     }
 
     private void pintarGuia(boolean claves) {
         String de = claves ? "FALTA UN PASO" : "PASO " + esta + " DE 3";
         paso.setText(de);
         boolean dev = global(Settings.Global.DEVELOPMENT_SETTINGS_ENABLED), adb = global(Settings.Global.ADB_ENABLED);
-        if (esta == 1) {
+        if (esta == 1 && adb && ("dinamico".equals(AdbLocal.kind) || yaReiniciada())) {
+            pasoTitulo.setText("Esta tele necesita otro camino");
+            pasoTexto.setText("La depuración está activada, pero la tele no la abre por la red. Reiniciarla otra vez no lo arregla.\n1.  En las opciones de desarrollador busca «Depuración por red» o «ADB por red» y actívala.\n2.  Si no aparece, instala la app Shizuku, iníciala con la depuración inalámbrica y vuelve aquí.");
+            pasoNota.setText("Puedes seguir y vincularla igual, pero no va a obedecer hasta completar este paso.");
+        } else if (esta == 1) {
             pasoTitulo.setText(adb ? "Reinicia la tele" : "Activa la depuración");
-            pasoTexto.setText(adb ? "La depuración ya está activada, pero la tele todavía no la abrió.\nApágala desde el enchufe, vuelve a prenderla y abre Mochi Hija."
+            pasoTexto.setText(adb ? "La depuración ya está activada, pero la tele todavía no la abrió.\nApágala desde el enchufe, vuelve a prenderla y abre Mochi Hija. Con una vez basta."
                     : dev ? "1.  Toca «Abrir ajustes».\n2.  Activa «Depuración USB» (o «Depuración ADB»).\n3.  Vuelve aquí con Atrás."
                     : "1.  Toca «Abrir ajustes» y busca «Compilación» o «Versión».\n2.  Apriétala 7 veces, hasta que diga que ya eres desarrollador.\n3.  Vuelve aquí con Atrás.");
             pasoNota.setText("Mochi Hija la usa para abrir canales, cambiar el volumen e instalar apps en esta tele.");
@@ -241,13 +257,14 @@ public class MainActivity extends Activity {
         boolean vinc = p != null;
         int antes = esta;
         esta = c == null || vinc ? 0 : falta();
-        boolean conGuia = esta > 0 && !conRegistro, conClaves = c != null && Pairing.hasKeys(c.store);
+        boolean conClaves = c != null && Pairing.hasKeys(c.store), conGuia = !conRegistro && (esta == 2 || esta == 1 && !conClaves);
         // recién activada, no hacerla esperar: se prueba seguido. Si ya preguntó y nadie aceptó, solo vuelve a preguntar con el botón
         if (esta == 1 && System.currentTimeMillis() - revisado > 5000) { revisado = System.currentTimeMillis(); AdbLocal.retryNow(); AdbLocal.ready(); }
         if (!vinc && abrirSiFalta()) { pintar(); return; }
         ver(guia, conGuia);
         ver(accion, conGuia);
-        ver(saltar, conGuia && !conClaves);
+        ver(saltar, conGuia);
+        if (esta == 1) yaReiniciada();   // anota desde cuándo está activada
         if (conGuia) {
             pintarGuia(conClaves);
             if (antes != esta || getCurrentFocus() == null || !getCurrentFocus().isShown()) accion.requestFocus();
@@ -259,7 +276,8 @@ public class MainActivity extends Activity {
         ver(permiso, !vinc && !conGuia && !Shell.ready());
         String n = vinc ? p.optString("numero") : "";
         boolean hay = !n.isEmpty(), esperando = hay && !p.optBoolean("si");
-        ver(vincular, !esperando && !conGuia);
+        // después del «Sí» no queda nada que apretar: un OK de más caía en «Cancelar» y botaba la vinculación
+        ver(vincular, !hay && !conGuia);
         vincular.setText(vinc ? "Cancelar" : "Vincular un celular");
         verLog.setText(conRegistro ? "Volver" : "Ver registro");
         if (vinc) {
@@ -269,7 +287,7 @@ public class MainActivity extends Activity {
             ver(numero, hay);
             ver(respuestas, esperando);
             pregunta.setText(!hay ? conClaves ? "Lista para vincular" : "Último paso: vincula tu celular" : esperando ? "¿Ves este mismo número en tu celular?" : "Ahora di que sí en el celular");
-            tiempo.setText(hay ? "Celular: " + p.optString("celular")
+            tiempo.setText(hay ? "Celular: " + p.optString("celular") + ". Para cancelar, sal con Atrás"
                     : "En el celular abre Mochi TV › Ajustes › Dispositivos › Añadir una tele, y toca «" + c.label() + "». Quedan " + p.optLong("seconds") + " s");
             if (llego && hay) no.requestFocus();   // que un OK apurado no diga que sí
             else if (!esperando && getCurrentFocus() == null) vincular.requestFocus();
@@ -289,15 +307,16 @@ public class MainActivity extends Activity {
         boolean listo = Shell.ready(), claves = c != null && Pairing.hasKeys(c.store);
         String res = c == null ? null : c.pairing.resultado();
         titular.setText(c == null ? "Encendiendo…" : res != null ? res : !claves ? "Falta vincular esta tele" : listo ? "Todo bien en " + c.label() : "La tele todavía no obedece");
-        bajada.setText(c == null ? "" : !claves ? "Toca «Vincular un celular» y sigue los pasos." : listo ? "Se maneja desde Mochi TV en tu celular." : "Lo intento de nuevo sola. Si sigue así, reinicia la tele.");
+        bajada.setText(c == null ? "" : !claves ? "Toca «Vincular un celular» y sigue los pasos." : listo ? "Se maneja desde Mochi TV en tu celular."
+                : global(Settings.Global.ADB_ENABLED) ? "Lo intento sola cada poco. Recién encendida puede tardar un par de minutos." : "La depuración está apagada: actívala en Ajustes › Opciones de desarrollador.");
         if (c == null) return;
         JSONObject casa, puente;
         try { casa = c.casa.estado(); puente = c.puente.estado(); } catch (Exception e) { return; }
         String lan = c.lanAddress();
         valor(0, listo ? "Listo · " + Shell.modeText() : "sin_permiso".equals(AdbLocal.kind) ? "Falta «Permitir siempre» en el aviso de depuración" : "No responde", listo ? BIEN : OJO);
         valor(1, lan == null ? "Sin conexión" : lan, lan == null ? OJO : BIEN);
-        boolean fuera = casa.optBoolean("conectada"), tg = c.telegram.enabled();
-        valor(2, fuera ? "Conectada" : casa.optString("host").isEmpty() ? (tg ? "Por Telegram" : "Se activa al abrir Mochi TV en casa") : "Conectando…", fuera ? BIEN : tg ? BIEN : OJO);
+        boolean fuera = casa.optBoolean("conectada");
+        valor(2, fuera ? "Conectada" : casa.optString("host").isEmpty() ? "Se activa al abrir Mochi TV en casa" : "Conectando…", fuera ? BIEN : OJO);
         valor(3, puente.optBoolean("on") ? "Permitido" : "Apagado", puente.optBoolean("on") ? BIEN : TENUE);
         boolean auto = c.store.cfg.optBoolean("auto_enabled");
         valor(4, auto ? "Activado" : "Desactivado", auto ? BIEN : TENUE);

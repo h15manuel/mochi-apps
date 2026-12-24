@@ -1,5 +1,17 @@
 # Mochi Hija — una sola app para todas las teles
 
+> **3.15.0 (versionCode 62, proto 25), 24/12/2026: sin Telegram** (pedido de Nacho).
+> - Se fueron los bots (`Telegram.java`, `Bot.java`), sus tarjetas y sus ajustes. Al abrirse por primera vez, la tele borra el token, el canal
+>   y el chat que tenía guardados. Lo que más abajo hable del bot es historia.
+> - **TMPlayer no cambia:** los enlaces `t.me/<canal>/<número>` se siguen abriendo ahí.
+> - Los avisos quedan guardados hasta que el conector confirma que los tiene (antes, con la conexión recién caída, se podían perder).
+> - Si el despertador no logra prender la tele por HDMI‑CEC, ahora llega como aviso a Mochi TV (antes solo lo decía el bot).
+> - La guía de tele nueva pide reiniciar **una** vez. Si después la depuración por red sigue cerrada, dice que esa tele necesita otro camino
+>   (activar la depuración por red, o Shizuku). Con la tele ya vinculada no se esconde «Vincular» ni «Dar permiso».
+> - «Pedir permiso» vuelve a preguntar siempre, aunque el aviso anterior se haya cerrado con Atrás.
+> - Reparto: si vuelves con el control al directo del que saliste, se anuncia otra vez.
+> - **Control por IA (MCP):** sin cambios.
+
 > **3.14.0 (versionCode 61, proto 24), 24/12/2026: pantalla nueva, vincular más fácil y Cloudflare** (pedido de Nacho).
 > - Pantalla con el Mochi Diseño: de una mirada, si la tele está bien (motor, Wi‑Fi, fuera de casa, control por IA, automático).
 > - Vincular: el mismo número en la tele y en el celular, y «Sí» en los dos. Solo con esta pantalla abierta, 2 minutos.
@@ -9,7 +21,7 @@
 > - **Tele nueva (sin nada configurado):** la pantalla guía en 3 pasos y avanza sola. 1) Activar la depuración: 7 toques en
 >   «Compilación» y prender «Depuración USB». 2) Permiso: marcar «Permitir siempre» (muestra la huella para comparar).
 >   3) Vincular: mismo número en la tele y el celular. Sin «Permitir siempre», la tele deja de obedecer al reiniciarse. Si con
->   la depuración prendida el puerto 5555 sigue cerrado (teles solo con depuración inalámbrica), la guía no alcanza: ver AdbLocal.
+>   la depuración prendida el puerto 5555 sigue cerrado (teles solo con depuración inalámbrica), ver 3.15.0.
 > - **Control por IA (MCP):** no cambia. La IA sigue sin poder vincular, instalar ni ver claves, y nada de lo suyo pasa por Casa.
 
 > **3.13.0 (versionCode 60, proto 23), 24/12/2026: limpieza** (pedido de Nacho).

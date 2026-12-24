@@ -17,7 +17,7 @@ import javax.crypto.spec.SecretKeySpec
  *
  * - Solo se guardan cookies de twitch.tv (se descarta todo lo demás).
  * - En el teléfono queda cifrada con el almacén de llaves de Android (Vault); nunca en texto ni en el registro.
- * - Se manda a la tele **solo por el Wi‑Fi de casa** (nunca por Telegram), cifrada con AES‑GCM: clave =
+ * - Se manda a la tele **solo por el Wi‑Fi de casa** (nunca por Casa), cifrada con AES‑GCM: clave =
  *   SHA‑256("mochi-twitch-sesion-v1|" + clave del buzón), dato asociado "twsesion|" + id del pedido.
  */
 object TwitchSesion {

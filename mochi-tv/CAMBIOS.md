@@ -1,5 +1,14 @@
 # Cambios de Mochi TV
 
+## 5.16
+
+- **Sin Telegram:** fuera de casa todo va por Cloudflare (`Casa.java`). Se fueron «Bot de Telegram» de Ajustes y el camino por los bots. Al
+  abrirse por primera vez borra del celular el token y el canal, también de la copia de claves de cada tele. Las copias cifradas viejas se
+  pueden seguir importando (se ignora lo de los bots). Los enlaces de Telegram siguen abriendo TMPlayer.
+- Una orden que llegó a la tele por Wi‑Fi y perdió la respuesta ya no se repite por fuera (mismo id por los dos caminos).
+- Al quitar la única tele, el conector se entera igual, aunque en ese momento no hubiera conexión.
+- **Control por IA (MCP):** sin cambios.
+
 ## 5.15
 
 - **Fuera de casa por Cloudflare** (`Casa.java`): Wi‑Fi → Casa → Telegram (de respaldo, por ahora). Las teles ya vinculadas se registran solas

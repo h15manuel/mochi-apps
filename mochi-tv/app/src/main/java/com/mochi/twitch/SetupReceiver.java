@@ -8,7 +8,7 @@ import android.util.Log;
 /**
  * Carga o cambia las claves por ADB. Solo el shell puede mandarlo (protegido con el permiso DUMP):
  * ninguna otra app del teléfono puede cambiar los tokens.
- * adb shell am broadcast -n com.mochi.twitch/.SetupReceiver --es cfg_token … --es cfg_key … --el cfg_channel … \
+ * adb shell am broadcast -n com.mochi.twitch/.SetupReceiver --es cfg_key … \
  *     --es cfg_lan <IP>:8767 --es cfg_twitch_id … --es cfg_twitch_secret … --es cfg_github_token …
  * Solo se cambia lo que venga.
  */
@@ -17,7 +17,7 @@ public class SetupReceiver extends BroadcastReceiver {
     public void onReceive(Context ctx, Intent i) {
         Transport t = Transport.get(ctx);
         // 5.1: si una clave no se pudo cifrar (y no quedó guardada) se dice, en vez de contestar «ok»
-        boolean ok = t.configure(i.getStringExtra("cfg_token"), i.getStringExtra("cfg_key"), i.getLongExtra("cfg_channel", 0), i.getStringExtra("cfg_lan"));
+        boolean ok = t.configure(i.getStringExtra("cfg_key"), i.getStringExtra("cfg_lan"));
         String id = i.getStringExtra("cfg_twitch_id"), secret = i.getStringExtra("cfg_twitch_secret");
         if (id != null) ok &= t.setPref("twitch_id", id);
         if (secret != null) ok &= t.setPref("twitch_secret", secret);
@@ -30,7 +30,7 @@ public class SetupReceiver extends BroadcastReceiver {
             return;
         }
         Log.i(Transport.TAG, "claves cambiadas por ADB");   // nunca los valores
-        setResultData(t.configured() ? "ok: configurada" : "ok: faltan datos (token, clave o canal)");
+        setResultData(t.configured() ? "ok: configurada" : "ok: faltan datos (clave o dirección)");
         if (t.configured()) try { ctx.startForegroundService(new Intent(ctx, EscuchaService.class)); } catch (Exception ignored) { }
     }
 }

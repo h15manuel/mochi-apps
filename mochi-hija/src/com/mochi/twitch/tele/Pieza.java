@@ -357,8 +357,6 @@ final class Pieza {
             if (wait) core.store.setState("pieza_waiting", true);
             else resumeAt = System.currentTimeMillis() + 60_000;   // 1 min de gracia por si solo cambiaron de entrada
             try { core.buzon.event("pieza", new JSONObject().put("busy", false).put("why", reason).put("wait", wait)); } catch (Exception ignored) { }
-            core.telegram.text("🌙 " + core.label() + " · La tele se liberó (" + reason + "). "
-                    + (wait ? "El automático queda en pausa hasta que lo reanudes (/auto reanudar)." : "El automático se reanuda en un minuto."));
             core.pool.execute(() -> { Core.sleep(61_000); core.wakeUp(); });
         }
     }

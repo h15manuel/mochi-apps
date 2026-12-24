@@ -39,7 +39,13 @@ final class Apps {
     private final Object installLock = new Object();
     private volatile boolean installing;
 
-    Apps(Core core, Context ctx) { this.core = core; this.ctx = ctx.getApplicationContext(); }
+    Apps(Core core, Context ctx) {
+        this.core = core;
+        this.ctx = ctx.getApplicationContext();
+        // una APK que se cortó a medio camino antes de un reinicio: nadie la va a terminar
+        File[] sobras = this.ctx.getCacheDir().listFiles((d, n) -> n.startsWith("entrante-") && n.endsWith(".apk"));
+        if (sobras != null) for (File f : sobras) f.delete();
+    }
 
     static String checkPkg(String p) {
         if (p == null || !PKG.matcher(p).matches()) throw new IllegalArgumentException("Paquete inválido");

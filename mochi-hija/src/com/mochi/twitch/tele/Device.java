@@ -214,6 +214,12 @@ final class Device {
     /** ¿El aparato está despierto (no suspendido ni con el protector de pantalla)? */
     boolean awake() { return Shell.run("dumpsys power | grep -m1 mWakefulness=", 5).text().contains("Awake"); }
 
+    /** Como awake(), pero null si la tele no contestó (para no confundir una lectura fallida con «dormida»). */
+    Boolean despierta() {
+        String w = Shell.run("dumpsys power | grep -m1 mWakefulness=", 5).text();
+        return w.contains("mWakefulness=") ? (Boolean) w.contains("Awake") : null;
+    }
+
     /** ¿Twitch en pantalla? (la app de Twitch o el navegador propio) */
     static boolean isTwitch(String fg) { return TWITCH.equals(fg) || TWITCH_WEB.equals(fg); }
 
@@ -292,13 +298,6 @@ final class Device {
     void home() { Shell.run("input keyevent 3", 6); }
 
     // ── capturas ──
-    /** Captura para tarjetas (PNG; con Kick en pantalla, JPEG con la vista previa del directo). */
-    byte[] screenshot() throws Exception {
-        byte[] png = screenshotPng();
-        if (kickUp()) { byte[] k = KickShot.compose(this, kick, store, png, 1920); if (k != null) return k; }
-        return png;
-    }
-
     private byte[] screenshotPng() throws Exception {
         synchronized (lock) {
             String why = "";

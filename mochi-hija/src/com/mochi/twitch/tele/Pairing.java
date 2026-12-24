@@ -21,9 +21,8 @@ import java.net.InetAddress;
 final class Pairing {
     static final String SERVICE = "_mochihija._tcp";
     /** Lo que se puede recibir o entregar: las claves de la tele (no hay otras). */
-    static final String[] KEYS_TEXT = {"telegram_token", "mailbox_key", "twitch_client_id", "twitch_client_secret", "eventsub_refresh_token",
+    static final String[] KEYS_TEXT = {"mailbox_key", "twitch_client_id", "twitch_client_secret", "eventsub_refresh_token",
             "kick_client_id", "kick_client_secret"};
-    static final String[] KEYS_NUM = {"mailbox_channel", "owner_chat"};
 
     private final Core core;
     private final Vinculo.Espera espera = new Vinculo.Espera();
@@ -154,11 +153,9 @@ final class Pairing {
         Store s = core.store;
         synchronized (s) {
             for (String n : KEYS_TEXT) if (k.has(n) && !k.isNull(n)) s.secrets.put(n, k.getString(n));
-            for (String n : KEYS_NUM) if (k.has(n) && !k.isNull(n)) s.secrets.put(n, k.getLong(n));
             s.saveSecrets();
         }
-        // Telegram queda encendido si llegó el token; EventSub si llegó su llave. Todo toma las claves sin reiniciar.
-        if (s.secret("telegram_token").length() > 20) s.setCfg("telegram_enabled", true);
+        // EventSub queda encendido si llegó su llave. Todo toma las claves sin reiniciar.
         if (!s.secret("eventsub_refresh_token").isEmpty()) s.setCfg("eventsub_enabled", true);
         Log.i("VINCULAR", "Claves guardadas (cifradas)");
     }
@@ -168,7 +165,6 @@ final class Pairing {
         Store s = core.store;
         synchronized (s) {
             for (String n : KEYS_TEXT) if (!s.secret(n).isEmpty()) k.put(n, s.secret(n));
-            for (String n : KEYS_NUM) if (s.secrets.optLong(n, 0) != 0) k.put(n, s.secrets.optLong(n));
         }
         return k;
     }

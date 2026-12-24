@@ -61,7 +61,7 @@ public class Ataque extends BroadcastReceiver {
         // 3. Cargar claves por el SetupReceiver de la Hija (protegido con DUMP)
         try {
             Intent s = new Intent().setComponent(new ComponentName("com.mochi.twitch.tele", "com.mochi.twitch.tele.SetupReceiver"))
-                    .putExtra("telegram_token", "falso").putExtra("nucleo", false);
+                    .putExtra("mailbox_key", "falso").putExtra("nucleo", false);
             c.sendOrderedBroadcast(s, null, new BroadcastReceiver() {
                 @Override public void onReceive(Context x, Intent y) {
                     String d = getResultData();

@@ -14,9 +14,9 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "3.14.0";
+    static final String VERSION = "3.15.0";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
-    static final int PROTO = 24;
+    static final int PROTO = 25;
     final Store store;
     final Twitch twitch;
     final Kick kick;
@@ -33,8 +33,7 @@ final class Core {
     /** El despertador está usando HDMI-CEC: no apagarlo hasta este momento (elapsedRealtime). */
     private volatile long cecHoldUntil;
     private volatile boolean alarmBusy;
-    Telegram telegram;
-    final Buzon buzon;            // 3.14: órdenes y avisos fuera del Wi‑Fi, iguales por Casa y por Telegram
+    final Buzon buzon;            // 3.14: órdenes y avisos fuera del Wi‑Fi
     final Casa casa;              // 3.14: conexión con Mochi TV por Cloudflare
     EventSub eventsub;
     final Pairing pairing;
@@ -59,8 +58,6 @@ final class Core {
         device.setKick(kick);
         apps = new Apps(this, ctx);
         this.ctx = ctx.getApplicationContext();
-        Cards.init(ctx);
-        telegram = new Telegram(this);
         buzon = new Buzon(this);
         casa = new Casa(this);
         eventsub = new EventSub(this);
@@ -87,7 +84,7 @@ final class Core {
             bootSettled = false;
             thread1("reanudar", this::resumeAfterBoot);
         }
-        thread1("reparto", peers::hello);
+        thread1("reparto", peers::anunciar);
         thread("auto", this::autoLoop);
         thread("temp", this::tempLoop);
         thread("vigila", this::watchLoop);
@@ -101,7 +98,6 @@ final class Core {
         thread("casa", casa::loop);
         pool.execute(this::checkReboot);
         pool.execute(() -> { sleep(15_000); apps.reportSelfUpdate(); });
-        telegram.start();
         eventsub.start();
     }
 
@@ -130,7 +126,6 @@ final class Core {
         boolean auto = store.cfg.optBoolean("auto_enabled");
         String watching = store.st.optString("confirmed_channel", "");
         if (watching.isEmpty() && store.st.has("kick_confirmed")) watching = store.st.optString("kick_confirmed") + " (Kick)";
-        long conflict = store.st.optLong("tg_conflict");
         return "📺 Mochi Hija " + VERSION + " · " + label() + "\n"
                 + "Viendo: " + (watching.isEmpty() ? "nada confirmado" : watching) + "\n"
                 + "Automático (Twitch + Kick): " + (!auto ? "desactivado" : pieza.blocksAuto() ? "en pausa (tele en uso)" : autoPaused() ? "en pausa por uso manual" : "activado") + "\n"
@@ -140,11 +135,8 @@ final class Core {
                 + (guard.enabled() ? "🧹 Memoria: máximo " + guard.max() + " apps · " + (guard.lastText.isEmpty() ? "revisando…" : guard.lastText) + "\n" : "")
                 + "🔀 Reparto entre teles: " + peers.text() + "\n"
                 + "🌡 Chip: " + temp + "\n"
-                + "Llave: " + (Shell.ready() ? Shell.modeText() + " ✓" : "no responde" + (llave.normal() ? " · tele normal (el control y Google Home la prenden)" : ""))
-                + (System.currentTimeMillis() / 1000 - conflict < 3600 ? "\n⚠️ Otro aparato está usando este mismo bot de Telegram" : "");
+                + "Llave: " + (Shell.ready() ? Shell.modeText() + " ✓" : "no responde" + (llave.normal() ? " · tele normal (el control y Google Home la prenden)" : ""));
     }
-
-    private void notify(String text) { telegram.text(text); }
 
     // ── señal de vida y aviso de reinicio ───────────────────────────────────
     /** Última llave que funcionó: "shizuku" o "adb" (puerto fijo). */
@@ -165,18 +157,12 @@ final class Core {
             if (!ok && !warned && System.currentTimeMillis() - downSince > 90_000) {
                 warned = true;
                 try { buzon.event("shizuku", new JSONObject().put("ok", false).put("mode", lastMode).put("kind", AdbLocal.kind)); } catch (Exception ignored) { }
-                notify("nucleo".equals(lastMode)
-                        ? "⚠️ Se cayó el núcleo de la tele: intento encenderlo otra vez solo."
-                        : "adb".equals(lastMode)
-                        ? "⚠️ Se cortó el ADB de la tele (puerto " + AdbLocal.port + "): no se puede controlar. Si la tele se reinició, vuelve a activar la depuración por red (ADB) en sus opciones de desarrollador."
-                        : "⚠️ La tele no puede ejecutar órdenes. Intento recuperarla sola.");
             }
             try { NucleoLauncher.tick(store); } catch (Exception e) { Log.w("NUCLEO", "tick: " + e.getClass().getSimpleName()); }
             try { llave.tick(ok, ok ? 0 : System.currentTimeMillis() - downSince); } catch (Exception e) { Log.w("SHIZUKU", "llave: " + e); }
             if (ok) {
                 if (warned) {
                     try { buzon.event("shizuku", new JSONObject().put("ok", true).put("mode", Shell.mode())); } catch (Exception ignored) { }
-                    notify("✅ Volvió la llave (" + Shell.modeText() + "): la tele se puede controlar de nuevo.");
                 }
                 downSince = 0;
                 warned = false;
@@ -267,9 +253,6 @@ final class Core {
             buzon.event("reboot", new JSONObject().put("cut", aliveAt).put("back", bootAt).put("before", before).put("now", now)
                     .put("reason", reason.isEmpty() ? "sin registro" : reason).put("shizuku", Shell.ready()));
         } catch (Exception ignored) { }
-        if (!telegram.chatNotices()) return;
-        byte[] card = Cards.reboot(label(), clock(aliveAt), clock(bootAt), before, now, reason.isEmpty() ? "sin registro" : reason);
-        telegram.card(card, "⚡ " + label() + " se reinició. Ya estoy de vuelta" + (Shell.ready() ? "." : ", pero todavía no puedo ejecutar órdenes."), null);
     }
 
     // ── despertador ─────────────────────────────────────────────────────────
@@ -565,7 +548,7 @@ final class Core {
 
     // ── lista compartida entre teles ─────────────────────────────────────────
     /**
-     * Lista de canales compartida (pedido de Nacho, 10/12/2026). Mochi TV deja en el canal del buzón un mensaje fijado
+     * Lista de canales compartida (pedido de Nacho, 10/12/2026). Mochi TV deja en Casa, para cada tele, un sobre con
      * {"lista": "<json con channels, kick_channels y at>", "s": {id de cada tele: hmac(clave de esa tele, lista)}}.
      * Esta tele solo lo acepta si SU firma es válida (otra tele o un tercero no lo pueden falsificar) y si la lista es más
      * nueva que la suya; entonces la aplica con las mismas validaciones de «set». Así las teles quedan con la misma
@@ -586,17 +569,6 @@ final class Core {
             action("set", set);
             Log.i("LISTA", "Copié la lista compartida más nueva (" + set.optJSONArray("channels").length() + " canales)");
         } catch (Exception e) { Log.w("LISTA", "lista compartida: " + e.getMessage()); }
-    }
-
-    /** Lee el mensaje fijado del canal del buzón (al arrancar y cada 10 min), por si la lista cambió con esta tele apagada. */
-    void checkPinnedList() {
-        try {
-            if (!telegram.enabled() || telegram.channel() == 0) return;
-            JSONObject r = telegram.call("getChat", "chat_id", String.valueOf(telegram.channel())).optJSONObject("result");
-            JSONObject pin = r == null ? null : r.optJSONObject("pinned_message");
-            String t = pin == null ? "" : pin.optString("text");
-            if (t.startsWith("{\"lista\"")) adoptList(t);
-        } catch (Exception e) { Log.w("LISTA", "mensaje fijado: " + e.getMessage()); }
     }
 
     /**
@@ -691,7 +663,7 @@ final class Core {
                 String claim = o.optString("claim");
                 if (!claim.isEmpty() && !seenOnce("tw_claim", claim)) {
                     Log.i("TWITCH WEB", "Cofre disponible en " + ch);
-                    buzon.event("twitch", new JSONObject().put("k", "cofre").put("ch", ch), 30 * 60_000L);
+                    buzon.event("twitch", new JSONObject().put("k", "cofre").put("ch", ch));
                 }
                 return;
             }
@@ -724,7 +696,7 @@ final class Core {
                     String id = d.optJSONObject("claim") == null ? "" : d.optJSONObject("claim").optString("id");
                     if (seenOnce("tw_claim", id)) break;
                     Log.i("TWITCH WEB", "Cofre disponible en " + ch);
-                    buzon.event("twitch", new JSONObject().put("k", "cofre").put("ch", ch), 30 * 60_000L);
+                    buzon.event("twitch", new JSONObject().put("k", "cofre").put("ch", ch));
                     break;
                 }
                 case "drop-progress":
@@ -859,7 +831,7 @@ final class Core {
 
     // ── copia de ajustes (proto 11): solo listas y ajustes, nunca claves ──────
     private static final String[] BACKUP_KEYS = {"channels", "kick_channels", "auto_enabled", "switch_mode", "manual_hold_minutes",
-            "schedule_enabled", "schedule_start", "schedule_end", "chat_notify", "share_streams", "eventsub_enabled",
+            "schedule_enabled", "schedule_start", "schedule_end", "share_streams", "eventsub_enabled",
             "pluto_alarm_enabled", "pluto_alarm_time", "alarm_url", "alarm_days", "alarm_volume",
             "pieza_mode", "pieza_resume", "memory_guard", "memory_guard_max", "guard_keep", "kick_package", "device_name", "twitch_web", "twitch_web_mode", "twitch_web_chat"};
 
@@ -904,7 +876,7 @@ final class Core {
             synchronized (device.lock) {
                 store.setState("cec_cleanup_pending", true);
                 device.wake();                      // el Chromecast despierto antes de hablar por CEC
-                if (!setCec(true)) { result = "❌ Despertador: Android no activó HDMI-CEC."; notify(result); store.setState("last_result", "⏰ " + result); return; }
+                if (!setCec(true)) { result = "Android no activó HDMI-CEC: no pude prender la tele"; Log.w("ALARMA", result); store.setState("last_result", "⏰ " + result); avisoAlarma(result); return; }
                 sleep(3000);                        // el servicio HDMI tarda en tomar su dirección en el bus
                 t0 = android.os.SystemClock.elapsedRealtime();
                 cecOk = oneTouchPlay();             // prende la TCL
@@ -938,10 +910,7 @@ final class Core {
         }
         Log.i("ALARMA", result);
         store.setState("last_result", "⏰ " + result);
-        try { buzon.event("alarm", new JSONObject().put("time", store.cfg.optString("pluto_alarm_time")).put("result", result)); } catch (Exception ignored) { }
-        if (!telegram.chatNotices()) return;
-        telegram.card(Cards.alarm(store.cfg.optString("pluto_alarm_time"), result), "⏰ " + result,
-                Telegram.buttons(new String[]{"📸 Ver la tele", "shot", "⏰ Apagar despertador", "alarm_off"}));
+        avisoAlarma(result);
     }
 
     /**
@@ -972,8 +941,11 @@ final class Core {
         }
         Log.i("ALARMA", result);
         store.setState("last_result", "⏰ " + result);
+        avisoAlarma(result);
+    }
+
+    private void avisoAlarma(String result) {
         try { buzon.event("alarm", new JSONObject().put("time", store.cfg.optString("pluto_alarm_time")).put("result", result)); } catch (Exception ignored) { }
-        notify("⏰ " + result);
     }
 
     /** La pantalla en chico, para el aviso de directo. null si las capturas están apagadas o no se pudo. */
@@ -982,62 +954,24 @@ final class Core {
         try { byte[] b = device.screenshotJpeg(640); return b.length > 120 * 1024 ? null : b; } catch (Exception e) { return null; }
     }
 
-    // ── tarjeta de directo ──────────────────────────────────────────────────
-    void liveCard(String channel) {
+    // ── aviso de directo ──────────────────────────────────────────────────
+    void avisoDirecto(String channel) {
         try {
             JSONObject inf = twitch.info(Twitch.list(channel), false).get(channel.toLowerCase());
             buzon.event("live", new JSONObject().put("ch", channel).put("name", inf == null ? channel : inf.optString("name", channel))
-                    .put("game", inf == null ? "" : inf.optString("game")).put("viewers", inf == null ? 0 : inf.optInt("viewers")), 6 * 3600_000L, fotoAviso());
+                    .put("game", inf == null ? "" : inf.optString("game")).put("viewers", inf == null ? 0 : inf.optInt("viewers")), fotoAviso());
         } catch (Exception ignored) { }
-        if (!telegram.chatNotices()) return;
-        try {
-            JSONObject info = twitch.info(Twitch.list(channel), false).get(channel.toLowerCase());
-            byte[] shot = null, av = null;
-            try { shot = device.screenshot(); } catch (Exception ignored) { }
-            String avUrl = info == null ? "" : info.optString("avatar");
-            if (avUrl.startsWith("https://static-cdn.jtvnw.net/")) try { av = Net.raw("GET", avUrl, null, null, null, 15000); } catch (Exception ignored) { }
-            byte[] card = Cards.live(shot, av, info == null ? channel : info.optString("name", channel),
-                    info == null ? "" : info.optString("game"), info == null ? 0 : info.optInt("viewers"));
-            telegram.card(card, "🔴 " + (info == null ? channel : info.optString("name", channel)) + " está en vivo. Ya está en la tele.",
-                    Telegram.buttons(new String[]{"📸 Otra captura", "shot", "🤖 Apagar automático", "auto_off"}));
-        } catch (Exception e) {
-            Log.w("AVISO", "tarjeta de directo: " + e);
-            notify("🔴 " + channel + " está en vivo. Ya está en la tele.");
-        }
     }
 
-    /** Tarjeta de directo de Kick (mismo aviso «live» que Twitch, con pf = "kick"). */
-    void kickLiveCard(String slug) {
+    /** Directo de Kick (mismo aviso «live» que Twitch, con pf = "kick"). */
+    void avisoDirectoKick(String slug) {
         JSONObject inf = null;
         try { inf = kick.info(Twitch.list(slug), false).get(slug.toLowerCase()); } catch (Exception ignored) { }
         String name = inf == null ? slug : inf.optString("name", slug);
         try {
             buzon.event("live", new JSONObject().put("ch", slug).put("pf", "kick").put("name", name)
-                    .put("game", inf == null ? "" : inf.optString("game")).put("viewers", inf == null ? 0 : inf.optInt("viewers")), 6 * 3600_000L, fotoAviso());
+                    .put("game", inf == null ? "" : inf.optString("game")).put("viewers", inf == null ? 0 : inf.optInt("viewers")), fotoAviso());
         } catch (Exception ignored) { }
-        if (!telegram.chatNotices()) return;
-        try {
-            byte[] shot = null, av = null;
-            try { shot = device.screenshot(); } catch (Exception ignored) { }
-            String avUrl = inf == null ? "" : inf.optString("avatar");
-            if (avUrl.matches("https://[a-z0-9.-]+\\.kick\\.com/.*")) try { av = Net.raw("GET", avUrl, null, null, null, 15000); } catch (Exception ignored) { }
-            byte[] card = Cards.live(shot, av, name + " · Kick", inf == null ? "" : inf.optString("game"), inf == null ? 0 : inf.optInt("viewers"));
-            telegram.card(card, "🟢 " + name + " está en vivo en Kick. Ya está en la tele.",
-                    Telegram.buttons(new String[]{"📸 Otra captura", "shot", "🤖 Apagar automático", "auto_off"}));
-        } catch (Exception e) {
-            Log.w("AVISO", "tarjeta de Kick: " + e);
-            notify("🟢 " + name + " está en vivo en Kick. Ya está en la tele.");
-        }
-    }
-
-    byte[] cardPreview(String kind) throws Exception {
-        if (kind.equals("reboot")) return Cards.reboot("03:12", "03:14", "71 °C", "48 °C", "reboot");
-        if (kind.equals("alarm")) return Cards.alarm("07:00", "TV encendida con tu video de YouTube");
-        String ch = store.st.optString("confirmed_channel", "Suzu");
-        JSONObject info = twitch.info(Twitch.list(ch), false).get(ch.toLowerCase());
-        byte[] av = null;
-        if (info != null && info.optString("avatar").startsWith("https://static-cdn.jtvnw.net/")) av = Net.raw("GET", info.optString("avatar"), null, null, null, 15000);
-        return Cards.live(device.screenshot(), av, info == null ? ch : info.optString("name", ch), info == null ? "" : info.optString("game"), info == null ? 0 : info.optInt("viewers"));
     }
 
     void stop() { running = false; NucleoLauncher.stopping = true; wakeUp(); wakeAlive(); puente.cortar(); puente.despertar(); casa.cortar(); casa.despertar(); pool.shutdownNow(); }
@@ -1142,8 +1076,7 @@ final class Core {
                 .put("url", aUrl).put("content", Device.YT_MUSIC.equals(aApp) ? "YouTube Music" : Device.YOUTUBE.equals(aApp) ? "YouTube" : "Pluto TV"));
         out.put("settings", new JSONObject().put("switch_mode", cfg.optString("switch_mode", "priority"))
                 .put("schedule_enabled", cfg.optBoolean("schedule_enabled")).put("schedule_start", cfg.optString("schedule_start", "08:00"))
-                .put("schedule_end", cfg.optString("schedule_end", "23:00")).put("manual_hold_minutes", cfg.optInt("manual_hold_minutes", 60))
-                .put("chat_notify", cfg.optBoolean("chat_notify", true)));
+                .put("schedule_end", cfg.optString("schedule_end", "23:00")).put("manual_hold_minutes", cfg.optInt("manual_hold_minutes", 60)));
         out.put("sys", device.system());
         out.put("chan_times", st.optJSONObject("chan_times") == null ? new JSONObject() : st.optJSONObject("chan_times"));
         out.put("captures", cfg.optBoolean("screenshot_enabled", true));
@@ -1176,10 +1109,10 @@ final class Core {
         return out;
     }
 
-    // ── órdenes (las mismas que entiende el bot de Python) ─────────────────
+    // ── órdenes (las que manda Mochi TV) ─────────────────
     /**
      * 3.3: lo único que Mochi Puente (Claude) puede pedir, a través de Mochi TV: uso diario. Nunca vincular, claves,
-     * instalar, ajustes, la llave ni el núcleo (docs/NUCLEO-MOCHI-HIJA.md, 3.7). «shot» lo atienden Lan y Telegram.
+     * instalar, ajustes, la llave ni el núcleo (docs/NUCLEO-MOCHI-HIJA.md, 3.7). «shot» lo atienden Lan y Buzon.
      */
     static final java.util.Set<String> PUENTE_OK = new java.util.HashSet<>(java.util.Arrays.asList(
             "state", "open", "open_kick", "open_url", "open_app", "apps", "search", "pluto_find", "key", "tv_on", "tv_off", "tv_volume",
@@ -1483,7 +1416,7 @@ final class Core {
                     res.remove("abrir");
                     if (!acc.equals("ver_anime") || abre.isEmpty()) return res;   // con «elegir» no se abre nada
                     if (!abre.matches("a[0-9a-f]{16}")) throw new IllegalStateException("Respuesta rara de Mochi Player");
-                    // si quien preguntó ya no está esperando, abrirlo ahora sería una sorpresa (y por Telegram podría llegar dos veces)
+                    // si quien preguntó ya no está esperando, abrirlo ahora sería una sorpresa 
                     if (android.os.SystemClock.elapsedRealtime() - t0 > 13_000) throw new IllegalStateException("El sitio de anime está lento: no abrí nada. Prueba de nuevo");
                     playerAbrir(abre);
                     return res.put("message", "▶️ Abriendo en Mochi Player: " + res.optString("titulo"));
@@ -1545,7 +1478,7 @@ final class Core {
                         : "dinamico".equals(AdbLocal.kind) || AdbLocal.kind.isEmpty() || "cerrado".equals(AdbLocal.kind)
                         ? "La tele todavía no puede ejecutar órdenes. Lo estoy intentando otra vez."
                         : "La tele tiene ADB en puerto fijo, pero falta aceptar el aviso «¿Permitir la depuración?» en la tele (marca «Permitir siempre»).");
-            case "log": return new JSONObject().put("log", Log.tail(60));   // con «hours» va como archivo (Lan/Telegram)
+            case "log": return new JSONObject().put("log", Log.tail(60));   // con «hours» va como archivo (Lan/Buzon)
             case "set": return setConfig(a);
             case "rotate_key": throw new IllegalStateException("La clave solo se cambia por el Wi-Fi de casa");
             case "casa": throw new IllegalStateException("Eso solo se cambia por el Wi-Fi de casa");
@@ -1698,8 +1631,8 @@ final class Core {
                     store.setCfg(k, a.getBoolean(k));
                     Log.i("TWITCH WEB", a.getBoolean(k) ? "Twitch se abre en el navegador de Mochi" : "Twitch se abre en la app de Twitch");
                     break;
-                case "bot_orders": case "nucleo":   // 3.13 (proto 23): ya no se eligen; una Mochi TV vieja los puede mandar igual
-                    Log.i("AJUSTES", "Ignoro «" + k + "»: el núcleo va siempre activado y las órdenes escritas en el bot, siempre apagadas");
+                case "bot_orders": case "nucleo": case "telegram_enabled": case "chat_notify":   // ya no existen; una Mochi TV vieja o una copia los puede mandar igual
+                    Log.i("AJUSTES", "Ignoro «" + k + "»: ya no se elige");
                     break;
                 case "pieza_mode": case "memory_guard":
                     store.setCfg(k, a.getBoolean(k));
@@ -1740,7 +1673,6 @@ final class Core {
                     if (!String.valueOf(v).matches("([01]\\d|2[0-3]):[0-5]\\d")) throw new IllegalArgumentException("Hora inválida (usa HH:MM)");
                     store.setCfg(k, String.valueOf(v));
                     break;
-                case "telegram_enabled":
                 case "eventsub_enabled":
                 case "share_streams":
                     store.setCfg(k, a.getBoolean(k));
@@ -1772,7 +1704,7 @@ final class Core {
                 case "pluto_alarm_enabled":
                     store.setCfg(k, a.getBoolean(k));
                     break;
-                case "auto_enabled": case "screenshot_enabled": case "schedule_enabled": case "chat_notify":
+                case "auto_enabled": case "screenshot_enabled": case "schedule_enabled":
                     store.setCfg(k, a.getBoolean(k));
                     if (k.equals("auto_enabled") && a.getBoolean(k)) { clearHold(); store.setState("pieza_waiting", false); }   // encender = que funcione ya
                     break;
@@ -1849,7 +1781,7 @@ final class Core {
                             .put("temp", t == null ? 0 : Math.round(t[0])).put("ram_used_mb", sys.optLong("ram_used_mb")).put("ram_total_mb", sys.optLong("ram_total_mb"))
                             .put("auto", store.cfg.optBoolean("auto_enabled")).put("showing", peers.showing())
                             .put("lan", lanAddress() == null ? "" : lanAddress())
-                            .put("puente", puente.estado()), 15 * 60_000L);   // 3.5: Mamá renueva el boleto con esto   // 2.25: si cambió la IP, Mamá la aprende
+                            .put("puente", puente.estado()));   // 3.5: Mamá renueva el boleto con esto   // 2.25: si cambió la IP, Mamá la aprende
                 }
             } catch (Exception e) {
                 Log.w("PULSO", e.getMessage());
@@ -1930,7 +1862,7 @@ final class Core {
                     result("✅ " + channel + ": Twitch está reproduciendo el directo" + (device.twitchWeb() ? " (navegador de Mochi)." : "."));
                     // abierto a mano y fuera de la lista: suscribirse también a él, para saber al instante cuándo termina
                     if (!java.util.Arrays.asList(store.channels()).contains(channel.toLowerCase())) eventsub.restart();
-                    if (source.equals("auto")) liveCard(channel);
+                    if (source.equals("auto")) avisoDirecto(channel);
                     return;
                 }
             }
@@ -1981,8 +1913,6 @@ final class Core {
                 if (!why.isEmpty()) d.put("why", why);
                 buzon.event("open_failed", d);
             } catch (Exception ignored) { }
-            notify("⚠️ " + label() + " · No pude abrir el directo de " + ch + (kick ? " en Kick" : "") + " después de 3 intentos. "
-                    + "El automático lo deja de lado y sigue con el resto de tu lista." + hint);
             wakeUp();
             return;
         }
@@ -1993,7 +1923,6 @@ final class Core {
             if (!why.isEmpty()) d.put("why", why);
             buzon.event("open_failed", d);
         } catch (Exception ignored) { }
-        notify("⚠️ " + label() + " · Pedí el directo de " + ch + (kick ? " en Kick" : "") + " dos veces, pero no se está reproduciendo." + hint);
     }
 
     // canales que el automático dejó de lado porque no arrancaron (clave "twitch:canal" → hasta cuándo, en segundos)
@@ -2115,7 +2044,6 @@ final class Core {
                 if (Device.isTwitch(device.foreground())) device.home();
                 peers.clearMine();
                 try { buzon.event("ended", new JSONObject().put("ch", ended).put("next", first)); } catch (Exception ignored) { }
-                notify("📴 " + ended + " terminó su transmisión." + (first == null ? " Espero al próximo canal." : ""));
                 if (first == null && store.kickChannels().length == 0) restDevice("terminó " + ended + " y no queda otro en vivo");
             } else if (ended.equalsIgnoreCase(previous)) {
                 // pedido y sigue en vivo, pero Twitch no lo confirmó: reintentar cada ~2,5 min (hasta 3 veces)
@@ -2182,7 +2110,6 @@ final class Core {
                 if (device.kickPkg().equals(device.foreground())) device.home();
                 peers.clearMine();
                 try { buzon.event("ended", new JSONObject().put("ch", ended).put("pf", "kick").put("next", first)); } catch (Exception ignored) { }
-                notify("📴 " + ended + " terminó su transmisión en Kick." + (first == null ? " Espero al próximo canal." : ""));
             } else if (ended.equalsIgnoreCase(previous)) {
                 long since = System.currentTimeMillis() / 1000 - store.st.optLong("kick_last_open_at");
                 int tries = store.st.optInt("kick_open_tries");
@@ -2244,7 +2171,7 @@ final class Core {
                         Log.i("KICK", "En este aparato Kick abre con: " + Device.KICK_METHODS[method]);
                     }
                     result("✅ " + slug + ": Kick está reproduciendo el directo.");
-                    if (source.equals("auto")) kickLiveCard(slug);
+                    if (source.equals("auto")) avisoDirectoKick(slug);
                     return;
                 }
             }
@@ -2290,8 +2217,6 @@ final class Core {
             String done = freedText(wasLive, closed);
             result("Tele en uso: " + done);
             try { buzon.event("pieza", new JSONObject().put("busy", true).put("why", pieza.why).put("live", wasLive).put("closed", closed)); } catch (Exception ignored) { }
-            notify("📺 " + label() + " · Tele en uso (" + pieza.why + "). " + Character.toUpperCase(done.charAt(0)) + done.substring(1)
-                    + ". El automático queda en pausa hasta que la apaguen.");
         } catch (Exception e) {
             Log.w("COMPARTIDA", "dejar la pantalla libre: " + e);
         }
@@ -2336,7 +2261,7 @@ final class Core {
      * 2.26 (seguridad): la depuración inalámbrica es una puerta abierta en la red. Shizuku solo la necesita para ARRANCAR;
      * una vez corriendo, su servidor sigue solo (probado en la TV-Box el 12/12/2026). Entonces, con Shizuku funcionando,
      * se cierra. Se abre sola cuando hay que revivir Shizuku (Llave) o a pedido para mantenimiento (orden «adb_open»,
-     * /adb en el bot o SetupReceiver «adb_open_min»), y se vuelve a cerrar al vencer el plazo.
+     * o SetupReceiver «adb_open_min»), y se vuelve a cerrar al vencer el plazo.
      * La depuración USB (adb_enabled) queda encendida: no abre nada en la red y Shizuku la necesita.
      * Con «adb_lock» en false vuelve el comportamiento de antes (siempre abierta).
      */
@@ -2373,25 +2298,43 @@ final class Core {
      * compartida en uso, con el automático en pausa o mientras se está abriendo algo.
      */
     private void watchLoop() {
-        int strikes = 0, offTick = 0, listTick = 0, fuera = 0;
+        int strikes = 0, offTick = 0, fuera = 0;
+        JSONObject salio = null;   // el directo que se dejó de anunciar por haber salido de él
         long lastReopen = 0;
         while (running) {
             sleep(60_000);
             // reparto: si alguien salió del directo con el control, dejar de anunciarlo (si no, la otra tele se lo salta por horas)
             try {
-                if (peers.showing().optString("ch").isEmpty() || !opening.isEmpty() || !Shell.ready()) fuera = 0;
+                JSONObject mio = peers.showing();
+                boolean anuncio = !mio.optString("ch").isEmpty();
+                if (anuncio) salio = null;
+                if ((!anuncio && salio == null) || !opening.isEmpty() || !Shell.ready()) fuera = 0;
                 else {
                     String fg = device.foreground();
-                    boolean dormida = !device.awake();
-                    if (!dormida && (fg == null || Device.isTwitch(fg) || fg.equals(device.kickPkg()))) fuera = 0;
-                    else if (++fuera >= 2) {
-                        fuera = 0;
-                        Log.i("REPARTO", "El directo ya no está en pantalla: lo pueden abrir las otras teles");
-                        peers.clearMine();
+                    Boolean despierta = device.despierta();
+                    // una lectura que falló no dice nada: ni suma ni borra
+                    if (fg != null && despierta != null) {
+                        boolean enDirecto = despierta && (Device.isTwitch(fg) || fg.equals(device.kickPkg()));
+                        if (!anuncio) {
+                            // volvió a mano al mismo directo: se anuncia de nuevo, y como alguien lo está viendo, esta tele lo conserva
+                            boolean kick = salio.optString("pf").equals("kick");
+                            boolean mismo = salio.optString("ch").equalsIgnoreCase(store.st.optString(kick ? "kick_confirmed" : "confirmed_channel"));
+                            if (!mismo) salio = null;
+                            else if (enDirecto && Device.isTwitch(fg) != kick) {
+                                Log.i("REPARTO", "El directo volvió a la pantalla: lo anuncio otra vez");
+                                peers.setMine(salio.optString("pf"), salio.optString("ch"), true);
+                                salio = null;
+                            }
+                        } else if (enDirecto) fuera = 0;
+                        else if (++fuera >= 2) {
+                            fuera = 0;
+                            salio = mio;
+                            Log.i("REPARTO", "El directo ya no está en pantalla: lo pueden abrir las otras teles");
+                            peers.clearMine();
+                        }
                     }
                 }
             } catch (Exception ex) { Log.w("REPARTO", "en pantalla: " + ex.getClass().getSimpleName()); }
-            if (++listTick % 10 == 1) checkPinnedList();   // lista compartida: al arrancar y cada 10 min
             // respaldo: solo si la conexión de avisos con Twitch (EventSub) está caída, cada 5 min se pregunta si el
             // directo en pantalla sigue en vivo. Con EventSub, el aviso «stream.offline» llega al instante (onStreamEnded).
             try {

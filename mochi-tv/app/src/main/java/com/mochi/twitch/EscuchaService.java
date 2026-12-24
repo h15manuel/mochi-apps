@@ -7,7 +7,7 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.os.IBinder;
 
-/** Mantiene a Mochi TV conectada (Casa y, mientras exista, el buzón de Telegram) para recibir los avisos de la tele. */
+/** Mantiene a Mochi TV conectada (Casa) para recibir los avisos de la tele. */
 public class EscuchaService extends Service {
     @Override
     public void onCreate() {
@@ -17,7 +17,7 @@ public class EscuchaService extends Service {
         startForeground(1, build(this, p.getString("pulse_title", "Mochi TV conectada"), p.getString("pulse_text", "Escuchando a la tele")));
         Transport t = Transport.get(this);
         if (t.events == null) t.events = new Avisos(this, t);
-        if (t.configured()) { t.casa.iniciar(); t.startPolling(); }
+        if (t.configured()) { t.casa.iniciar(); }
     }
 
     static Notification build(android.content.Context ctx, String title, String text) {

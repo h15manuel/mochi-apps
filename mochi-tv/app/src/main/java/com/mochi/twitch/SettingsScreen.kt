@@ -242,7 +242,6 @@ private fun Dispositivos(app: AppState) {
             OptionRow("Traer una copia", "En el celular nuevo, con la misma contraseña", Ic.key, onClick = { app.sheet = Sheet.Backup(export = false) })
             OptionRow("Traer desde la tele", "Sin copia: vincúlala y te pasa sus claves", Ic.tv, onClick = { app.openPair() })
             Avanzado("dispositivos") {
-                OptionRow("Bot de Telegram", if (tr.telegramReady()) "De respaldo, por ahora" else "Sin bot. Ya no hace falta", Ic.key, onClick = { app.sheet = Sheet.Bot })
                 var armed by remember { mutableStateOf(false) }
                 LaunchedEffect(armed) { if (armed) { delay(4000); armed = false } }
                 OptionRow(if (armed) "¿Seguro? Toca otra vez" else "Renovar la clave de la tele", "Solo con la tele encendida y en el Wi‑Fi de casa", Ic.refresh,

@@ -52,15 +52,6 @@ fun ControlScreen(app: AppState) {
 
     // a qué aparato le habla el control: el botón de arriba (DeviceSwitcher) abre la lista
 
-    if (app.adbTarget == null && app.route == "telegram") {
-        Card(Modifier.fillMaxWidth()) {
-            CardHeader(Ic.wifi, "Fuera de casa")
-            Gap(12.dp)
-            Sub("El control funciona con el Wi‑Fi de casa. Desde aquí igual puedes abrir canales, apps y el despertador.", maxLines = 3)
-        }
-        return
-    }
-
     // 5.15: desde fuera de casa van los botones; el touchpad necesita el Wi‑Fi de casa
     val lejos = app.adbTarget == null && app.route == "casa"
     if (!lejos) Segmented(listOf("Botones" to Ic.remote, "Touchpad" to Ic.touch), if (pad) 1 else 0) { i ->

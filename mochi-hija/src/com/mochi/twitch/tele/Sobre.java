@@ -10,8 +10,8 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * Sobre cifrado del buzón (proto 13, Hija 2.26 / Mochi TV 4.13). Lo que viaja por Telegram (órdenes, respuestas,
- * capturas, registros y avisos) y las respuestas por Wi‑Fi van cifradas con AES‑256‑GCM: así Telegram, o cualquiera que
+ * Sobre cifrado del buzón (proto 13, Hija 2.26 / Mochi TV 4.13). Lo que viaja por Casa (órdenes, respuestas,
+ * capturas, registros y avisos) y las respuestas por Wi‑Fi van cifradas con AES‑256‑GCM: así Cloudflare, o cualquiera que
  * mire la red, no ve qué se pide ni qué se responde. La firma HMAC de siempre se sigue poniendo encima.
  * Clave = SHA‑256("mochi-buzon-v1|" + clave del buzón de esa tele). Formato: 12 bytes de nonce + cifrado + etiqueta.
  * «aad» (dato asociado) ata cada sobre a su uso (orden, respuesta a tal id, aviso de tal tele…) para que no se pueda

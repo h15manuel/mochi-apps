@@ -170,6 +170,19 @@ test("los avisos esperan al celular y se borran cuando dice que los tiene", asyn
   assert.equal((await c.entra("mama", "mama")).de("aviso").length, 0);
 });
 
+test("la tele sabe que su aviso quedó guardado, esté o no el celular", async () => {
+  const c = await lista();
+  await c.di(c.uno, { t: "aviso", m: "a", i: "ab12" });
+  c.mama.close();
+  await c.di(c.uno, { t: "aviso", m: "b", i: "ff00" });
+  assert.deepEqual(c.uno.de("ok"), [{ t: "ok", i: "ab12" }, { t: "ok", i: "ff00" }]);
+  assert.equal(c.dos.de("ok").length, 0);
+  await c.di(c.uno, { t: "aviso", m: "c" });                                   // tele de antes: sin id, sin respuesta
+  await c.di(c.uno, { t: "aviso", m: "d", i: "<b>" });
+  await c.di(c.uno, { t: "aviso", m: "x".repeat(MAX_AVISO + 1), i: "0a" });    // no se guardó: no se confirma
+  assert.equal(c.uno.de("ok").length, 2);
+});
+
 test("del pulso solo queda el último", async () => {
   const c = await lista();
   c.mama.close();

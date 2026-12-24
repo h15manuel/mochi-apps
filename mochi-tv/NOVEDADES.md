@@ -1,5 +1,5 @@
-5.15
-- Fuera de casa funciona por Cloudflare: ya no necesita bots
+5.16
+- Fuera de casa funciona por Cloudflare: se fueron los bots de Telegram
 - Vincular una tele: el mismo número en los dos, «Sí» y listo
 - El aviso de directo muestra la foto real de tu tele
 - Fuera de casa puedes mandar APK de hasta 60 MB

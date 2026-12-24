@@ -28,5 +28,5 @@ la compilación falla a propósito. El respaldo de la llave está en el teléfon
 Se puede cambiar la contraseña del keystore (`keytool -storepasswd` / `-keypasswd`) sin cambiar la firma:
 el APK se sigue actualizando sin desinstalar. Lo que **no** hay que hacer es generar una llave nueva.
 
-Los tokens de Telegram/Twitch y la clave del buzón **no** están en el repo: viven cifrados dentro de cada app
+Los tokens de Twitch y la clave del buzón **no** están en el repo: viven cifrados dentro de cada app
 y se cargan por ADB. Cómo cargarlos y rotarlos: `docs/CLAVES.md`.

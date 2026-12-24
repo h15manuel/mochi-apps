@@ -157,10 +157,10 @@ private fun MochiScreen(act: MainActivity) {
         if (!act.resumed) return@LaunchedEffect
         app.checkUpdates()
         if (!app.configured) return@LaunchedEffect
-        // La captura se pide junto con el estado (antes esperaba a que llegara el estado: por Telegram, segundos de más).
+        // La captura se pide junto con el estado (antes esperaba a que llegara el estado).
         // 4.12: estado primero; captura solo de las teles que están en un directo (las dos, no solo la elegida)
         app.shotsOnOpen()
-        while (true) { delay(when (app.route) { "telegram" -> 30_000L; "casa" -> 15_000L; else -> 10_000L }); app.refresh() }
+        while (true) { delay(if (app.route == "casa") 15_000L else 10_000L); app.refresh() }
     }
 
     Box(Modifier.fillMaxSize().background(p.bg)) {
@@ -459,7 +459,6 @@ private fun sheetKey(s: Sheet): String = when (s) {
     is Sheet.Pair -> "pair"
     is Sheet.Backup -> "backup:" + s.export
     Sheet.AddAdb -> "adb"
-    Sheet.Bot -> "bot"
     is Sheet.Tele -> "tele:" + s.slot
     Sheet.Devices -> "devices"
     Sheet.PegarEnlace -> "enlace"

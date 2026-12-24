@@ -409,7 +409,7 @@ private fun textoSenal(s: Senal): String? = when (s) {
 }
 
 // ── hablar con la tele y con los sitios (siempre fuera del hilo de la pantalla) ──
-/** ¿Contesta por Wi‑Fi? Fuera de casa no se le pregunta (sería un mensaje de Telegram por cada enlace): vale el último aviso. */
+/** ¿Contesta por Wi‑Fi? Fuera de casa no se le pregunta (sería una vuelta más por cada enlace): vale el último aviso. */
 private fun senalDe(c: Context, t: Transport, slot: String): Senal = try {
     t.on(slot) { t.lanOnly("state", JSONObject()) }
     Senal.EN_CASA

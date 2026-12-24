@@ -2,7 +2,6 @@ package com.mochi.twitch.tele;
 
 import org.json.JSONObject;
 
-import java.util.ArrayDeque;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -26,7 +25,9 @@ final class Casa {
     private volatile WsMin ws;
     private volatile boolean conectada;
     private volatile String error = "";
-    private final ArrayDeque<String> cola = new ArrayDeque<>();   // avisos que salieron sin conexión
+    /** Avisos que el conector todavía no confirmó (id → mensaje). Una conexión muerta tarda en notarse: sin esto se perdían. */
+    private final Map<String, String> clases = new java.util.HashMap<>();   // último id de los que solo vale el más nuevo
+    private final LinkedHashMap<String, String> cola = new LinkedHashMap<>();
 
     Casa(Core core) { this.core = core; }
 
@@ -102,6 +103,7 @@ final class Casa {
                 switch (j.optString("t")) {
                     case "orden": core.pool.execute(() -> orden(w, j)); break;
                     case "muestra": core.peers.deCasa(j.optString("de"), j.optJSONObject("p")); break;
+                    case "ok": synchronized (cola) { cola.remove(j.optString("i")); } break;
                     case "lista": core.pool.execute(() -> lista(j.optString("m"))); break;
                     default:
                 }
@@ -112,8 +114,6 @@ final class Casa {
     private void orden(WsMin w, JSONObject j) {
         try {
             JSONObject env = new JSONObject(j.optString("m"));
-            // por aquí todo va en sobre y con el nombre de esta tele
-            if (!env.has("o") || !env.optString("to").equals(core.deviceId())) { Log.w("CASA", "orden sin sobre: ignorada"); return; }
             Buzon.Orden o = core.buzon.leer(env);
             if (o == null) return;
             JSONObject r = new JSONObject().put("t", "res").put("id", o.id);
@@ -136,30 +136,41 @@ final class Casa {
         catch (Exception e) { Log.w("CASA", "lista: " + e.getClass().getSimpleName()); }
     }
 
-    /** Un aviso. p: qué muestra esta tele (o null). ultimo: solo interesa el más nuevo (el pulso). Sin conexión, espera en la cola. */
-    boolean avisar(String env, JSONObject p, boolean ultimo) {
+    /**
+     * Un aviso. p: qué muestra esta tele (o null). Queda en la cola hasta que el conector dice que lo tiene (proto 25) y al
+     * reconectar se manda de nuevo; el celular descarta los repetidos por su id. Del pulso y de «qué muestro» solo vale el último.
+     */
+    void avisar(String type, String env, JSONObject p) {
         try {
-            JSONObject a = new JSONObject().put("t", "aviso").put("m", env);
+            boolean ultimo = type.equals("pulse");
+            String i = Long.toHexString(new java.security.SecureRandom().nextLong());
+            JSONObject a = new JSONObject().put("t", "aviso").put("m", env).put("i", i);
             if (ultimo) a.put("u", true);
             if (p != null) {
                 JSONObject q = new JSONObject();
                 if (!p.optString("ch").isEmpty()) q.put("pf", p.optString("pf")).put("ch", p.optString("ch")).put("since", p.optLong("since")).put("manual", p.optBoolean("manual"));
                 a.put("p", q);
             }
+            String s = a.toString();
+            synchronized (cola) {
+                String antes = clases.put(type.equals("pulse") || type.equals("watching") ? type : i, i);
+                if (antes != null) cola.remove(antes);
+                if (!type.equals("pulse") && !type.equals("watching")) clases.remove(i);
+                // uno viejo de los dos no puede volver después de uno nuevo: los dos dicen qué se muestra
+                String otro = type.equals("pulse") ? clases.get("watching") : type.equals("watching") ? clases.get("pulse") : null;
+                if (otro != null) cola.remove(otro);
+                cola.put(i, s);
+                while (cola.size() > EN_COLA) cola.remove(cola.keySet().iterator().next());
+            }
             WsMin w = ws;
-            if (w != null) try { w.sendText(a.toString()); return true; } catch (Exception e) { if (ws == w) cortar(); }
-            if (!ultimo) synchronized (cola) { cola.addLast(a.toString()); while (cola.size() > EN_COLA) cola.pollFirst(); }
+            if (w != null) try { w.sendText(s); } catch (Exception e) { if (ws == w) cortar(); }
         } catch (Exception e) { Log.w("CASA", "aviso: " + e.getClass().getSimpleName()); }
-        return false;
     }
 
+    /** Al conectar: lo que quedó sin confirmar, en orden. */
     private void vaciarCola(WsMin w) throws Exception {
-        while (true) {
-            String a;
-            synchronized (cola) { a = cola.peekFirst(); }
-            if (a == null) return;
-            w.sendText(a);
-            synchronized (cola) { cola.remove(a); }
-        }
+        java.util.List<String> todos;
+        synchronized (cola) { todos = new java.util.ArrayList<>(cola.values()); }
+        for (String a : todos) w.sendText(a);
     }
 }

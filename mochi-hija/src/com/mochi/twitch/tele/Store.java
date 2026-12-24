@@ -27,6 +27,20 @@ final class Store {
         secrets = readSecrets();
         defaults();
         if (newId) saveCfg();
+        sinTelegram();
+    }
+
+    /** 3.15: los bots ya no existen; su token y el canal no se quedan guardados en la tele. */
+    private void sinTelegram() {
+        if (quitar(secrets, "telegram_token", "mailbox_channel", "owner_chat")) { saveSecrets(); Log.i("STORE", "Borré las claves de los bots de Telegram"); }
+        if (quitar(cfg, "telegram_enabled", "chat_notify")) saveCfg();
+        if (quitar(st, "tg_offset", "tg_conflict", "bot_cmds", "last_telegram_ok")) saveState();
+    }
+
+    private static boolean quitar(JSONObject o, String... claves) {
+        boolean algo = false;
+        for (String k : claves) algo |= o.remove(k) != null;
+        return algo;
     }
 
     private void defaults() {

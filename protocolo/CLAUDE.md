@@ -13,8 +13,9 @@ Este archivo vale además del `CLAUDE.md` general (raíz del repo). **Regla de o
 para que la entienda** (ver «Lo que SÍ cruza apps: el protocolo»). El historial de cambios está en
 `docs/HISTORIAL-MOCHI-TWITCH.md`.
 **En curso (24/12/2026):** (1) hecho en Mochi TV 5.14 / Hija 3.13: núcleo propio siempre activado y órdenes escritas en el bot siempre
-apagadas (los ajustes `nucleo` y `bot_orders` se aceptan y se ignoran); el código de Shizuku sale en la etapa 3. (2) hecho en 5.15 / 3.14:
-Cloudflare («Casa») al lado de Telegram, vinculación con el mismo número en los dos y pantalla nueva de la Hija. (3) borrar Telegram, solo con el visto bueno de Nacho.
+apagadas (los ajustes `nucleo` y `bot_orders` se aceptan y se ignoran); (2) hecho en 5.15 / 3.14:
+Cloudflare («Casa»), vinculación con el mismo número en los dos y pantalla nueva de la Hija. (3) hecho en 5.16 / 3.15: Telegram borrado
+(visto bueno de Nacho, 24/12/2026). Shizuku sigue: algunas teles no abren la depuración por red.
 
 **Una sola Mochi Hija para todos los aparatos.** Lo que cambia entre aparatos son ajustes guardados en cada uno
 (`pieza_mode`, `memory_guard`, `device_name`…; ver `protocolo/PROTOCOLO.md` sección 6), nunca otra APK ni otro paquete.
@@ -23,7 +24,7 @@ con `pieza_mode`, la Hija **nunca** prende la tele por su cuenta: solo escucha H
 orden explícita: **ENCENDIDO o INICIO en el control del aparato** y «Encender» en Mochi TV (`tv_on`) sí la prenden.
 Despertar por Google Home, Cast o una app **no** la prende (One Touch Play queda en 0; la Hija manda `onetouchplay` solo
 si el motivo del despertar es `POWER_BUTTON`/`WAKE_KEY` o si `Teclas` vio la tecla en el control real). Desde la 4.5, Mochi TV (Mamá) maneja
-**varias teles** (eliges cuál arriba; ver protocolo sección 7); cada tele además entiende órdenes en su bot (`/ayuda`).
+**varias teles** (eliges cuál arriba; ver protocolo sección 7).
 Cuando una función nueva depende del aparato, va como ajuste por aparato en la Hija y Mamá lo muestra para la tele elegida.
 
 
@@ -46,9 +47,9 @@ sin que él tenga que explicarlo.
   Twitch le manda a la página (racha, puntos, cofre, Drops) para pasárselos a Mamá.
   **Sesión de Twitch (pedido de Nacho, 10/12/2026):** la guarda **Mamá** cifrada con Vault (solo cookies de twitch.tv; se
   carga compartiendo la exportación de Cookie-Editor o pegándola) y se la pasa a la tele con la orden `twitch_session`,
-  **solo por Wi‑Fi** (por Telegram se rechaza), cifrada con AES‑GCM (clave = SHA‑256("mochi-twitch-sesion-v1|" + clave del
+  **solo por Wi‑Fi** (por Casa se rechaza), cifrada con AES‑GCM (clave = SHA‑256("mochi-twitch-sesion-v1|" + clave del
   buzón), dato asociado "twsesion|" + id). La Hija la guarda cifrada con Vault (`files/tw_session.pending`) y el navegador la
-  importa y borra el archivo. Nunca en registros, avisos, línea de comandos ni Telegram. El adb (`session_b64`) queda de respaldo.
+  importa y borra el archivo. Nunca en registros, avisos, línea de comandos ni Casa. El adb (`session_b64`) queda de respaldo.
 - **Recursos mínimos:** el Chromecast tiene poca RAM y es de 32 bits. Nada de cachés grandes, imágenes en memoria,
   WebView (salvo `TwitchWeb`, ver arriba) ni hilos o consultas de más. Cada orden nueva debe ser una acción corta por ADB (Shizuku) y terminar.
 - Hace **solo lo que necesita estar en la tele**: abrir apps, canales y enlaces, mandar teclas, capturar la pantalla,
@@ -78,7 +79,7 @@ sin que él tenga que explicarlo.
        aprietan ENCENDIDO o INICIO en el control real (no ve `input keyevent`, Google Home ni Cast).
      - **Guardián de memoria** (`Guard`, solo si `memory_guard`): máximo N apps en segundo plano.
      - **Shizuku**: mantiene la depuración inalámbrica encendida y avisa si la llave se cae o vuelve.
-     - **Buzón de Telegram**: atiende órdenes, borra mensajes viejos, responde `/estado` y `/captura`.
+     - **Casa** (`Casa`, `Buzon`): conexión con Cloudflare; atiende órdenes de Mochi TV fuera de casa y manda los avisos.
      - **Arranque y autoactualización**: inicia al encender (`BootReceiver`) y avisa `installed` tras actualizarse.
   Una rutina nueva va en la Hija **solo si tiene que funcionar sin Mamá** (porque depende de la hora, de la tele o de
   Twitch mientras nadie mira). Si no, el trabajo lo hace Mamá y le manda la orden.
@@ -100,7 +101,7 @@ sin que él tenga que explicarlo.
    hora** → Hija: rutina con la hora guardada; Mamá: el ajuste.
 
 ## Lo que SÍ cruza apps: el protocolo
-Mochi TV y Mochi Hija trabajan juntas por mensajes firmados (Wi‑Fi o Telegram). El contrato está en
+Mochi TV y Mochi Hija trabajan juntas por mensajes firmados (Wi‑Fi o Casa). El contrato está en
 `protocolo/PROTOCOLO.md`. Antes de agregar una función a Mochi TV, preguntarse: ¿la tele tiene que hacer algo
 nuevo (abrir otra app, otra tecla, apagar/prender, otro tipo de enlace…)?
 Si la respuesta es sí:
@@ -118,14 +119,14 @@ Ejemplo: «música en Spotify» → la Hija necesita saber abrir enlaces `open.s
   vinculación (mismo número y «Sí» en los dos, solo Wi‑Fi, ver protocolo sección 5; `Vinculo.java` es igual en las dos apps), con la copia cifrada con contraseña
   de Mochi TV, o por ADB con `SetupReceiver` (permiso `DUMP`) como respaldo. Mochi Hija no es depurable.
   No agregar otra forma de cargar claves. Nunca registrar números de vinculación ni claves. Vincular nunca se puede hacer por orden remota ni por la IA.
-- Tokens de Telegram/Twitch y la clave del buzón NO van al repo: viven dentro de cada app en su dispositivo.
+- Tokens de Twitch y la clave del buzón NO van al repo: viven dentro de cada app en su dispositivo.
 - **Accesibilidad de la Hija (`Acceso`, desde 3.4):** está vacía a propósito y queda activada para siempre (la Hija se
   activa sola). Cualquier cambio a `mochi-hija/res/xml/acceso.xml` o a `Acceso.java` que le dé capacidades (eventos,
   leer ventanas, gestos, filtrar teclas, `setServiceInfo`) pasa sí o sí por revisión de seguridad.
 
 
 ## Estilo
-- **Mismo nombre para lo mismo** en Mochi TV, el bot de la tele y las notificaciones: «activado/desactivado» para
+- **Mismo nombre para lo mismo** en Mochi TV, Mochi Hija y las notificaciones: «activado/desactivado» para
   ajustes, «en pausa» para el automático detenido, «Tele en uso / Tele libre» y «Tele compartida» (nunca «Modo pieza»).
   Textos profesionales y cortos; sin plurales rotos («Cerré 0 apps»): si no hay nada que contar, se dice otra cosa.
 - **Consistencia del estado:** la verdad la tiene la Hija (`state`). Mamá muestra lo que devuelve cada orden; mientras la

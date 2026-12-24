@@ -68,7 +68,6 @@ fun ColumnScope.SheetContent(app: AppState, s: Sheet, actions: Actions) {
         Sheet.Devices -> DevicesSheet(app)
         Sheet.AddAdb -> AddAdbSheet(app)
         Sheet.PegarEnlace -> EnlaceSheet(null, cerrar = { app.closeSheet() }, vincular = { app.openPair() })
-        Sheet.Bot -> BotSheet(app)
         is Sheet.Novedades -> NovedadesSheet(app, s.app)
         is Sheet.Backup -> BackupSheet(app, s, actions)
     }
@@ -253,7 +252,7 @@ private fun ApkSheet(app: AppState, a: JSONObject) {
         else -> "La tele tiene la ${tv.optString("version")} → se actualiza a la ${a.optString("version")}."
     } + if (a.optString("package") == Updater.HIJA_PKG) " Mochi Hija se reinicia sola y te aviso cuando vuelva." else ""
     Sub(note, maxLines = 4, modifier = Modifier.padding(horizontal = 6.dp))
-    if (a.optDouble("size_mb") > a.optDouble("telegram_max_mb", 20.0)) Sub("Pesa más de ${a.optInt("telegram_max_mb", 20)} MB: solo se puede mandar con el Wi‑Fi de casa.", modifier = Modifier.padding(6.dp), maxLines = 3)
+    if (a.optDouble("size_mb") > a.optDouble("casa_max_mb", 20.0)) Sub("Pesa más de ${a.optInt("casa_max_mb", 20)} MB: solo se puede mandar con el Wi‑Fi de casa.", modifier = Modifier.padding(6.dp), maxLines = 3)
     Gap(14.dp)
     val prog = app.apkProgress
     when {
@@ -547,7 +546,7 @@ private fun TeleSheet(app: AppState, s: Sheet.Tele) = Scroll {
             if (!armed) armed = true else app.removeDevice(d.slot)
         }
         Gap(6.dp)
-        Sub("Mochi TV olvida sus claves. La tele sigue funcionando sola (automático, tele compartida, su bot).", color = p.onVar, maxLines = 3, modifier = Modifier.padding(horizontal = 6.dp))
+        Sub("Mochi TV olvida sus claves. La tele sigue funcionando sola (automático, tele compartida).", color = p.onVar, maxLines = 3, modifier = Modifier.padding(horizontal = 6.dp))
     }
 }
 
@@ -584,38 +583,6 @@ private fun AddAdbSheet(app: AppState) = Scroll {
     )
 }
 
-// ── 5.4: bot de Mochi TV ─────────────────────────────────────────────────────
-@Composable
-private fun BotSheet(app: AppState) = Scroll {
-    val p = LocalPal.current
-    var token by remember { mutableStateOf("") }
-    var channel by remember { mutableStateOf(app.transport.anyChannel().let { if (it == 0L) "" else it.toString() }) }
-    androidx.compose.runtime.LaunchedEffect(Unit) { app.botMsg = null }
-    SheetTitle("Bot de Mochi TV")
-    Sub(
-        (if (app.transport.telegramReady()) "Ya hay un bot guardado. Si pones otro, reemplaza al actual. " else "") +
-            "Es el bot del celular (no el de la tele): deja las órdenes en el canal privado y lee las respuestas y avisos. Sin él, Mochi TV funciona solo en el Wi‑Fi de casa.",
-        maxLines = 6, modifier = Modifier.padding(horizontal = 6.dp),
-    )
-    Gap(12.dp)
-    Label("Token del bot", modifier = Modifier.padding(start = 6.dp))
-    Gap(6.dp)
-    Field(token, "123456789:ABC… (de @BotFather)", androidx.compose.ui.text.input.KeyboardType.Password, password = true) { token = it.trim() }
-    Gap(10.dp)
-    Label("Canal privado", modifier = Modifier.padding(start = 6.dp))
-    Gap(6.dp)
-    Field(channel, "-100…", androidx.compose.ui.text.input.KeyboardType.Text) { v -> channel = v.filter { it.isDigit() || it == '-' }.take(20) }
-    Gap(14.dp)
-    app.botMsg?.let { Sub(it, color = p.on, maxLines = 5, modifier = Modifier.padding(horizontal = 6.dp)); Gap(10.dp) }
-    BigButton(if (app.botBusy) "Probando…" else "Probar y guardar", Modifier.fillMaxWidth().height(56.dp), icon = Ic.key,
-        enabled = !app.botBusy && token.isNotBlank() && channel.isNotBlank()) { app.saveBot(token, channel) }
-    Gap(8.dp)
-    Sub(
-        "Antes de guardarlo se revisa con Telegram que el token valga y que el bot sea administrador del canal. Queda cifrado en este celular y viaja en tu copia cifrada.",
-        maxLines = 5, modifier = Modifier.padding(horizontal = 6.dp),
-    )
-}
-
 @Composable
 internal fun Field(value: String, hint: String, type: androidx.compose.ui.text.input.KeyboardType, password: Boolean = false, onChange: (String) -> Unit) {
     val p = LocalPal.current
@@ -641,7 +608,7 @@ private fun BackupSheet(app: AppState, s: Sheet.Backup, actions: Actions) = Scro
     var again by remember { mutableStateOf("") }
     SheetTitle(if (s.export) "Exportar copia cifrada" else "Importar copia cifrada")
     Sub(
-        if (s.export) "Guarda en un archivo todas las claves de este celular (bot de Mochi TV, Twitch, GitHub y las claves de la tele), cifradas con una contraseña tuya. Sirve para dejar listo un celular nuevo."
+        if (s.export) "Guarda en un archivo todas las claves de este celular (Twitch, GitHub y las claves de la tele), cifradas con una contraseña tuya. Sirve para dejar listo un celular nuevo."
         else "Elige el archivo de la copia y escribe su contraseña. Se cargan todas las claves en este celular.",
         maxLines = 6, modifier = Modifier.padding(horizontal = 6.dp),
     )

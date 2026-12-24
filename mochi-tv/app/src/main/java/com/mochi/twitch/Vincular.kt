@@ -183,7 +183,8 @@ object Vincular {
     data class Hecho(val name: String, val slot: String)
 
     /**
-     * La persona dijo «Sí» aquí. Espera el «Sí» de la tele y recién entonces pasan las claves, cifradas con lo acordado.
+     * La persona dijo «Sí» aquí. Las claves van cifradas con lo acordado; la tele no las abre hasta que alguien
+     * dice «Sí» en ella, y si dice que no, las bota.
      * Una tele sin claves recibe las suyas (nuevas, distintas de las de otras teles); una que ya tenía se las pasa a este celular.
      */
     fun terminar(t: Transport, q: Pareo, espera: () -> Unit): Hecho {
@@ -213,8 +214,7 @@ object Vincular {
             ?: if (vacia) Transport.MAIN else t.addDevice(q.name)
         t.on(slot) {
             if (!t.setPref("key", clave)) throw Exception("No pude guardar la clave cifrada en este celular")
-            t.setChannel(suyas.optLong("mailbox_channel", 0))
-            t.setPref("tele_bundle", suyas.toString())
+            t.setPref("tele_bundle", Transport.sinBots(suyas.toString()))
             if (t.pref("twitch_id").isEmpty() && suyas.optString("twitch_client_id").isNotEmpty()) t.configureTwitch(suyas.getString("twitch_client_id"), suyas.optString("twitch_client_secret"))
             runCatching { t.setLan(parseAddress(fin.optString("address").ifEmpty { q.address })) }.onFailure { t.setLan(q.address) }
             t.noteProto(fin.optInt("proto"), true)
@@ -227,9 +227,8 @@ object Vincular {
     private fun unb64(s: String) = Base64.decode(s, Base64.NO_WRAP)
 
     // ── claves de la tele guardadas en el teléfono ───────────────────────────
-    private val TELE_TEXT = arrayOf("telegram_token", "mailbox_key", "twitch_client_id", "twitch_client_secret", "eventsub_refresh_token",
+    private val TELE_TEXT = arrayOf("mailbox_key", "twitch_client_id", "twitch_client_secret", "eventsub_refresh_token",
         "kick_client_id", "kick_client_secret")
-    private val TELE_NUM = arrayOf("mailbox_channel", "owner_chat")
 
     fun teleBundle(t: Transport): JSONObject = try { JSONObject(t.pref("tele_bundle").ifEmpty { "{}" }) } catch (e: Exception) { JSONObject() }
 
@@ -238,22 +237,19 @@ object Vincular {
         val b = teleBundle(t)
         val out = JSONObject()
         TELE_TEXT.forEach { if (b.optString(it).isNotEmpty()) out.put(it, b.getString(it)) }
-        TELE_NUM.forEach { if (b.optLong(it, 0) != 0L) out.put(it, b.getLong(it)) }
         if (t.pref("key").length >= 32) out.put("mailbox_key", t.pref("key"))     // la clave vigente es la del teléfono
-        if (!out.has("mailbox_channel") && t.channel() != 0L) out.put("mailbox_channel", t.channel())
         if (!out.has("twitch_client_id") && t.pref("twitch_id").isNotEmpty()) out.put("twitch_client_id", t.pref("twitch_id")).put("twitch_client_secret", t.pref("twitch_secret"))
         return out
     }
 
     /**
      * Claves para una tele nueva: una clave del buzón propia (así ninguna orden de una tele sirve para la otra). Lo demás
-     * (canal, tu chat, Twitch, Kick) se copia de la tele principal, si hay.
+     * (Twitch, Kick) se copia de la tele principal, si hay.
      */
     fun bundleForExtraTv(t: Transport): JSONObject {
         val main = t.on(Transport.MAIN) { bundleForNewTv(t) }
         val out = JSONObject()
-        TELE_NUM.forEach { if (main.optLong(it, 0) != 0L) out.put(it, main.getLong(it)) }
-        TELE_TEXT.filter { it != "telegram_token" && it != "mailbox_key" }.forEach { if (main.optString(it).isNotEmpty()) out.put(it, main.getString(it)) }
+        TELE_TEXT.filter { it != "mailbox_key" }.forEach { if (main.optString(it).isNotEmpty()) out.put(it, main.getString(it)) }
         out.put("mailbox_key", ByteArray(32).also { rnd.nextBytes(it) }.joinToString("") { "%02x".format(it) })
         return out
     }
@@ -267,7 +263,7 @@ object Vincular {
     private const val ITER_MAX = 2_000_000
     /** 5.1: largo mínimo de la contraseña para copias nuevas (antes 10). */
     const val MIN_PASS = 12
-    private val MY_KEYS = arrayOf("token", "key", "twitch_id", "twitch_secret", "tw_user_token", "tw_refresh", "gh_token", "tele_bundle", "adb_key", "adb_devices")
+    private val MY_KEYS = arrayOf("key", "twitch_id", "twitch_secret", "tw_user_token", "tw_refresh", "gh_token", "tele_bundle", "adb_key", "adb_devices")
 
     private fun pbkdf2(pass: CharArray, salt: ByteArray, iter: Int): ByteArray =
         SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(PBEKeySpec(pass, salt, iter, 256)).encoded
@@ -276,14 +272,13 @@ object Vincular {
         if (pass.size < MIN_PASS) throw Exception("La contraseña debe tener al menos $MIN_PASS caracteres")
         val data = JSONObject()
         MY_KEYS.forEach { val v = t.pref(it); if (v.isNotEmpty()) data.put(it, v) }
-        if (t.channel() != 0L) data.put("channel", t.channel())
         if (t.lanAddress().isNotEmpty()) data.put("lan", t.lanAddress())
-        // las otras teles (Mochi TV 4.5): cada una con su clave, dirección, canal y copia de claves
+        // las otras teles (Mochi TV 4.5): cada una con su clave, dirección y copia de claves
         val extra = JSONArray()
         t.devices().forEach { d ->
             val o = t.on(d.slot) {
                 JSONObject().put("slot", d.slot).put("name", d.name).put("key", t.pref("key")).put("lan", t.lanAddress())
-                    .put("channel", t.channel()).put("tele_bundle", t.pref("tele_bundle"))
+                    .put("tele_bundle", t.pref("tele_bundle"))
             }
             if (d.slot != Transport.MAIN) extra.put(o) else data.put("main_name", d.name)
         }
@@ -311,8 +306,8 @@ object Vincular {
             JSONObject(String(c.doFinal(unb64(f.getString("ct")))))
         } catch (e: Exception) { throw Exception("Contraseña incorrecta o copia dañada") }
         var n = 0
-        MY_KEYS.forEach { if (data.optString(it).isNotEmpty()) { t.setPref(it, data.getString(it)); n++ } }
-        t.setChannel(data.optLong("channel", 0))
+        // las copias de antes de la 5.16 traen además el bot y el canal: se ignoran
+        MY_KEYS.forEach { if (data.optString(it).isNotEmpty()) { t.setPref(it, if (it == "tele_bundle") Transport.sinBots(data.getString(it)) else data.getString(it)); n++ } }
         data.optString("lan").takeIf { it.isNotEmpty() }?.let { runCatching { t.setLan(parseAddress(it)) } }
         data.optString("main_name").takeIf { it.isNotEmpty() }?.let { t.renameDevice(Transport.MAIN, it) }
         data.optJSONArray("devices")?.let { arr ->
@@ -322,8 +317,7 @@ object Vincular {
                 val slot = t.devices().firstOrNull { it.name == o.optString("name") && it.slot != Transport.MAIN }?.slot ?: t.addDevice(o.optString("name"))
                 t.on(slot) {
                     t.setPref("key", o.getString("key"))
-                    t.setChannel(o.optLong("channel", 0))
-                    if (o.optString("tele_bundle").isNotEmpty()) t.setPref("tele_bundle", o.getString("tele_bundle"))
+                    if (o.optString("tele_bundle").isNotEmpty()) t.setPref("tele_bundle", Transport.sinBots(o.getString("tele_bundle")))
                     o.optString("lan").takeIf { it.isNotEmpty() }?.let { runCatching { t.setLan(parseAddress(it)) } }
                 }
                 n++

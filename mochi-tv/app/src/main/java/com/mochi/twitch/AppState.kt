@@ -47,8 +47,6 @@ sealed class Sheet {
     object AddAdb : Sheet()
     /** 5.13: pegar un enlace y abrirlo en la tele que elijas (la misma hoja que «Compartir»). */
     object PegarEnlace : Sheet()
-    /** 5.4: poner o cambiar el bot de Mochi TV (para manejar las teles fuera de casa). */
-    object Bot : Sheet()
     /** Qué trae una actualización: «tv», «hija» o «hecha» (lo que trajo la que se acaba de instalar). */
     data class Novedades(val app: String) : Sheet()
 }
@@ -83,7 +81,7 @@ fun <T> Result<T>.keepCancel(): Result<T> = onFailure { if (it is CancellationEx
 
 /** Todo lo que la pantalla muestra y las órdenes que manda a la tele. */
 /** Versión del protocolo que entiende esta Mochi TV (ver protocolo/PROTOCOLO.md). */
-const val PROTO = 24
+const val PROTO = 25
 
 class AppState(private val act: MainActivity, private val scope: CoroutineScope) {
     private val t = Transport.get(act)
@@ -175,7 +173,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         if (n.isEmpty()) return
         t.renameDevice(slot, n)
         devices = t.devices()
-        // también en la tele (Hija 2.7+), para sus avisos y su bot
+        // también en la tele (Hija 2.7+), para sus avisos
         if (state?.has("device") == true) launch { withContext(Dispatchers.IO) { runCatching { t.callOn(slot, "set", JSONObject().put("device_name", n)) } } }
     }
 
@@ -227,7 +225,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
 
     private fun shareLists(from: String, st: JSONObject) {
         // 4.12: si mueves la lista varias veces seguidas, se reparte una sola vez, 4 s después del último cambio
-        // (antes cada toque mandaba 2 órdenes a cada tele + 3 a Telegram y Telegram pedía esperar).
+        // (antes cada toque mandaba 2 órdenes a cada tele).
         shareJob?.cancel()
         shareJob = scope.launch {
             delay(4000)
@@ -281,7 +279,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     private fun readHistory() = try { JSONArray(Avisos.history(act)).objects() } catch (e: Exception) { emptyList() }
 
     // ── pedidos ──────────────────────────────────────────────────────────────
-    /** Twitch lo consulta el teléfono; lo demás, la tele (Wi‑Fi, Casa o Telegram). */
+    /** Twitch lo consulta el teléfono; lo demás, la tele (Wi‑Fi o Casa). */
     private fun raw(cmd: String, args: JSONObject): JSONObject = when {
         cmd == "search" && tw.configured() -> JSONObject().put("results", tw.search(args.optString("q"))).put("_route", "phone")
         cmd == "followed" -> JSONObject().put("live", tw.followedLive())
@@ -293,7 +291,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     }
 
     private fun noteRoute(r: String) {
-        if ((r == "wifi" || r == "casa" || r == "telegram") && r != route) { route = r; t.setPref("last_route", r) }
+        if ((r == "wifi" || r == "casa") && r != route) { route = r; t.setPref("last_route", r) }
     }
 
     suspend fun call(cmd: String, args: JSONObject = JSONObject(), quiet: Boolean = false): JSONObject? = try {
@@ -405,7 +403,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
             refresh()
             if (slot != activeSlot) return
             if (livePlaying(state)) { loadShot(quiet = true); return }
-            delay(when (route) { "telegram" -> 12_000L; "casa" -> 8_000L; else -> 5_000L })
+            delay(if (route == "casa") 8_000L else 5_000L)
         }
     }
 
@@ -864,38 +862,6 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     }
 
     /** Conecta con un aparato nuevo; la primera vez la tele pregunta si permite la depuración. */
-    // ── 5.4: bot de Mochi TV ──
-    var botMsg by mutableStateOf<String?>(null)
-    var botBusy by mutableStateOf(false)
-
-    /** Prueba el bot con Telegram (token válido y administrador del canal) y recién ahí lo guarda cifrado. */
-    fun saveBot(tokenText: String, channelText: String) {
-        if (botBusy) return
-        val token = tokenText.trim()
-        val channel = channelText.trim().toLongOrNull()
-        if (channel == null) { botMsg = "El canal es un número, como -100…"; return }
-        val teleBot = Vincular.teleBundle(transport).optString("telegram_token")
-        if (token.isNotEmpty() && token == teleBot) { botMsg = "Ese es el bot de la tele: Mochi TV necesita su propio bot"; return }
-        botBusy = true
-        botMsg = "Probando con Telegram…"
-        scope.launch {
-            try {
-                val who = withContext(Dispatchers.IO) {
-                    val w = transport.checkBot(token, channel)
-                    if (!transport.configure(token, null, channel, null)) throw Exception("No pude guardar el token cifrado en este celular")
-                    w
-                }
-                Bitacora.i("BOT", "Bot de Mochi TV guardado: $who")
-                botMsg = null
-                sheet = null
-                snack("Bot listo ✦ $who")
-            } catch (e: Exception) {
-                Bitacora.w("BOT", "No se guardó el bot: " + e.javaClass.simpleName)
-                botMsg = e.message ?: "No pude probar el bot"
-            } finally { botBusy = false }
-        }
-    }
-
     fun addAdb(ip: String, portText: String) {
         if (adbBusy) return
         val port = portText.trim().ifEmpty { "5555" }.toIntOrNull()

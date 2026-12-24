@@ -9,17 +9,17 @@ import java.util.Map;
 /**
  * Reparto de directos entre teles (proto 9, ajuste `share_streams`, encendido por defecto).
  *
- * Cada Hija anuncia en el canal del buzón qué directo muestra (aviso `watching`, y `showing` dentro del pulso cada
- * 10 min). Las otras Hijas que leen el mismo canal lo anotan y su automático salta ese canal: si el Chromecast está
- * con el n.º 1 de la lista, la TV-Box toma el n.º 2 en vivo, y así. Sin servidor ni Mamá: funciona solo.
+ * Cada Hija anuncia por Casa qué directo muestra (aviso `watching`, y `showing` dentro del pulso cada
+ * 10 min). El conector se lo pasa a las otras Hijas, que lo anotan y su automático salta ese canal: si el Chromecast está
+ * con el n.º 1 de la lista, la TV-Box toma el n.º 2 en vivo, y así. Mochi TV no hace falta: funciona solo.
  *
  * Si dos teles quieren el mismo canal, se lo queda: la que lo abrió a mano; si no, la que lo abrió primero; si empatan,
  * la de id menor. La otra pasa al siguiente en vivo de su lista.
  *
  * Seguridad: los avisos de otra tele vienen firmados con SU clave, que esta Hija no tiene, así que no se pueden verificar.
  * Por eso solo se leen tres datos con forma validada (plataforma, canal, hora) y lo único que pueden hacer es que el
- * automático de esta tele salte un canal. Nunca abren, cierran ni cambian nada. Solo llegan mensajes del canal privado,
- * donde únicamente publican tus bots administradores.
+ * automático de esta tele salte un canal. Nunca abren, cierran ni cambian nada. Solo llegan los de teles que
+ * Mochi TV registró en el conector.
  */
 final class Peers {
     /** Un anuncio vale 25 min si no se renueva (el pulso lo renueva cada 10). */
@@ -53,23 +53,16 @@ final class Peers {
         } catch (Exception ignored) { }
         core.store.setState("showing", mine);
         // se anuncia siempre (aunque el reparto esté apagado en esta tele, las otras pueden evitar este canal)
-        try { core.buzon.event("watching", showing().put("name", core.label()), 30 * 60_000L); } catch (Exception ignored) { }
+        try { core.buzon.event("watching", showing().put("name", core.label())); } catch (Exception ignored) { }
     }
 
     void clearMine() { setMine("", "", false); }
 
-    /**
-     * Al arrancar: lo que mostraban las otras teles no se guarda, así que se les pide que lo repitan (`hello`).
-     * Sin esto, tras un reinicio esta tele podía abrir el mismo directo que otra hasta el próximo pulso (10 min).
-     */
-    void hello() {
-        try {
-            Core.sleep(8000);   // que el buzón de Telegram ya esté escuchando
-            core.buzon.event("watching", showing().put("name", core.label()).put("hello", true), 5 * 60_000L);
-        } catch (Exception ignored) { }
+    /** Al arrancar repite lo que muestra esta tele. Lo de las otras lo cuenta Casa al conectarse. */
+    void anunciar() {
+        Core.sleep(8000);
+        try { core.buzon.event("watching", showing().put("name", core.label())); } catch (Exception ignored) { }
     }
-
-    private volatile long lastEcho;
 
     /** Lo que muestra esta tele, para el aviso y el pulso: {pf, ch, since, manual} o {} si nada. */
     JSONObject showing() {
@@ -78,34 +71,11 @@ final class Peers {
     }
 
     // ── lo que muestran las otras ───────────────────────────────────────────
-    /** Por Casa el conector ya dice de qué tele es y lo manda limpio; aquí se revisa igual que lo de Telegram. */
-    void deCasa(String de, JSONObject p) {
-        try { if (p != null) onEvent(new JSONObject().put("v", "").put("from", de).put("ev", "watching").put("p", p).toString()); } catch (Exception ignored) { }
-    }
-
-    /** Llega cualquier aviso del canal ({"e": …}); solo se miran `watching` y `pulse` de otra tele. */
-    void onEvent(String text) {
+    /** Qué muestra otra tele. El conector ya lo manda limpio; aquí se revisa igual. */
+    void deCasa(String from, JSONObject d) {
         try {
-            JSONObject outer = new JSONObject(text);
-            // proto 13: aviso cifrado {"v", "s", "from", "ev", "p"}: lo de otra tele solo se lee de «p» (sin su clave)
-            JSONObject inner = outer.has("v") ? new JSONObject().put("from", outer.optString("from")).put("ev", outer.optString("ev"))
-                    .put("d", outer.optJSONObject("p") == null ? JSONObject.NULL : outer.optJSONObject("p"))
-                    : new JSONObject(outer.getString("e"));
-            String from = inner.optString("from"), ev = inner.optString("ev");
-            if (!from.matches("[A-Za-z0-9_-]{4,40}") || from.equals(core.deviceId())) return;
-            JSONObject d = inner.optJSONObject("d");
-            if (d == null) return;
-            if (ev.equals("pulse")) {
-                if (!d.has("showing")) return;
-                d = d.optJSONObject("showing");
-                if (d == null) return;
-            } else if (!ev.equals("watching")) return;
+            if (d == null || !from.matches("[A-Za-z0-9_-]{4,40}") || from.equals(core.deviceId())) return;
             String pf = d.optString("pf"), ch = d.optString("ch").toLowerCase();
-            // otra tele recién arrancó y pregunta: se le repite lo que muestra esta (como mucho una vez cada 20 s)
-            if (d.optBoolean("hello") && System.currentTimeMillis() - lastEcho > 20_000 && !showing().optString("ch").isEmpty()) {
-                lastEcho = System.currentTimeMillis();
-                try { core.buzon.event("watching", showing().put("name", core.label()), 30 * 60_000L); } catch (Exception ignored) { }
-            }
             boolean changed;
             synchronized (others) {
                 Claim old = others.get(from);

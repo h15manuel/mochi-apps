@@ -153,7 +153,6 @@ final class Lan {
                 if (!name.equals("state")) Log.i("WIFI", "orden " + name);
                 if (name.equals("log") && args.has("hours")) { ok(out, enc, key, sobre, "application/gzip", Log.lastHours(args.optInt("hours", 24))); return; }
                 if (name.equals("shot")) { ok(out, enc, key, sobre, "image/jpeg", core.device.screenshotJpeg(SHOT_W)); return; }
-                if (name.equals("card")) { ok(out, enc, key, sobre, "image/jpeg", core.cardPreview(args.optString("kind"))); return; }
                 if (name.equals("rotate_key")) { ok(out, enc, key, sobre, "application/json", rotateKey(key, id, args).toString().getBytes("UTF-8")); return; }
                 if (name.equals("casa")) { ok(out, enc, key, sobre, "application/json", core.casa.poner(args).toString().getBytes("UTF-8")); return; }
                 if (name.equals("twitch_session")) { ok(out, enc, key, sobre, "application/json", twitchSession(key, id, args).toString().getBytes("UTF-8")); return; }
@@ -283,7 +282,7 @@ final class Lan {
     }
 
     /**
-     * Sesión de Twitch desde Mochi TV (solo Wi-Fi, nunca por Telegram). Viene cifrada con AES-GCM: clave =
+     * Sesión de Twitch desde Mochi TV (solo Wi-Fi, nunca por Casa). Viene cifrada con AES-GCM: clave =
      * SHA-256("mochi-twitch-sesion-v1|" + clave del buzón), dato asociado "twsesion|" + id del pedido (no se puede
      * reenviar con otro id). Adentro: {cookies: «exportación de Cookie-Editor»} o {clear: true}. Se guarda cifrada con
      * el almacén de llaves de Android (Vault) en un archivo que el navegador importa y borra; nunca va al registro.

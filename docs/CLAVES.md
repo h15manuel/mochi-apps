@@ -20,10 +20,7 @@ Mochi Hija ya no es depurable (`run-as` no entra) y las dos apps solo aceptan cl
 ## Qué clave va en cada app
 | Clave | Mochi TV (teléfono) | Mochi Hija (tele) |
 |---|---|---|
-| Token del bot | `cfg_token` = bot de Mamá | `telegram_token` = bot de la tele |
 | Clave del buzón (HMAC) | `cfg_key` | `mailbox_key` — **la misma en las dos** |
-| Canal «Almacenamiento» | `cfg_channel` | `mailbox_channel` — el mismo id |
-| Tu chat (para `/estado`, `/captura`) | — | `owner_chat` |
 | Twitch | `cfg_twitch_id`, `cfg_twitch_secret` | `twitch_client_id`, `twitch_client_secret` |
 | Dirección de la tele | `cfg_lan` (ej. `<IP>:8767`) | — |
 | Token de GitHub (actualizaciones) | `cfg_github_token` | — |
@@ -32,14 +29,18 @@ Mochi Hija ya no es depurable (`run-as` no entra) y las dos apps solo aceptan cl
 ## Cargar o cambiar claves (solo lo que pases cambia)
 Teléfono:
 ```
-adb shell am broadcast -n com.mochi.twitch/.SetupReceiver --es cfg_token 'TOKEN_MAMA' --es cfg_key 'CLAVE_BUZON' --el cfg_channel ID_CANAL --es cfg_twitch_id 'ID' --es cfg_twitch_secret 'SECRETO'
+adb shell am broadcast -n com.mochi.twitch/.SetupReceiver --es cfg_key 'CLAVE_BUZON' --es cfg_twitch_id 'ID' --es cfg_twitch_secret 'SECRETO'
 ```
 Tele:
 ```
-adb shell am broadcast -n com.mochi.twitch.tele/.SetupReceiver --es telegram_token 'TOKEN_TELE' --es mailbox_key 'CLAVE_BUZON' --el mailbox_channel ID_CANAL --el owner_chat TU_ID --es twitch_client_id 'ID' --es twitch_client_secret 'SECRETO'
+adb shell am broadcast -n com.mochi.twitch.tele/.SetupReceiver --es mailbox_key 'CLAVE_BUZON' --es twitch_client_id 'ID' --es twitch_client_secret 'SECRETO'
 ```
 Responde `ok: …` con los nombres cambiados (nunca los valores). Después, en la tele, reiniciar el servicio:
 `adb shell am broadcast -n com.mochi.twitch.tele/.BootReceiver -a com.mochi.twitch.tele.START` (o reiniciar el Chromecast).
+
+## Los bots de Telegram ya no se usan (24/12/2026)
+Desde Mochi TV 5.16 y Mochi Hija 3.15 las dos apps borran solas el token, el canal y el chat que tenían guardados. Con las dos ya
+instaladas en todos los aparatos, se pueden eliminar los bots en @BotFather (`/deletebot`) y el canal privado.
 
 ## Token de GitHub para las actualizaciones
 Mochi TV lo usa solo para leer las Releases de este repo y bajar las APK nuevas (la suya y la de la Hija).
@@ -55,11 +56,10 @@ Con ese permiso el token no puede escribir, borrar ni ver otros repos. Si se pie
 Antes de instalar, Mochi TV comprueba que cada APK tenga la firma «casita» y el paquete correcto.
 
 ## Rotar todo (recomendado una vez)
-1. **Bots:** en @BotFather → `/revoke` en cada bot → token nuevo.
-2. **Twitch:** dev.twitch.tv → tu aplicación → «Nuevo secreto».
-3. **Clave del buzón:** genérala tú, por ejemplo en Termux: `openssl rand -hex 32`. La misma va a las dos apps.
-4. Carga todo con los dos comandos de arriba. **Primero la tele, después el teléfono** (por Wi‑Fi de casa).
-5. Si cambiaste Twitch, en Mochi TV vuelve a conectar tu cuenta (Canales → Conectar mi Twitch).
+1. **Twitch:** dev.twitch.tv → tu aplicación → «Nuevo secreto».
+2. **Clave del buzón:** genérala tú, por ejemplo en Termux: `openssl rand -hex 32`. La misma va a las dos apps.
+3. Carga todo con los dos comandos de arriba. **Primero la tele, después el teléfono** (por Wi‑Fi de casa).
+4. Si cambiaste Twitch, en Mochi TV vuelve a conectar tu cuenta (Canales → Conectar mi Twitch).
 
 ## Firma de los APK
 - Mientras existan los secretos `MOCHI_KEYSTORE_B64`, `MOCHI_KS_PASS`, `MOCHI_KEY_ALIAS` y `MOCHI_KEY_PASS`

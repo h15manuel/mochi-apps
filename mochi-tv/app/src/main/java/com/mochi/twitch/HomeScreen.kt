@@ -98,7 +98,7 @@ fun HomeScreen(app: AppState, actions: Actions) {
             Text("Sin conexión con la tele", color = p.live, fontFamily = Fonts.semi, fontSize = 14.sp)
         } else {
             Icon(if (app.route == "wifi" || app.route.isEmpty()) Ic.wifi else Ic.send, null, Modifier.size(18.dp), tint = p.on)
-            Text(if (app.route == "casa" || app.route == "telegram") "Fuera de casa" else if (app.loading && !app.fresh) "Conectando" else "En casa", color = p.on, fontFamily = Fonts.semi, fontSize = 14.sp)
+            Text(if (app.route == "casa") "Fuera de casa" else if (app.loading && !app.fresh) "Conectando" else "En casa", color = p.on, fontFamily = Fonts.semi, fontSize = 14.sp)
             if (!temp.isNaN()) { Dot(tempColor(temp)); Text("${Math.round(temp)}°", color = p.on, fontFamily = Fonts.semi, fontSize = 14.sp) }
         }
     }

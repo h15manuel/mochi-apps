@@ -14,7 +14,7 @@ import java.util.Map;
 
 /**
  * Casa (5.15, protocolo 24): el camino entre este celular y sus teles cuando no están en el mismo Wi‑Fi, por el conector de
- * Cloudflare. Reemplaza a los bots de Telegram. No depende del permiso de Claude: es otra ruta y otra etiqueta de firma.
+ * Cloudflare. No depende del permiso de Claude: es otra ruta y otra etiqueta de firma.
  *
  * El celular entra con la llave de PuenteMama (Android Keystore) y le dice al conector cuáles son sus teles. Todo lo que
  * pasa va en sobres cifrados con la clave de cada tele, que Cloudflare no tiene (Transport los arma y los abre).
@@ -43,7 +43,20 @@ final class Casa {
     String error() { return ws != null ? "" : error; }
 
     /** ¿Hay conector y alguna tele registrada (o por registrar)? */
-    private boolean activa() { return hayConector() && hayTele(); }
+    private boolean activa() { return hayConector() && (hayTele() || pendiente()); }
+    /** ¿El conector todavía no confirma la última lista de teles? Al quitar la única tele hay que conectarse igual para contárselo. */
+    private boolean pendiente() { return prefs().getBoolean("casa_pendiente", false); }
+    private android.content.SharedPreferences prefs() { return ctx.getSharedPreferences("tele", Context.MODE_PRIVATE); }
+
+    /** «estado»: las teles que el conector tiene registradas. Si son las mismas de aquí, la lista llegó. */
+    private void confirmar(org.json.JSONArray suyas) {
+        if (suyas == null || !pendiente()) return;
+        java.util.Set<String> a = new java.util.HashSet<>(), b = new java.util.HashSet<>();
+        for (int i = 0; i < suyas.length(); i++) a.add(suyas.optJSONObject(i).optString("id"));
+        org.json.JSONArray mias = t.telesDeCasa();
+        for (int i = 0; i < mias.length(); i++) b.add(mias.optJSONObject(i).optString("id"));
+        if (a.equals(b)) prefs().edit().remove("casa_pendiente").apply();
+    }
     private boolean hayTele() { return t.telesDeCasa().length() > 0; }
 
     synchronized void iniciar() {
@@ -138,6 +151,7 @@ final class Casa {
                 try { j = new JSONObject(m); } catch (Exception e) { continue; }
                 switch (j.optString("t")) {
                     case "res": t.resCasa(j); break;
+                    case "estado": confirmar(j.optJSONArray("teles")); break;
                     case "no": t.noCasa(j.optString("id")); break;
                     case "aviso":
                         t.avisoCasa(j.optString("m"));   // mostrar puede tardar: Transport lo hace en orden, en otro hilo
@@ -153,6 +167,7 @@ final class Casa {
 
     /** Vuelve a mandar la lista de teles (se agregó o se quitó una). */
     void avisarTeles() {
+        prefs().edit().putBoolean("casa_pendiente", true).commit();
         new Thread(() -> {
             iniciar();
             WsMin w = ws;

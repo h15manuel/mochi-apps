@@ -124,12 +124,25 @@ final class AdbLocal {
             // 1, 2, 4, 8 y después cada 10 min; tras un aviso sin respuesta, 10 min para no llenar la pantalla de avisos
             long wait = "sin_permiso".equals(kind) ? 10 * 60_000L : Math.min(10 * 60_000L, 60_000L << Math.min(fails, 4));
             if (alive()) wait = 0;
-            synchronized (LOCK) { nextTry = System.currentTimeMillis() + wait; connecting = false; }
+            boolean ya;
+            synchronized (LOCK) { ya = otraVez && !alive(); otraVez = false; nextTry = ya ? 0 : System.currentTimeMillis() + wait; connecting = false; }
+            if (ya) ready();
         }
     }
 
-    /** Pide una revisión ya (p. ej. desde /llave). */
+    /** Pide una revisión ya. */
     static void retryNow() { synchronized (LOCK) { nextTry = 0; } }
+
+    private static volatile Conn pendiente;   // la que espera que alguien acepte el aviso
+    private static boolean otraVez;
+
+    /** «Pedir permiso»: si había un aviso esperando (quizás lo cerraron con Atrás), se corta y la tele vuelve a preguntar. */
+    static void preguntar() {
+        Conn c;
+        synchronized (LOCK) { nextTry = 0; otraVez = connecting; c = pendiente; }
+        if (c != null) c.close();
+        ready();
+    }
 
     /** Puertos a probar: el que diga Android (adb tcpip / ajuste de la tele) y 5555. */
     private static int[] candidatePorts() {
@@ -328,11 +341,11 @@ final class AdbLocal {
             s.setSoTimeout(8000);
             Conn c = new Conn(s);
             try {
-                c.handshake(kp, keyName, authSeconds, onWait);
+                c.handshake(kp, keyName, authSeconds, () -> { pendiente = c; if (onWait != null) onWait.waiting(); });
             } catch (Exception e) {
                 c.close();
                 throw e;
-            }
+            } finally { pendiente = null; }
             s.setSoTimeout(0);
             Thread t = new Thread(c::readLoop, "adb-local-read");
             t.setDaemon(true);
