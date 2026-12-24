@@ -747,7 +747,7 @@ fun ExpandableText(text: String, collapsedLines: Int, modifier: Modifier = Modif
         color = Pal.Text.copy(alpha = 0.85f), fontSize = fontSize.sp, lineHeight = (fontSize * 1.45f).sp,
         maxLines = if (open) Int.MAX_VALUE else collapsedLines,
         overflow = TextOverflow.Ellipsis,
-        modifier = modifier.clickFoco(Forma.Chica) { open = !open }.animateContentSize(LocalMotion.current.bouncy()),
+        modifier = modifier.filaFoco { open = !open }.animateContentSize(LocalMotion.current.bouncy()),
     )
 }
 
@@ -882,7 +882,7 @@ private fun ProductionCard(
                     t.notes.takeIf { it.isNotBlank() },
                 ).joinToString(" · "),
                 color = accent, fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp).clickFoco(Forma.Chica) { opinion = true },
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp).filaFoco { opinion = true },
             )
         }
         AnimatedVisibility(
@@ -1287,7 +1287,7 @@ private fun WhereToWatchCard(at: Long, where: com.mochi.guide.net.Tmdb.WhereToWa
                 "Según JustWatch · ${ago(at)}" + if (failed) " · sin conexión" else "",
                 color = Pal.Muted, fontSize = Letra.Minimo,
                 // Tele: no toma el foco (no hay navegador que abrir): una parada menos del control.
-                modifier = if (where?.link != null && !anchoTele()) Modifier.clickFoco(Forma.Chica) {
+                modifier = if (where?.link != null && !anchoTele()) Modifier.filaFoco {
                     runCatching {
                         context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(where.link)))
                     }

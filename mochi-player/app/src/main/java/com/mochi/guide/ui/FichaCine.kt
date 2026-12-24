@@ -96,9 +96,9 @@ fun FichaCine(clave: String, onBack: () -> Unit) {
         LazyColumn(state = lista, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item(key = "cabecera") {
                 Column(margen.statusBarsPadding().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    RoundIconButton(AppIcons.Back, "Volver", onBack)
+                    RoundIconButton(AppIcons.Back, "Volver", onBack, modifier = if (f?.leida == true && f.trailer == null && f.dias.isEmpty()) Modifier.focusRequester(foco) else Modifier)
                     Spacer(Modifier.height(if (tele) 40.dp else 96.dp))
-                    if (f != null) Cabecera(f, if (f.leida && f.dias.isEmpty()) Modifier.focusRequester(foco) else Modifier)
+                    if (f != null) Cabecera(f, if (f.leida && f.trailer != null) Modifier.focusRequester(foco) else Modifier)
                 }
             }
             when {
@@ -113,7 +113,7 @@ fun FichaCine(clave: String, onBack: () -> Unit) {
                     item(key = "t-funciones") { SectionTitle("Funciones", margen) }
                     item(key = "dias") {
                         PillRow(padding = PaddingValues(horizontal = margenFicha())) {
-                            f.dias.forEachIndexed { i, x -> Pill(x.nombre, i == d, onClick = { dia = i }, count = x.funciones, alEnfocar = true, modifier = if (i == d) Modifier.focusRequester(foco) else Modifier) }
+                            f.dias.forEachIndexed { i, x -> Pill(x.nombre, i == d, onClick = { dia = i }, count = x.funciones, alEnfocar = true, modifier = if (i == d && f.trailer == null) Modifier.focusRequester(foco) else Modifier) }
                         }
                     }
                     items(f.dias[d].salas, key = { "${f.dias[d].nombre}-${it.nombre}" }) { s -> Horarios(s, margen) { fn ->
@@ -173,7 +173,8 @@ private fun Horarios(s: Cine.Sala, modifier: Modifier, onElegir: (Cine.Funcion) 
 @Composable
 private fun Comprar(titulo: String, d: Cine.Dia, s: Cine.Sala, fn: Cine.Funcion, onCerrar: () -> Unit) {
     val context = LocalContext.current
-    val tele = anchoTele()
+    // Por el aparato y no por el ancho: un teléfono acostado también compra con un toque.
+    val tele = com.mochi.guide.notif.Avisos.esTele(context)
     val px = with(LocalDensity.current) { 220.dp.roundToPx() }
     val qr = remember(fn) { Cine.qr(fn.enlace, px)?.asImageBitmap() }
     Hoja(

@@ -91,8 +91,10 @@ public final class Historial {
     public static final class Video {
         final String u;
         public final String id, titulo, imagen; public final long posMs, durMs; public final boolean terminado, siguiente, aMedias;
+        /** La serie en su sitio («Capítulos»), o null si es un enlace suelto. */
+        public final String serie;
         Video(String u, String titulo, String imagen, long posMs, long durMs, boolean terminado, boolean siguiente) {
-            this.u = u; this.id = PuenteProvider.id("r", u); this.titulo = titulo; this.imagen = imagen; this.posMs = posMs; this.durMs = durMs;
+            this.u = u; this.id = PuenteProvider.id("r", u); String s = FuenteWeb.serieDe(u); this.serie = FuenteWeb.claveValida(s) ? s : null; this.titulo = titulo; this.imagen = imagen; this.posMs = posMs; this.durMs = durMs;
             this.terminado = terminado; this.siguiente = siguiente; this.aMedias = !terminado && (posMs > 0 || siguiente);
         }
     }

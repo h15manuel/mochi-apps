@@ -129,6 +129,7 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
     val cines by androidx.compose.runtime.produceState(LoUltimo.cines, vuelta) {
         val io = kotlinx.coroutines.Dispatchers.IO
         value = kotlinx.coroutines.withContext(io) { com.mochi.player.Motor.cartelera(context, false, false) to com.mochi.player.Motor.cartelera(context, true, false) }
+        LoUltimo.cines = value
         value = kotlinx.coroutines.withContext(io) { com.mochi.player.Motor.cartelera(context, false, true) to com.mochi.player.Motor.cartelera(context, true, false) }
         LoUltimo.cines = value
     }
@@ -194,7 +195,7 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
                             style = MaterialTheme.typography.titleMedium)
                         Text(av.detalle, color = Pal.Muted, fontSize = Letra.Detalle)
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            val quitar = { com.mochi.guide.notif.Avisos.quitarEnApp(context, av.clave); avisos = avisos.filter { it.clave != av.clave } }
+                            val quitar = { com.mochi.guide.notif.Avisos.quitarEnApp(context, av.clave); avisos = avisos.filter { it.clave != av.clave }; LoUltimo.avisos = avisos }
                             val foco = if (primeroEn == "aviso" && n == 0) Modifier.focusRequester(primero) else Modifier
                             if (av.enlace.isNotEmpty()) PrimaryButton("Ver ahora", AppIcons.Play, onClick = {
                                 quitar(); context.startActivity(com.mochi.player.Motor.verAhora(context, av.enlace, 0))

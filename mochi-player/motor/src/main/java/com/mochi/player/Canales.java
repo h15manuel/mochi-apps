@@ -188,6 +188,16 @@ public final class Canales {
 
     // ---------------------------------------------------------------- lo que ven las pantallas
 
+    private static volatile String sonaba;
+    /** El reproductor avisa qué canal sonaba al pasar a su lista. */
+    static void dejarSonando(String url) { sonaba = url; }
+    /** En qué lugar de [l] está el canal que sonaba, una sola vez; -1 si no hay o no está. */
+    public static int recienVisto(List<Canal> l) {
+        String u = sonaba; sonaba = null;
+        if (u != null) for (int i = 0; i < l.size(); i++) if (u.equals(l.get(i).ch.url)) return i;
+        return -1;
+    }
+
     public static final class Canal {
         final Iptv.Ch ch;
         /** Única dentro de su página: para las listas de la pantalla. No dice nada del canal. */

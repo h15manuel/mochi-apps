@@ -566,6 +566,8 @@ private fun NubeBoton(text: String, icono: androidx.compose.ui.graphics.vector.I
 @Composable
 internal fun ColumnasAjustes(columnas: Int = 2, porSecciones: Boolean = true, content: @Composable () -> Unit) {
     if (!anchoTele()) { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }; return }
+    // La columna de cada sección se decide una vez: al abrir o cerrar un bloque nada salta de lado.
+    val fijas = remember { mutableListOf<Int>() }
     androidx.compose.ui.layout.Layout(content) { medibles, restr ->
         val gap = 16.dp.roundToPx()
         val ancho = restr.maxWidth
@@ -587,8 +589,8 @@ internal fun ColumnasAjustes(columnas: Int = 2, porSecciones: Boolean = true, co
                 }
             }
             val altos = IntArray(columnas)
-            secciones.filter { it.isNotEmpty() }.forEach { s ->
-                val k = altos.indices.minByOrNull { altos[it] }!!
+            secciones.filter { it.isNotEmpty() }.forEachIndexed { n, s ->
+                val k = fijas.getOrNull(n) ?: altos.indices.minByOrNull { altos[it] }!!.also { fijas.add(it) }
                 var y = if (altos[k] == 0) 0 else altos[k] + gap
                 s.forEach { i ->
                     posiciones[i] = androidx.compose.ui.unit.IntOffset(k * (col + gap), y)

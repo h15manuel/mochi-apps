@@ -193,7 +193,7 @@ public final class Motor {
     }
 
     /** Abre la ficha de una serie de AnimeAV1 en Mochi Play: la de tu catálogo si está, o la simple. */
-    static void abrirSerie(Context c, String clave) {
+    public static void abrirSerie(Context c, String clave) {
         if (!FuenteWeb.claveValida(clave)) return;
         enMochiPlay(c, "av1:" + clave);
     }

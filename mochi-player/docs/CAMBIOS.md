@@ -333,3 +333,9 @@ rehace y se borra en la misma etapa.
 302. La versión quedó en una línea al final. Ninguna opción se quitó.
 303. Al volver de una ficha, Inicio queda exactamente donde estaba: las filas de «Seguir viendo» y de cine ya no llegan tarde.
 304. En la ficha de cine, el género lleva su tilde y la edad se lee «+14».
+305. Los textos que se tocan ya no pierden la punta de la primera letra: la esquina redonda del toque queda por fuera. Pasaba en Ajustes, en la sinopsis y en tu opinión.
+306. Un teléfono acostado también compra con un toque en Muvix (antes la hoja lo tomaba por una tele).
+307. Ficha de cine en la tele: el foco parte siempre en algo visible.
+308. «Capítulos» en el menú de un video que viene de un sitio de anime.
+309. En la lista de canales, Atrás borra primero la búsqueda; CH+ y CH− saltan de a tres filas; y al llegar desde el reproductor se ve el canal que sonaba.
+310. En la tele, las secciones de Ajustes no cambian de columna al abrir o cerrar un bloque.

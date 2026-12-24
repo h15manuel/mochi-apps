@@ -57,6 +57,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.input.key.nativeKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -249,13 +251,20 @@ fun CanalesScreen(id: String, onBack: () -> Unit, onOtroId: (String) -> Unit) {
     val filtro = listOf(texto, grupo, soloFavoritos, sinSenal).toString()
     var aplicado by rememberSaveable(id) { mutableStateOf(filtro) }
     val posicion = rememberLazyGridState()
+    // Atrás borra primero lo buscado; el segundo sale.
+    androidx.activity.compose.BackHandler(texto.isNotEmpty()) { texto = "" }
+    var sonaba by remember(id) { mutableIntStateOf(0) }
     LaunchedEffect(pagina, filtro) {
         val p = pagina ?: return@LaunchedEffect
         if (aLaVista != null && filtro != aplicado && texto.isNotEmpty()) delay(120)
         aLaVista = withContext(Dispatchers.Default) { filtrar(p.canales, texto, grupo, soloFavoritos, sinSenal) }
         if (filtro != aplicado) { aplicado = filtro; posicion.scrollToItem(0) }
+        // Desde el reproductor («Ver la lista completa») se llega al canal que sonaba, no al primero.
+        val i = Canales.recienVisto(aLaVista!!.canales)
+        if (i > 0) { sonaba = i; posicion.scrollToItem(i) }
     }
     var menu by remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
+    val focos = LocalFocusManager.current
     val cerrar = { menu = null }
     val margen = Modifier.padding(horizontal = margenFicha())
     val p = pagina
@@ -309,14 +318,23 @@ fun CanalesScreen(id: String, onBack: () -> Unit, onOtroId: (String) -> Unit) {
                 if (v.canales.isEmpty()) EmptyNote(
                     if (texto.isNotBlank()) "No encontré «${texto.trim()}»" else "Nada por aquí", if (v.escondidos > 0) "Hay ${v.escondidos} sin señal: toca «Ver sin señal»." else "Prueba con otro grupo u otro nombre.", margen,
                 ) else LazyVerticalGrid(
-                    columns = GridCells.Adaptive(if (tele) 150.dp else 104.dp), state = posicion, modifier = Modifier.fillMaxSize(),
+                    columns = GridCells.Adaptive(if (tele) 150.dp else 104.dp), state = posicion,
+                    // CH+ / CH− y RePág / AvPág saltan de a tres filas.
+                    modifier = Modifier.fillMaxSize().onPreviewKeyEvent { e ->
+                        val k = e.nativeKeyEvent
+                        val baja = k.keyCode == android.view.KeyEvent.KEYCODE_CHANNEL_DOWN || k.keyCode == android.view.KeyEvent.KEYCODE_PAGE_DOWN
+                        val sube = k.keyCode == android.view.KeyEvent.KEYCODE_CHANNEL_UP || k.keyCode == android.view.KeyEvent.KEYCODE_PAGE_UP
+                        if (!baja && !sube) return@onPreviewKeyEvent false
+                        if (k.action == android.view.KeyEvent.ACTION_DOWN) repeat(3) { focos.moveFocus(if (baja) FocusDirection.Down else FocusDirection.Up) }
+                        true
+                    },
                     contentPadding = PaddingValues(start = margenFicha() - 4.dp, end = margenFicha() - 4.dp, top = 4.dp, bottom = 40.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(v.canales, key = { it.clave }) { k ->
                         CanalTarjeta(
                             k, if (k.sinSenal) "sin señal" else visto(k.visto).ifEmpty { if (p.lista != null) k.grupo else k.lista },
-                            if (k === v.canales[0]) Modifier.focusRequester(primero) else Modifier,
+                            if (k === v.canales[sonaba.coerceIn(0, v.canales.size - 1)]) Modifier.focusRequester(primero) else Modifier,
                             onLargo = { menu = { MenuCanal(k, id, cerrar) { cambio++ } } },
                         ) { Canales.ver(context, k, v.canales) }
                     }
@@ -624,6 +642,7 @@ private fun MenuVideo(v: Historial.Video, onCerrar: () -> Unit, alCambiar: () ->
         2 -> Hoja(onDismissRequest = {}, title = { Text(v.titulo, fontWeight = FontWeight.Bold) }, text = { Cargando("Mirando la foto…") }, confirmButton = {})
         else -> HojaMenu(v.titulo, buildList {
             if (v.posMs > 0) add(Accion("Ver desde el principio", AppIcons.Inicio) { onCerrar(); Historial.verDesdeElPrincipio(context, v.id) })
+            v.serie?.let { s -> add(Accion("Capítulos", AppIcons.Library) { onCerrar(); Motor.abrirSerie(context, s) }) }
             add(Accion("Averiguar qué anime es", AppIcons.Search) {
                 paso = 2
                 scope.launch {

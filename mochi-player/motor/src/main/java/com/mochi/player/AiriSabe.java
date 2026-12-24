@@ -96,7 +96,7 @@ final class AiriSabe {
                 if (pasado > 14 * DIA) f.add(new Frase("retomar:" + s.clave, 4, 5 * DIA, 3, con("Hace " + hace(pasado) + " dejaste ", s.titulo, "")
                         + "\nen el capítulo " + num(s.cap) + ". ¿La retomamos?"));
                 else f.add(new Frase("medias:" + k, 5, 12 * HORA, 3, con("Te quedan " + minutos(s.dur - s.pos) + " de ", s.titulo, "")
-                        + "\nCapítulo " + num(s.cap) + (movil ? ", en «Seguir viendo» ▶" : ", en Videos ▶")));
+                        + "\nCapítulo " + num(s.cap) + ", en «Seguir viendo» ▶"));
             } else if (!s.visto) f.add(new Frase("toca:" + k, 5, 12 * HORA, 3, con("Te toca el " + num(s.cap) + " de ", s.titulo, "")
                     + "\n" + (faltan == 1 ? "Con ese quedas al día ✨" : faltan > 1 ? "Te faltan " + faltan + " para ponerte al día." : "Cuando quieras lo ponemos ▶")));
             else if (faltan == 0 && s.emision != null) f.add(new Frase("aldia:" + k, 2, 3 * DIA, 2, s.emision

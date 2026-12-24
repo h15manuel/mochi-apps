@@ -70,6 +70,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import com.mochi.guide.data.Covers
 import com.mochi.guide.data.Franchise
@@ -103,6 +104,17 @@ fun Modifier.clickFoco(
     return this.focusRing(source, shape).clip(shape)
         .clickable(interactionSource = source, indication = LocalIndication.current, enabled = enabled, onClick = onClick)
 }
+
+/**
+ * Fila de texto tocable, sin fondo propio. La esquina redonda del toque queda por fuera del texto: si va justo encima, le
+ * corta la punta a la primera letra. Sobresale un poco a los lados sin mover nada de su lugar.
+ */
+@Composable
+fun Modifier.filaFoco(onClick: () -> Unit): Modifier = layout { m, c ->
+    val x = 8.dp.roundToPx(); val y = 4.dp.roundToPx()
+    val p = m.measure(c.offset(2 * x, 2 * y))
+    layout((p.width - 2 * x).coerceAtLeast(0), (p.height - 2 * y).coerceAtLeast(0)) { p.place(-x, -y) }
+}.clickFoco(Forma.Chica, onClick = onClick).padding(horizontal = 8.dp, vertical = 4.dp)
 
 /** `Surface` tocable con foco visible para el control remoto (mismo aspecto que `Surface` en el teléfono). */
 @Composable
@@ -203,8 +215,8 @@ private fun Boton(text: String?, icon: ImageVector?, onClick: () -> Unit, modifi
 }
 
 @Composable
-fun RoundIconButton(icon: ImageVector, label: String, onClick: () -> Unit, background: Color = Pal.SobreImagen) {
-    FocoSurface(onClick = onClick, shape = CircleShape, color = background, contentColor = Pal.Text, modifier = Modifier.size(48.dp).semantics { contentDescription = label }) {
+fun RoundIconButton(icon: ImageVector, label: String, onClick: () -> Unit, background: Color = Pal.SobreImagen, modifier: Modifier = Modifier) {
+    FocoSurface(onClick = onClick, shape = CircleShape, color = background, contentColor = Pal.Text, modifier = modifier.size(48.dp).semantics { contentDescription = label }) {
         Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp)) }
     }
 }

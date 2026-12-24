@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.semantics.heading
@@ -138,8 +139,8 @@ private fun Portada(version: String, onBack: () -> Unit, onOpen: (String) -> Uni
                 item(key = "s-$seccion") { Rotulo(seccion) }
                 filas(suyos).forEach { fila ->
                     item(key = fila.first().id) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            fila.forEach { g -> GroupCard(g, Modifier.weight(1f)) { onOpen(g.id) } }
+                        Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            fila.forEach { g -> GroupCard(g, Modifier.weight(1f).fillMaxHeight()) { onOpen(g.id) } }
                         }
                     }
                 }
@@ -270,7 +271,7 @@ private fun SearchPill(value: String, onChange: (String) -> Unit) = CampoTele(Fo
 /** Tarjeta de un grupo: ícono y nombre abajo; en la esquina, una forma de la app con su tono, apagado. */
 @Composable
 private fun GroupCard(g: Grupo, modifier: Modifier, onClick: () -> Unit) {
-    val tono = Color(tonoLimpio(TONOS_FIJOS[g.tono].first, elegido = true))
+    val tono = Color(tonoLimpio(TONOS_FIJOS[g.tono].first, elegido = true)).copy(alpha = 0.6f)
     Box(modifier.heightIn(min = 108.dp).glass().clickFoco(CardShape, onClick = onClick)) {
         Box(Modifier.matchParentSize()) {
             Box(Modifier.align(Alignment.TopEnd).offset(x = 26.dp, y = (-22).dp).size(if (g.ancha) 128.dp else 96.dp).clip(g.forma).background(tono))
@@ -296,7 +297,7 @@ internal fun FilaValor(
     icono: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().clickFoco(Forma.Chica, onClick = onClick).heightIn(min = 48.dp),
+        Modifier.fillMaxWidth().filaFoco(onClick).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (icono != null) Icon(icono, contentDescription = null, tint = Pal.Text, modifier = Modifier.size(20.dp))
@@ -335,7 +336,7 @@ internal fun Divider() {
 internal fun ToggleRow(title: String, body: String?, checked: Boolean, punto: Color? = null, onChange: (Boolean) -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().clickFoco(Forma.Chica) { onChange(!checked) }.heightIn(min = 48.dp)
+        modifier = Modifier.fillMaxWidth().filaFoco { onChange(!checked) }.heightIn(min = 48.dp)
             .semantics(mergeDescendants = true) {
                 role = androidx.compose.ui.semantics.Role.Switch
                 toggleableState = androidx.compose.ui.state.ToggleableState(checked)

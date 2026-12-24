@@ -2361,6 +2361,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         closePanel();
         String l = playingCh != null && playingCh.list != null ? playingCh.list : listUrl;
         if (l == null) { atrasVideo(); return; }
+        if (playingCh != null) Canales.dejarSonando(playingCh.url);
         stopPlayback();
         volverAInicio = false;
         Motor.abrirCanales(this, PuenteProvider.id("l", l));
