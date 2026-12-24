@@ -28,7 +28,7 @@ object Kawaii {
             )
             else -> listOf(
                 Greeting("Buenas noches, trasnochador~ 🌙", "$n, ¿otro capítulo más? No le digo a nadie 🤫"),
-                Greeting("¿Todavía despierto, $n? 👀", "Un capítulo y a dormir, ¿prometido? 💤"),
+                Greeting("¿Sigues en pie, $n? 👀", "Un capítulo y a dormir, ¿prometido? 💤"),
                 Greeting("Modo trasnochador activado, $n 🦉", "Yo te acompaño… pero mañana no me culpes 😒"),
             )
         }

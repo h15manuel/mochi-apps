@@ -182,10 +182,13 @@ fun AiriViva(pantalla: String, lugar: Int, cuantas: Int, conBarra: Boolean, modi
         var evento by remember { mutableStateOf(false) }
         var globo by remember { mutableStateOf<String?>(null) }
         var respondiendo by remember { mutableStateOf(false) }
+        // Celular: en las secciones del centro no cabe un globo ancho a su lado. Se agacha y habla con el globo sobre la cabeza.
+        val encima = !tele && conBarra && maxOf(casa, total - casa - ancho) < with(d) { 262.dp.toPx() }
         val vista = when {
             oculta -> 0f
             tele -> if (!llego) 0f else if (sitio?.asomada == true) Sitio.ASOMADA / Sitio.ALTO else 1f
             deslizando -> if (conBarra) 0.17f else 0f
+            globo != null && encima -> 0.46f
             globo != null || evento -> 1f
             conBarra -> if (atenta) 1f else if (curiosa) 0.6f else 0.46f
             else -> 0f
@@ -493,9 +496,9 @@ fun AiriViva(pantalla: String, lugar: Int, cuantas: Int, conBarra: Boolean, modi
             globo != null,
             (if (tele) Modifier.align(Alignment.TopStart).offset { dondeGlobo.let { z -> if (z == null) IntOffset.Zero else IntOffset((z.x1 * d.density).toInt(), (z.y1 * d.density).toInt()) } }
             else Modifier.align(if (alaDerecha) Alignment.BottomStart else Alignment.BottomEnd).padding(
-                start = if (alaDerecha) with(d) { (casa + ancho).toDp() } + 4.dp else 14.dp,
-                end = if (alaDerecha) 14.dp else with(d) { (total - casa).coerceAtLeast(0f).toDp() } + 4.dp,
-                bottom = with(d) { suelo.toDp() } + 12.dp,
+                start = if (encima) 14.dp else if (alaDerecha) with(d) { (casa + ancho).toDp() } + 4.dp else 14.dp,
+                end = if (encima || alaDerecha) 14.dp else with(d) { (total - casa).coerceAtLeast(0f).toDp() } + 4.dp,
+                bottom = with(d) { suelo.toDp() } + if (encima) 38.dp else 12.dp,
             )).esAiri(),
             enter = fadeIn(tween(LocalMotion.current.ms(180))) + slideInVertically(tween(LocalMotion.current.ms(180))) { it / 6 }, exit = fadeOut(tween(LocalMotion.current.ms(160))),
         ) {
