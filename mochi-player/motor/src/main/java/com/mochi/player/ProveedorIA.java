@@ -81,7 +81,7 @@ public class ProveedorIA extends ContentProvider {
             }
             case "anime_nuevo": {
                 JSONArray l = new JSONArray();
-                for (FuenteWeb.Serie s : FuenteWeb.nuevos()) l.put(new JSONObject().put("serie", s.id).put("titulo", s.titulo).put("capitulo", s.numero));
+                for (FuenteWeb.Serie s : Novedades.leer(c, false)) if (l.length() < 24) l.put(new JSONObject().put("serie", s.id).put("titulo", s.titulo).put("capitulo", s.numero));
                 return new JSONObject().put("capitulos", l);
             }
             case "buscar_anime": {

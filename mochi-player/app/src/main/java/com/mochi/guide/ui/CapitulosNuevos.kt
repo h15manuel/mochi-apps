@@ -241,11 +241,11 @@ private fun FilaNuevo(n: Motor.NuevoAv1, estrenos: Map<Pair<Int, Int>, AniList.A
                             listOfNotNull("Ep. ${n.numero}" + (total?.let { " de $it" } ?: ""), if (ultimo) "¡último!" else if (n.numero == "1") "¡estreno!" else null).joinToString(" · "),
                             color = if (ultimo || n.numero == "1") acento() else Pal.Muted, fontSize = Letra.Detalle,
                         )
-                        estreno?.let { e ->
-                            val d = diaDe(e.airingAt)
-                            Text("Estreno en Japón " + (if (n.salio > 0 && d == diaDe(n.salio)) "" else dayLabel(d) + ", ") + timeLabel(e.airingAt), color = Pal.Muted, fontSize = Letra.Detalle)
-                        }
                     }
+                }
+                estreno?.let { e ->
+                    val d = diaDe(e.airingAt)
+                    Text("Estreno en Japón: " + (if (n.salio > 0 && d == diaDe(n.salio)) "" else dayLabel(d) + ", ") + timeLabel(e.airingAt), color = Pal.Muted, fontSize = Letra.Detalle)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BotonFila(if (visto) "Ver de nuevo" else "Ver", AppIcons.Play) { Motor.reproducirDe(context, n.clave, n.numero) }
