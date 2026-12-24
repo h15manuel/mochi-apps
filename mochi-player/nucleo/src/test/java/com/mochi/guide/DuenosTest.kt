@@ -53,7 +53,7 @@ class DuenosTest {
     private val congeladas = mapOf(
         // 28: cómo se ve Explorar (lista o cuadrícula)
         "Store.kt" to 28, "Net.kt" to 2, "MainActivity.kt" to 3,
-        "PlayerActivity.java" to 10, "AiriGuia.java" to 1, "AiriCasa.java" to 3, "Iptv.java" to 3,
+        "PlayerActivity.java" to 10, "AiriGuia.java" to 1, "AiriCasa.java" to 4, "Iptv.java" to 3,
         "Avisos.java" to 2, "ClaveVieja.java" to 1, "EmbedActivity.java" to 1,
         // 3: «videos de páginas web», que escribía la búsqueda vieja
         "Preferencias.java" to 3,

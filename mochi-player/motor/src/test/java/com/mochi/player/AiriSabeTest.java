@@ -63,4 +63,23 @@ public class AiriSabeTest {
         assertNotNull(AiriSabe.fiesta(24, 12)); assertNotNull(AiriSabe.fiesta(18, 9)); assertNull(AiriSabe.fiesta(10, 3));
         assertNull(AiriSabe.aMedias(1)); assertNotNull(AiriSabe.aMedias(4));
     }
+
+    @Test public void siLaTocanMuchoSePoneVergonzosa() {
+        long ya = 1_900_000_000_000L;
+        assertFalse(AiriCasa.insiste(new long[4], ya));
+        assertTrue(AiriCasa.insiste(new long[] { ya - 1000, ya - 2500, ya - 4000, ya - 6000 }, ya));
+        assertFalse(AiriCasa.insiste(new long[] { ya - 1000, ya - 2500, ya - 4000, ya - 60_000 }, ya));
+    }
+
+    /** Todo cabe en su globo y no asume el género de nadie. */
+    @Test public void susFrasesCabenYSonParaCualquiera() {
+        List<AiriSabe.Frase> l = new ArrayList<>();
+        for (int d = 1; d <= 7; d++) { l.addAll(AiriSabe.delDia(d, 2, 5)); l.addAll(AiriSabe.delDia(d, 20, 0)); }
+        l.add(AiriSabe.fiesta(24, 12)); l.add(AiriSabe.fiesta(1, 1)); l.add(AiriSabe.fiesta(18, 9)); l.add(AiriSabe.aMedias(12));
+        for (AiriSabe.Frase f : l) for (String x : f.texto.split("\n")) {
+            assertTrue(x, x.length() <= AiriSabe.ANCHO);
+            assertFalse(x, x.matches("(?i).*\\b(despiert[oa]|list[oa]|cansad[oa]|bienvenid[oa]|vos)\\b.*"));
+        }
+        for (String x : AiriSabe.COSQUILLAS) assertTrue(x, x.length() <= AiriSabe.ANCHO);
+    }
 }

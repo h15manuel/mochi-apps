@@ -204,10 +204,12 @@ fun AiriViva(pantalla: String, lugar: Int, cuantas: Int, conBarra: Boolean, modi
             if (lejos < 2f) return@LaunchedEffect
             // Escondida o sin animaciones no camina: aparece donde toca.
             if (sinMover || altura.value < 0.1f) { x.snapTo(a); return@LaunchedEffect }
-            AiriCasa.gesto(figura, if (a > x.value) AiriCasa.DERECHA else AiriCasa.IZQUIERDA, 0)
-            try { x.animateTo(a, tween((with(d) { lejos.toDp() }.value * 5.2f).toInt().coerceIn(260, 1500), easing = FastOutSlowInEasing)) }
+            val de = x.value
+            try { x.animateTo(a, tween((with(d) { lejos.toDp() }.value * 5.2f).toInt().coerceIn(260, 1500), easing = FastOutSlowInEasing)) { AiriCasa.camina(figura, a > de, abs(value - de)) } }
             finally { AiriCasa.gesto(figura, AiriCasa.REPOSO, 2) }
         }
+        /** Una vueltecita feliz. */
+        suspend fun girar(veces: Int) { repeat(16 * veces) { AiriCasa.vuelta(figura, it); delay(42) } }
         suspend fun quietos() { if (x.isRunning) snapshotFlow { x.isRunning }.first { !it } }
 
         // ── hablar
@@ -248,6 +250,8 @@ fun AiriViva(pantalla: String, lugar: Int, cuantas: Int, conBarra: Boolean, modi
                 pensando = true
                 scope.launch {
                     try {
+                        val cosquillas = AiriCasa.cosquillas()
+                        if (cosquillas != null) { AiriCasa.gesto(figura, AiriCasa.REVISA, 1); decir(cosquillas, pedida = true); return@launch }
                         val hoy = deHoy(g.store, System.currentTimeMillis())
                         val dicho = withContext(Dispatchers.IO) { AiriCasa.enInicio(context, tele, hoy, true) }
                         AiriCasa.gesto(figura, AiriCasa.SALTA, 1)
@@ -268,6 +272,7 @@ fun AiriViva(pantalla: String, lugar: Int, cuantas: Int, conBarra: Boolean, modi
                 when (que) {
                     Momento.BIEN -> AiriCasa.gesto(figura, AiriCasa.SALTA, 1)
                     Momento.TERMINADA -> {
+                        if (!sinMover) girar(2)
                         AiriCasa.gesto(figura, AiriCasa.SALTA, 3)
                         AiriCasa.celebrar(g.store.production(produccion)?.let { g.store.franchise(it.franchiseId)?.title ?: it.title })
                         // Marcada en Inicio, lo celebra ahí mismo cuando se va el aviso; si no, al volver a Inicio.
@@ -306,13 +311,15 @@ fun AiriViva(pantalla: String, lugar: Int, cuantas: Int, conBarra: Boolean, modi
             delay(60); quietos()
             mira(donde.x, donde.y); delay(2400); AiriCasa.gesto(figura, AiriCasa.REPOSO, 2)
         }
+        var dormida by remember { mutableStateOf(false) }
         LaunchedEffect(AiriEventos.activo, normal, sinMover, figura) {
             paseo = 0f
+            if (dormida) { dormida = false; AiriCasa.gesto(figura, AiriCasa.SALTA, 1); if (puede) decir(AiriCasa.dormida(context)) }
             if (sinMover) { AiriCasa.quieta(figura, false); return@LaunchedEffect }
             val desde = SystemClock.uptimeMillis()
             while (true) {
                 delay(Random.nextLong(8_000, 17_000))
-                if (SystemClock.uptimeMillis() - desde > SUENO) { quietos(); AiriCasa.quieta(figura, true); return@LaunchedEffect }
+                if (SystemClock.uptimeMillis() - desde > SUENO) { quietos(); AiriCasa.quieta(figura, true); dormida = true; return@LaunchedEffect }
                 if (altura.value < 0.3f || globo != null || AiriEventos.cargando > 0 || AiriEventos.hojas > 0 || x.isRunning) continue
                 val dado = Random.nextInt(10)
                 when {
@@ -320,7 +327,7 @@ fun AiriViva(pantalla: String, lugar: Int, cuantas: Int, conBarra: Boolean, modi
                     altura.value < 0.9f || !normal || dado < 4 -> { AiriCasa.mirar(figura, Random.nextFloat() - 0.5f, -Random.nextFloat() * 0.6f); delay(1500); AiriCasa.gesto(figura, AiriCasa.REPOSO, 2) }
                     dado < 6 && tele -> { paseo = with(d) { Random.nextInt(-150, 150).dp.toPx() }; delay(6000); paseo = 0f }
                     dado < 8 -> AiriCasa.gesto(figura, AiriCasa.REVISA, 1)
-                    dado < 9 -> AiriCasa.gesto(figura, AiriCasa.SALUDA, 1)
+                    dado < 9 -> if (Random.nextBoolean()) AiriCasa.gesto(figura, AiriCasa.SALUDA, 1) else { girar(1); AiriCasa.gesto(figura, AiriCasa.REPOSO, 2) }
                     else -> AiriCasa.gesto(figura, AiriCasa.SALTA, 1)
                 }
             }

@@ -68,6 +68,9 @@ public final class AiriCasa {
     public static void gesto(View v, int gesto, int veces) { if (v instanceof AiriMini) ((AiriMini) v).gesto(gesto, veces); }
     /** Mira hacia un punto: [dx] y [dy] desde su cabeza. */
     public static void mirar(View v, float dx, float dy) { if (v instanceof AiriMini) ((AiriMini) v).mirar(direccion(dx, dy)); }
+    public static void camina(View v, boolean derecha, float px) { if (v instanceof AiriMini) ((AiriMini) v).camina(derecha, px); }
+    /** Un cuadro de su vuelta: [i] de 0 a 16. */
+    public static void vuelta(View v, int i) { if (v instanceof AiriMini) ((AiriMini) v).mirar((8 + i) & 15); }
     public static void quieta(View v, boolean dormida) { if (v instanceof AiriMini) ((AiriMini) v).quieta(Airi.IDLE, dormida ? 3 : 0); }
     static int direccion(float dx, float dy) { double g = Math.toDegrees(Math.atan2(dx, -dy)); return ((int) Math.round(g / 22.5) + 16) % 16; }
     /** Suelta sus dibujos (la app quedó atrás). */
@@ -140,6 +143,10 @@ public final class AiriCasa {
         t.movil = !tele; t.veAnime = !x.series.isEmpty(); t.saltaPreguntando = "boton".equals(c.getSharedPreferences("p", 0).getString("saltar", "boton"));
         t.iaApagada = !ProveedorIA.permitida(c); t.avisos = tele ? 0 : Avisos.cuantas(c); t.hora = k.get(Calendar.HOUR_OF_DAY); t.mes = k.get(Calendar.MONTH) + 1;
         l.addAll(AiriSabe.funciones(t));
+        long antes0 = p(c).getLong("visto", 0);
+        int fuera = antes0 > 0 && ya > antes0 ? (int) ((ya - antes0) / AiriSabe.DIA) : 0;
+        if (ya - antes0 > AiriSabe.HORA || ya < antes0) p(c).edit().putLong("visto", ya).apply();
+        l.addAll(AiriSabe.delDia(k.get(Calendar.DAY_OF_WEEK), t.hora, fuera));
         l.add(AiriSabe.fiesta(k.get(Calendar.DAY_OF_MONTH), t.mes));
         deCine(l, cartelera, pronto, m -> { MuvixParse.Detail d = Muvix.guardado(c, m.main()); return d == null ? null : MuvixParse.summary(d, k); });
         HomeFeed.Listas g = HomeFeed.guardadas(c);
@@ -151,6 +158,17 @@ public final class AiriCasa {
         linea = d; lineaA = ya;
         return new Dicho(d, otra ? SALTA : SALUDA);
     }
+
+    private static final long[] toques = new long[4]; private static int cualToque;
+    /** La tocaron. Si es muchas veces seguidas, se pone vergonzosa y no cuenta nada más; null = lo de siempre. */
+    public static synchronized String cosquillas() {
+        long ya = System.currentTimeMillis();
+        boolean seguidas = insiste(toques, ya);
+        toques[cualToque = (cualToque + 1) % toques.length] = ya;
+        return seguidas ? AiriSabe.COSQUILLAS[AZAR.nextInt(AiriSabe.COSQUILLAS.length)] : null;
+    }
+    static boolean insiste(long[] t, long ya) { for (long x : t) if (x <= 0 || ya - x > 12_000L || x > ya) return false; return true; }
+    public static String dormida(Context c) { List<AiriSabe.Frase> l = new ArrayList<>(); l.add(new AiriSabe.Frase("despierta", 1, 6 * AiriSabe.HORA, 0, "¡Ay! Me quedé dormida 😳")); return puedeHablar(c) ? decir(c, l) : null; }
 
     // ---------------------------------------------------------------- que no moleste
 

@@ -1,6 +1,7 @@
 package com.mochi.player;
 
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -229,6 +230,18 @@ final class AiriSabe {
                 : mes == 1 && dia == 1 ? "¡Feliz año nuevo! 🎆\n¿Con qué serie partimos?"
                 : mes == 9 && (dia == 18 || dia == 19) ? "¡Felices Fiestas Patrias! 🇨🇱\nUn capítulo y una empanada." : null;
         return t == null ? null : new Frase("fiesta:" + mes + "-" + dia, 12, 20 * HORA, 1, t);
+    }
+    /** Su carácter, el mismo de Mochi Home: cercana, juguetona y un poquito orgullosa. */
+    static final String[] COSQUILLAS = { "¡Oye, me haces cosquillas! 😳", "¡Ya, ya! Te escucho… 😤", "¿Otra vez? No es que me moleste, ¿eh? 🙄", "Hmph. Ya te conté todo lo que sé 😌" };
+    /** Según el día, la hora y cuánto hace que no entrabas ([fuera], en días). Poco peso: lo útil va primero. */
+    static List<Frase> delDia(int dia, int hora, int fuera) {
+        List<Frase> f = new ArrayList<>();
+        if (fuera >= 3) f.add(new Frase("volviste", 7, 3 * DIA, 0, "¡Volviste! Te guardé el puesto 💜\nSeguimos donde quedaste."));
+        if (hora < 5) f.add(new Frase("d:tarde", 2, 3 * DIA, 0, "Shh… a esta hora solo estamos\ntú, yo y los búhos 🦉"));
+        else if (dia == Calendar.MONDAY) f.add(new Frase("d:lunes", 2, 7 * DIA, 0, "Lunes… ánimo, que se pasa rápido 💪\nUn capítulo ayuda."));
+        else if (dia == Calendar.FRIDAY) f.add(new Frase("d:viernes", 2, 7 * DIA, 0, "¡Por fin viernes! 🎉\nHoy sí que se ve algo bueno."));
+        else if (dia == Calendar.SATURDAY || dia == Calendar.SUNDAY) f.add(new Frase("d:finde", 2, 7 * DIA, 0, "¡Fin de semana! ¿Maratón? 🍿\nYo te acompaño."));
+        return f;
     }
     static Frase aMedias(int n) { return n < 2 ? null : new Frase("medias:" + n, 3, 2 * DIA, 2, "Tienes " + n + " videos a medias.\nEstán en «Seguir viendo» ▶"); }
 

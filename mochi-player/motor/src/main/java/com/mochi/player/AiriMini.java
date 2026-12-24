@@ -46,6 +46,11 @@ final class AiriMini extends View {
     void gesto(int f) { if (f != fila) gesto(f, vueltas); }
     /** Mira hacia una de las 16 direcciones (0 = arriba, en el sentido del reloj). */
     void mirar(int dir) { quieta(Airi.LOOK + (dir & 15) / 8, (dir & 15) % 8); }
+    /** Camina: el paso depende de lo que avanzó, así los pies no patinan (como en Mochi Home). [px]: cuánto lleva recorrido. */
+    void camina(boolean derecha, float px) {
+        float paso = Airi.STRIDE * getHeight() / (float) Airi.CH;
+        quieta(derecha ? Airi.RUN_R : Airi.RUN_L, paso <= 0 ? 0 : (int) (px / paso) % Airi.FRAMES[Airi.RUN_R]);
+    }
     /** Un dibujo quieto. */
     void quieta(int f, int col) { if (fila == f && cuadro == col) return; fila = f; cuadro = col; invalidate(); }
 

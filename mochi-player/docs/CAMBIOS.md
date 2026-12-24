@@ -410,4 +410,5 @@ rehace y se borra en la misma etapa.
 364. **Habla poco:** un globo por minuto y tres cada diez, nunca junto a un aviso, con una hoja abierta, escribiendo o deslizando. Si la tocas, responde siempre.
 365. Vuelven los saludos de los días de fiesta y el recuento de videos a medias.
 366. Dibuja como mucho seis filas a la vez (unos 7 MB) y suelta todo al salir de la app. Con «Reducir animaciones» no se mueve.
-367. Pruebas nuevas: `AiriVivaTest` (nunca se para encima de lo elegido) y cuánto habla, en `AiriSabeTest`.
+367. **Con lo aprendido en Mochi Home:** sus pasos avanzan lo que caminan (los pies no patinan), gira para celebrar, comenta según el día, te recibe si pasaron varios días y, si la tocas mucho, se pone vergonzosa.
+368. Pruebas nuevas: `AiriVivaTest` (nunca se para encima de lo elegido) y cuánto habla, en `AiriSabeTest`.
