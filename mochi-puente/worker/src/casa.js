@@ -9,6 +9,7 @@
 //  - Mochi TV entra con su llave (MAMA_PUB). Una tele entra con la suya, y solo si Mochi TV la registró.
 //  - Solo Mochi TV manda órdenes. Una tele contesta y avisa; nunca le habla a otra (de ella solo sale «qué muestro»).
 //  - Las órdenes no se guardan: si la tele no está conectada, se dice al tiro. Los avisos esperan al celular hasta 24 h.
+//  - 1.16: si hay un aviso que mostrar, se le pide a Google que despierte al celular (fcm.js). Mochi TV se conecta, los recoge y se va.
 //
 // Sin nada de Cloudflare en este archivo, para poder probarlo con node --test. La clase del Durable Object está en index.js.
 import { nonceValido, llavePublica, firmaValida } from "./tele-auth.js";
@@ -26,6 +27,10 @@ export const MAX_AVISOS = 200;
 export const GUARDA_MS = 24 * 3600_000;
 const MAX_TELES = 10;
 const MUESTRA_MS = 25 * 60_000;                 // lo que vale «muestro tal canal» si la tele no lo repite (Peers.java)
+const PUSH_RE = /^[A-Za-z0-9_:.-]{20,1000}$/;     // el token que Google le da a Mochi TV
+const PUSH_JUNTOS_MS = 5000;                    // varios avisos seguidos: un solo «despierta»
+const PUSH_INTENTOS = 5;
+const MUDA_MS = 26 * 60_000;                    // una tele manda su pulso cada 10 min; Mochi TV avisa desde los 25
 const VIVA_MS = 150_000;                        // las dos apps hacen ping a los 40 s de silencio
 
 const objeto = (x) => x && typeof x === "object" && !Array.isArray(x);
@@ -62,7 +67,8 @@ export function muestraLimpia(p) {
 
 /** Lo que hace el Durable Object. ctx: el de Cloudflare (o uno de mentira en las pruebas). */
 export class Nucleo {
-  constructor(ctx) { this.ctx = ctx; }
+  /** push(token, datos): ver fcm.js. Sin él todo funciona igual, pero el celular tiene que estar conectado. */
+  constructor(ctx, push = null) { this.ctx = ctx; this.push = push; this.ultimoPush = 0; }
 
   get st() { return this.ctx.storage; }
 
@@ -100,6 +106,7 @@ export class Nucleo {
     if (q.rol === "mama") {
       await this.avisarEstado();
       for (const [clave, a] of await this.pendientes()) this.mandar(ws, { t: "aviso", n: clave.slice(2), de: a.de, m: a.m });
+      this.mandar(ws, { t: "fin" });   // 1.16: ya recibió todo lo que estaba esperando
     } else {
       const lista = await this.st.get("lista:" + q.id);
       if (lista) this.mandar(ws, { t: "lista", m: lista });
@@ -156,6 +163,13 @@ export class Nucleo {
         if (tele) this.mandar(tele, { t: "lista", m: m.m });
         return;
       }
+      case "push": {   // 1.16: con qué token despertar al celular («» = ninguno). «p»: mandar una prueba para ver si llega
+        if (typeof m.tok !== "string" || (m.tok && !PUSH_RE.test(m.tok))) return;
+        if (!m.tok) return this.st.delete("push");
+        if ((await this.st.get("push")) !== m.tok) await this.st.put("push", m.tok);
+        if (typeof m.p === "string" && PEDIDO_RE.test(m.p)) await this.despertar({ p: m.p });
+        return;
+      }
       case "ok":
         if (typeof m.n === "string" && /^[0-9a-z-]{1,80}$/i.test(m.n)) await this.st.delete("a:" + m.n);
         return;
@@ -174,7 +188,7 @@ export class Nucleo {
     await this.st.put("teles", nuevas);
     for (const id of Object.keys(antes)) if (nuevas[id] !== antes[id]) {
       for (const ws of this.ctx.getWebSockets("tele:" + id)) { try { ws.close(4403, "no registrada"); } catch {} }
-      await this.borrar(["lista:" + id, "muestra:" + id]);
+      await this.borrar(["lista:" + id, "muestra:" + id, "visto:" + id]);
       await this.borrar((await this.pendientes()).filter(([, a]) => a.de === id).map(([k]) => k));
       await this.contarMuestra(id, {});
     }
@@ -203,6 +217,40 @@ export class Nucleo {
     // proto 25: la tele lo guarda hasta saber que quedó aquí (una conexión muerta puede tardar un minuto en notarse)
     const ws = typeof m.i === "string" && AVISO_RE.test(m.i) && this.socket("tele:" + id);
     if (ws) this.mandar(ws, { t: "ok", i: m.i });
+    // el pulso y «qué muestro» (los que traen «p») no se muestran: no vale la pena despertar al celular por ellos
+    const señal = await this.senales(id);
+    if (señal || (m.u !== true && m.p === undefined)) await this.despertar();
+  }
+
+  /** ¿Alguna tele dejó de dar señales mientras esta habla, o volvió esta? Lo que se avisa lo decide Mochi TV. */
+  async senales(id) {
+    const ahora = Date.now(), antes = await this.st.get("visto:" + id);
+    let cambio = !!antes?.muda;
+    await this.st.put("visto:" + id, { at: ahora });
+    for (const otra of Object.keys(await this.teles())) if (otra !== id) {
+      const v = await this.st.get("visto:" + otra);
+      if (v && !v.muda && ahora - v.at > MUDA_MS) { await this.st.put("visto:" + otra, { ...v, muda: true }); cambio = true; }
+    }
+    return cambio;
+  }
+
+  /** Le pide a Google que despierte a Mochi TV. Se pide aunque parezca conectada: una conexión puede llevar minutos muerta. */
+  async despertar(datos = {}, intento = 1) {
+    const tok = this.push && await this.st.get("push");
+    if (!tok) return;
+    const ahora = Date.now();
+    if (!datos.p && intento === 1 && ahora - this.ultimoPush < PUSH_JUNTOS_MS) return;
+    this.ultimoPush = ahora;
+    try {
+      const r = await this.push(tok, { t: "casa", ...datos });
+      if (r === "fuera" && (await this.st.get("push")) === tok) await this.st.delete("push");
+    } catch (e) {
+      console.log("despertar: " + (e?.message || e));
+      this.ultimoPush = 0;
+      if (datos.p || intento >= PUSH_INTENTOS) return;   // una prueba que no llega ya dice lo que tenía que decir
+      await this.st.put("despertar", intento + 1);
+      await this.st.setAlarm(ahora + 60_000);
+    }
   }
 
   /** A las demás teles solo les llega qué muestra esta. */
@@ -214,10 +262,13 @@ export class Nucleo {
   }
 
   async alarma() {
+    const intento = await this.st.get("despertar");
+    if (intento) await this.st.delete("despertar");
     const ahora = Date.now();
     const nonces = [...await this.st.list({ prefix: "nonce:" })];
     await this.borrar(nonces.filter(([, v]) => v < ahora).map(([k]) => k));
     const quedan = (await this.pendientes()).length;
     if (quedan || this.ctx.getWebSockets().length || nonces.some(([, v]) => v >= ahora)) await this.st.setAlarm(ahora + 3600_000);
+    if (intento && quedan) await this.despertar({}, intento);   // al final: si vuelve a fallar, deja la alarma más cerca
   }
 }

@@ -29,7 +29,7 @@ class WS {
   deserializeAttachment() { return this.at; }
   de(t) { return this.llegan.filter((m) => m.t === t); }
 }
-function casa() {
+function casa(push = null) {
   const datos = new Map(), sockets = [];
   let alarma = null;
   const ctx = {
@@ -42,7 +42,7 @@ function casa() {
     getWebSockets: (tag) => sockets.filter((s) => (!tag || s.tag === tag) && s.ws.readyState === 1).map((s) => s.ws),
     getWebSocketAutoResponseTimestamp: () => null,
   };
-  const n = new Nucleo(ctx);
+  const n = new Nucleo(ctx, push);
   const entra = async (rol, id, pub) => {
     const q = { rol, id, pub, nonce: crypto.randomUUID() };
     if (!(await n.admitir(q))) return null;
@@ -52,10 +52,10 @@ function casa() {
     return ws;
   };
   const di = (ws, m) => n.mensaje(ws, typeof m === "string" ? m : JSON.stringify(m));
-  return { n, datos, entra, di };
+  return { n, datos, entra, di, alarma: () => alarma };
 }
-async function lista() {
-  const c = casa();
+async function lista(push) {
+  const c = casa(push);
   const mama = await c.entra("mama", "mama");
   await c.di(mama, { t: "teles", teles: [{ id: "tele-uno", pub: P.tele }, { id: "tele-dos", pub: P.otra }] });
   return { ...c, mama, uno: await c.entra("tele", "tele-uno", P.tele), dos: await c.entra("tele", "tele-dos", P.otra) };
@@ -243,4 +243,107 @@ test("la limpieza bota los nonces vencidos", async () => {
   for (const [k] of c.datos) if (k.startsWith("nonce:")) c.datos.set(k, 1);
   await c.n.alarma();
   assert.equal([...c.datos.keys()].filter((k) => k.startsWith("nonce:")).length, 0);
+});
+
+// ── 1.16: despertar al celular con Firebase ──
+const TOK = "token-de-prueba:APA91b_largo-largo-largo";
+function google(falla = () => null) {
+  const van = [];
+  return { van, push: async (tok, d) => { van.push({ tok, d }); const f = falla(van.length); if (f instanceof Error) throw f; return f || "ok"; } };
+}
+async function conPush(falla) {
+  const g = google(falla), c = await lista(g.push);
+  await c.di(c.mama, { t: "push", tok: TOK });
+  return { ...c, g, van: g.van };
+}
+const calla = async (f) => { const l = console.log; console.log = () => {}; try { return await f(); } finally { console.log = l; } };
+
+test("un aviso despierta al celular, sin contarle nada a Google", async () => {
+  const c = await conPush();
+  c.mama.close();
+  await c.di(c.uno, { t: "aviso", m: "sobre-secreto", i: "a1" });
+  assert.deepEqual(c.van, [{ tok: TOK, d: { t: "casa" } }]);
+  assert.equal(c.uno.de("ok").length, 1);
+});
+
+test("también se pide aunque el celular parezca conectado; varios seguidos son uno solo", async () => {
+  const c = await conPush();
+  for (let i = 0; i < 4; i++) await c.di(c.uno, { t: "aviso", m: "x" + i });
+  assert.equal(c.van.length, 1);
+  assert.equal(c.mama.de("aviso").length, 4);
+});
+
+test("el pulso y lo que muestra una tele no despiertan a nadie", async () => {
+  const c = await conPush();
+  await c.di(c.uno, { t: "aviso", m: "pulso", u: true, p: {} });
+  await c.di(c.uno, { t: "aviso", m: "muestra", p: { pf: "twitch", ch: "canal", since: 1, manual: false } });
+  assert.equal(c.van.length, 0);
+});
+
+test("una tele que se calla despierta al celular una vez, y otra cuando vuelve", async () => {
+  const c = await conPush(), pulso = (ws) => { c.n.ultimoPush = 0; return c.di(ws, { t: "aviso", m: "pulso", u: true }); };
+  await pulso(c.uno); await pulso(c.dos);
+  assert.equal(c.van.length, 0);
+  c.datos.get("visto:tele-dos").at -= 27 * 60_000;
+  await pulso(c.uno); await pulso(c.uno);
+  assert.equal(c.van.length, 1);
+  await pulso(c.dos); await pulso(c.dos);
+  assert.equal(c.van.length, 2);
+});
+
+test("al entrar, el celular sabe cuándo ya recibió todo", async () => {
+  const c = await conPush();
+  c.mama.close();
+  await c.di(c.uno, { t: "aviso", m: "uno" });
+  const otra = await c.entra("mama", "mama");
+  assert.deepEqual(otra.llegan.map((m) => m.t).slice(-2), ["aviso", "fin"]);
+});
+
+test("la prueba llega con su número; un token o número raro se ignora", async () => {
+  const c = await conPush();
+  await c.di(c.mama, { t: "push", tok: TOK, p: "abcdef0123456789" });
+  assert.deepEqual(c.van, [{ tok: TOK, d: { t: "casa", p: "abcdef0123456789" } }]);
+  await c.di(c.mama, { t: "push", tok: "corto" });
+  await c.di(c.mama, { t: "push", tok: TOK, p: "<script>" });
+  await c.di(c.mama, { t: "push" });
+  assert.equal(c.datos.get("push"), TOK);
+  assert.equal(c.van.length, 1);
+  await c.di(c.mama, { t: "push", tok: "" });
+  assert.equal(c.datos.has("push"), false);
+});
+
+test("una tele no puede cambiar a quién se despierta", async () => {
+  const c = await conPush();
+  await c.di(c.uno, { t: "push", tok: "token-del-atacante-largo-largo", p: "abcdef0123456789" });
+  assert.equal(c.datos.get("push"), TOK);
+  assert.equal(c.van.length, 0);
+});
+
+test("token muerto: se olvida, y el aviso queda guardado", async () => {
+  const c = await conPush(() => "fuera");
+  c.mama.close();
+  await c.di(c.uno, { t: "aviso", m: "x" });
+  assert.equal(c.datos.has("push"), false);
+  assert.equal([...c.datos.keys()].filter((k) => k.startsWith("a:")).length, 1);
+});
+
+test("si Google falla se reintenta al minuto, con tope; con el aviso ya recogido, no", () => calla(async () => {
+  const c = await conPush(() => new Error("fcm 503"));
+  c.mama.close();
+  await c.di(c.uno, { t: "aviso", m: "x" });
+  assert.ok(c.alarma() - Date.now() <= 60_000);
+  for (let i = 0; i < 10; i++) await c.n.alarma();
+  assert.equal(c.van.length, 5);
+  const d = await conPush(() => new Error("fcm 503"));
+  await d.di(d.uno, { t: "aviso", m: "x" });
+  await d.di(d.mama, { t: "ok", n: d.mama.de("aviso")[0].n });
+  await d.n.alarma();
+  assert.equal(d.van.length, 1);
+}));
+
+test("sin Firebase configurado, todo sigue como antes", async () => {
+  const c = await lista();
+  await c.di(c.mama, { t: "push", tok: TOK, p: "abcdef0123456789" });
+  await c.di(c.uno, { t: "aviso", m: "x" });
+  assert.equal(c.mama.de("aviso").length, 1);
 });
