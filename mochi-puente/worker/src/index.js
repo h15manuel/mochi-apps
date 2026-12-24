@@ -17,11 +17,12 @@ import * as parlante from "./modulos/parlante.js";
 import * as pavlok from "./modulos/pavlok.js";
 import * as player from "./modulos/player.js";
 import { RUTA as RUTA_TELE, nuevoNonce, revisarTele, b64uEnc, b64uDec } from "./tele-auth.js";
+import * as casa from "./casa.js";
 import * as acceso from "./acceso.js";
 import { metadatosRecurso, metadatosServidor, paginaAutorizar, paginaError, CORS } from "./paginas.js";
 
 const MODULOS = [puente, mochy, youtube, tele, tmplayer, parlante, pavlok, player];
-const VERSION = "1.14.0";
+const VERSION = "1.15.0";
 const PROTOCOLOS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const ESPERA_MS = 25_000;
 const MAX_MSG = 2 * 1024 * 1024;   // tope por mensaje de una tele o del celular
@@ -177,6 +178,8 @@ export default {
     }
     if (url.pathname === RUTA_TELE + "/nonce") return nonceTele(request, env);
     if (url.pathname === RUTA_TELE) return entradaTele(request, env, url);
+    if (url.pathname === casa.RUTA + "/nonce") return nonceTele(request, env);
+    if (url.pathname === casa.RUTA) return entradaCasa(request, env, url);
     if (url.pathname === "/") return new Response("Mochi Puente " + VERSION, { headers: { "content-type": "text/plain; charset=utf-8" } });
     return new Response("No", { status: 404 });
   },
@@ -273,6 +276,40 @@ async function entradaTele(request, env, url) {
   return env.TELEFONO.get(env.TELEFONO.idFromName("nacho")).fetch(new Request("https://do/tele", {
     // en base64: un encabezado solo acepta Latin-1 y el nombre de la tele puede traer emojis
     headers: { upgrade: "websocket", "x-mochi-rol": "tele", "x-mochi-tele": b64uEnc(new TextEncoder().encode(JSON.stringify(r.tele))) } }));
+}
+
+// ---------- 1.15: Casa, el camino entre Mochi TV y sus teles (reglas en casa.js) ----------
+async function entradaCasa(request, env, url) {
+  if ((request.headers.get("upgrade") || "").toLowerCase() !== "websocket") return new Response("Falta WebSocket", { status: 426 });
+  if (!(await limite(env, request))) return new Response("Calma", { status: 429 });
+  const r = await casa.revisar(request.headers, { mamaPub: env.MAMA_PUB, nonceKey: env.NONCE_KEY, host: url.host });
+  if (!r.ok) { console.log("casa, rechazado: " + r.motivo); return new Response("No", { status: 401 }); }
+  // pedido nuevo: el DO confía en x-mochi-quien porque únicamente lo arma este Worker
+  return env.CASA.get(env.CASA.idFromName("nacho")).fetch(new Request("https://do/casa", {
+    headers: { upgrade: "websocket", "x-mochi-quien": JSON.stringify(r.quien) } }));
+}
+
+export class Casa extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.nucleo = new casa.Nucleo(ctx);
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
+  async fetch(request) {
+    const q = JSON.parse(request.headers.get("x-mochi-quien"));
+    if (!(await this.nucleo.admitir(q))) return new Response("No", { status: 401 });
+    const par = new WebSocketPair();
+    this.ctx.acceptWebSocket(par[1], [q.rol === "mama" ? "mama" : "tele:" + q.id]);
+    await this.nucleo.entrar(par[1], q);
+    return new Response(null, { status: 101, webSocket: par[0] });
+  }
+  webSocketMessage(ws, data) { return this.nucleo.mensaje(ws, data); }
+  async webSocketClose(ws, code) {
+    try { ws.close(code === 1005 || code === 1006 ? 1000 : code, "chao"); } catch {}
+    await this.nucleo.avisarEstado();
+  }
+  async webSocketError() {}
+  alarm() { return this.nucleo.alarma(); }
 }
 
 // ---------- el celular y las teles: conexiones WebSocket hibernables, separadas por etiqueta ----------
