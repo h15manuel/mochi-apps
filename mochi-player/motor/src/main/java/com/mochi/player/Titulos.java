@@ -146,6 +146,12 @@ public final class Titulos {
 
     // ---------------------------------------------------------------- «Fuente» de la ficha
 
+    /** Para el botón: «automática», «4K primero», «94 → 88»… */
+    public static String nombreServidor(String valor) {
+        return BingeApi.DEFAULT_SERVER.equals(valor) ? "automática" : valor.contains(",") || valor.isEmpty() ? BingeApi.prefName(valor) : solo(valor);
+    }
+    private static String solo(String n) { for (String[] x : BingeApi.SERVERS) if (x[0].equals(n)) return x[1] + " " + x[2]; return n; }
+
     /** Una forma de elegir servidor. [valor] es lo que se guarda. */
     public static final class Servidor {
         public final String valor, nombre, detalle;
