@@ -46,7 +46,7 @@ comprobar en un aparato), **a medias**, **falta**.
 | Después del diseño, seguir con cine | visto en el celular (b151); falta la tele |
 | Ajustes acorde a los de su Mochy Music | visto en el celular (b151); falta la tele |
 | «Deshacer» en los avisos | visto en el celular (b147); en la tele no aparece |
-| Una base de diseño (carpeta y zip) para empezar otras apps | al final, cuando el diseño esté aprobado |
+| Una base de diseño (carpeta y zip) para empezar otras apps | hecha (`diseno/`): reglas, piezas, muestra y texto para la IA. Falta usarla en una app nueva |
 | Tono «Dinámico»: que el cambio se note | visto en el celular (b154); falta la tele |
 | Capítulos nuevos de AnimeAV1 en Inicio, con su cronología hacia abajo, la hora y sumar a seguimiento | visto en el celular (b154); falta la tele |
 | Películas y series en tendencia bajo los estrenos, sin «También estás viendo» | visto en el celular (b154); falta la tele |

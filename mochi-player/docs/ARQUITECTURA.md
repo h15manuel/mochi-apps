@@ -90,6 +90,8 @@ Todo sale de `app/.../ui/Theme.kt`; `motor/Ui.java` usa los mismos valores y `Di
 | Filtros | `Pill` | elegido = `elegidoFondo()` / `elegidoTexto()` |
 | Cargando | `Siluetas` | con la forma de lo que viene |
 
+La base para otras apps es el módulo `diseno/`: `arma.py` la saca de aquí y deja la carpeta y el zip. No se corrige a mano ni la usa Mochi Play; aquí solo se comprueba que compile.
+
 Mochy Music es GPL-3: se tomaron ideas y proporciones, no su código ni sus dibujos. Quicksand es OFL (`assets/fuentes`).
 
 ## Lo que no se toca

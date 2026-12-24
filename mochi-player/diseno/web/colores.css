@@ -1,0 +1,24 @@
+:root {
+  --bg: #000000;
+  --card: #141416;
+  --cardStrong: #1F1F23;
+  --alta: #2C2C31;
+  --elegido: #4A4A52;
+  --hojaFondo: #111113;
+  --linea: #FFFFFF1F;
+  --text: #F5F5F7;
+  --muted: #A6A6AE;
+  --vidrio: #F5F5F7;
+  --sakura: #F7CFE0;
+  --ok: #9FE3B8;
+  --peligro: #FF8A80;
+  --peligroFondo: #FF453A33;
+  --track: #FFFFFF33;
+  --bar: #161618;
+  --sobreImagen: #0000008C;
+  --velo: #000000B3;
+  --cristal: #FFFFFF33;
+  --mutedImagen: #E4E4EA;
+  --chica: 12px; --portada: 20px; --tarjeta: 28px; --completa: 999px;
+  --pantalla: 32px; --seccion: 20px; --titulo: 17px; --texto: 15px; --detalle: 13px; --minimo: 12px;
+}
