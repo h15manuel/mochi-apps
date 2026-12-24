@@ -54,7 +54,7 @@ comprobar en un aparato), **a medias**, **falta**.
 | Borrar la ficha de cine vieja | hecho, con su sí (23/12); visto en el celular (b157) |
 | Que el respaldo devuelva las portadas y los logos | visto en el celular (b165): se quitó una portada y volvió al importar |
 | Que lo que veo en el reproductor quede contado en «Viendo» | el historial entró en la tele y el celular (b182); falta ver un capítulo entero hasta el final |
-| Sincronizar entre el celular y la tele | hecho por Wi-Fi (24/12), falta probarlo con sus dos aparatos |
-| Actualizador dentro de la app | hecho (24/12), falta probarlo |
-| Barra translúcida con una imagen detrás | hecho en la tele (24/12) |
-| Compartir desde Telegram el archivo de TMPlayer y sumar lo visto con su fecha | hecho (24/12), falta probarlo en el celular |
+| Sincronizar entre el celular y la tele | visto en sus dos aparatos (24/12): vinculados y «Al día» |
+| Actualizador dentro de la app | visto en el celular (24/12): de la 185 a la 186 desde la app |
+| Barra translúcida con una imagen detrás | visto en la tele (24/12) |
+| Compartir desde Telegram el archivo de TMPlayer y sumar lo visto con su fecha | visto en el celular (b186): fechas exactas, nada perdido. Falta compartirlo desde Telegram mismo |
