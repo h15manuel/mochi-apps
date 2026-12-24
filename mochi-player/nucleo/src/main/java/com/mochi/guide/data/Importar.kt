@@ -38,6 +38,12 @@ object Importar {
     const val RESUMEN = "resumen"
     const val ERROR = "error"
 
+    /** Lo último que compartiste con Mochi Play, a la espera de que digas que sí. */
+    private fun compartido(context: Context) = File(context.cacheDir, "compartido.bin")
+    fun guardarCompartido(context: Context, bytes: ByteArray) = compartido(context).writeBytes(bytes)
+    fun leerCompartido(context: Context): ByteArray? = compartido(context).takeIf { it.isFile }?.readBytes()
+    fun olvidarCompartido(context: Context) { compartido(context).delete() }
+
     private fun archivo(context: Context) = File(context.filesDir, "importar-pendiente.bin")
 
     /**
@@ -148,22 +154,27 @@ class ImportarWorker(context: Context, params: WorkerParameters) : CoroutineWork
         com.mochi.guide.domain.intentar { setForeground(Importar.foreground(ctx, "Leyendo el respaldo…", 0, 0)) }
         return try {
             val graph = AppGraph.get(ctx)
-            val r = RespaldoIo(graph).import(bytes, { Importar.yaEstaban(ctx, it) }) { texto, hecho, total ->
+            val avance = { texto: String, hecho: Int, total: Int ->
                 setProgressAsync(workDataOf(Importar.AVANCE to texto))
                 runCatching {
                     ctx.getSystemService(android.app.NotificationManager::class.java)
                         .notify(7301, Importar.avisoEnCurso(ctx, texto, hecho, total))
                 }
+                Unit
             }
+            // Lo que viste en TMPlayer entra por la misma puerta que un respaldo: se reconoce por su contenido.
+            val tm = com.mochi.guide.domain.TmPlayer.leer(bytes, System.currentTimeMillis())
+            val resumen = if (tm != null) TmPlayerIo(graph).sumar(tm, avance).resumen
+                else RespaldoIo(graph).import(bytes, { Importar.yaEstaban(ctx, it) }, avance).summary
             Importar.borrar(ctx)
-            Importar.avisoFinal(ctx, "¡Listo! Tus animes ya están 🎉", r.summary)
+            Importar.avisoFinal(ctx, if (tm != null) "Listo, sumé lo que viste en TMPlayer 🎉" else "¡Listo! Tus animes ya están 🎉", resumen)
             // Recién ahora la copia de Drive (si está activa) se pone al día con todo lo importado.
             CopiaNube.pronto(ctx, 1)
-            Result.success(workDataOf(Importar.RESUMEN to r.summary))
+            Result.success(workDataOf(Importar.RESUMEN to resumen.take(4000)))
         } catch (e: RespaldoIlegible) {
             // El archivo no sirve: se descarta (reintentar daría lo mismo).
             Importar.borrar(ctx)
-            val msg = "No pude leer ese archivo 😵 Tiene que ser un respaldo de Mochi Play o Mochi Guide (ZIP o JSON) o una planilla CSV."
+            val msg = "No pude leer ese archivo 😵 Tiene que ser un respaldo de Mochi Play o Mochi Guide (ZIP o JSON), una planilla CSV o el archivo de TMPlayer."
             Importar.avisoFinal(ctx, "No se pudo importar", msg)
             Result.failure(workDataOf(Importar.ERROR to msg))
         } catch (e: Exception) {

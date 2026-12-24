@@ -57,3 +57,4 @@ comprobar en un aparato), **a medias**, **falta**.
 | Sincronizar entre el celular y la tele | hecho por Wi-Fi (24/12), falta probarlo con sus dos aparatos |
 | Actualizador dentro de la app | hecho (24/12), falta probarlo |
 | Barra translúcida con una imagen detrás | hecho en la tele (24/12) |
+| Compartir desde Telegram el archivo de TMPlayer y sumar lo visto con su fecha | hecho (24/12), falta probarlo en el celular |

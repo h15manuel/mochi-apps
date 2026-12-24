@@ -279,6 +279,7 @@ fun AnimeApp(graph: AppGraph) {
 
     // Lo que pidió abrir un aviso.
     val pending = graph.ui.pendingOpen
+    var compartido by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(pending) {
         when {
             pending == null -> {}
@@ -309,6 +310,7 @@ fun AnimeApp(graph: AppGraph) {
                 destinos.cerrarTodo(); destinos.abrir(Destinos.AJUSTES)
                 graph.ui.settingsPage = pending.substringAfter("ajustes:", "").ifBlank { null }
             }
+            pending == RecibirActivity.PEDIDO -> compartido = true
             pending == "recap" -> { destinos.cerrarTodo(); destinos.abrir(Destinos.RECAP) }
             pending.startsWith("buscar:") -> {
                 destinos.cerrarTodo()
@@ -439,6 +441,8 @@ fun AnimeApp(graph: AppGraph) {
             }
         }
         AvisoCorto(Modifier.align(Alignment.TopCenter).zIndex(2f))
+        // Lo que compartiste desde Telegram: se pregunta antes de sumarlo.
+        if (compartido) com.mochi.guide.ui.HojaCompartido { compartido = false }
         // Cápsula «Armando la franquicia»: no bloquea, va sobre la barra de abajo.
         Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp)) { SyncProgressDialog() }
         if (ancho) {

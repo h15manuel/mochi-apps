@@ -438,8 +438,8 @@ private fun BackupBlock() {
             value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.mochi.guide.data.Importar.enCarpeta(context) }
         }
         enCarpeta?.let { f -> GhostButton("Importar ${f.name}", AppIcons.Bajar, onClick = { importar { f.readBytes() } }, modifier = Modifier.fillMaxWidth()) }
-        GhostButton("Importar (ZIP, JSON o CSV)", AppIcons.Bajar, onClick = { abrirSelector(context) { importIn.launch(arrayOf("*/*")) } }, modifier = Modifier.fillMaxWidth())
-        Text("Importar combina con lo que ya tienes: agrega lo que falta y, si algo tiene otro progreso aquí, te avisa y deja el tuyo.",
+        GhostButton("Importar (ZIP, JSON, CSV o TMPlayer)", AppIcons.Bajar, onClick = { abrirSelector(context) { importIn.launch(arrayOf("*/*")) } }, modifier = Modifier.fillMaxWidth())
+        Text("Importar combina con lo que ya tienes: agrega lo que falta y, si algo tiene otro progreso aquí, te avisa y deja el tuyo. El archivo de TMPlayer también se puede compartir directo desde Telegram.",
             color = Pal.Muted, fontSize = Letra.Minimo)
         busy?.let { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Text(it, fontSize = Letra.Detalle, color = Pal.Muted)

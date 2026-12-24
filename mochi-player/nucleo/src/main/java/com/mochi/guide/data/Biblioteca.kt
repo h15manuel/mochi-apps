@@ -75,6 +75,27 @@ class Biblioteca internal constructor(private val context: Context, private val 
         store.transaccion { db -> filas.forEach { db.insertHistoryUnica(it.productionId, it.status, it.episode, it.at) } }
     }
 
+    /** Qué cambió al sumar lo visto en otra app. [hasta]: el capítulo en que quedó, o null si no subió. */
+    internal data class Sumado(val hasta: Int?, val nueva: Boolean, val saltos: Boolean)
+
+    /**
+     * Suma lo que viste en otra app, cada capítulo con su fecha ([com.mochi.guide.domain.TmPlayer.sumar]). Solo sube, y lo
+     * que quitaste de tu biblioteca después de verlo no vuelve.
+     */
+    internal suspend fun sumarVistas(productionId: Long, vistas: List<com.mochi.guide.domain.TmPlayer.Vista>): Sumado {
+        val r = store.transaccion { db ->
+            val p = store.production(productionId)?.copy(tracking = db.tracking(productionId)) ?: return@transaccion Sumado(null, false, false)
+            val quitada = if (p.tracking == null) db.quitadaEn(productionId) ?: 0L else 0L
+            val s = com.mochi.guide.domain.TmPlayer.sumar(p, vistas.filter { it.en > quitada })
+            // Sin la línea que deja saveTracking: aquí cada capítulo trae la suya, con su propia fecha.
+            s.seguimiento?.let { db.ponerSeguimiento(productionId, it) }
+            s.lineas.forEach { db.insertHistoryUnica(it.productionId, it.status, it.episode, it.at) }
+            Sumado(s.seguimiento?.episode, p.tracking == null && s.seguimiento != null, s.saltos)
+        }
+        if (r.hasta != null) efectos()
+        return r
+    }
+
     private suspend fun aplicar(productionId: Long, cuando: Long? = null, decidir: (Production, Long) -> Marcar.Decision): Resultado {
         val r = store.transaccion { db ->
             val p = store.production(productionId)?.copy(tracking = db.tracking(productionId))

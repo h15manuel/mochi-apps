@@ -49,6 +49,27 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- «Compartir» o «Abrir con» desde Telegram: el archivo de TMPlayer con lo que viste. Solo lo guarda y abre la app,
+             que pregunta antes de sumar nada. -->
+        <activity android:name=".RecibirActivity" android:exported="true" android:excludeFromRecents="true" android:noHistory="true"
+            android:taskAffinity="" android:label="Mochi Play" android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="application/gzip"/>
+                <data android:mimeType="application/x-gzip"/>
+                <data android:mimeType="application/json"/>
+                <data android:mimeType="application/octet-stream"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:scheme="content"/>
+                <data android:mimeType="application/gzip"/>
+                <data android:mimeType="application/x-gzip"/>
+                <data android:mimeType="application/json"/>
+            </intent-filter>
+        </activity>
         <!-- WorkManager arranca con la configuración de App (rango propio de trabajos), no solo. -->
         <provider android:name="androidx.startup.InitializationProvider" android:authorities="${applicationId}.androidx-startup"
             android:exported="false" tools:node="merge">

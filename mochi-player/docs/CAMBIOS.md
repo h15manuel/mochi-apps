@@ -471,3 +471,12 @@ Pedido de Nacho: la misma biblioteca en el celular y la tele, sin depender de su
 ## La barra de la tele
 
 401. Con la imagen de portada detrás, las pestañas, Airi y Ajustes son translúcidas; al bajar vuelven a ser lisas.
+
+## Lo que viste en TMPlayer, a tu biblioteca
+
+Pedido de Nacho: compartir desde Telegram el archivo de TMPlayer y que Mochi Play sume qué vio, qué día y a qué hora.
+
+402. **Telegram › Compartir › Mochi Play** (o «Abrir con») con `tmplayer-sync.json.gz`. Pregunta antes de sumar, sigue en segundo plano y avisa al terminar. También entra por Ajustes › Respaldo › Importar.
+403. **Cada capítulo queda con su fecha y hora reales**, así Tu Recap cuenta el día en que lo viste. El avance solo sube; lo abandonado, en pausa o completado no cambia; compartirlo otra vez no duplica nada.
+404. **No adivina** (`domain/TmPlayer.kt`): el título tiene que ser exacto, y la temporada y el capítulo tienen que existir. Primero busca en tu biblioteca y después en AniList, comparando también la duración. Lo dudoso se nombra en el resumen y no se toca.
+405. Solo anime: las series y películas que AniList no conoce se nombran en el resumen. Lo que quedó a medias no se trae, porque el video vive en Telegram.

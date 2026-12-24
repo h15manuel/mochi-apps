@@ -11,6 +11,8 @@
 > - Dispositivos (Ajustes › Dispositivos): el celular y la tele con la misma biblioteca, directo por el Wi-Fi (puerto 47811).
 > - Actualizar (Ajustes › Actualizar): baja la versión publicada en GitHub, comprueba la firma y Android pregunta. Lo que cuenta
 >   cada versión sale de `NOVEDADES.md`: cambiarlo en cada entrega.
+> - TMPlayer: en Telegram, comparte `tmplayer-sync.json.gz` con Mochi Play y suma los capítulos vistos con su día y hora. Pregunta
+>   antes; la IA no puede hacerlo.
 > - Respaldo (Ajustes › Respaldo): el ZIP devuelve también portadas y logos, incluidos los elegidos a mano.
 > - Detalle de los cambios: `docs/CAMBIOS.md`. Cómo está ordenado: `docs/ARQUITECTURA.md`.
 >
