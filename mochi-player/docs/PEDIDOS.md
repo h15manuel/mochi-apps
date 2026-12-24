@@ -46,3 +46,7 @@ comprobar en un aparato), **a medias**, **falta**.
 | Ajustes acorde a los de su Mochy Music | visto en el celular (b151); falta la tele |
 | «Deshacer» en los avisos | visto en el celular (b147); en la tele no aparece |
 | Una base de diseño (carpeta y zip) para empezar otras apps | al final, cuando el diseño esté aprobado |
+| Tono «Dinámico»: que el cambio se note | hecho; falta verlo |
+| Capítulos nuevos de AnimeAV1 en Inicio, con su cronología hacia abajo, la hora y sumar a seguimiento | hecho; falta verlo |
+| Películas y series en tendencia bajo los estrenos, sin «También estás viendo» | hecho; falta verlo |
+| Que Airi no se pierda con el diseño nuevo | sigue, después de lo anterior |
