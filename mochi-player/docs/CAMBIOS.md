@@ -392,3 +392,10 @@ rehace y se borra en la misma etapa.
 352. Al compartir un enlace que se abre en el navegador de Mochi, la salida nueva del reproductor no puede cerrarlo recién abierto.
 353. El respaldo recuerda qué portada y logo de cada serie elegiste tú, sigue bien si se corta a la mitad y no se cae con un archivo dañado.
 354. Con la letra o la pantalla agrandadas, los filtros del Calendario se deslizan y los botones de opciones achican su texto en vez de cortarlo («Esta temporada» en Tu Recap).
+
+## Probado en la TCL (24/12)
+
+355. **En la tele, ← y → se quedan en su fila.** En la última tarjeta de una fila corta, → hacía saltar el foco al menú de arriba y la pantalla se iba con él. Arreglado en Inicio, Explorar, Calendario y «En vivo y videos».
+356. **Importar un respaldo en la tele.** La TCL no trae selector de archivos, así que «Importar» no podía abrir nada. Si hay un respaldo copiado en la carpeta de la app, Ajustes › Respaldo lo ofrece con su nombre. Nunca se importa solo.
+357. Airi ya no cambia de frase sola al volver a Inicio (dos preguntas casi a la vez se pisaban).
+358. El Calendario pasa al día nuevo si lo dejas abierto a medianoche, y con «Cine» ya no muestra la nota sobre los horarios del anime.

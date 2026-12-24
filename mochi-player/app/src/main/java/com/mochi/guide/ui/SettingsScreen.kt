@@ -398,16 +398,11 @@ private fun BackupBlock() {
     val csvOut = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/csv"),
     ) { uri -> write(uri, "el CSV") { it.write(("\uFEFF" + io.toCsv()).toByteArray()) } }
-    val importIn = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    fun importar(leer: () -> ByteArray) {
         scope.launch {
             busy = "Leyendo el respaldo…"
             try {
-                val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
-                }
+                val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { leer() }
                 // En segundo plano: no se corta al salir de Ajustes ni de la app.
                 report = com.mochi.guide.data.Importar.mensajeInicio(com.mochi.guide.data.Importar.empezar(context, bytes))
             } catch (e: Exception) {
@@ -416,6 +411,9 @@ private fun BackupBlock() {
             } finally { busy = null }
         }
     }
+    val importIn = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) importar { context.contentResolver.openInputStream(uri)!!.use { it.readBytes() } } }
 
     SettingBlock {
         Text("Tu biblioteca en un archivo: seguimiento, notas, favoritos e historial. Nunca incluye tus claves.",
@@ -427,6 +425,11 @@ private fun BackupBlock() {
             GhostButton("CSV (planilla)", null, onClick = { abrirSelector(context) { csvOut.launch("mochi-play-$today.csv") } }, modifier = Modifier.weight(1f))
         }
         Divider()
+        // La tele no trae selector de archivos: un respaldo copiado en la carpeta de la app se ofrece aquí. Nunca se importa solo.
+        val enCarpeta by androidx.compose.runtime.produceState<java.io.File?>(null) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.mochi.guide.data.Importar.enCarpeta(context) }
+        }
+        enCarpeta?.let { f -> GhostButton("Importar ${f.name}", AppIcons.Bajar, onClick = { importar { f.readBytes() } }, modifier = Modifier.fillMaxWidth()) }
         GhostButton("Importar (ZIP, JSON o CSV)", AppIcons.Bajar, onClick = { abrirSelector(context) { importIn.launch(arrayOf("*/*")) } }, modifier = Modifier.fillMaxWidth())
         Text("Importar combina con lo que ya tienes: agrega lo que falta y, si algo tiene otro progreso aquí, te avisa y deja el tuyo.",
             color = Pal.Muted, fontSize = Letra.Minimo)

@@ -226,7 +226,7 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
                 val primera = seguir.first().id
                 var antes by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(primera) }
                 LaunchedEffect(primera) { if (antes != primera) { antes = primera; fila.scrollToItem(0) } }
-                LazyRow(state = fila, contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LazyRow(Modifier.quedaEnLaFila(), state = fila, contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(seguir, key = { it.id }) { r -> Box(Modifier.appear(seguir.indexOf(r))) { SeguirCard(r, if (primeroEn == "seguir" && seguir.indexOf(r) == 0) Modifier.focusRequester(primero) else Modifier) { com.mochi.player.Motor.abrirReciente(context, r.id) } } }
                 }
             }
@@ -245,7 +245,7 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
                     }
                 }
                 item(key = "cine-$titulo") {
-                    LazyRow(contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LazyRow(Modifier.quedaEnLaFila(), contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(pelis, key = { it.clave }) { m -> Box(Modifier.recordarFoco("cine-${m.clave}").appear(pelis.indexOf(m))) { PeliculaCard(m, if (primeroEn == "cine" && pelis === cines.first && pelis.indexOf(m) == 0) Modifier.focusRequester(primero) else Modifier) { onPelicula(m.clave) } } }
                     }
                 }
@@ -261,7 +261,7 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
                     }
                 }
                 item(key = "tend-$titulo") {
-                    LazyRow(contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LazyRow(Modifier.quedaEnLaFila(), contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(lista, key = { it.clave }) { x ->
                             Box(Modifier.recordarFoco("t${x.clave}").appear(lista.indexOf(x))) {
                                 Caratula(x.imagen, x.nombre, listOfNotNull(x.anio.takeIf { it > 0 }?.toString(), x.nota.takeIf { it > 0 }?.let { "★ " + String.format(java.util.Locale.ROOT, "%.1f", it) }).joinToString(" · ")) { onTitulo(x.clave) }

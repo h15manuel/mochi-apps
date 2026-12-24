@@ -17,6 +17,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -298,6 +299,17 @@ fun PillRow(modifier: Modifier = Modifier, padding: PaddingValues = PaddingValue
         content = content,
     )
 }
+
+/**
+ * Tele: ← y → se quedan dentro de la fila. En la última tarjeta, → no encontraba nada al lado y el foco saltaba al menú de
+ * arriba (y la pantalla se iba con él).
+ */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+fun Modifier.quedaEnLaFila(): Modifier = this.focusProperties {
+    onExit = {
+        if (requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Left || requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Right) cancelFocusChange()
+    }
+}.focusGroup()
 
 /** Una fila que se desliza llega hasta el borde de la pantalla, aunque la lista donde está tenga margen. */
 fun Modifier.hastaElBorde(margen: Dp): Modifier = this.layout { medible, c ->

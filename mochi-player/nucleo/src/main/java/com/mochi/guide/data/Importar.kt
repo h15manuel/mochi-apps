@@ -40,6 +40,12 @@ object Importar {
 
     private fun archivo(context: Context) = File(context.filesDir, "importar-pendiente.bin")
 
+    /** El respaldo más nuevo copiado en «Android/data/com.mochi.player/files/respaldo» (por cable o adb), o null. */
+    fun enCarpeta(context: Context): File? = runCatching {
+        File(context.getExternalFilesDir(null) ?: return null, "respaldo").listFiles()
+            ?.filter { it.isFile && it.extension.lowercase() in setOf("zip", "json", "csv") }?.maxByOrNull { it.lastModified() }
+    }.getOrNull()
+
     /** Empieza a importar. false si ya hay una importación en curso (no se pisa). */
     suspend fun empezar(context: Context, bytes: ByteArray): Boolean {
         val wm = WorkManager.getInstance(context)

@@ -164,7 +164,7 @@ private fun LazyListScope.canales(
         )
     }
     fun fila(clave: String, l: List<Canales.Canal>, detalle: (Canales.Canal) -> String) = item(key = clave) {
-        LazyRow(contentPadding = PaddingValues(horizontal = margenFicha() - 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        LazyRow(Modifier.quedaEnLaFila(), contentPadding = PaddingValues(horizontal = margenFicha() - 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(l.take(20), key = { it.clave }) { k ->
                 CanalTarjeta(k, detalle(k), Modifier.width(if (anchoTele()) 150.dp else 112.dp), onLargo = { onMenu { MenuCanal(k, null, cerrar, alCambiar) } }) { Canales.ver(context, k, l) }
             }

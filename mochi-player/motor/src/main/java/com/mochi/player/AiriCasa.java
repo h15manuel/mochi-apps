@@ -108,15 +108,13 @@ public final class AiriCasa {
      * Lo que cuenta en Inicio. Dura 10 minutos (no cambia al ir y volver); [otra]: la tocaron y quiere contar algo más.
      * Solo usa lo que ya está guardado. Lee del disco: nunca en el hilo principal.
      */
-    public static Dicho enInicio(Context c, boolean tele, List<Hoy> hoy, boolean otra) {
+    public static synchronized Dicho enInicio(Context c, boolean tele, List<Hoy> hoy, boolean otra) {
         int modo = modo(c); long ya = System.currentTimeMillis();
         if (modo == SIN || modo == CALLADA && !otra) return new Dicho(null, SALUDA);
         String antes;
-        synchronized (AiriCasa.class) {
-            if (felicita != null) { linea = felicita; felicita = null; lineaA = ya; return new Dicho(linea, SALTA); }
-            if (!otra && linea != null && ya >= lineaA && ya - lineaA < DURA) return new Dicho(linea, SALUDA);
-            antes = linea;
-        }
+        if (felicita != null) { linea = felicita; felicita = null; lineaA = ya; return new Dicho(linea, SALTA); }
+        if (!otra && linea != null && ya >= lineaA && ya - lineaA < DURA) return new Dicho(linea, SALUDA);
+        antes = linea;
         AiriGuia.Leido x = AiriGuia.historial(c, Novedades.guardadas(c));
         Muvix.Home h = Muvix.guardada(c);
         List<MuvixParse.Movie> cartelera = h == null ? new ArrayList<>() : MuvixParse.group(h.now), pronto = h == null ? new ArrayList<>() : MuvixParse.group(h.soon);
@@ -136,7 +134,7 @@ public final class AiriCasa {
         if (d == null || d.equals(antes)) d = AiriSabe.dato(x.series);
         if (d == null || d.equals(antes)) d = cartelera.isEmpty() ? "¿Qué vemos hoy?" : "Hay " + cartelera.size() + " películas en Muvix Talca 🍿";
         if (d.equals(antes)) d = "Por ahora es todo lo que sé.\n¡Que lo disfrutes! 💜";
-        synchronized (AiriCasa.class) { linea = d; lineaA = ya; }
+        linea = d; lineaA = ya;
         return new Dicho(d, otra ? SALTA : SALUDA);
     }
 

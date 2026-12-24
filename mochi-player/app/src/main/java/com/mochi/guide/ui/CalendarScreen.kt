@@ -206,6 +206,13 @@ private fun WeekTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia) -
     val today = LocalDate.now(CHILE)
     var weekStart by rememberSaveable { mutableStateOf(today.with(DayOfWeek.MONDAY).toEpochDay()) }
     var selected by rememberSaveable { mutableStateOf(today.toEpochDay()) }
+    // Pasó la medianoche con el Calendario abierto: si estabas en «hoy», sigue en hoy.
+    var hoyEra by rememberSaveable { mutableStateOf(today.toEpochDay()) }
+    vueltas()
+    LaunchedEffect(today) {
+        val hoy = today.toEpochDay()
+        if (hoyEra != hoy) { if (selected == hoyEra) { selected = hoy; weekStart = today.with(DayOfWeek.MONDAY).toEpochDay() }; hoyEra = hoy }
+    }
     // Filtro: 0 todo el anime, 1 solo tu lista, 2 estrenos de cine (6.0: Muvix Talca, un tipo más del mismo filtro)
     var filtro by rememberSaveable { mutableIntStateOf(0) }
     val onlyMine = filtro == 1
@@ -297,7 +304,7 @@ private fun WeekTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia) -
                 EmptyNote("Ningún estreno de cine este día", "Son los próximos estrenos de Muvix Talca. La cartelera de hoy está en Inicio.")
             }
             cine -> item {
-                androidx.compose.foundation.lazy.LazyRow(Modifier.hastaElBorde(20.dp), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                androidx.compose.foundation.lazy.LazyRow(Modifier.hastaElBorde(20.dp).quedaEnLaFila(), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(pelisDelDia, key = { it.clave }) { m -> PeliculaCard(m, Modifier.recordarFoco("cine-${m.clave}")) { onPelicula(m.clave) } }
                 }
             }
@@ -323,7 +330,7 @@ private fun WeekTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia) -
                 }
             }
         }
-        item { SourceNote() }
+        if (!cine) item { SourceNote() }
     }
 }
 
@@ -401,7 +408,7 @@ private fun SeasonsTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            LazyRow(Modifier.hastaElBorde(20.dp), state = yearsState, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(Modifier.hastaElBorde(20.dp).quedaEnLaFila(), state = yearsState, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(years, key = { it }) { y -> Chip(y.toString(), y == year) { year = y } }
             }
         }
@@ -415,7 +422,7 @@ private fun SeasonsTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia
             }
         }
         item {
-            LazyRow(Modifier.hastaElBorde(20.dp), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(Modifier.hastaElBorde(20.dp).quedaEnLaFila(), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val names = listOf("Todo", "Series", "Películas", "OVAs y especiales")
                 items(names.size) { i -> Chip(names[i], filter == i, alEnfocar = true) { filter = i } }
             }
