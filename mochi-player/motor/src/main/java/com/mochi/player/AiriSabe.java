@@ -144,7 +144,7 @@ final class AiriSabe {
 
     /** Qué ha dicho, cuántas veces y cuándo. Se guarda como «clave=veces,hora;…». */
     static final class Memoria {
-        static final int MAX = 160;
+        static final int MAX = 260;
         static final long ENTRE_FUNCIONES = 6 * HORA;
         final LinkedHashMap<String, long[]> m = new LinkedHashMap<>();   // lo dicho último, al final
 
@@ -237,6 +237,7 @@ final class AiriSabe {
     static List<Frase> delDia(int dia, int hora, int fuera) {
         List<Frase> f = new ArrayList<>();
         if (fuera >= 3) f.add(new Frase("volviste", 7, 3 * DIA, 0, "¡Volviste! Te guardé el puesto 💜\nSeguimos donde quedaste."));
+        if (hora >= 21) for (int i = 0; i < AiriCuenta.NOCHE.length; i++) f.add(new Frase("d:noche" + i, 2, 6 * DIA, 0, AiriCuenta.NOCHE[i]));
         if (hora < 5) f.add(new Frase("d:tarde", 2, 3 * DIA, 0, "Shh… a esta hora solo estamos\ntú, yo y los búhos 🦉"));
         else if (dia == Calendar.MONDAY) f.add(new Frase("d:lunes", 2, 7 * DIA, 0, "Lunes… ánimo, que se pasa rápido 💪\nUn capítulo ayuda."));
         else if (dia == Calendar.FRIDAY) f.add(new Frase("d:viernes", 2, 7 * DIA, 0, "¡Por fin viernes! 🎉\nHoy sí que se ve algo bueno."));

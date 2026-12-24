@@ -39,7 +39,8 @@ comprobar en un aparato), **a medias**, **falta**.
 | Pasar la biblioteca de Mochi Guide | parece hecho en el celular: importó 73 desde AniList y tiene 82; falta que Nacho lo confirme |
 | Sincronizar con Google Drive | falta; necesita su proyecto de Google Cloud |
 | Un solo sistema de avisos | falta; espera que elija cómo silenciar una serie |
-| Airi más viva y el resto de las acciones por IA | falta |
+| Airi que no moleste, en el espacio vacío, con curiosidades e interactiva en la tele | hecho en código (CAMBIOS 369-377); falta verla en la TCL y en el celular |
+| El resto de las acciones por IA | falta |
 | Diseño más como Mochy Music, que no parezca de Nokia antiguo | visto en el celular; falta la tele y tu opinión |
 | El color de la portada arriba, bajando de a poco al negro | visto en el celular; falta tu opinión |
 | Después del diseño, seguir con cine | visto en el celular (b151); falta la tele |

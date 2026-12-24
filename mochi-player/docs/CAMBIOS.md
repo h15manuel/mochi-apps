@@ -412,3 +412,17 @@ rehace y se borra en la misma etapa.
 366. Dibuja como mucho seis filas a la vez (unos 7 MB) y suelta todo al salir de la app. Con «Reducir animaciones» no se mueve.
 367. **Con lo aprendido en Mochi Home:** sus pasos avanzan lo que caminan (los pies no patinan), gira para celebrar, comenta según el día, te recibe si pasaron varios días y, si la tocas mucho, se pone vergonzosa.
 368. Pruebas nuevas: `AiriVivaTest` (nunca se para encima de lo elegido) y cuánto habla, en `AiriSabeTest`.
+
+## Airi en los espacios vacíos, y con más que contar
+
+Pedido de Nacho, con dos capturas marcadas: que no moleste, que use el espacio vacío, que cuente curiosidades e información y que en la tele se pueda conversar con ella. Un agente ECC hizo su personalidad y otro sus ubicaciones.
+
+369. **En la tele se para solo donde no hay nada** (`AiriLugar`, `AiriLee`). Lee textos, imágenes, botones y lo elegido, y busca el mejor hueco, de preferencia a la derecha y sobre el borde de algo. Si no cabe entera asoma medio cuerpo; si tampoco, se esconde. Su globo sigue la misma regla.
+370. **Cambia de altura:** camina por el mismo piso, salta si el otro lugar queda cerca y, si queda lejos, se esconde y aparece allá. Si algo se mueve y la pisa, se esconde al tiro. Si su lugar sigue libre, no se mueve.
+371. **Botón «Airi» en la barra de la tele**, junto a Ajustes, y tecla MENÚ en cualquier pantalla. Por turnos: lo tuyo, una curiosidad, una adivinanza y otra curiosidad.
+372. **60 curiosidades y 20 adivinanzas** (`AiriCuenta`). La respuesta llega sola a los nueve segundos, o antes si la llamas o la tocas. Una curiosidad no vuelve en un mes.
+373. **Comenta lo que tienes elegido** en la tele: por qué capítulo vas, si está en Muvix, cuándo se estrena o si es tendencia. En las fichas también en el celular. Si falta un dato, esa frase no se dice.
+374. **Conversa más:** en la tele, una pausa de 25 segundos y hasta diez globos cada diez minutos; en el celular, 45 segundos y cinco. Sigue callada junto a un aviso, con una hoja abierta, escribiendo o deslizando.
+375. **En el celular, más viva sobre su barra:** va a saltitos, estira el cuello para curiosear y al deslizar deja ver el pelo en vez de desaparecer. Está menos rato de pie.
+376. En la tele lo elegido vuelve a bajar hasta el borde (48 en vez de 100): se ve más contenido, porque ella ya no necesita ese lugar.
+377. Pruebas nuevas: `AiriLugarTest` (pantallas reales y 300 al azar) y `AiriCuentaTest`. Reemplazan a `AiriVivaTest`.

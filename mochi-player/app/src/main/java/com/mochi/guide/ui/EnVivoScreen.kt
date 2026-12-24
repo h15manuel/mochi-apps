@@ -429,7 +429,7 @@ private fun CanalTarjeta(k: Canales.Canal, detalle: String, modifier: Modifier =
             .alpha(if (k.sinSenal) 0.45f else 1f).padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1.6f).clip(Forma.Chica).background(Pal.CardStrong), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1.6f).esImagen().clip(Forma.Chica).background(Pal.CardStrong), contentAlignment = Alignment.Center) {
             val b = logo
             if (b != null) Image(b, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(10.dp))
             else Text(initials(k.nombre), color = Pal.Muted, fontWeight = FontWeight.Bold, fontSize = Letra.Seccion)
@@ -482,7 +482,7 @@ private fun VideoFila(v: Historial.Video, detalle: String, onMenu: (() -> Unit)?
                 .combinedClickable(interactionSource = source, indication = LocalIndication.current, onLongClickLabel = "Opciones", onLongClick = onMenu, onClick = onClick).padding(4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(Modifier.width(128.dp).height(72.dp).clip(Forma.Chica).background(Pal.CardStrong), contentAlignment = Alignment.Center) {
+            Box(Modifier.width(128.dp).height(72.dp).esImagen().clip(Forma.Chica).background(Pal.CardStrong), contentAlignment = Alignment.Center) {
                 val b = img
                 if (b != null) Image(b, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 else Icon(AppIcons.Play, contentDescription = null, tint = Pal.Muted, modifier = Modifier.size(20.dp))

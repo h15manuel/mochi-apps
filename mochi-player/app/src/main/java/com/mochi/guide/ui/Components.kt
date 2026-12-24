@@ -147,7 +147,7 @@ fun GlassCard(
     val source = remember { MutableInteractionSource() }
     val motion = LocalMotion.current
     Column(
-        modifier = modifier
+        modifier = modifier.esPanel()
             .let { if (onClick != null) it.pressScale(source) else it }
             .clip(shape)
             .background(Pal.Card)
@@ -165,7 +165,7 @@ fun Cover(path: String?, tint: Int?, title: String, modifier: Modifier = Modifie
     var bmp by remember(path) { mutableStateOf(path?.let { covers.cached(it) }) }
     LaunchedEffect(path) { if (path != null && bmp == null) bmp = covers.load(path) }
     Box(
-        modifier = modifier.background(tint?.let { Color(it) } ?: Pal.CardStrong),
+        modifier = modifier.esImagen().background(tint?.let { Color(it) } ?: Pal.CardStrong),
         contentAlignment = Alignment.Center,
     ) {
         val b = bmp

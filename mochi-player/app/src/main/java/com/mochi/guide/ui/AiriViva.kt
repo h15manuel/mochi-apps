@@ -1,15 +1,14 @@
 package com.mochi.guide.ui
 
-import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
-import android.view.Window
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -27,6 +26,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -47,11 +47,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -60,11 +64,15 @@ import com.mochi.guide.data.Status
 import com.mochi.player.AiriCasa
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.sin
 import kotlin.random.Random
 
 /** Algo a lo que Airi reacciona. */
@@ -78,8 +86,10 @@ object AiriEventos {
     var cargando by mutableIntStateOf(0)
     /** Hojas abiertas: con una encima no habla. */
     var hojas by mutableIntStateOf(0)
-    /** Tele: dónde está el foco. Celular: el último toque. En píxeles de la ventana. */
-    internal var foco by mutableStateOf<Rect?>(null)
+    /** Tele: sube cada vez que una tecla pudo cambiar la pantalla, y cuando la llaman. */
+    internal var lectura by mutableIntStateOf(0)
+    internal var llamada by mutableIntStateOf(0)
+    /** Celular: el último toque, en píxeles de la ventana. */
     internal var punto by mutableStateOf<Offset?>(null)
     internal var ultimo by mutableStateOf<Triple<Int, Momento, Long>?>(null)
     /** Cuándo se deslizó y cuándo se tocó algo por última vez. */
@@ -101,17 +111,14 @@ object AiriEventos {
     fun deslizo() { val ya = SystemClock.uptimeMillis(); if (ya - movio > 150) movio = ya }
     fun toco(x: Float, y: Float) { punto = Offset(x, y); despierta() }
 
-    /** Una tecla del control: cuando el foco se queda quieto, se mira dónde quedó. */
-    fun tecla(w: Window) {
+    /** Una tecla del control. Con una flecha apretada llegan muchas: se mira a lo más ocho veces por segundo. */
+    fun tecla() {
         despierta()
-        leer?.let(h::removeCallbacks)
-        leer = Runnable {
-            val v = w.currentFocus
-            foco = if (v == null) null else runCatching {
-                Rect().also { r -> v.getFocusedRect(r); (w.decorView as ViewGroup).offsetDescendantRectToMyCoords(v, r) }.takeIf { it.width() > 0 && it.height() > 0 }
-            }.getOrNull()
-        }.also { h.postDelayed(it, 230) }
+        if (leer != null) return
+        leer = Runnable { leer = null; lectura++ }.also { h.postDelayed(it, 120) }
     }
+    /** El botón «Airi» de la tele (o la tecla MENÚ): que cuente algo. */
+    fun llamar() { llamada++ }
     private fun despierta() { val ya = SystemClock.uptimeMillis(); if (ya - activo > 700) activo = ya }
 }
 
@@ -119,25 +126,15 @@ object AiriEventos {
 private var ultimaFrase: String? = null
 
 /**
- * Dónde se para para no tapar lo elegido. [casa]: donde le gustaría estar (borde izquierdo). [foco]: lo elegido, si llega a
- * su altura. Si lo pisa, se corre al lado con espacio más cercano; null = no cabe a ningún lado, mejor se esconde.
- */
-internal fun esquivar(casa: Float, ancho: Float, foco: ClosedFloatingPointRange<Float>?, total: Float, margen: Float): Float? {
-    val x = casa.coerceIn(margen, (total - margen - ancho).coerceAtLeast(margen))
-    if (foco == null || x + ancho <= foco.start || x >= foco.endInclusive) return x
-    val izquierda = (foco.start - ancho).takeIf { it >= margen }
-    val derecha = foco.endInclusive.takeIf { it + ancho <= total - margen }
-    return listOfNotNull(izquierda, derecha).minByOrNull { abs(it - x) }
-}
-
-/**
  * Airi, viva en toda la app: una sola, chica, con los pies en el suelo de la pantalla.
  *
- * - Celular: parada sobre la barra de abajo. Camina hasta la sección que eliges; si no la necesitas se agacha y solo asoma la
- *   cabeza, y al deslizar se esconde detrás de la barra. Tocarla hace que te cuente algo.
- * - Tele: igual, en el borde de abajo a la derecha. Se levanta a pasear, mira lo que tienes elegido y se aparta si lo tapa. El control nunca pasa por ella.
+ * - Celular: parada sobre la barra de abajo. Va a saltitos hasta la sección que eliges; si no la necesitas se agacha y asoma la
+ *   cabeza, curiosea de vez en cuando y al deslizar solo se le ve el pelo. Tocarla hace que te cuente algo.
+ * - Tele: se para en un espacio vacío ([AiriLugar]), de preferencia a la derecha: nunca sobre un texto, una portada o lo elegido.
+ *   Camina, salta de una altura a otra o, si queda lejos, se esconde y aparece allá. El control pasa por su botón de la barra, no por ella.
  *
- * Habla poco (lo cuida [AiriCasa.puedeHablar]) y nunca junto a un aviso, con una hoja abierta, escribiendo o deslizando.
+ * Comenta lo que tienes elegido, cuenta curiosidades y hace adivinanzas. Lo cuida [AiriCasa.puedeHablar], y nunca habla junto a un
+ * aviso, con una hoja abierta, escribiendo o deslizando.
  * Callada, vive igual pero solo habla si la tocas. «Sin Airi» no llega aquí.
  */
 @Composable
@@ -150,81 +147,160 @@ fun AiriViva(pantalla: String, lugar: Int, cuantas: Int, conBarra: Boolean, modi
     val normal = remember(AiriEventos.cambio, pantalla) { AiriCasa.modo(context) == AiriCasa.NORMAL }
     val figura = remember(AiriEventos.cambio) { AiriCasa.viva(context) }
     val scope = rememberCoroutineScope()
+    val vistaRaiz = LocalView.current
+    val medidor = rememberTextMeasurer()
+    val letraGlobo = LocalTextStyle.current.merge(TextStyle(fontSize = Letra.Detalle))
 
     val teclado = WindowInsets.ime.getBottom(d) > 0
     val oculta = pantalla == Destinos.AJUSTES || pantalla == Destinos.RECAP || teclado || (!tele && g.sync.progress != null)
 
     BoxWithConstraints(modifier) {
         val total = constraints.maxWidth.toFloat(); val altoPantalla = constraints.maxHeight.toFloat()
-        val anchoDp = if (tele) 56.dp else 44.dp; val altoDp = if (tele) 90.dp else 70.dp
+        val anchoDp = if (tele) Sitio.ANCHO.dp else 44.dp; val altoDp = if (tele) Sitio.ALTO.dp else 70.dp
         val ancho = with(d) { anchoDp.toPx() }; val alto = with(d) { altoDp.toPx() }
         val abajoSistema = WindowInsets.navigationBars.getBottom(d)
-        val suelo = with(d) { if (tele) 4.dp.toPx() else abajoSistema + (if (conBarra) 72.dp else 2.dp).toPx() }
-        val margen = with(d) { (if (tele) 28.dp else 14.dp).toPx() }
+        val suelo = with(d) { abajoSistema + (if (conBarra) 72.dp else 2.dp).toPx() }
+        val margen = with(d) { 14.dp.toPx() }
+        val anchoT = total / d.density; val altoT = altoPantalla / d.density   // la pantalla, en dp
 
         // ── dónde le toca estar
-        val casa = with(d) {
-            when {
-                // Tele: en la mitad derecha, como en Mochi Home. A la izquierda están los títulos.
-                tele -> total * (0.56f + 0.36f * lugar / (cuantas - 1).coerceAtLeast(1)) - ancho / 2
-                conBarra -> 30.dp.toPx() + (total - 60.dp.toPx()) / cuantas * (lugar + 0.5f) - ancho / 2
-                else -> total - margen - ancho
-            }
-        }
-        var paseo by remember { mutableStateOf(0f) }   // se aleja un poco de su lugar cuando nadie la ocupa
-        val foco = AiriEventos.foco.takeIf { tele }
-        val aire = with(d) { 14.dp.toPx() }
-        val aSuAltura = foco?.takeIf { it.bottom > altoPantalla - suelo - alto }?.let { (it.left - aire)..(it.right + aire) }
-        val meta = esquivar(casa + paseo, ancho, aSuAltura, total, margen)
+        val casa = with(d) { if (conBarra) 30.dp.toPx() + (total - 60.dp.toPx()) / cuantas * (lugar + 0.5f) - ancho / 2 else total - margen - ancho }
+        // Tele: el espacio vacío que eligió, lo que había en la pantalla cuando miró y si ya llegó.
+        var sitio by remember { mutableStateOf<Sitio?>(null) }
+        var escena by remember { mutableStateOf<Escena?>(null) }
+        var llego by remember { mutableStateOf(false) }
 
         // ── cuánto se ve: 1 de pie, la mitad asomada, 0 escondida
         var deslizando by remember { mutableStateOf(false) }
         var atenta by remember { mutableStateOf(true) }   // de pie; si no, agachada
         LaunchedEffect(AiriEventos.movio) { if (AiriEventos.movio > 0) { deslizando = true; atenta = false; delay(1100); deslizando = false } }
         var llamada by remember { mutableIntStateOf(0) }
-        LaunchedEffect(pantalla, llamada) { atenta = true; delay(5000); atenta = false }
+        LaunchedEffect(pantalla, llamada) { atenta = true; delay(2600); atenta = false }
+        var curiosa by remember { mutableStateOf(false) }   // agachada, estira el cuello un momento
         var evento by remember { mutableStateOf(false) }
         var globo by remember { mutableStateOf<String?>(null) }
         var respondiendo by remember { mutableStateOf(false) }
         val vista = when {
-            oculta || meta == null -> 0f
-            deslizando && !tele -> 0f
-            globo != null -> 1f
-            conBarra || tele -> if (atenta || evento || paseo != 0f) 1f else 0.46f
-            else -> if (evento) 1f else 0f
+            oculta -> 0f
+            tele -> if (!llego) 0f else if (sitio?.asomada == true) Sitio.ASOMADA / Sitio.ALTO else 1f
+            deslizando -> if (conBarra) 0.17f else 0f
+            globo != null || evento -> 1f
+            conBarra -> if (atenta) 1f else if (curiosa) 0.6f else 0.46f
+            else -> 0f
         }
         val altura = remember { Animatable(0f) }
         LaunchedEffect(vista) { if (sinMover) altura.snapTo(vista) else altura.animateTo(vista, tween(if (vista < altura.value) 180 else 320, easing = FastOutSlowInEasing)) }
 
-        // ── caminar
+        // ── moverse
         val x = remember { Animatable(casa) }
-        LaunchedEffect(meta, figura) {
-            val a = meta ?: return@LaunchedEffect
-            val lejos = abs(a - x.value)
+        val y = remember { Animatable(0f) }   // solo en la tele: borde de arriba de su caja
+        val brinco = remember { Animatable(0f) }
+        fun lento(px: Float) = (px / d.density * 5.2f).toInt().coerceIn(260, 1500)
+        LaunchedEffect(casa, tele, figura) {
+            if (tele) return@LaunchedEffect
+            val lejos = abs(casa - x.value)
             if (lejos < 2f) return@LaunchedEffect
             // Escondida o sin animaciones no camina: aparece donde toca.
-            if (sinMover || altura.value < 0.1f) { x.snapTo(a); return@LaunchedEffect }
-            val de = x.value
-            try { x.animateTo(a, tween((with(d) { lejos.toDp() }.value * 5.2f).toInt().coerceIn(260, 1500), easing = FastOutSlowInEasing)) { AiriCasa.camina(figura, a > de, abs(value - de)) } }
-            finally { AiriCasa.gesto(figura, AiriCasa.REPOSO, 2) }
+            if (sinMover || altura.value < 0.1f) { x.snapTo(casa); return@LaunchedEffect }
+            val de = x.value; val saltos = (lejos / with(d) { 46.dp.toPx() }).toInt().coerceIn(1, 4); val alza = with(d) { 9.dp.toPx() }
+            try {
+                x.animateTo(casa, tween((lento(lejos) * 0.6f).toInt().coerceIn(220, 520), easing = LinearEasing)) {
+                    val va = abs(value - de)
+                    AiriCasa.camina(figura, casa > de, va)
+                    scope.launch { brinco.snapTo(-alza * abs(sin(Math.PI * saltos * va / lejos)).toFloat()) }
+                }
+            } finally { AiriCasa.gesto(figura, AiriCasa.REPOSO, 2); withContext(NonCancellable) { brinco.snapTo(0f) } }
+        }
+        /** Tele: dónde va su caja para que lo que se ve termine en el piso. */
+        fun arriba(s: Sitio) = (s.y + s.alto - Sitio.ALTO) * d.density
+        fun aqui(): Zona { val alto2 = sitio?.alto ?: Sitio.ALTO; val abajo = y.value / d.density + Sitio.ALTO; return Zona(x.value / d.density, abajo - alto2, x.value / d.density + Sitio.ANCHO, abajo) }
+        suspend fun ir(a: Sitio, e: Escena) {
+            val de = sitio; sitio = a
+            val ax = a.x * d.density; val ay = arriba(a)
+            val lejos = hypot(ax - x.value, ay - y.value)
+            if (lejos < 2f) { llego = true; return }
+            val aLaVista = llego && altura.value > 0.3f && !sinMover
+            val x0 = x.value; val y0 = y.value
+            when {
+                aLaVista && de != null && abs(ay - y0) < 2f && AiriLugar.caminando(de, a, e) ->
+                    try { x.animateTo(ax, tween(lento(lejos), easing = FastOutSlowInEasing)) { AiriCasa.camina(figura, ax > x0, abs(value - x0)) } } finally { AiriCasa.gesto(figura, AiriCasa.REPOSO, 2) }
+                // Un salto en arco si queda cerca; si no, se esconde y aparece allá: nunca cruza volando por encima de lo que lees.
+                aLaVista && lejos < 240 * d.density && de?.asomada == a.asomada && !cruza(aqui(), a.zona, e) -> {
+                    AiriCasa.gesto(figura, AiriCasa.SALTA, 1)
+                    val t = Animatable(0f)
+                    t.animateTo(1f, tween(460, easing = FastOutSlowInEasing)) { val v = value; scope.launch { x.snapTo(x0 + (ax - x0) * v); y.snapTo(y0 + (ay - y0) * v - 44 * d.density * 4 * v * (1 - v)) } }
+                    x.snapTo(ax); y.snapTo(ay)
+                }
+                else -> { llego = false; withTimeoutOrNull(500) { snapshotFlow { altura.value }.first { it < 0.03f } }; x.snapTo(ax); y.snapTo(ay) }
+            }
+            llego = true
         }
         /** Una vueltecita feliz. */
         suspend fun girar(veces: Int) { repeat(16 * veces) { AiriCasa.vuelta(figura, it); delay(42) } }
         suspend fun quietos() { if (x.isRunning) snapshotFlow { x.isRunning }.first { !it } }
 
         // ── hablar
-        val puede by rememberUpdatedState(!oculta && meta != null && !deslizando && AiriEventos.hojas == 0 && Avisador.texto == null && (!tele || aSuAltura == null))
+        val libre = !oculta && (tele || !deslizando) && AiriEventos.hojas == 0 && Avisador.texto == null
+        val puede by rememberUpdatedState(libre && (!tele || llego && sitio?.globo != null))
+        val puedeResponder by rememberUpdatedState(libre)
         var turno by remember { mutableStateOf<Job?>(null) }
+        var dondeGlobo by remember { mutableStateOf<Zona?>(null) }   // tele: dónde quedó el globo, en dp
+        /** Lo que mide el globo con ese texto, en dp. */
+        fun mide(t: String): Pair<Float, Float> {
+            val m = medidor.measure(t, letraGlobo, constraints = Constraints(maxWidth = with(d) { 388.dp.roundToPx() }))
+            return m.size.width / d.density + 34f to m.size.height / d.density + 26f
+        }
         /** [pedida]: la tocaron; responde aunque haya hablado recién. */
-        fun decir(texto: String?, pedida: Boolean = false): Boolean {
-            if (texto == null || !puede) return false
+        fun decir(texto: String?, pedida: Boolean = false, dura: Long = 0L): Boolean {
+            if (texto == null || !(if (pedida) puedeResponder else puede)) return false
+            if (tele) {
+                val (w, h) = mide(texto)
+                val cabe = escena?.limpia(anchoT, altoT)?.let { e -> if (llego) AiriLugar.donde(w to h, aqui(), e, anchoT, altoT) else null }
+                // Si la llamaste te responde igual, aunque no quede un hueco: abajo a la derecha y por un momento.
+                val (gx, gy) = cabe ?: if (pedida) (anchoT - 28f - w) to (altoT - 12f - h) else return false
+                dondeGlobo = Zona(gx, gy, gx + w, gy + h)
+            }
             if (!pedida) AiriCasa.hablo()
             turno?.cancel()
-            turno = scope.launch { respondiendo = pedida; globo = texto; delay((2200L + 60L * texto.length).coerceIn(4200L, 8500L)); globo = null }
+            turno = scope.launch { respondiendo = pedida; globo = texto; delay(if (dura > 0) dura else (2200L + 60L * texto.length).coerceIn(4200L, 8500L)); globo = null }
             return true
         }
-        fun callar() { turno?.cancel(); globo = null }
+        var secreto by remember { mutableStateOf<String?>(null) }   // la respuesta de la adivinanza que está en el aire
+        fun callar() { turno?.cancel(); globo = null; if (secreto != null) { secreto = null; AiriCasa.gesto(figura, AiriCasa.REPOSO, 2) } }
+        fun responde() { val r = secreto ?: return; secreto = null; AiriCasa.gesto(figura, AiriCasa.SALTA, 2); decir(r, pedida = true) }
+        /** Hace una adivinanza y, si nadie pregunta antes, da la respuesta. */
+        suspend fun adivina(pedida: Boolean) {
+            val (pregunta, respuesta) = withContext(Dispatchers.IO) { AiriCasa.adivinanza(context) }
+            if (!decir(pregunta, pedida, ADIVINA + 400)) return
+            secreto = respuesta; AiriCasa.gesto(figura, AiriCasa.ESPERA, 0)
+            delay(ADIVINA)
+            if (secreto == respuesta) responde()
+        }
         LaunchedEffect(pantalla, deslizando, oculta, AiriEventos.hojas > 0) { if (globo != null) callar() }
+
+        // ── tele: buscar un espacio vacío
+        LaunchedEffect(AiriEventos.lectura, pantalla, oculta, conBarra, AiriEventos.hojas > 0, AiriEventos.cargando > 0) {
+            if (!tele || AiriEventos.hojas > 0) return@LaunchedEffect
+            if (oculta) { llego = false; return@LaunchedEffect }
+            delay(50)
+            // Al tiro: si lo que se movió la pisa, se esconde. Recién cuando todo se queda quieto busca otro lugar.
+            leerEscena(vistaRaiz, d.density)?.limpia(anchoT, altoT)?.let { e ->
+                if (e.choca(aqui())) llego = false
+                if (globo != null && dondeGlobo?.let { e.choca(it) } == true && !respondiendo) callar()
+            }
+            delay(400)
+            while (true) {
+                val e = leerEscena(vistaRaiz, d.density)
+                escena = e
+                val estorba = e == null || e.limpia(anchoT, altoT).choca(aqui())
+                if (globo == null || estorba) {
+                    val ahora = sitio?.takeIf { llego }
+                    val a = if (e == null) null else withContext(Dispatchers.Default) { AiriLugar.elegir(e, anchoT, altoT, if (conBarra) 72f else 8f, ahora, GLOBO) }
+                    if (a == null) llego = false else ir(a, e!!)
+                }
+                delay(4000)   // el carrusel avanza solo y las listas terminan de cargar
+            }
+        }
 
         val alCelebrar by rememberUpdatedState(pantalla == "HOME")
         LaunchedEffect(pantalla, g.store.loaded) {
@@ -236,6 +312,16 @@ fun AiriViva(pantalla: String, lugar: Int, cuantas: Int, conBarra: Boolean, modi
                     val dicho = withContext(Dispatchers.IO) { AiriCasa.enInicio(context, tele, hoy, false) }
                     if (dicho.texto != null && dicho.texto != ultimaFrase && decir(dicho.texto)) { ultimaFrase = dicho.texto; AiriCasa.gesto(figura, dicho.gesto, 2) }
                 }
+                pantalla.startsWith(Destinos.FICHA) -> if (AiriCasa.puedeHablar(context)) {
+                    val id = pantalla.removePrefix(Destinos.FICHA).toLongOrNull()
+                    val t = id?.let { f -> g.store.franchise(f)?.let { temaDe(it, g.store.productionsOf(f)) } }
+                    val dice = t?.let { withContext(Dispatchers.IO) { AiriCasa.sobre(context, it.tipo, it.clave, it.titulo, it.datos) } }
+                    if (dice != null) { evento = true; delay(350); if (decir(dice)) AiriCasa.gesto(figura, AiriCasa.SALUDA, 1); delay(300); evento = false }
+                }
+                pantalla == "EXPLORE" || pantalla == "CALENDAR" || pantalla == "LIBRARY" || pantalla == Destinos.EN_VIVO -> {
+                    AiriCasa.gesto(figura, AiriCasa.REVISA, 1)
+                    if (puede && AiriCasa.puedeHablar(context)) decir(withContext(Dispatchers.IO) { AiriCasa.llega(context, listOf("EXPLORE", "CALENDAR", "LIBRARY", Destinos.EN_VIVO).indexOf(pantalla)) })
+                }
                 pantalla.startsWith(Destinos.CINE) -> if (AiriCasa.puedeHablar(context)) {
                     val consejo = withContext(Dispatchers.IO) { AiriCasa.enCine(context) }
                     if (consejo != null) { evento = true; delay(350); if (decir(consejo)) AiriCasa.gesto(figura, AiriCasa.SALUDA, 2); evento = false }
@@ -243,23 +329,46 @@ fun AiriViva(pantalla: String, lugar: Int, cuantas: Int, conBarra: Boolean, modi
                 else -> AiriCasa.gesto(figura, AiriCasa.REVISA, 1)
             }
         }
+        // Tele: te quedaste en algo; si sabe algo de eso, lo cuenta.
+        val elegido = escena?.textos
+        LaunchedEffect(elegido) {
+            if (!tele || !normal || elegido.isNullOrEmpty()) return@LaunchedEffect
+            delay(2600)
+            // Si está hablando o recién habló, espera su turno mientras sigas en lo mismo.
+            withTimeoutOrNull(40_000) { while (!puede || globo != null || !AiriCasa.puedeHablar(context)) delay(1500); true } ?: return@LaunchedEffect
+            val t = temaDe(elegido, g.store.franchises, g.store.productions)
+            val dice = withContext(Dispatchers.IO) { if (t != null) AiriCasa.sobre(context, t.tipo, t.clave, t.titulo, t.datos) else AiriCasa.sobreTitulo(context, elegido) }
+            if (dice != null && globo == null && decir(dice)) AiriCasa.gesto(figura, AiriCasa.SALUDA, 1)
+        }
         var pensando by remember { mutableStateOf(false) }
+        var ronda by remember { mutableIntStateOf(0) }
         val tocarla: () -> Unit = {
             llamada++
-            if (!pensando) {
+            if (secreto != null) responde()   // «¿y la respuesta?»
+            else if (!pensando) {
                 pensando = true
                 scope.launch {
                     try {
                         val cosquillas = AiriCasa.cosquillas()
                         if (cosquillas != null) { AiriCasa.gesto(figura, AiriCasa.REVISA, 1); decir(cosquillas, pedida = true); return@launch }
-                        val hoy = deHoy(g.store, System.currentTimeMillis())
-                        val dicho = withContext(Dispatchers.IO) { AiriCasa.enInicio(context, tele, hoy, true) }
                         AiriCasa.gesto(figura, AiriCasa.SALTA, 1)
-                        if (decir(dicho.texto, pedida = true)) ultimaFrase = dicho.texto
+                        // Por turnos: lo tuyo, una curiosidad, una adivinanza y otra curiosidad.
+                        when (ronda++ % 4) {
+                            0 -> {
+                                val hoy = deHoy(g.store, System.currentTimeMillis())
+                                val dicho = withContext(Dispatchers.IO) { AiriCasa.enInicio(context, tele, hoy, true) }
+                                if (decir(dicho.texto, pedida = true)) ultimaFrase = dicho.texto
+                            }
+                            2 -> scope.launch { adivina(true) }
+                            else -> decir(withContext(Dispatchers.IO) { AiriCasa.curiosidad(context) }, pedida = true)
+                        }
                     } finally { pensando = false }
                 }
             }
         }
+
+        val llamadas = remember { AiriEventos.llamada }
+        LaunchedEffect(AiriEventos.llamada) { if (AiriEventos.llamada != llamadas) tocarla() }
 
         // ── reaccionar
         val visto = remember { AiriEventos.ultimo?.first }
@@ -304,16 +413,17 @@ fun AiriViva(pantalla: String, lugar: Int, cuantas: Int, conBarra: Boolean, modi
         }
 
         // ── mirar lo que tocas o eliges, y vivir un poco por su cuenta
-        fun mira(px: Float, py: Float) = AiriCasa.mirar(figura, px - (x.value + ancho / 2), py - (altoPantalla - suelo - alto * 0.8f))
+        fun mira(px: Float, py: Float) = AiriCasa.mirar(figura, px - (x.value + ancho / 2), py - if (tele) y.value + alto * 0.2f else altoPantalla - suelo - alto * 0.8f)
+        val foco = escena?.foco
         LaunchedEffect(foco, AiriEventos.punto.takeIf { !tele }) {
-            val donde = if (tele) foco?.let { Offset(it.exactCenterX(), it.exactCenterY()) } else AiriEventos.punto
+            val donde = if (tele) foco?.let { Offset((it.x1 + it.x2) / 2 * d.density, (it.y1 + it.y2) / 2 * d.density) } else AiriEventos.punto
             if (donde == null || sinMover || AiriEventos.cargando > 0) return@LaunchedEffect
             delay(60); quietos()
             mira(donde.x, donde.y); delay(2400); AiriCasa.gesto(figura, AiriCasa.REPOSO, 2)
         }
         var dormida by remember { mutableStateOf(false) }
         LaunchedEffect(AiriEventos.activo, normal, sinMover, figura) {
-            paseo = 0f
+            curiosa = false
             if (dormida) { dormida = false; AiriCasa.gesto(figura, AiriCasa.SALTA, 1); if (puede) decir(AiriCasa.dormida(context)) }
             if (sinMover) { AiriCasa.quieta(figura, false); return@LaunchedEffect }
             val desde = SystemClock.uptimeMillis()
@@ -321,11 +431,29 @@ fun AiriViva(pantalla: String, lugar: Int, cuantas: Int, conBarra: Boolean, modi
                 delay(Random.nextLong(8_000, 17_000))
                 if (SystemClock.uptimeMillis() - desde > SUENO) { quietos(); AiriCasa.quieta(figura, true); dormida = true; return@LaunchedEffect }
                 if (altura.value < 0.3f || globo != null || AiriEventos.cargando > 0 || AiriEventos.hojas > 0 || x.isRunning) continue
+                val callados = SystemClock.uptimeMillis() - desde
+                // Un rato sin que nadie toque nada: conversa.
+                if (normal && callados > 11_000 && (tele || conBarra) && puede && AiriCasa.puedeHablar(context) && Random.nextInt(10) < 6) {
+                    val que = Random.nextInt(10)
+                    if (que < 3) { scope.launch { adivina(false) }; continue }
+                    val dice = withContext(Dispatchers.IO) { if (tele && que == 3 && callados > 25_000) AiriCasa.rato(context) else AiriCasa.curiosidad(context) }
+                    if (decir(dice)) AiriCasa.gesto(figura, if (Random.nextBoolean()) AiriCasa.SALUDA else AiriCasa.REVISA, 1)
+                    continue
+                }
                 val dado = Random.nextInt(10)
                 when {
-                    // Agachada (celular) o callada: apenas mira alrededor y pestañea.
-                    (altura.value < 0.9f && !(tele && dado < 2)) || !normal || dado in 2..3 -> { AiriCasa.mirar(figura, Random.nextFloat() - 0.5f, -Random.nextFloat() * 0.6f); delay(1500); AiriCasa.gesto(figura, AiriCasa.REPOSO, 2) }
-                    tele && (dado < 2 || dado in 4..5) -> { paseo = with(d) { Random.nextInt(-150, 150).dp.toPx() }; delay(6000); paseo = 0f }
+                    // Celular: agachada estira el cuello, mira a un lado y vuelve.
+                    !tele && altura.value < 0.9f -> { curiosa = true; AiriCasa.mirar(figura, Random.nextFloat() - 0.5f, -Random.nextFloat() * 0.6f); delay(1100); curiosa = false; delay(300); AiriCasa.gesto(figura, AiriCasa.REPOSO, 2) }
+                    !normal || dado in 2..3 -> { AiriCasa.mirar(figura, Random.nextFloat() - 0.5f, -Random.nextFloat() * 0.6f); delay(1500); AiriCasa.gesto(figura, AiriCasa.REPOSO, 2) }
+                    // Tele: unos pasos por el mismo piso, solo si el camino está vacío.
+                    tele && (dado < 2 || dado in 4..5) -> {
+                        val de = sitio; val e = escena?.limpia(anchoT, altoT)
+                        if (de != null && e != null && llego) {
+                            val a = de.copy(x = (de.x + Random.nextInt(-80, 81)).coerceIn(28f, anchoT - 28f - Sitio.ANCHO))
+                            val g2 = AiriLugar.donde(GLOBO, a.zona, e, anchoT, altoT)
+                            if (g2 != null && AiriLugar.caminando(de, a, e)) ir(a.copy(globo = g2), e)
+                        }
+                    }
                     dado < 8 -> AiriCasa.gesto(figura, AiriCasa.REVISA, 1)
                     dado < 9 -> if (Random.nextBoolean()) AiriCasa.gesto(figura, AiriCasa.SALUDA, 1) else { girar(1); AiriCasa.gesto(figura, AiriCasa.REPOSO, 2) }
                     else -> AiriCasa.gesto(figura, AiriCasa.SALTA, 1)
@@ -335,29 +463,31 @@ fun AiriViva(pantalla: String, lugar: Int, cuantas: Int, conBarra: Boolean, modi
 
         // ── dibujarla
         Box(
-            Modifier.offset { IntOffset(x.value.toInt(), (altoPantalla - suelo - alto).toInt()) }.size(anchoDp, altoDp).clipToBounds(),
+            Modifier.offset { IntOffset(x.value.toInt(), (if (tele) y.value else altoPantalla - suelo - alto + brinco.value).toInt()) }.size(anchoDp, altoDp).esAiri().clipToBounds(),
             contentAlignment = Alignment.BottomCenter,
         ) {
             AndroidView({ android.widget.FrameLayout(it) }, Modifier.fillMaxSize().graphicsLayer { translationY = (1f - altura.value) * size.height }, update = { caja ->
                 if (figura.parent !== caja) { (figura.parent as? ViewGroup)?.removeView(figura); caja.removeAllViews(); caja.addView(figura) }
                 caja.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             })
-            // Solo se toca la parte que se ve. En la tele no recibe nada: el control pasa de largo.
+            // Solo se toca la parte que se ve. En la tele no recibe nada: se la llama con su botón de la barra o con MENÚ.
             if (!tele && vista > 0f) Box(
                 Modifier.fillMaxWidth().fillMaxHeight(vista).pointerInput(Unit) { detectTapGestures { tocarla() } }
                     .semantics { contentDescription = "Airi"; onClick("Que te cuente algo") { tocarla(); true } },
             )
         }
-        // ── su globo, al lado con más espacio
-        val alaDerecha = (meta ?: casa) + ancho / 2 < total / 2
+        // ── su globo: en la tele, donde cabe; en el celular, al lado con más espacio
+        val alaDerecha = casa + ancho / 2 < total / 2
         var ultimoGlobo by remember { mutableStateOf("") }
         globo?.let { ultimoGlobo = it }
         AnimatedVisibility(
-            globo != null, Modifier.align(if (alaDerecha) Alignment.BottomStart else Alignment.BottomEnd).padding(
-                start = if (alaDerecha) with(d) { ((meta ?: casa) + ancho).toDp() } + 4.dp else 14.dp,
-                end = if (alaDerecha) 14.dp else with(d) { (total - (meta ?: casa)).coerceAtLeast(0f).toDp() } + 4.dp,
+            globo != null,
+            (if (tele) Modifier.align(Alignment.TopStart).offset { dondeGlobo.let { z -> if (z == null) IntOffset.Zero else IntOffset((z.x1 * d.density).toInt(), (z.y1 * d.density).toInt()) } }
+            else Modifier.align(if (alaDerecha) Alignment.BottomStart else Alignment.BottomEnd).padding(
+                start = if (alaDerecha) with(d) { (casa + ancho).toDp() } + 4.dp else 14.dp,
+                end = if (alaDerecha) 14.dp else with(d) { (total - casa).coerceAtLeast(0f).toDp() } + 4.dp,
                 bottom = with(d) { suelo.toDp() } + 12.dp,
-            ),
+            )).esAiri(),
             enter = fadeIn(tween(LocalMotion.current.ms(180))) + slideInVertically(tween(LocalMotion.current.ms(180))) { it / 6 }, exit = fadeOut(tween(LocalMotion.current.ms(160))),
         ) {
             Globo(
@@ -371,3 +501,13 @@ fun AiriViva(pantalla: String, lugar: Int, cuantas: Int, conBarra: Boolean, modi
 
 /** A los cuatro minutos sin que nadie toque nada, se duerme de pie y no se vuelve a dibujar. */
 private const val SUENO = 4 * 60_000L
+/** Cuánto deja pensar una adivinanza antes de dar la respuesta. */
+private const val ADIVINA = 9_000L
+/** Lo que mide un globo de dos líneas, en dp: busca lugar para ella contando con él. */
+private val GLOBO = 372f to 64f
+
+/** Un salto de [de] a [a], ¿pasaría por encima de algo? Se mira a mitad de camino, en lo alto del arco. */
+private fun cruza(de: Zona, a: Zona, e: Escena): Boolean {
+    val mx = (de.x1 + a.x1) / 2; val my = (de.y1 + a.y1) / 2 - 44f
+    return e.choca(Zona(mx, my, mx + de.ancho, my + de.alto))
+}

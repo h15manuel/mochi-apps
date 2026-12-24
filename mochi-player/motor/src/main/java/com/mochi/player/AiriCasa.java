@@ -172,13 +172,20 @@ public final class AiriCasa {
 
     // ---------------------------------------------------------------- que no moleste
 
-    private static final long[] habladas = new long[3]; private static int cual;
-    /** ¿Puede hablar por su cuenta ahora? Un globo por minuto y tres cada diez, en toda la app. Lo que le preguntan no cuenta. */
-    public static synchronized boolean puedeHablar(Context c) { return modo(c) == NORMAL && hayTurno(habladas, System.currentTimeMillis()); }
-    static boolean hayTurno(long[] h, long ya) {
+    private static final long[] habladas = new long[10]; private static int cual;
+    /** En la tele hay lugar de sobra y se mira de lejos: conversa más. En el celular, menos. */
+    static final long PAUSA_TELE = 25_000L, PAUSA_MOVIL = 45_000L;
+    static final int TOPE_TELE = 10, TOPE_MOVIL = 5;
+    /** ¿Puede hablar por su cuenta ahora? En toda la app: una pausa entre globos y un tope cada diez minutos. Lo que le preguntan no cuenta. */
+    public static synchronized boolean puedeHablar(Context c) {
+        boolean tele = enTele(c);
+        return modo(c) == NORMAL && hayTurno(habladas, System.currentTimeMillis(), tele ? PAUSA_TELE : PAUSA_MOVIL, tele ? TOPE_TELE : TOPE_MOVIL);
+    }
+    private static boolean enTele(Context c) { return (c.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_TYPE_MASK) == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION; }
+    static boolean hayTurno(long[] h, long ya, long pausa, int tope) {
         int n = 0;
-        for (long x : h) { if (x > ya) continue; if (x > 0 && ya - x < AiriSabe.MIN) return false; if (x > 0 && ya - x < 10 * AiriSabe.MIN) n++; }
-        return n < h.length;
+        for (long x : h) { if (x <= 0 || x > ya) continue; if (ya - x < pausa) return false; if (ya - x < 10 * AiriSabe.MIN) n++; }
+        return n < tope;
     }
     public static synchronized void hablo() { habladas[cual = (cual + 1) % habladas.length] = System.currentTimeMillis(); }
 
@@ -200,6 +207,64 @@ public final class AiriCasa {
     public static void celebrar(String titulo) { if (titulo != null && !titulo.trim().isEmpty()) felicitar(AiriSabe.con("¡Terminaste ", titulo, "! 🎉") + "\n¿Qué tal estuvo?"); }
     /** ¿Hay algo que celebrar? */
     public static synchronized boolean porCelebrar() { return felicita != null; }
+
+    // ---------------------------------------------------------------- conversar
+
+    /** Lo que dice de lo elegido. [tipo]: uno de estos. [datos]: {campo, valor}; lo que no se sabe va en null y esa frase no se dice. */
+    public static final int VIENDO = AiriCuenta.VIENDO, TERMINADA = AiriCuenta.TERMINADA;
+    public static String sobre(Context c, int tipo, String clave, String titulo, String[][] datos) { return decir(c, AiriCuenta.sobre(tipo, clave, titulo, datos)); }
+
+    /**
+     * Lo que sabe de una película o serie por su nombre exacto, con lo que ya está guardado: si está en Muvix, si se estrena o si es
+     * tendencia. [textos]: lo escrito en lo elegido. Lee del disco: nunca en el hilo principal.
+     */
+    public static String sobreTitulo(Context c, List<String> textos) {
+        Muvix.Home h = Muvix.guardada(c); HomeFeed.Listas g = HomeFeed.guardadas(c);
+        List<Catalog.Title> pronto = g.de.getOrDefault("soon", new ArrayList<>()), tendencia = g.de.getOrDefault("trend", new ArrayList<>());
+        Calendar k = Calendar.getInstance();
+        for (String t : textos) {
+            if (t == null || t.length() < 2) continue;
+            if (h != null) {
+                for (MuvixParse.Movie m : MuvixParse.group(h.now)) if (t.equalsIgnoreCase(m.title)) return sobre(c, AiriCuenta.CINE, "m" + m.key, m.title, new String[][] { { "nota", null }, { "fecha", null } });
+                for (MuvixParse.Movie m : MuvixParse.group(h.soon)) if (t.equalsIgnoreCase(m.title)) return sobre(c, AiriCuenta.ESTRENO, "m" + m.key, m.title, new String[][] { { "fecha", AiriCuenta.fecha(m.date) }, { "quedan", null } });
+            }
+            for (Catalog.Title x : pronto) if (t.equalsIgnoreCase(x.name)) {
+                int d = AiriSabe.dias(x.date, k.get(Calendar.YEAR), k.get(Calendar.MONTH) + 1, k.get(Calendar.DAY_OF_MONTH));
+                if (d >= 0) return sobre(c, AiriCuenta.ESTRENO, "t" + x.id, x.name, new String[][] { { "fecha", AiriCuenta.fecha(x.date) }, { "quedan", d > 1 ? String.valueOf(d) : null } });
+            }
+            for (Catalog.Title x : tendencia) if (t.equalsIgnoreCase(x.name)) return sobre(c, AiriCuenta.TENDENCIA, "t" + x.id, x.name, new String[][] { { "nota", x.rating > 0 ? String.format(java.util.Locale.forLanguageTag("es-CL"), "%.1f", x.rating) : null } });
+        }
+        return null;
+    }
+
+    /** Una curiosidad que no haya contado este mes; si las contó todas, cualquiera menos la última. */
+    public static String curiosidad(Context c) {
+        String d = decir(c, AiriCuenta.curiosidades());
+        return ultima = d != null ? d : AiriCuenta.una(AiriCuenta.CURIOSIDADES, ultima, AZAR);
+    }
+    /** {pregunta, respuesta}. */
+    public static String[] adivinanza(Context c) {
+        String q = decir(c, AiriCuenta.preguntas());
+        if (q == null) q = AiriCuenta.ADIVINANZAS[AZAR.nextInt(AiriCuenta.ADIVINANZAS.length)][0];
+        return new String[] { q, AiriCuenta.respuesta(q) };
+    }
+    private static String ultima, saludo;
+    /** Al llegar a una sección: 0 Explorar, 1 Calendario, 2 Biblioteca, 3 En vivo. Una vez cada medio día por sección. */
+    public static String llega(Context c, int seccion) {
+        if (seccion < 0 || seccion >= AiriCuenta.LLEGA.length) return null;
+        List<AiriSabe.Frase> l = new ArrayList<>();
+        for (String x : AiriCuenta.LLEGA[seccion]) l.add(new AiriSabe.Frase("ll:" + seccion, 3, 12 * AiriSabe.HORA, 0, x));
+        return decir(c, l);
+    }
+    /** Llevas un rato en lo mismo sin elegir. */
+    public static String rato(Context c) {
+        List<AiriSabe.Frase> l = new ArrayList<>();
+        for (int i = 0; i < AiriCuenta.RATO.length; i++) l.add(new AiriSabe.Frase("ra:" + i, 3, 2 * AiriSabe.DIA, 0, AiriCuenta.RATO[i]));
+        return decir(c, l);
+    }
+    /** La llamaron y se despide. */
+    public static String saluda() { return saludo = AiriCuenta.una(AiriCuenta.LLAMADA, saludo, AZAR); }
+    public static String despide() { return AiriCuenta.una(AiriCuenta.DESPIDE, null, AZAR); }
 
     /** Un consejo en la ficha de cine; null = nada nuevo que decir. */
     public static String enCine(Context c) {

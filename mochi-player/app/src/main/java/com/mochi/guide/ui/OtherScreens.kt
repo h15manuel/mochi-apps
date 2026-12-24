@@ -92,7 +92,7 @@ fun LibraryScreen(onOpen: (Long) -> Unit, onRecap: () -> Unit = {}, onEnVivo: ()
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     val vivo = rememberVivo()
                     Acceso(EN_VIVO_Y_VIDEOS, vivo.canales.takeIf { it > 0 }?.toString(), "canales", Modifier.weight(1f).recordarFoco("envivo"), onEnVivo) { i, m ->
-                        vivo.logos.getOrNull(i)?.let { b -> androidx.compose.foundation.Image(b, contentDescription = null, modifier = m.background(Pal.Alta).padding(8.dp)) }
+                        vivo.logos.getOrNull(i)?.let { b -> androidx.compose.foundation.Image(b, contentDescription = null, modifier = m.esImagen().background(Pal.Alta).padding(8.dp)) }
                     }
                     val portadas = remember(tracked) { tracked.sortedByDescending { it.tracking!!.updatedAt }.mapNotNull { it.coverPath ?: store.franchise(it.franchiseId)?.coverPath }.distinct().take(2) }
                     if (tracked.isNotEmpty()) Acceso("Tu Recap", LocalDate.now().year.toString(), null, Modifier.weight(1f), onRecap) { i, m -> portadas.getOrNull(i)?.let { Cover(it, null, "", m) } }

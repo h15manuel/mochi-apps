@@ -384,6 +384,10 @@ Rediseño integral para Google TV con Material 3 Expressive (tema oscuro), sin q
 - 1.1: primera portada (Seguir viendo / Canales / Listas), grilla con logotipos, buscador, revisión de señal.
 
 ## Airi
+- **En la tele** se para solo en espacios vacíos (nunca sobre textos, portadas o lo elegido) y comenta lo que tienes elegido.
+  Su botón está en la barra, junto a Ajustes; la tecla MENÚ también la llama. Cuenta lo tuyo, curiosidades y adivinanzas
+  (llámala otra vez para saber la respuesta). **En el celular** vive sobre la barra de abajo: tócala.
+- **Dónde se para:** `AiriLugar` (cálculo puro) y `AiriLee` (lee la pantalla). Si una imagen nueva no usa `Cover`, lleva `Modifier.esImagen()`.
 - **Sabe** por dónde vas en cada anime, cuántos capítulos te faltan, si salió uno nuevo, si está doblado y si la serie sigue en
   emisión; también cartelera, estrenos y canales. Solo usa lo que la app ya tiene: no pregunta nada a internet ni manda nada afuera.
   Sus notas quedan en el aparato (prefs `airi`: `series`, `dicho`, `modo`, `look`). Lo visto en privado no se anota ni se comenta.
@@ -430,6 +434,7 @@ Hasta la 3.2.2 usaba una llave propia (`firma/player.keystore`, alias `app`, SHA
 | `Iptv` | Listas M3U de canales: leer y guardar varias |
 | `Airi` | La compañera del Panel Casita (misma hoja de animaciones, `assets/airi.webp`): se dibuja, camina, habla y descansa |
 | `AiriSabe` | Lo que Airi sabe decir y cómo elige sin repetirse. Lógica pura, se prueba con Java local |
+| `AiriCuenta` | Curiosidades, adivinanzas y comentarios de lo elegido. Si falta un dato, esa frase no se dice |
 | `AiriGuia` | Une a Airi con la app: junta los datos (en segundo plano), decide cuándo habla, modo y look |
 | `AiriMini`, `AiriLooks` | Airi chica del celular; los colores de Mochi Home sobre la misma hoja (`assets/airi_mask.bin`) |
 

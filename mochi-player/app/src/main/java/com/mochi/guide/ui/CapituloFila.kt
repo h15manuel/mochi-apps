@@ -167,7 +167,7 @@ fun CapituloFila(
 
     val imagen: @Composable (Modifier) -> Unit = { m ->
         Box(
-            m.width(136.dp).height(77.dp).clip(Forma.Chica).background(Pal.CardStrong),
+            m.width(136.dp).height(77.dp).esImagen().clip(Forma.Chica).background(Pal.CardStrong),
             contentAlignment = Alignment.Center,
         ) {
             val b = img

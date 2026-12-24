@@ -322,7 +322,7 @@ El plan agrega «Imagen» a la barra; hoy no está.
 | Primero el último / el 1 | FichaAv1 (antes AnimeScreen); se guarda en `Prefs` | Orden | HECHO |
 | Capítulo: ▶ y ✓ | CapituloFila (antes AnimeScreen, manteniendo apretado) | Reproduce; el ✓ marca visto | HECHO: igual que la ficha de Guide |
 | Airi: cuánto habla y su look | Ajustes › Airi (AiriUi) | Una sola entrada para toda la app y el reproductor | HECHO |
-| Airi en Inicio | HomeScreen (AiriUi) | Tocarla: cuenta otra cosa | HECHO |
+| Airi, en toda la app | AiriViva | Tocarla (celular), botón «Airi» de la barra o MENÚ (tele): lo tuyo, una curiosidad o una adivinanza | HECHO |
 
 ## Para preguntarle a Nacho
 

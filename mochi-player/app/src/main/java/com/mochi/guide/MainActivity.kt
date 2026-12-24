@@ -116,7 +116,9 @@ class MainActivity : ComponentActivity() {
 
     /** Anota la última flecha del control (para que «elegir al pasar» solo actúe con ← →). */
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
-        if (event.action == android.view.KeyEvent.ACTION_DOWN) { com.mochi.guide.ui.TeclaTele.registrar(event.keyCode); com.mochi.guide.ui.AiriEventos.tecla(window) }
+        // MENÚ llama a Airi desde cualquier pantalla, también donde no está la barra.
+        if (event.keyCode == android.view.KeyEvent.KEYCODE_MENU && com.mochi.player.AiriCasa.modo(this) != com.mochi.player.AiriCasa.SIN) { if (event.action == android.view.KeyEvent.ACTION_UP) com.mochi.guide.ui.AiriEventos.llamar(); return true }
+        if (event.action == android.view.KeyEvent.ACTION_DOWN) { com.mochi.guide.ui.TeclaTele.registrar(event.keyCode); com.mochi.guide.ui.AiriEventos.tecla() }
         return super.dispatchKeyEvent(event)
     }
 
@@ -309,10 +311,9 @@ fun AnimeApp(graph: AppGraph) {
     val densidad = androidx.compose.ui.platform.LocalDensity.current
     val contexto = androidx.compose.ui.platform.LocalContext.current
     val conAiri = remember(com.mochi.guide.ui.AiriEventos.cambio) { com.mochi.player.AiriCasa.modo(contexto) != com.mochi.player.AiriCasa.SIN }
-    val desplazamiento = remember(densidad, conAiri) {
+    val desplazamiento = remember(densidad) {
         val arriba = with(densidad) { 96.dp.toPx() }
-        // Con Airi a la vista, lo elegido queda más arriba de donde ella se para.
-        val abajo = with(densidad) { (if (conAiri) 100.dp else 48.dp).toPx() }
+        val abajo = with(densidad) { 48.dp.toPx() }
         object : androidx.compose.foundation.gestures.BringIntoViewSpec {
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
                 val inicio = offset - arriba
@@ -429,7 +430,7 @@ fun AnimeApp(graph: AppGraph) {
                 exit = slideOutVertically(motion.intOffset()) { -it } + fadeOut(),
                 modifier = Modifier.align(Alignment.TopCenter),
             ) {
-                TvTopBar(tab, solid = tab != Tab.HOME || graph.ui.homeScrolled, onSelect = { tab = it }, onSettings = { abrirDestino(Destinos.AJUSTES) }, onEntrar = { if (tab == Tab.HOME) graph.ui.subirInicio++ }, onBajarInicio = { graph.ui.bajarInicio++ })
+                TvTopBar(tab, conAiri, solid = tab != Tab.HOME || graph.ui.homeScrolled, onSelect = { tab = it }, onSettings = { abrirDestino(Destinos.AJUSTES) }, onEntrar = { if (tab == Tab.HOME) graph.ui.subirInicio++ }, onBajarInicio = { graph.ui.bajarInicio++ })
             }
         } else {
             androidx.compose.animation.AnimatedVisibility(
@@ -451,12 +452,13 @@ fun AnimeApp(graph: AppGraph) {
  * derecha. Todo se maneja con las flechas (foco visible) y deja libre el ancho de la pantalla para el contenido.
  */
 @Composable
-private fun TvTopBar(current: Tab, solid: Boolean, onSelect: (Tab) -> Unit, onSettings: () -> Unit, onEntrar: () -> Unit, onBajarInicio: () -> Unit) {
+private fun TvTopBar(current: Tab, conAiri: Boolean, solid: Boolean, onSelect: (Tab) -> Unit, onSettings: () -> Unit, onEntrar: () -> Unit, onBajarInicio: () -> Unit) {
     // Sobre la portada de Inicio la barra es un degradado; con contenido pasando por debajo, un vidrio oscuro parejo.
     val fondo by androidx.compose.animation.core.animateFloatAsState(if (solid) 1f else 0f, label = "barra")
     // Las pestañas guardan su foco: si la pestaña abierta cambia (por ejemplo, desde un aviso), el foco la sigue.
     val focos = remember { Tab.entries.associateWith { androidx.compose.ui.focus.FocusRequester() } }
     val ajustesFoco = remember { androidx.compose.ui.focus.FocusRequester() }
+    val airiFoco = remember { androidx.compose.ui.focus.FocusRequester() }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     var barraConFoco by remember { mutableStateOf(false) }
     val barraScope = androidx.compose.runtime.rememberCoroutineScope()
@@ -518,7 +520,7 @@ private fun TvTopBar(current: Tab, solid: Boolean, onSelect: (Tab) -> Unit, onSe
                             if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
                             when (e.key) {
                                 androidx.compose.ui.input.key.Key.DirectionRight -> {
-                                    runCatching { if (i < Tab.entries.size - 1) focos.getValue(Tab.entries[i + 1]).requestFocus() else ajustesFoco.requestFocus() }; true
+                                    runCatching { if (i < Tab.entries.size - 1) focos.getValue(Tab.entries[i + 1]).requestFocus() else (if (conAiri) airiFoco else ajustesFoco).requestFocus() }; true
                                 }
                                 androidx.compose.ui.input.key.Key.DirectionLeft -> {
                                     if (i > 0) { runCatching { focos.getValue(Tab.entries[i - 1]).requestFocus() }; true } else false
@@ -537,6 +539,28 @@ private fun TvTopBar(current: Tab, solid: Boolean, onSelect: (Tab) -> Unit, onSe
                 }
             }
         }
+        // Airi: OK y te cuenta algo, o te hace una adivinanza (otra vez OK = la respuesta).
+        if (conAiri) {
+            val suya = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            Surface(
+                onClick = { com.mochi.guide.ui.AiriEventos.llamar() }, shape = Forma.Completa, color = Pal.Bar, contentColor = Pal.Text, interactionSource = suya,
+                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 60.dp).height(48.dp).focusRequester(airiFoco)
+                    .onPreviewKeyEvent { e ->
+                        if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        when (e.key) {
+                            androidx.compose.ui.input.key.Key.DirectionLeft -> { runCatching { focos.getValue(Tab.entries.last()).requestFocus() }; true }
+                            androidx.compose.ui.input.key.Key.DirectionRight -> { runCatching { ajustesFoco.requestFocus() }; true }
+                            else -> false
+                        }
+                    }
+                    .focusRing(suya, Forma.Completa).semantics { contentDescription = "Airi, cuéntame algo" },
+            ) {
+                Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(AppIcons.Corazon, contentDescription = null, modifier = Modifier.size(18.dp), tint = Pal.Sakura)
+                    Text("Airi", fontSize = Letra.Texto, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+                }
+            }
+        }
         val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
         Surface(
             onClick = onSettings, shape = CircleShape, color = Pal.Bar, contentColor = Pal.Text,
@@ -544,7 +568,7 @@ private fun TvTopBar(current: Tab, solid: Boolean, onSelect: (Tab) -> Unit, onSe
             modifier = Modifier.align(Alignment.CenterEnd).size(48.dp).focusRequester(ajustesFoco)
                 .onPreviewKeyEvent { e ->
                     if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && e.key == androidx.compose.ui.input.key.Key.DirectionLeft) {
-                        runCatching { focos.getValue(Tab.entries.last()).requestFocus() }; true
+                        runCatching { (if (conAiri) airiFoco else focos.getValue(Tab.entries.last())).requestFocus() }; true
                     } else false
                 }
                 .focusRing(source, CircleShape).semantics { contentDescription = "Ajustes" },
