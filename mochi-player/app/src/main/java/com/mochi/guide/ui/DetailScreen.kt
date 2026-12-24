@@ -155,7 +155,7 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
             scope.launch {
                 when (t) {
                     PickTarget.FranchiseCover -> {
-                        val r = g.covers.importCover(uri, "f$franchiseId")
+                        val r = g.covers.importCover(uri, "mf$franchiseId")
                         if (r == null) toast(context, "No pude leer esa imagen") else {
                             val old = f.coverPath
                             store.write { it.setCover(franchiseId, r.path, r.tint, r.titleColor) }
@@ -163,7 +163,7 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
                         }
                     }
                     PickTarget.Logo -> {
-                        val path = g.covers.importLogo(uri, "f$franchiseId")
+                        val path = g.covers.importLogo(uri, "mf$franchiseId")
                         if (path == null) toast(context, "No pude leer esa imagen") else {
                             val old = f.logoPath
                             store.write { it.setLogo(franchiseId, path) }

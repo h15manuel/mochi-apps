@@ -23,6 +23,9 @@ class RespaldoTest {
         assertEquals("ya elegiste otra aquí", false, Respaldo.tocaImagen("m3-5.webp", "m7-9.webp", false))
         assertEquals("ni siquiera si la serie es nueva", false, Respaldo.tocaImagen("m3-5.webp", "m7-9.webp", true))
         assertEquals("serie recién traída: vuelve la del respaldo", true, Respaldo.tocaImagen("f3-5.webp", "f8-9.webp", true))
+        assertEquals("la que elegiste para la serie también vuelve", true, Respaldo.tocaImagen("f3-5.webp", "mf8-9.webp", false))
+        assertEquals("y el logo", true, Respaldo.tocaImagen("logo-f3-5.webp", "logo-mf8-9.webp", false))
+        assertEquals("un logo tuyo no se pisa", false, Respaldo.tocaImagen("logo-mf3-5.webp", "logo-mf8-9.webp", true))
         assertEquals("serie que ya tenías: se queda la tuya", false, Respaldo.tocaImagen("f3-5.webp", "f8-9.webp", false))
     }
 

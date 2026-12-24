@@ -230,9 +230,12 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     @Override protected void onResume() {
         super.onResume();
+        enFrente = true;
         h.post(this::siQuedoVacio);
     }
-    @Override protected void onPause() { super.onPause(); otraPantalla = false; }
+    @Override protected void onPause() { super.onPause(); enFrente = false; otraPantalla = false; }
+    /** Entre onResume y onPause. Con otra pantalla ya encima no se decide nada: irse ahora cerraría la que se acaba de abrir. */
+    private boolean enFrente;
 
     /** Se está abriendo otra pantalla nuestra (navegador de Mochi, video de redes): esta queda vacía detrás hasta volver. */
     private boolean otraPantalla;
@@ -241,7 +244,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     /** 6.0: sin video, aquí no hay nada que mostrar (la portada es el Inicio de Mochi Play). */
     private void siQuedoVacio() {
-        if (url == null && buscando == 0 && !otraPantalla && redPendiente == null) irse();
+        if (enFrente && url == null && buscando == 0 && !otraPantalla && redPendiente == null) irse();
     }
 
     /** Sale del reproductor: a Mochi Play, o a la app que mandó el video. Con {@link #volverAInicio}, siempre a Mochi Play. */

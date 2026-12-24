@@ -132,8 +132,8 @@ class RespaldoIo(private val g: AppGraph) {
                 while (true) {
                     val e = z.nextEntry ?: break
                     when (e.name) {
-                        "datos.json" -> json = z.readBytes().toString(Charsets.UTF_8)
-                        "biblioteca.csv" -> csv = z.readBytes().toString(Charsets.UTF_8)
+                        "datos.json" -> json = texto(z)
+                        "biblioteca.csv" -> csv = texto(z)
                     }
                 }
             }
@@ -159,12 +159,12 @@ class RespaldoIo(private val g: AppGraph) {
         )
     }
 
-    /** Importa un respaldo (ZIP, JSON o CSV) combinándolo con lo que ya tienes. */
-    suspend fun import(bytes: ByteArray, onProgress: (texto: String, hecho: Int, total: Int) -> Unit = { _, _, _ -> }): Report {
+    /** Importa un respaldo (ZIP, JSON o CSV) combinándolo con lo que ya tienes. [yaEstaban]: recuerda las series que había al primer intento, por si se corta. */
+    suspend fun import(bytes: ByteArray, yaEstaban: ((Set<Long>) -> Set<Long>)? = null, onProgress: (texto: String, hecho: Int, total: Int) -> Unit = { _, _, _ -> }): Report {
         // Si no se puede leer, el archivo no sirve (no es un respaldo): se distingue de un error a mitad de camino.
         val parsed = try { parse(bytes) } catch (e: Exception) { throw RespaldoIlegible(e) }
         g.store.refresh()
-        val deAntes = g.store.franchises.map { it.id }.toSet()
+        val deAntes = g.store.franchises.map { it.id }.toSet().let { yaEstaban?.invoke(it) ?: it }
         // Primero lo que estás viendo y lo último que tocaste (es lo primero que vas a buscar); después el resto.
         val plan = Respaldo.ordenImportar(Respaldo.plan(entries(), parsed.entries))
         var applied = 0; var same = 0; var imported = 0; var created = 0
@@ -237,7 +237,7 @@ class RespaldoIo(private val g: AppGraph) {
             val archivo = o.optString("portada")
             if (Respaldo.tocaImagen(p.coverPath?.let { File(it).name }, archivo, nueva = false)) {
                 // El prefijo dice si la elegiste a mano: se conserva para que nada la cambie sola después.
-                val nombre = if (archivo.startsWith("p") && p.anilistId != null) "p${p.anilistId}" else "m${p.id}"
+                val nombre = if (!Respaldo.aMano(archivo) && p.anilistId != null) "p${p.anilistId}" else "m${p.id}"
                 pedir(archivo, Destino(nombre, p.coverPath) { db, ruta -> db.setProductionCover(p.id, ruta, o.color("tono")) })
             }
         }
@@ -246,10 +246,11 @@ class RespaldoIo(private val g: AppGraph) {
             val fid = (0 until claves.length()).firstNotNullOfOrNull { local(claves.optString(it)) }?.franchiseId ?: return@forEach
             val f = g.store.franchise(fid) ?: return@forEach
             val nueva = fid !in deAntes
+            fun prefijo(archivo: String) = if (Respaldo.aMano(archivo)) "mf$fid" else "f$fid"
             o.optString("portada").takeIf { it.isNotEmpty() && Respaldo.tocaImagen(f.coverPath?.let { r -> File(r).name }, it, nueva) }
-                ?.let { pedir(it, Destino("f$fid", f.coverPath) { db, ruta -> db.setCover(fid, ruta, o.color("tono"), o.color("titulo")) }) }
+                ?.let { pedir(it, Destino(prefijo(it), f.coverPath) { db, ruta -> db.setCover(fid, ruta, o.color("tono"), o.color("titulo")) }) }
             o.optString("logo").takeIf { it.isNotEmpty() && Respaldo.tocaImagen(f.logoPath?.let { r -> File(r).name }, it, nueva) }
-                ?.let { pedir(it, Destino("logo-f$fid", f.logoPath) { db, ruta -> db.setLogo(fid, ruta) }) }
+                ?.let { pedir(it, Destino("logo-" + prefijo(it), f.logoPath) { db, ruta -> db.setLogo(fid, ruta) }) }
         }
         if (destinos.isEmpty()) return 0
         val puestas = ArrayList<Pair<Destino, String>>()
@@ -264,10 +265,14 @@ class RespaldoIo(private val g: AppGraph) {
         if (puestas.isEmpty()) return 0
         g.store.write { db -> puestas.forEach { (d, ruta) -> d.anotar(db, ruta) } }
         g.store.refresh()
-        // La automática que se reemplazó ya no la usa nadie.
-        puestas.forEach { (d, _) -> d.vieja?.let { File(it).delete() } }
+        // La automática que se reemplazó se borra, si de verdad ya no la usa nadie.
+        val enUso = g.store.franchises.flatMap { listOf(it.coverPath, it.logoPath) } + g.store.productions.map { it.coverPath }
+        puestas.mapNotNull { it.first.vieja }.filter { it !in enUso }.forEach { File(it).delete() }
         return puestas.size
     }
+
+    private fun texto(z: java.io.InputStream): String =
+        (leerHasta(z, MAX_DATOS) ?: throw IllegalArgumentException("El respaldo es demasiado grande")).toString(Charsets.UTF_8)
 
     /** null si pasa de [max]: una imagen nuestra nunca pesa tanto. */
     private fun leerHasta(z: java.io.InputStream, max: Int): ByteArray? {
@@ -280,5 +285,5 @@ class RespaldoIo(private val g: AppGraph) {
         }
     }
 
-    private companion object { const val MAX_IMAGEN = 6 * 1024 * 1024 }
+    private companion object { const val MAX_IMAGEN = 6 * 1024 * 1024; const val MAX_DATOS = 40 * 1024 * 1024 }
 }

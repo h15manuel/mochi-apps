@@ -47,7 +47,7 @@ object Importar {
             wm.getWorkInfosForUniqueWork(NOMBRE).get().any { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED }
         }
         if (corriendo) return false
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { archivo(context).writeBytes(bytes) }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { antes(context).delete(); archivo(context).writeBytes(bytes) }
         wm.enqueueUniqueWork(NOMBRE, ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<ImportarWorker>().build())
         return true
     }
@@ -70,7 +70,16 @@ object Importar {
         WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(NOMBRE).map { it.firstOrNull() }
 
     internal fun leer(context: Context): ByteArray? = archivo(context).takeIf { it.isFile }?.readBytes()
-    internal fun borrar(context: Context) { archivo(context).delete() }
+    internal fun borrar(context: Context) { archivo(context).delete(); antes(context).delete() }
+
+    private fun antes(context: Context) = File(context.filesDir, "importar-antes.txt")
+    /** Las series que había al empezar. Si la importación se cortó y se repite, las que ella misma trajo siguen contando como nuevas. */
+    internal fun yaEstaban(context: Context, ahora: Set<Long>): Set<Long> {
+        val f = antes(context)
+        if (f.isFile) return f.readText().split(',').mapNotNull { it.toLongOrNull() }.toSet()
+        f.writeText(ahora.joinToString(","))
+        return ahora
+    }
 
     private fun canal(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -128,7 +137,7 @@ class ImportarWorker(context: Context, params: WorkerParameters) : CoroutineWork
         com.mochi.guide.domain.intentar { setForeground(Importar.foreground(ctx, "Leyendo el respaldo…", 0, 0)) }
         return try {
             val graph = AppGraph.get(ctx)
-            val r = RespaldoIo(graph).import(bytes) { texto, hecho, total ->
+            val r = RespaldoIo(graph).import(bytes, { Importar.yaEstaban(ctx, it) }) { texto, hecho, total ->
                 setProgressAsync(workDataOf(Importar.AVANCE to texto))
                 runCatching {
                     ctx.getSystemService(android.app.NotificationManager::class.java)
