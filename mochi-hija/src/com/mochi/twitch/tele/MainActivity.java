@@ -187,7 +187,14 @@ public class MainActivity extends Activity {
         }
         visto = "";
         if (getCurrentFocus() == null) vincular.requestFocus();
-        if (conRegistro) { log.setText(Log.tail(40)); return; }
+        if (conRegistro) {
+            String nuevo = Log.tail(80);
+            if (!nuevo.contentEquals(log.getText())) {
+                log.setText(nuevo);
+                registro.post(() -> registro.scrollTo(0, log.getHeight()));   // lo último, a la vista; con ▲ se sube
+            }
+            return;
+        }
         boolean listo = Shell.ready(), claves = c != null && Pairing.hasKeys(c.store);
         String res = c == null ? null : c.pairing.resultado();
         titular.setText(c == null ? "Encendiendo…" : res != null ? res : !claves ? "Falta vincular esta tele" : listo ? "Todo bien en " + c.label() : "La tele todavía no obedece");
