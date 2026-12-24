@@ -49,5 +49,5 @@ comprobar en un aparato), **a medias**, **falta**.
 | Tono «Dinámico»: que el cambio se note | visto en el celular (b154); falta la tele |
 | Capítulos nuevos de AnimeAV1 en Inicio, con su cronología hacia abajo, la hora y sumar a seguimiento | visto en el celular (b154); falta la tele |
 | Películas y series en tendencia bajo los estrenos, sin «También estás viendo» | visto en el celular (b154); falta la tele |
-| Que Airi no se pierda con el diseño nuevo | hecho: Inicio, cine y Ajustes; falta verlo. En la tele sigue paseando sobre el video y la portada anterior |
-| Borrar la ficha de cine vieja | hecho, con su sí (23/12) |
+| Que Airi no se pierda con el diseño nuevo | visto en el celular (b157): Inicio, cine y Ajustes. En la tele sigue paseando sobre el video y la portada anterior |
+| Borrar la ficha de cine vieja | hecho, con su sí (23/12); visto en el celular (b157) |

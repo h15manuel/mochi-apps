@@ -63,6 +63,8 @@ private object UltimosNuevos {
     var estrenos = emptyMap<Pair<Int, Int>, AniList.Airing>()
     /** Número de MyAnimeList de cada serie del sitio (0 = la página no lo dice). */
     val mal = ConcurrentHashMap<String, Int>()
+    /** Lo ya unido, por capítulo: al volver, cada tarjeta parte con su alto de verdad y la lista no se corre. */
+    val uniones = ConcurrentHashMap<String, Union>()
     /** Sin apurar al sitio: de a dos páginas a la vez. */
     val turno = Semaphore(2)
 }
@@ -188,12 +190,12 @@ private fun FilaNuevo(n: Motor.NuevoAv1, estrenos: Map<Pair<Int, Int>, AniList.A
     val scope = rememberCoroutineScope()
     var intento by remember(n) { mutableIntStateOf(0) }
     var fallo by remember(n) { mutableStateOf(false) }
-    val union by produceState<Union?>(null, n, store.productions, intento) {
+    val union by produceState<Union?>(UltimosNuevos.uniones["${n.clave}/${n.numero}"], n, store.productions, intento) {
         fallo = false
         val mal = malDe(g, n.clave)
         if (mal == null) { fallo = true; return@produceState }
         val s = if (mal > 0) intentar { g.capitulos.serie(mal, n.numero.toDouble()) }.getOrNull() else null
-        value = Union(mal, s?.temporadas?.firstOrNull { it.actual }?.productionId, s?.episodio ?: 0)
+        value = Union(mal, s?.temporadas?.firstOrNull { it.actual }?.productionId, s?.episodio ?: 0).also { UltimosNuevos.uniones["${n.clave}/${n.numero}"] = it }
     }
     val estreno = union?.let { u -> n.numero.toIntOrNull()?.let { estrenos[u.mal to it] } }
     val produccion = union?.produccion?.let { id -> store.productions.firstOrNull { it.id == id } }

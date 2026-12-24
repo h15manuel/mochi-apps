@@ -371,3 +371,4 @@ rehace y se borra en la misma etapa.
 334. Sus consejos ya no nombran lugares que no existen («Inicio › Más»), y da los suyos en la ficha de cine.
 335. Con «Reducir animaciones», Airi se queda quieta.
 336. Pruebas nuevas: `AiriSabeTest` y `airiTieneUnSoloDueno`.
+337. Al volver de una ficha, la cronología de capítulos queda exactamente donde estaba.
