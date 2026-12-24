@@ -73,7 +73,7 @@ abstract class FuenteWeb {
         return null;
     }
     static String nombreDe(String clave) { return clave.substring(clave.indexOf(':') + 1); }
-    static boolean claveValida(String c) { return c != null && c.matches("(?:[a-z0-9]{2,12}:)?[a-z0-9-]{1,120}") && deClave(c) != null; }
+    static boolean claveValida(String c) { return c != null && c.matches("(?:[a-z0-9]{2,12}:)?[a-z0-9-]{1,255}") && deClave(c) != null; }
 
     /** Clave de la serie a la que pertenece un enlace: agrupa sus capítulos en una sola tarjeta. Los demás videos, cada uno la suya. */
     static String serieDe(String url) {

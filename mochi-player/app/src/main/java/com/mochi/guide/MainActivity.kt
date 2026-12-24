@@ -325,7 +325,7 @@ fun AnimeApp(graph: AppGraph) {
     AnimeBackground(
         tint, intensity, quieta, transicionMs = if (prefs.tonoModo == 1 && detailId == null) 3000 else 700,
         // Donde arriba hay una imagen grande, el color sigue por debajo de ella y termina más abajo.
-        alto = if (detailId != null || (destinos.cima == null && tab == Tab.HOME)) 0.75f else 0.45f, pantalla = pantalla(),
+        alto = if (detailId != null || (destinos.cima == null && tab == Tab.HOME)) 0.75f else 0.45f, pantalla = pantalla(), sigueAbierta = { p -> p in destinos.pila || Tab.entries.any { it.name == p } },
     ) {
         // Pantalla ancha (tele, tablet): menú al costado en vez de la barra de abajo.
         val ancho = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840

@@ -197,19 +197,23 @@ fun AnimeBackground(
     /** Duración del cambio de color (el tono dinámico usa uno lento, como un fundido). */
     transicionMs: Int = 700,
     alto: Float = 0.45f,
-    /** Qué pantalla es: al cambiar, el color vuelve. */
+    /** Qué pantalla es: al abrir otra, el color vuelve; al regresar a una que quedó bajada, sigue apagado. */
     pantalla: String = "",
+    /** ¿Esa pantalla sigue abierta debajo? Las cerradas se olvidan: al abrirlas de nuevo parten arriba. */
+    sigueAbierta: (String) -> Boolean = { false },
     content: @Composable BoxScope.() -> Unit,
 ) {
     val c by animateColorAsState(tint, tween(if (reduceMotion) 0 else transicionMs), label = "tint")
     val k by animateFloatAsState(if (intensity <= 0f) 0f else (0.25f + 1.07f * intensity).coerceAtMost(1f), tween(if (reduceMotion) 0 else 400), label = "intensity")
     val hasta by animateFloatAsState(alto, tween(if (reduceMotion) 0 else 500), label = "alto")
-    var bajado by remember(pantalla) { mutableFloatStateOf(0f) }
+    val quedo = remember { HashMap<String, Float>() }
+    var bajado by remember(pantalla) { quedo.keys.retainAll { it == pantalla || sigueAbierta(it) }; mutableFloatStateOf(quedo[pantalla] ?: 0f) }
     val sigue = remember(pantalla) {
         object : NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 // Lo que sobra al subir quiere decir que ya se llegó arriba.
                 bajado = if (available.y > 0.5f) 0f else (bajado - consumed.y).coerceAtLeast(0f)
+                quedo[pantalla] = bajado
                 return Offset.Zero
             }
         }

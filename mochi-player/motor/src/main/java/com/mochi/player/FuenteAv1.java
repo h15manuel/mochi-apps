@@ -119,7 +119,7 @@ final class FuenteAv1 extends FuenteWeb {
 
     /** Capítulos y fecha de estreno de una serie. null si no existe. */
     @Override Serie leerSerie(String slug) throws IOException {
-        if (slug == null || !slug.matches("[a-z0-9-]{1,120}")) return null;
+        if (slug == null || !slug.matches("[a-z0-9-]{1,255}")) return null;
         String html = bajar("/media/" + slug);
         return html == null ? null : serie(html, slug);
     }

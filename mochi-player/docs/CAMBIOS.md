@@ -356,3 +356,5 @@ rehace y se borra en la misma etapa.
 322. **«Películas en tendencia» y «Series en tendencia»** en Inicio, bajo «Próximos estrenos». Son las listas de la semana de TMDB que tenía la portada anterior; el anime queda fuera porque tiene su propia ficha.
 323. Se fue «También estás viendo»: repetía lo de arriba. Todo lo que sigues está en Biblioteca.
 324. Pruebas nuevas: `NovedadesTest` y los tonos dinámicos en `DisenoTest`.
+325. Las series de AnimeAV1 con nombres larguísimos (más de 120 letras) ya se abren y se pueden sumar a «Viendo». Antes la app las rechazaba.
+326. Al volver a una pantalla que dejaste bajada, el color de arriba ya no reaparece sobre el contenido.

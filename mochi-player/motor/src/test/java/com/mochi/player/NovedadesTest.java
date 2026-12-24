@@ -33,4 +33,11 @@ public class NovedadesTest {
         assertEquals("manda lo recién leído", ahora - 100, l.get(1).salio);
         assertEquals(1, l.get(2).numero, 0);
     }
+
+    /** Hay series con nombres de más de 200 letras («Chii Fuyo» tiene 215): con un tope de 120 no se abrían. */
+    @Test public void unNombreMuyLargoTambienSeAbre() {
+        assertTrue(FuenteWeb.claveValida(new String(new char[215]).replace('\0', 'a')));
+        assertFalse(FuenteWeb.claveValida(new String(new char[300]).replace('\0', 'a')));
+        assertFalse(FuenteWeb.claveValida("../otra"));
+    }
 }
