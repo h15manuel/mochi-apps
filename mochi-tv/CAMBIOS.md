@@ -1,5 +1,14 @@
 # Cambios de Mochi TV
 
+## 5.15
+
+- **Fuera de casa por Cloudflare** (`Casa.java`): Wi‑Fi → Casa → Telegram (de respaldo, por ahora). Las teles ya vinculadas se registran solas
+  la primera vez que se abre Mochi TV en casa con la Hija 3.14. Capturas, ajustes, avisos y APK de hasta 60 MB.
+- **Añadir una tele:** mismo número en los dos y «Sí». Sin código, bot ni token. Sale BouncyCastle y la vinculación por ADB.
+- **Aviso de directo** con la foto de lo que muestra la tele.
+- Control: desde fuera de casa funcionan los botones; el touchpad, solo en casa.
+- **Control por IA (MCP):** sin cambios. Vincular e instalar siguen fuera del alcance de la IA.
+
 ## 5.14
 
 - **Un solo estilo**, el Mochi Diseño: se fue Cajita (quien lo tenía pasa solo). Fondo con barra «Negro» (0 a 100).

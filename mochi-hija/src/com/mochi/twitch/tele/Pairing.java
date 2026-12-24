@@ -117,7 +117,7 @@ final class Pairing {
         String ip = from.getHostAddress(), sid = in.optString("sid");
         // la respuesta final se puede pedir de nuevo un ratito, aunque ya se haya cerrado
         if (step.equals("fin") && ultimaRespuesta != null && sid.equals(ultimoSid) && ahora() < ultimaHasta) return new JSONObject().put("m", ultimaRespuesta);
-        if (screen() == null) throw new IllegalStateException("En la tele abre Mochi Hija y toca «Vincular un celular»");
+        if (screen() == null) throw new IllegalStateException(resultado != null && !step.equals("hola") ? resultado : "En la tele abre Mochi Hija y toca «Vincular un celular»");
         try {
             switch (step) {
                 case "hola": return new JSONObject().put("mode", mode).put("v", 2).put("device", core.label());

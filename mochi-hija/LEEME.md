@@ -1,4 +1,12 @@
-# Mochi Hija 2.7 — una sola app para el Chromecast y la TV-Box de la pieza
+# Mochi Hija — una sola app para todas las teles
+
+> **3.14.0 (versionCode 61, proto 24), 24/12/2026: pantalla nueva, vincular más fácil y Cloudflare** (pedido de Nacho).
+> - Pantalla con el Mochi Diseño: de una mirada, si la tele está bien (motor, Wi‑Fi, fuera de casa, control por IA, automático).
+> - Vincular: el mismo número en la tele y en el celular, y «Sí» en los dos. Solo con esta pantalla abierta, 2 minutos.
+> - Fuera de casa por Cloudflare (`Casa.java`), al lado de Telegram mientras exista. `Buzon.java` hace lo mismo para los dos caminos.
+> - El aviso de directo lleva una foto chica de la pantalla. APK por Cloudflare en trozos, hasta 60 MB.
+> - Sale BouncyCastle: la app ya no usa librerías aparte de las de Shizuku.
+> - **Control por IA (MCP):** no cambia. La IA sigue sin poder vincular, instalar ni ver claves, y nada de lo suyo pasa por Casa.
 
 > **3.13.0 (versionCode 60, proto 23), 24/12/2026: limpieza** (pedido de Nacho).
 > - El registro guarda una semana (tope de 16 MB en total: si se llena, borra lo más viejo).

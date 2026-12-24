@@ -1,15 +1,14 @@
 # Claves de Mochi TV y Mochi Hija
 
-## Lo normal: vincular con un código (sin adb)
-- **Tele nueva:** abrí Mochi Hija; como no tiene claves muestra «Vincular con Mochi TV», un código y su IP.
-  En Mochi TV: Ajustes → Vincular → «Vincular tele nueva» (o el aviso «Tele nueva encontrada»). Mochi TV la busca
-  sola en el Wi‑Fi y muestra su nombre: solo escribís el código. Listo.
-- **Celular nuevo:** en la tele, Mochi Hija → «Vincular un celular». En Mochi TV: «Traer las claves desde mi tele» → código.
-  Para las claves que solo tiene el celular (bot de Mochi TV, token de GitHub): Ajustes → «Exportar copia cifrada»
-  en el celular viejo, e «Importar copia cifrada» en el nuevo (contraseña tuya, PBKDF2 + AES‑GCM).
-- **Primera vez:** para que Mochi TV pueda configurar teles nuevas con TODAS las claves, hacé una vez
-  «Traer las claves desde mi tele» con la tele que ya funciona (guarda una copia cifrada del bot de la tele, etc.).
-- **Cambiar la clave del buzón:** Ajustes → «Cambiar clave del buzón» (por Wi‑Fi de casa).
+## Lo normal: vincular (sin adb)
+- **Tele nueva:** abre Mochi Hija; como no tiene claves, queda esperando. En Mochi TV: Ajustes → Dispositivos → «Añadir una tele» → toca la
+  tele → revisa que el número sea el mismo → «Sí» en los dos. Recibe su propia clave.
+- **Celular nuevo:** en la tele, Mochi Hija → «Vincular un celular», y en Mochi TV el mismo «Añadir una tele»: la tele le pasa sus claves.
+  Para lo que solo tiene el celular (token de GitHub, cuenta de Twitch): Dispositivos → «Guardar una copia» en el viejo y «Traer una copia»
+  en el nuevo (contraseña tuya, PBKDF2 + AES‑GCM).
+- **Fuera de casa con otro celular** (o si reinstalas Mochi TV): la llave nueva de Mochi TV se carga en el secreto `MOCHI_PUENTE_MAMA_PUB`
+  de GitHub y se publica el conector. En casa funciona igual sin eso.
+- **Renovar la clave de una tele:** Dispositivos → Avanzado (por el Wi‑Fi de casa).
 
 Lo de abajo (adb) queda como respaldo.
 
@@ -47,8 +46,8 @@ Mochi TV lo usa solo para leer las Releases de este repo y bajar las APK nuevas 
 1. GitHub → Settings → Developer settings → **Fine-grained tokens** → *Generate new token*.
 2. *Repository access*: **Only select repositories** → `mochi-apps`.
 3. *Permissions → Repository*: **Contents: Read-only** (Metadata queda en solo lectura sola). Nada más.
-4. Elegí una fecha de vencimiento (por ejemplo 1 año) y copiá el token.
-5. Cargalo en el teléfono:
+4. Elige una fecha de vencimiento (por ejemplo 1 año) y copia el token.
+5. Cárgalo en el teléfono:
 ```
 adb shell am broadcast -n com.mochi.twitch/.SetupReceiver --es cfg_github_token 'github_pat_…'
 ```
@@ -58,9 +57,9 @@ Antes de instalar, Mochi TV comprueba que cada APK tenga la firma «casita» y e
 ## Rotar todo (recomendado una vez)
 1. **Bots:** en @BotFather → `/revoke` en cada bot → token nuevo.
 2. **Twitch:** dev.twitch.tv → tu aplicación → «Nuevo secreto».
-3. **Clave del buzón:** generala vos, por ejemplo en Termux: `openssl rand -hex 32`. La misma va a las dos apps.
-4. Cargá todo con los dos comandos de arriba. **Primero la tele, después el teléfono** (por Wi‑Fi de casa).
-5. Si cambiaste Twitch, en Mochi TV volvé a conectar tu cuenta (Canales → Conectar mi Twitch).
+3. **Clave del buzón:** genérala tú, por ejemplo en Termux: `openssl rand -hex 32`. La misma va a las dos apps.
+4. Carga todo con los dos comandos de arriba. **Primero la tele, después el teléfono** (por Wi‑Fi de casa).
+5. Si cambiaste Twitch, en Mochi TV vuelve a conectar tu cuenta (Canales → Conectar mi Twitch).
 
 ## Firma de los APK
 - Mientras existan los secretos `MOCHI_KEYSTORE_B64`, `MOCHI_KS_PASS`, `MOCHI_KEY_ALIAS` y `MOCHI_KEY_PASS`

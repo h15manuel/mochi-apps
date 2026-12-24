@@ -13,17 +13,17 @@ Este archivo vale además del `CLAUDE.md` general (raíz del repo). **Regla de o
 para que la entienda** (ver «Lo que SÍ cruza apps: el protocolo»). El historial de cambios está en
 `docs/HISTORIAL-MOCHI-TWITCH.md`.
 **En curso (24/12/2026):** (1) hecho en Mochi TV 5.14 / Hija 3.13: núcleo propio siempre activado y órdenes escritas en el bot siempre
-apagadas (los ajustes `nucleo` y `bot_orders` se aceptan y se ignoran); el código de Shizuku sale en la etapa 3. (2) sigue: Cloudflare
-(«Casa») al lado de Telegram y vinculación con el mismo número en los dos. (3) borrar Telegram, solo con el visto bueno de Nacho.
+apagadas (los ajustes `nucleo` y `bot_orders` se aceptan y se ignoran); el código de Shizuku sale en la etapa 3. (2) hecho en 5.15 / 3.14:
+Cloudflare («Casa») al lado de Telegram, vinculación con el mismo número en los dos y pantalla nueva de la Hija. (3) borrar Telegram, solo con el visto bueno de Nacho.
 
 **Una sola Mochi Hija para todos los aparatos.** Lo que cambia entre aparatos son ajustes guardados en cada uno
 (`pieza_mode`, `memory_guard`, `device_name`…; ver `protocolo/PROTOCOLO.md` sección 6), nunca otra APK ni otro paquete.
-Cada aparato tiene **su propio bot de Telegram** y su propia `mailbox_key` (se cargan con `SetupReceiver`). En la TV-Box,
+Cada aparato tiene su propia `mailbox_key` (se cargan con `SetupReceiver`). En la TV-Box,
 con `pieza_mode`, la Hija **nunca** prende la tele por su cuenta: solo escucha HDMI‑CEC. Única excepción, porque es una
 orden explícita: **ENCENDIDO o INICIO en el control del aparato** y «Encender» en Mochi TV (`tv_on`) sí la prenden.
 Despertar por Google Home, Cast o una app **no** la prende (One Touch Play queda en 0; la Hija manda `onetouchplay` solo
 si el motivo del despertar es `POWER_BUTTON`/`WAKE_KEY` o si `Teclas` vio la tecla en el control real). Desde la 4.5, Mochi TV (Mamá) maneja
-**varias teles** (elegís cuál arriba; ver protocolo sección 7); cada tele además entiende órdenes en su bot (`/ayuda`).
+**varias teles** (eliges cuál arriba; ver protocolo sección 7); cada tele además entiende órdenes en su bot (`/ayuda`).
 Cuando una función nueva depende del aparato, va como ajuste por aparato en la Hija y Mamá lo muestra para la tele elegida.
 
 
@@ -33,9 +33,9 @@ Nacho da solo la idea («quiero música en Spotify», «quiero apagar la tele»)
 sin que él tenga que explicarlo.
 
 ### Mochi Hija (Chromecast) = ejecutor liviano sin interfaz
-- **Interfaz mínima a propósito:** pide el permiso de Shizuku, muestra el registro y, para vincular, el código de 6 dígitos. No agregarle pantallas,
-  menús, diseño, librerías ni dependencias. Java plano, sin Gradle, sin Kotlin ni AndroidX. Única excepción:
-  BouncyCastle para el J‑PAKE de la vinculación (SHA‑256 fijado en `build.sh`; R8 deja solo esas clases).
+- **Una sola pantalla, liviana** (rediseñada por pedido de Nacho el 24/12/2026 con el Mochi Diseño): cómo está la tele, vincular un celular
+  y el registro. No agregarle más pantallas, menús, librerías ni dependencias. Java plano, sin Gradle, sin Kotlin ni AndroidX; vistas
+  armadas en `MainActivity`, sin imágenes.
   `KickPuente` no es una pantalla: es una actividad invisible que abre Kick TV en un canal (Kick no acepta enlaces y
   `am start` no puede mandar el Bundle de su navegación). Solo el shell puede abrirla (permiso `DUMP`).
   **Excepción pedida por Nacho (07/12/2026): `TwitchWeb`**, el navegador de Twitch (ajuste `twitch_web`). Es el único
@@ -115,9 +115,9 @@ Ejemplo: «música en Spotify» → la Hija necesita saber abrir enlaces `open.s
 ## Firma y secretos
 - Ninguna clave en el repo, en el código, en los registros ni en los avisos. Detalle en `docs/CLAVES.md`.
 - En el aparato las claves van cifradas con `Vault` (almacén de claves de Android). Solo se cargan con la
-  vinculación con código (J‑PAKE + AES‑GCM, solo Wi‑Fi, ver protocolo sección 5), con la copia cifrada con contraseña
+  vinculación (mismo número y «Sí» en los dos, solo Wi‑Fi, ver protocolo sección 5; `Vinculo.java` es igual en las dos apps), con la copia cifrada con contraseña
   de Mochi TV, o por ADB con `SetupReceiver` (permiso `DUMP`) como respaldo. Mochi Hija no es depurable.
-  No agregar otra forma de cargar claves. Nunca registrar códigos ni claves.
+  No agregar otra forma de cargar claves. Nunca registrar números de vinculación ni claves. Vincular nunca se puede hacer por orden remota ni por la IA.
 - Tokens de Telegram/Twitch y la clave del buzón NO van al repo: viven dentro de cada app en su dispositivo.
 - **Accesibilidad de la Hija (`Acceso`, desde 3.4):** está vacía a propósito y queda activada para siempre (la Hija se
   activa sola). Cualquier cambio a `mochi-hija/res/xml/acceso.xml` o a `Acceso.java` que le dé capacidades (eventos,

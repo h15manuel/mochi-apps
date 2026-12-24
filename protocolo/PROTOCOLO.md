@@ -1,6 +1,6 @@
 # Protocolo Mochi TV (Mamá) ↔ Mochi Hija
 
-**Versión del protocolo: 23**
+**Versión del protocolo: 24**
 
 Este archivo es el contrato entre las dos apps. Mochi TV (`com.mochi.twitch`, celular) decide qué pedir;
 Mochi Hija (`com.mochi.twitch.tele`, Chromecast) es la única que toca la tele (ADB por Shizuku).
@@ -46,11 +46,12 @@ Si una función nueva necesita que la tele haga algo distinto, se cambia **aquí
 | 21 | 5.13 | 3.11 | **Compartir videos de redes.** `open_url` ya no rechaza enlaces sin app propia: Facebook, TikTok, Instagram, X, Vimeo, Dailymotion, Streamable, listas `.m3u8`, archivos de video y otras webs se abren en **Mochi Player** (`am start … -d <url>`). Responde `app: com.mochi.player`. Error si falta Mochi Player, o si es de una red y Mochi Player es anterior a la 5.6. **Desde la IA** (`_via` puente o Puente directo) solo se aceptan apps propias y las redes de `Device.REDES`, siempre https; nunca un enlace cualquiera, y exige Mochi Player en `apps_ok`. Una Hija con proto < 21 contesta el error de antes: Mamá lo avisa. Todo es agregado |
 | 22 | 5.13 | 3.12 | **Anime, estado y controles de Mochi Player en la tele** (Mochi Player 5.7+). La orden `player` suma `accion`: `buscar_anime {nombres}` → `{series}`; `ver_anime {nombres o serie, capitulo?, audio?}` abre el capítulo y responde `{titulo, sin_doblaje, message}`, o `{elegir:[…]}` sin abrir nada si hay varias temporadas; `anime_nuevo` → `{capitulos}`; `estado`; `control {que, segundos?, minutos?, velocidad?}`. La Hija revisa cada argumento y lo pasa en b64 a `content://com.mochi.player.puente` (permiso DUMP). Mismos permisos que antes: `apps_ok` y pantalla delicada. Mamá no cambia: ya deja pasar `player`. Todo es agregado |
 | 23 | 5.14 | 3.13.0 | **Limpieza.** `log {hours}` acepta hasta 168 (una semana; la Hija guarda como mucho 16 MB y borra lo más viejo). `nucleo` y `bot_orders` ya no se eligen: la Hija los acepta en `set` y los ignora (núcleo siempre activado, órdenes escritas en el bot siempre apagadas). `twitch_session {clear}` borra en el momento la sesión, las rachas y los puntos, aunque el navegador esté cerrado, y responde error si no pudo. `state.twitch_web` agrega `pending` (bool): hay una sesión recibida que se usará al abrir el navegador. Mochi TV 5.14 sigue entendiendo Hijas desde el proto 19 |
+| 24 | 5.15 | 3.14.0 | **Casa (Cloudflare) y vinculación con el mismo número.** Camino nuevo fuera de casa (sección 2.2), al lado de Telegram mientras exista. Orden nueva `casa {host}` (solo Wi‑Fi) y `state.casa {host, conectada, error}`. Orden nueva `apk` (solo Casa): la APK en trozos cifrados, hasta 60 MB. El aviso `live` puede traer `foto` (JPEG de 640 px en base64, al lado de `ev`; solo por Casa). La vinculación cambia entera (sección 5): ya no hay código que escribir ni J‑PAKE; una Hija anterior a la 3.14 no se puede vincular con Mochi TV 5.15 (se actualiza primero). Las ya vinculadas pasan solas a Casa y siguen funcionando igual por Wi‑Fi desde el proto 19 |
 | 3 | 3.7 | 2.1 | Nueva orden `tv_volume` `{level}`: activa CEC, baja la TV a 0 y la sube a `level`, y apaga CEC si estaba apagado |
 
 ## 2. Transporte
 
-Dos caminos con **la misma clave secreta compartida** (`mailbox_key`, HMAC-SHA256). Nadie sin la clave puede dar órdenes.
+Tres caminos (Wi‑Fi, Casa y, mientras exista, Telegram) con **la misma clave secreta compartida** (`mailbox_key`, HMAC-SHA256). Nadie sin la clave puede dar órdenes.
 
 ### 2.1 Wi‑Fi de casa (rápido)
 - La hija escucha en `http://<IP del Chromecast>:8767`. Solo acepta IPs privadas.
@@ -60,7 +61,29 @@ Dos caminos con **la misma clave secreta compartida** (`mailbox_key`, HMAC-SHA25
   - `X-Tele-Sig`: `hmac_sha256(clave, id + "\n" + ts + "\n" + orden + "\n" + cuerpo)` en hexadecimal.
 - `GET /health` → `{"ok":true}` (sin firma).
 
-### 2.2 Fuera de casa: buzón de Telegram
+### 2.2 Fuera de casa: Casa (Cloudflare, proto 24)
+- Los dos aparatos abren un WebSocket a `wss://<conector>/casa/v1` del conector de Mochi Puente (`mochi-puente/worker/src/casa.js`).
+  No tiene relación con lo que usa la IA: otra ruta, otro Durable Object, otra etiqueta de firma. Apagar a Claude no lo corta.
+- **Entrada:** `POST /casa/v1/nonce` → `{nonce}`; después el WebSocket con `X-Mochi-Rol` (`mama`/`tele`), `X-Mochi-Id` (`mama` o
+  `device.id`), `X-Mochi-Nonce`, `X-Mochi-Firma` = ECDSA P‑256 de `nonce|rol|id|host|mochi-casa-v1` y, la tele, `X-Mochi-Pub`.
+  Mochi TV firma con la llave de su Keystore (`MAMA_PUB` en el conector); la tele con la suya, y entra solo si Mochi TV la registró.
+- **Mochi TV →** `teles {teles:[{id,pub}]}` (lista completa: la que no viene se corta) · `orden {to,id,m,b?}` · `lista {to,m}` ·
+  `ok {n}` (aviso recibido). **→ Mochi TV:** `estado {teles:[{id,on}]}` · `no {id}` (la tele no está conectada) · `res {de,id,m,b?}` ·
+  `aviso {n,de,m}`. **La tele →** `res {id,m,b?}` · `aviso {m,p?,u?}` (`p`: qué directo muestra; `u`: solo importa el último).
+  **→ la tele:** `orden` · `lista` · `muestra {de,p}`.
+- `m` es siempre un sobre cifrado (el mismo de Telegram: `{"o","s","to"}`, `{"re","ok","x"}`, `{"v","s","from","ev"}`); `b`, un archivo
+  cifrado en base64 (dato asociado `archivo|<id>` o `trozo|<id>`). Cloudflare no tiene la clave: solo ve qué aparato habla y `p`.
+- La lista compartida va como `lista`, sellada para cada tele con el dato asociado `lista|<device.id>`; adentro, el mismo texto firmado.
+- Las órdenes **no se guardan**. Los avisos, hasta 24 h (200 como máximo). Topes: 1 MiB por mensaje, 256 KB por aviso, 10 teles.
+- **`apk {tr, i, size, sha256}`** con el trozo en `b` (512 KB; máximo 600): en orden desde `i = 0`, que trae tamaño y SHA‑256. La tele
+  contesta `{sigue}` y, con el último, compara el SHA‑256 e instala.
+- **Alta de una tele:** cuando Mochi TV la ve por Wi‑Fi (respuesta cifrada) y todavía no usa este conector, pide `puente_pub`, la registra
+  y le manda `casa {host}`. Por eso cambiar de conector o dar de alta una tele exige estar en casa.
+- `twitch_session`, `rotate_key` y `casa` no viajan por aquí: solo Wi‑Fi.
+- **Orden de los caminos en Mochi TV:** Wi‑Fi (4 s) → Casa → Telegram. De Casa a Telegram se pasa solo si la orden seguro no llegó
+  (`no`, o sin conexión). Si llegó y no hubo respuesta, no se repite: podría hacerse dos veces.
+
+### 2.2 bis Buzón de Telegram (se va en la próxima versión)
 - **Canal privado «Almacenamiento»** (`<id del canal>`), con dos bots administradores:
   - **Bot de la tele** (bot A): lo usa la hija. Además responde `/estado` y `/captura` en tu chat.
   - **el bot de Mamá** (bot B): lo usa la mamá para dejar órdenes y leer respuestas y avisos.
@@ -69,7 +92,6 @@ Dos caminos con **la misma clave secreta compartida** (`mailbox_key`, HMAC-SHA25
 - **Un bot por aparato.** Cada Hija lee su propio bot (getUpdates). Si dos aparatos usan el mismo token, Telegram corta a uno
   («409 Conflict»); la Hija 2.7 lo detecta, lo anota en el registro y lo muestra en `/estado`.
 - Respuesta (hija → canal): `{"re": id, "ok": true, "z": base64(zlib(json))}` o `{"re": id, "ok": false, "e": "motivo"}`. La captura va como **archivo** JPEG (`tele.jpg`; PNG si la Hija es anterior a la 2.4) con el texto `{"re": id, "ok": true}`. Las órdenes y respuestas se borran a los 2 minutos.
-- La mamá prueba primero el Wi‑Fi (4 s de espera) y, si no llega, usa Telegram.
 
 ## 4. Avisos (Hija → Mamá)
 La hija **no dibuja notificaciones**: manda datos cortos firmados al canal, `{"e": "<json>", "s": hmac}`, y la mamá los convierte en notificaciones con tarjeta.
@@ -138,35 +160,32 @@ Los avisos se borran del canal a las 6 h (el pulso, a los 15 min). La mamá desc
 
 ---
 
-## 5. Vinculación con código (protocolo 4)
+## 5. Vinculación (protocolo 24)
 
-Para que un aparato nuevo quede funcionando sin cargar claves a mano. **Solo por el Wi‑Fi de casa**, nunca por Telegram.
+El mismo número en la tele y en el celular, y «Sí» en los dos. **Solo por el Wi‑Fi de casa**, nunca por Casa, Telegram ni la IA.
+Hasta el proto 23 era un código de 6 cifras que se escribía en el celular (J‑PAKE); ya no existe.
 
-**Cuándo escucha la tele:** solo si no tiene claves (modo `recibir`, permanente hasta recibirlas) o si se pidió en su
-pantalla con «Vincular un celular» (modo `entregar`, 5 minutos). Nunca por una orden remota.
-Mientras está en uno de esos modos se anuncia por mDNS como `_mochihija._tcp` (atributos `modo`, `v`, `nombre`) y muestra en
-pantalla un código de 6 dígitos al azar, su nombre y su IP. Mochi TV la encuentra por mDNS o recorriendo la /24 del Wi‑Fi
-(solo contesta `hola` una tele en modo vincular).
-
-**Reglas del código:** vence a los 5 minutos, sirve una sola vez, y tras 3 intentos fallidos se genera otro (en
-`entregar` se cierra). Solo se aceptan IPs privadas (10/8, 172.16/12, 192.168/16, enlace local).
+**Cuándo escucha la tele:** solo con la pantalla de Mochi Hija abierta en «Vincular un celular» (se abre sola si no tiene claves) y por
+2 minutos. Al salir de la pantalla se cierra. Se anuncia por mDNS como `_mochihija._tcp` (`modo`, `v` = 2, `nombre`). Mochi TV la
+encuentra por mDNS o recorriendo la /24 del Wi‑Fi. Solo se aceptan IPs privadas, y 5 intentos por ventana.
 
 **Pasos** (`POST http://<tele>:8767/pair/<paso>`, JSON, sin firma HMAC):
 | Paso | Envía Mochi TV | Responde la tele |
 |---|---|---|
-| `hola` | `{}` | `{mode: recibir|entregar, v, name, device}` (`device` desde la Hija 2.5) |
-| `r1` | `{sid, r1}` | `{r1}` |
-| `r2` | `{sid, r2}` | `{r2}` |
-| `r3` | `{sid, r3}` | `{r3}` (si el código está mal: error y cuenta un intento) |
-| `fin` | `{sid, iv, ct}` | `{iv, ct}` |
+| `hola` | `{}` | `{mode: recibir/entregar, v: 2, device}` |
+| `uno` | `{sid, c, nombre}` | `{pub, n, info}` (`info`: JSON en texto con `device`, `id`, `mode`, `version`) |
+| `dos` | `{sid, n, pub}` | `{ok}` · desde aquí la tele muestra el número |
+| `fin` | `{sid, m}`, después del «Sí» en el celular | `{espera: true}` hasta el «Sí» de la tele; después `{m}` |
 
-- `r1`…`r3` son las rondas de **J‑PAKE** (BouncyCastle, grupo NIST 2048, SHA‑256; participantes `mochi-tv` y `mochi-hija`)
-  con el código como contraseña. Los números van en hexadecimal; las pruebas de conocimiento como `[gv, r]`.
-  La ronda 3 confirma que los dos usaron el mismo código: sin el código no se puede probar combinaciones sin conexión.
-- Clave de sesión: `SHA‑256("mochi-vincular-v1|" + sid + "|" + material J‑PAKE)`. Cifrado AES‑256‑GCM, IV de 12 bytes,
-  dato asociado `sid|tv>hija` (de Mochi TV a la tele) o `sid|hija>tv` (respuesta).
-- `fin` en modo `recibir`: Mochi TV manda `{claves: {...}}` y la tele contesta `{ok, address, version}`.
-  En modo `entregar`: Mochi TV manda `{pedir: true}` y la tele contesta `{ok, address, claves: {...}}`.
+- `c` = SHA‑256(nonce ‖ clave pública) del celular: se compromete **antes** de ver los datos de la tele, así alguien en medio no puede
+  buscar claves que den el mismo número. La tele lo comprueba en `dos`.
+- Claves P‑256 nuevas cada vez. PRK = HMAC(SHA‑256(todo lo dicho, con sus largos), ECDH). De ahí salen el número (6 cifras) y dos claves
+  AES‑256‑GCM: una de ida y otra de vuelta. Si alguien cambió un byte de lo que se dijo en claro, los números no coinciden.
+- Con «No» en cualquiera de los dos lados no se manda ninguna clave.
+- `fin` con la tele sin claves (`recibir`): Mochi TV manda `{claves: {...}}`, con una `mailbox_key` propia de esa tele. Con claves
+  (`entregar`): manda `{pedir: true}` y la tele contesta sus `claves`. La respuesta trae siempre `{ok, address, proto}` y se puede pedir de
+  nuevo por 60 s, por si se perdió en el camino.
+- El código está en `Vinculo.java`, igual en las dos apps; `pruebas/vinculo/correr.sh` lo prueba (también con alguien en medio).
 - Claves que viajan: `telegram_token`, `mailbox_key`, `mailbox_channel`, `owner_chat`, `twitch_client_id`,
   `twitch_client_secret`, `eventsub_refresh_token`. La tele las guarda en su Keystore (Vault) y queda funcionando sin
   reiniciar; Mochi TV guarda la dirección de la tele y una copia de las claves de la tele para configurar teles nuevas.
@@ -214,8 +233,8 @@ Nunca manda `Image View On`/`One Touch Play`; si encuentra `hdmi_control_one_tou
   El bot de Mochi TV (`token`) y Twitch del celular son uno solo para todas.
 - Arriba de la app se elige qué tele manejar; Inicio, Canales, Control y Ajustes muestran esa. Cada pedido queda fijo a la
   tele con la que empezó aunque cambies de tele en la pantalla.
-- **Agregar otra tele** (Ajustes → Teles, o el aviso «Tele nueva encontrada»): la vinculación con código de siempre, pero
-  Mochi TV le manda una `mailbox_key` **nueva**, el token del **bot propio** de esa tele (lo escribís en el celular) y copia
+- **Añadir otra tele** (Ajustes → Dispositivos, o el aviso de Inicio): la vinculación de la sección 5. Mochi TV le manda una
+  `mailbox_key` **nueva** y copia
   de la tele principal el canal, tu chat, Twitch y Kick. Así ninguna orden de una tele sirve para la otra.
 - **Avisos:** Mochi TV prueba la firma con la clave de cada tele; la que coincide dice de qué tele es el aviso (se nombra en
   la notificación y el botón «Apagar automático» va a esa tele). Acepta mensajes de los canales de cualquiera de sus teles.
@@ -227,12 +246,14 @@ Nunca manda `Image View On`/`One Touch Play`; si encuentra `hdmi_control_one_tou
 ## 8. Reparto entre teles (proto 9, Hija 2.11)
 
 Objetivo: dos teles con listas parecidas nunca muestran el mismo directo. Si el Chromecast está con el n.º 1 de la
-lista, la TV-Box abre el siguiente en vivo (Twitch y después Kick). Funciona sin Mamá y sin servidor.
+lista, la TV-Box abre el siguiente en vivo (Twitch y después Kick). Funciona sin Mamá.
 
 - **Anuncio:** cada Hija publica `watching` en el canal del buzón cuando empieza a mostrar un directo (al pedirlo, no al
   confirmarlo, para que la otra se entere antes), cuando lo deja (`ch` vacío) y, como renovación, dentro de cada `pulse`
   (`showing`, cada 10 min). Un anuncio vale **25 min** si no se renueva.
-- **Lectura:** las Hijas leen todo lo que se publica en el canal. De los avisos de otra tele solo toman `watching`/`pulse`
+- **Por Casa (proto 24):** el conector le pasa a cada tele solo `muestra {de, p}` de las otras, ya limpio; se revisa igual que aquí abajo.
+  Sin `name`: Mochi TV pone el nombre que conoce por `device.id`.
+- **Lectura (Telegram):** las Hijas leen todo lo que se publica en el canal. De los avisos de otra tele solo toman `watching`/`pulse`
   con `from` distinto al propio. **No se puede verificar la firma** (es la clave de la otra tele): por eso solo se aceptan
   `pf` (`twitch`/`kick`), `ch` (`[a-z0-9_-]{2,40}`), `since`, `manual` y `name`, y lo único que pueden provocar es que el
   automático **salte** un canal. Nunca abren, cierran ni cambian nada. En el canal privado solo publican tus bots.
