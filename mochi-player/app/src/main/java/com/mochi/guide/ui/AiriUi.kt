@@ -70,7 +70,7 @@ private fun deHoy(store: Store, ahora: Long): List<AiriCasa.Hoy> {
 }
 
 /** Lo último que dijo: al volver de una ficha la fila ya está y la pantalla queda donde estaba. */
-internal object UltimaAiri { var dicho: AiriCasa.Dicho? = null }
+internal object UltimaAiri { var dicho: AiriCasa.Dicho? = null; var cuando = 0L }
 
 /**
  * Airi en Inicio: te cuenta lo más útil y, si la tocas, otra cosa. Callada, solo acompaña y responde al tocarla. No flota
@@ -88,8 +88,8 @@ internal fun AiriEnInicio(vuelta: Int, modifier: Modifier = Modifier) {
     suspend fun preguntar(otra: Boolean) {
         val hoy = deHoy(store, System.currentTimeMillis())
         val d = withContext(Dispatchers.IO) { AiriCasa.enInicio(context, tele, hoy, otra) }
-        // Callada: al volver a Inicio no borra lo que recién respondió.
-        if (d.texto != null || dicho == null) { dicho = d; UltimaAiri.dicho = d }
+        // Callada: al volver a Inicio no borra lo que recién respondió, pero a los 10 minutos ya no viene al caso.
+        if (d.texto != null || dicho == null || System.currentTimeMillis() - UltimaAiri.cuando > 600_000) { dicho = d; UltimaAiri.dicho = d; UltimaAiri.cuando = System.currentTimeMillis() }
         if (otra || d.gesto == AiriCasa.SALTA) vez++
     }
     LaunchedEffect(vuelta, store.loaded) { if (store.loaded) preguntar(false) }
@@ -98,7 +98,7 @@ internal fun AiriEnInicio(vuelta: Int, modifier: Modifier = Modifier) {
     }
     Row(
         modifier.clickFoco(Forma.Tarjeta, onClick = tocar).semantics(mergeDescendants = true) {
-            contentDescription = "Airi"; onClick("Que cuente otra cosa") { tocar(); true }
+            contentDescription = listOfNotNull("Airi", dicho?.texto).joinToString(": "); onClick("Que cuente otra cosa") { tocar(); true }
         }.padding(end = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -111,8 +111,10 @@ internal fun AiriEnInicio(vuelta: Int, modifier: Modifier = Modifier) {
 @Composable
 internal fun AiriEnCine(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    var texto by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { texto = withContext(Dispatchers.IO) { AiriCasa.enCine(context) } }
+    // Se guarda: si la fila sale de la pantalla y vuelve, sigue diciendo lo mismo.
+    var texto by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var preguntado by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) { if (!preguntado) { preguntado = true; texto = withContext(Dispatchers.IO) { AiriCasa.enCine(context) } } }
     texto?.let {
         Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FiguraAiri(AiriCasa.SALUDA, 0, 46.dp, 70.dp)
