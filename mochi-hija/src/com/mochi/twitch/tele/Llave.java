@@ -134,6 +134,7 @@ final class Llave {
         normal = true;
         core.store.setState("llave_normal", true);
         Log.w("COMPARTIDA", "Shizuku no responde: dejo la tele normal (ENCENDIDO, INICIO y Google Home la prenden como siempre)");
+        try { core.buzon.event("shizuku", new org.json.JSONObject().put("ok", false).put("normal", true).put("kind", AdbLocal.kind)); } catch (Exception ignored) { }
     }
 
     /** Shizuku volvió: Tele compartida retoma sus reglas (One Touch Play en 0). */

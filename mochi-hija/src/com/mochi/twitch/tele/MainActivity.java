@@ -44,7 +44,7 @@ public class MainActivity extends Activity {
     private TextView paso, pasoTitulo, pasoTexto, pasoNota, accion, saltar;
     private boolean saltada, ofrecida;   // ofrecida: ya se abrió sola la vinculación (una vez por visita)
     private int esta;          // paso a la vista: 1 depuración, 2 permiso, 0 ninguno
-    private long revisado;
+    private long revisado, sinLlave;   // sinLlave: desde cuándo se ve sin motor en esta visita
 
     @Override
     protected void onCreate(Bundle b) {
@@ -304,10 +304,15 @@ public class MainActivity extends Activity {
             }
             return;
         }
-        boolean listo = Shell.ready(), claves = c != null && Pairing.hasKeys(c.store);
+        boolean listo = Shell.ready();
+        long ahora = android.os.SystemClock.elapsedRealtime();
+        if (listo) sinLlave = 0; else if (sinLlave == 0) sinLlave = ahora;
+        boolean demora = !listo && ahora > 5 * 60_000 && ahora - sinLlave > 60_000;   // ya no es que recién se encendió
+        boolean claves = c != null && Pairing.hasKeys(c.store);
         String res = c == null ? null : c.pairing.resultado();
         titular.setText(c == null ? "Encendiendo…" : res != null ? res : !claves ? "Falta vincular esta tele" : listo ? "Todo bien en " + c.label() : "La tele todavía no obedece");
         bajada.setText(c == null ? "" : !claves ? "Toca «Vincular un celular» y sigue los pasos." : listo ? "Se maneja desde Mochi TV en tu celular."
+                : demora && global(Settings.Global.ADB_ENABLED) ? "La tele no abre la depuración por la red. Actívala en las opciones de desarrollador («Depuración por red») o reiníciala una vez. Si no tiene esa opción, necesita la app Shizuku."
                 : global(Settings.Global.ADB_ENABLED) ? "Lo intento sola cada poco. Recién encendida puede tardar un par de minutos." : "La depuración está apagada: actívala en Ajustes › Opciones de desarrollador.");
         if (c == null) return;
         JSONObject casa, puente;

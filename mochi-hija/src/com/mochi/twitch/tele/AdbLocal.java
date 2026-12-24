@@ -110,6 +110,8 @@ final class AdbLocal {
                     // puerto cerrado o algo que no habla ADB: se prueba el siguiente
                 }
             }
+            // cortado a propósito por «Pedir permiso»: lo que falta sigue siendo el permiso
+            synchronized (LOCK) { if (otraVez && "sin_permiso".equals(kind)) seen = kind; }
             if (!seen.equals(kind)) {
                 if (seen.equals("dinamico")) Log.i("LLAVE", "ADB con puerto dinámico (pide TLS): la llave es Shizuku");
                 else if (seen.equals("cerrado")) Log.i("LLAVE", "Sin ADB por red en puerto fijo: la llave es Shizuku");

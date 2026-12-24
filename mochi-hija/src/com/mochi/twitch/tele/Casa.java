@@ -21,7 +21,7 @@ final class Casa {
     private static final int EN_COLA = 30;
 
     private final Core core;
-    private final Object wake = new Object();
+    private final Object wake = new Object(), salida = new Object();
     private volatile WsMin ws;
     private volatile boolean conectada;
     private volatile String error = "";
@@ -118,6 +118,7 @@ final class Casa {
             if (o == null) return;
             JSONObject r = new JSONObject().put("t", "res").put("id", o.id);
             try {
+                if (o.repetida) throw new IllegalStateException("La orden le llegó a la tele, pero se perdió la respuesta. Mira la tele antes de repetirla");
                 if (o.archivo()) {
                     byte[] b = core.buzon.archivo(o);
                     if (b.length > MAX / 4 * 3 - 1024) throw new IllegalStateException("Pesa demasiado para mandarlo fuera de casa. Pide menos horas o hazlo en casa");
@@ -152,6 +153,7 @@ final class Casa {
                 a.put("p", q);
             }
             String s = a.toString();
+            synchronized (salida) {   // encolar y mandar van juntos: al reconectar, uno viejo no puede salir después de uno nuevo
             synchronized (cola) {
                 String antes = clases.put(type.equals("pulse") || type.equals("watching") ? type : i, i);
                 if (antes != null) cola.remove(antes);
@@ -164,13 +166,16 @@ final class Casa {
             }
             WsMin w = ws;
             if (w != null) try { w.sendText(s); } catch (Exception e) { if (ws == w) cortar(); }
+            }
         } catch (Exception e) { Log.w("CASA", "aviso: " + e.getClass().getSimpleName()); }
     }
 
     /** Al conectar: lo que quedó sin confirmar, en orden. */
     private void vaciarCola(WsMin w) throws Exception {
-        java.util.List<String> todos;
-        synchronized (cola) { todos = new java.util.ArrayList<>(cola.values()); }
-        for (String a : todos) w.sendText(a);
+        synchronized (salida) {
+            java.util.List<String> todos;
+            synchronized (cola) { todos = new java.util.ArrayList<>(cola.values()); }
+            for (String a : todos) w.sendText(a);
+        }
     }
 }

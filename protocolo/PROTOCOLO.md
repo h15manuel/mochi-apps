@@ -84,7 +84,7 @@ Dos caminos (Wi‑Fi y Casa) con **la misma clave secreta compartida** (`mailbox
   router de la casa bota sin avisar las conexiones calladas entre 70 y 85 s.
 - `twitch_session`, `rotate_key` y `casa` no viajan por aquí: solo Wi‑Fi.
 - **Orden de los caminos en Mochi TV:** Wi‑Fi (4 s) → Casa. La orden repetida por Casa lleva el **mismo id** que por Wi‑Fi: si la tele ya
-  la hizo y solo se perdió la respuesta, la descarta. Las que solo preguntan (`state`, `shot`, `log`, `apps`, `cfg_export`) llevan uno nuevo.
+  la recibió y solo se perdió la respuesta, no la hace de nuevo y contesta que ya le había llegado. Las que solo preguntan llevan uno nuevo.
 - **Acuse de los avisos (proto 25):** la tele guarda cada aviso (30 como máximo) hasta el `ok {i}` del conector y al reconectar lo manda de
   nuevo; Mochi TV descarta los repetidos por el `id` de adentro. Del pulso y de `watching` solo vale el último.
 
@@ -98,7 +98,7 @@ La hija **no dibuja notificaciones**: manda por Casa datos cortos cifrados y fir
 | `open_failed` | `ch`; proto 10: `auto`, `tries` | ⚠️ no se pudo abrir (con `auto`: el automático se rindió tras 3 intentos y sigue con el resto de la lista) |
 | `reboot` | `cut, back` (Unix), `before, now` (°C), `reason`, `shizuku` | ⚡ tarjeta durazno con horarios y temperaturas |
 | `alarm` | `time, result` | ⏰ tarjeta de amanecer, «Apagar despertador» |
-| `shizuku` | `ok`, `mode` (proto 14: `shizuku` o `adb`) | 🔑 se cayó o volvió la llave (Shizuku o ADB de puerto fijo) |
+| `shizuku` | `ok`, proto 25: `normal` (la tele quedó como de fábrica mientras no obedece), `mode` (proto 14: `shizuku` o `adb`) | 🔑 se cayó o volvió la llave (Shizuku o ADB de puerto fijo) |
 | `installed` | `ok, name, version, previous, result` | 📦 la hija se actualizó a sí misma (o ❌ si no) |
 | `pulse` | `live[{ch,name,viewers,game}], watching, temp, ram_used_mb, ram_total_mb, auto` | actualiza la **notificación fija** (sin sonido), cada 10 min o cuando cambia quién está en vivo |
 | `twitch` | `k` (`racha`, `racha_peligro`, `racha_aviso`, `cofre`, `premio`), `ch`, y según `k`: `v`, `pts`, `text`, `url` | (proto 12) Lo que Twitch le avisó al navegador de Mochi (la Hija solo escucha, nunca reclama nada): 🔥 racha ganada, ⚠️ racha en peligro (al tocar, abre el canal en el teléfono para mirar un clip o un video), 🎁 cofre disponible, 🏅 premio de Drops |
@@ -248,7 +248,8 @@ lista, la TV-Box abre el siguiente en vivo (Twitch y después Kick). Funciona si
 - **Lectura:** el conector le pasa a cada tele solo `muestra {de, p}` de las otras, ya limpio, y la Hija lo revisa otra vez.
   Solo se aceptan `pf` (`twitch`/`kick`), `ch` (`[a-z0-9_-]{2,40}`), `since` y `manual`, y lo único que pueden provocar es que el automático
   **salte** un canal. Nunca abren, cierran ni cambian nada.
-- **Si sales del directo con el control**, a los 2 minutos se deja de anunciar; si vuelves a él, se anuncia otra vez como abierto a mano.
+- **Si sales del directo con el control**, a los 2 minutos se deja de anunciar. Si vuelves a él a mano no se anuncia de nuevo:
+  la Hija no sabe en qué canal estás, y anunciar uno que no muestras sacaría a la otra tele de ese directo.
 - **Conflicto** (las dos quieren el mismo canal): se lo queda la que lo abrió **a mano**; si las dos son automáticas, la que
   lo abrió **antes** (`since`); si empatan, la de `device.id` menor. La otra pasa al siguiente en vivo libre de su lista;
   si no queda ninguno, vuelve al inicio. Lo abierto a mano nunca cede.

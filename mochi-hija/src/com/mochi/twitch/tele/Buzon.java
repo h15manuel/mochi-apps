@@ -20,6 +20,7 @@ final class Buzon {
     static final class Orden {
         String id, cmd;
         JSONObject a;
+        boolean repetida;     // ya se recibió (por Wi‑Fi o por aquí): no se hace de nuevo, solo se avisa
         private String key;
         boolean archivo() { return cmd.equals("shot") || (cmd.equals("log") && a.has("hours")); }
     }
@@ -39,7 +40,12 @@ final class Buzon {
         o.cmd = m.optString("cmd");
         o.a = m.optJSONObject("a") == null ? new JSONObject() : m.getJSONObject("a");
         long ts = (long) m.optDouble("ts");
-        if (!Lan.fresh(o.id, ts)) { Log.w("BUZÓN", "orden vieja o repetida"); return null; }
+        if (!Lan.fresh(o.id, ts)) {
+            Log.w("BUZÓN", "orden vieja o repetida");
+            if (Math.abs(System.currentTimeMillis() / 1000 - ts) > 120) return null;
+            o.repetida = true;
+            return o;
+        }
         if (!o.cmd.equals("apk")) Log.i("BUZÓN", "orden " + o.cmd);
         return o;
     }

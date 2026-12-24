@@ -183,7 +183,7 @@ object Vincular {
     data class Hecho(val name: String, val slot: String)
 
     /**
-     * La persona dijo «Sí» aquí. Las claves van cifradas con lo acordado; la tele no las abre hasta que alguien
+     * La persona dijo «Sí» aquí. Las claves van cifradas con lo acordado; la tele no las guarda hasta que alguien
      * dice «Sí» en ella, y si dice que no, las bota.
      * Una tele sin claves recibe las suyas (nuevas, distintas de las de otras teles); una que ya tenía se las pasa a este celular.
      */

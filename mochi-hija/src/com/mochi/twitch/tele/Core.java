@@ -2299,36 +2299,21 @@ final class Core {
      */
     private void watchLoop() {
         int strikes = 0, offTick = 0, fuera = 0;
-        JSONObject salio = null;   // el directo que se dejó de anunciar por haber salido de él
         long lastReopen = 0;
         while (running) {
             sleep(60_000);
             // reparto: si alguien salió del directo con el control, dejar de anunciarlo (si no, la otra tele se lo salta por horas)
             try {
-                JSONObject mio = peers.showing();
-                boolean anuncio = !mio.optString("ch").isEmpty();
-                if (anuncio) salio = null;
-                if ((!anuncio && salio == null) || !opening.isEmpty() || !Shell.ready()) fuera = 0;
+                if (peers.showing().optString("ch").isEmpty() || !opening.isEmpty() || !Shell.ready()) fuera = 0;
                 else {
                     String fg = device.foreground();
                     Boolean despierta = device.despierta();
-                    // una lectura que falló no dice nada: ni suma ni borra
+                    // una lectura que falló no dice nada: ni suma ni borra. Si después vuelve al directo a mano no se anuncia otra vez:
+                    // desde aquí no se sabe en qué canal está, y anunciar uno que no muestra sacaría a la otra tele de ese directo.
                     if (fg != null && despierta != null) {
-                        boolean enDirecto = despierta && (Device.isTwitch(fg) || fg.equals(device.kickPkg()));
-                        if (!anuncio) {
-                            // volvió a mano al mismo directo: se anuncia de nuevo, y como alguien lo está viendo, esta tele lo conserva
-                            boolean kick = salio.optString("pf").equals("kick");
-                            boolean mismo = salio.optString("ch").equalsIgnoreCase(store.st.optString(kick ? "kick_confirmed" : "confirmed_channel"));
-                            if (!mismo) salio = null;
-                            else if (enDirecto && Device.isTwitch(fg) != kick) {
-                                Log.i("REPARTO", "El directo volvió a la pantalla: lo anuncio otra vez");
-                                peers.setMine(salio.optString("pf"), salio.optString("ch"), true);
-                                salio = null;
-                            }
-                        } else if (enDirecto) fuera = 0;
+                        if (despierta && (Device.isTwitch(fg) || fg.equals(device.kickPkg()))) fuera = 0;
                         else if (++fuera >= 2) {
                             fuera = 0;
-                            salio = mio;
                             Log.i("REPARTO", "El directo ya no está en pantalla: lo pueden abrir las otras teles");
                             peers.clearMine();
                         }

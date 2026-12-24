@@ -9,7 +9,6 @@
 > - La guía de tele nueva pide reiniciar **una** vez. Si después la depuración por red sigue cerrada, dice que esa tele necesita otro camino
 >   (activar la depuración por red, o Shizuku). Con la tele ya vinculada no se esconde «Vincular» ni «Dar permiso».
 > - «Pedir permiso» vuelve a preguntar siempre, aunque el aviso anterior se haya cerrado con Atrás.
-> - Reparto: si vuelves con el control al directo del que saliste, se anuncia otra vez.
 > - **Control por IA (MCP):** sin cambios.
 
 > **3.14.0 (versionCode 61, proto 24), 24/12/2026: pantalla nueva, vincular más fácil y Cloudflare** (pedido de Nacho).

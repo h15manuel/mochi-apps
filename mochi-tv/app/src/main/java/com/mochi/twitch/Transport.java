@@ -385,7 +385,8 @@ public final class Transport {
         return r;
     }
 
-    private static final java.util.Set<String> SOLO_PREGUNTAN = new java.util.HashSet<>(java.util.Arrays.asList("state", "shot", "log", "apps", "cfg_export"));
+    private static final java.util.Set<String> SOLO_PREGUNTAN = new java.util.HashSet<>(java.util.Arrays.asList("state", "shot", "log", "apps", "app_info", "cfg_export",
+            "search", "pluto_find", "cec_info", "shizuku"));
 
     private boolean onWifi() {
         ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);

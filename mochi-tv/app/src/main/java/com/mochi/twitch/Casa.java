@@ -61,6 +61,7 @@ final class Casa {
 
     synchronized void iniciar() {
         if (hilo != null) return;
+        if (t.events == null) t.events = new Avisos(ctx, t);   // también si el proceso lo levantó el Puente: un aviso nunca llega sin quien lo muestre
         hilo = new Thread(this::loop, "casa");
         hilo.setDaemon(true);
         hilo.start();
