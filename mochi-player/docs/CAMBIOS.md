@@ -405,7 +405,7 @@ rehace y se borra en la misma etapa.
 
 360. **Una sola Airi, en todas las pantallas** (`AiriViva`), diseñada con tres agentes ECC: uno miró cómo debía vivir, otro qué hacía la anterior y otro que no molestara. Se fueron su fila en Inicio y la de la ficha de cine.
 361. **En el celular vive parada sobre la barra de abajo.** Camina hasta la sección que eliges, mira dónde tocas y reacciona. Si no la necesitas, se agacha y asoma la cabeza; al deslizar se esconde detrás de la barra. Tocarla hace que te cuente algo.
-362. **En la tele pasea por el borde de abajo**, mira lo elegido en 16 direcciones y se aparta si lo tapa. El control nunca pasa por ella, y lo elegido queda siempre más arriba.
+362. **En la tele pasea por el borde de abajo**, mira lo elegido en 16 direcciones y se aparta si lo tapa. El control nunca pasa por ella, y lo elegido queda siempre más arriba. Se queda en la mitad derecha: a la izquierda están los títulos.
 363. **Reacciona:** salta al marcar un capítulo o sumar una serie, celebra al terminarla, busca mientras algo carga, se pone triste si falla o se va el internet y piensa si no hay resultados. A los cuatro minutos sin uso se duerme.
 364. **Habla poco:** un globo por minuto y tres cada diez, nunca junto a un aviso, con una hoja abierta, escribiendo o deslizando. Si la tocas, responde siempre.
 365. Vuelven los saludos de los días de fiesta y el recuento de videos a medias.

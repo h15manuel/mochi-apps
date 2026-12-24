@@ -135,7 +135,7 @@ internal fun esquivar(casa: Float, ancho: Float, foco: ClosedFloatingPointRange<
  *
  * - Celular: parada sobre la barra de abajo. Camina hasta la sección que eliges; si no la necesitas se agacha y solo asoma la
  *   cabeza, y al deslizar se esconde detrás de la barra. Tocarla hace que te cuente algo.
- * - Tele: pasea por el borde de abajo, mira lo que tienes elegido y se aparta si lo tapa. El control nunca pasa por ella.
+ * - Tele: igual, en el borde de abajo a la derecha. Se levanta a pasear, mira lo que tienes elegido y se aparta si lo tapa. El control nunca pasa por ella.
  *
  * Habla poco (lo cuida [AiriCasa.puedeHablar]) y nunca junto a un aviso, con una hoja abierta, escribiendo o deslizando.
  * Callada, vive igual pero solo habla si la tocas. «Sin Airi» no llega aquí.
@@ -165,7 +165,8 @@ fun AiriViva(pantalla: String, lugar: Int, cuantas: Int, conBarra: Boolean, modi
         // ── dónde le toca estar
         val casa = with(d) {
             when {
-                tele -> total * (0.10f + 0.80f * lugar / (cuantas - 1).coerceAtLeast(1)) - ancho / 2
+                // Tele: en la mitad derecha, como en Mochi Home. A la izquierda están los títulos.
+                tele -> total * (0.56f + 0.36f * lugar / (cuantas - 1).coerceAtLeast(1)) - ancho / 2
                 conBarra -> 30.dp.toPx() + (total - 60.dp.toPx()) / cuantas * (lugar + 0.5f) - ancho / 2
                 else -> total - margen - ancho
             }
@@ -178,19 +179,18 @@ fun AiriViva(pantalla: String, lugar: Int, cuantas: Int, conBarra: Boolean, modi
 
         // ── cuánto se ve: 1 de pie, la mitad asomada, 0 escondida
         var deslizando by remember { mutableStateOf(false) }
-        LaunchedEffect(AiriEventos.movio) { if (AiriEventos.movio > 0) { deslizando = true; delay(1100); deslizando = false } }
-        var atenta by remember { mutableStateOf(true) }
+        var atenta by remember { mutableStateOf(true) }   // de pie; si no, agachada
+        LaunchedEffect(AiriEventos.movio) { if (AiriEventos.movio > 0) { deslizando = true; atenta = false; delay(1100); deslizando = false } }
         var llamada by remember { mutableIntStateOf(0) }
-        LaunchedEffect(pantalla, llamada) { atenta = true; delay(7000); atenta = false }
+        LaunchedEffect(pantalla, llamada) { atenta = true; delay(5000); atenta = false }
         var evento by remember { mutableStateOf(false) }
         var globo by remember { mutableStateOf<String?>(null) }
         var respondiendo by remember { mutableStateOf(false) }
         val vista = when {
             oculta || meta == null -> 0f
-            tele -> 1f
-            deslizando -> 0f
+            deslizando && !tele -> 0f
             globo != null -> 1f
-            conBarra -> if (atenta || evento) 1f else 0.46f
+            conBarra || tele -> if (atenta || evento || paseo != 0f) 1f else 0.46f
             else -> if (evento) 1f else 0f
         }
         val altura = remember { Animatable(0f) }
@@ -324,8 +324,8 @@ fun AiriViva(pantalla: String, lugar: Int, cuantas: Int, conBarra: Boolean, modi
                 val dado = Random.nextInt(10)
                 when {
                     // Agachada (celular) o callada: apenas mira alrededor y pestañea.
-                    altura.value < 0.9f || !normal || dado < 4 -> { AiriCasa.mirar(figura, Random.nextFloat() - 0.5f, -Random.nextFloat() * 0.6f); delay(1500); AiriCasa.gesto(figura, AiriCasa.REPOSO, 2) }
-                    dado < 6 && tele -> { paseo = with(d) { Random.nextInt(-150, 150).dp.toPx() }; delay(6000); paseo = 0f }
+                    (altura.value < 0.9f && !(tele && dado < 2)) || !normal || dado in 2..3 -> { AiriCasa.mirar(figura, Random.nextFloat() - 0.5f, -Random.nextFloat() * 0.6f); delay(1500); AiriCasa.gesto(figura, AiriCasa.REPOSO, 2) }
+                    tele && (dado < 2 || dado in 4..5) -> { paseo = with(d) { Random.nextInt(-150, 150).dp.toPx() }; delay(6000); paseo = 0f }
                     dado < 8 -> AiriCasa.gesto(figura, AiriCasa.REVISA, 1)
                     dado < 9 -> if (Random.nextBoolean()) AiriCasa.gesto(figura, AiriCasa.SALUDA, 1) else { girar(1); AiriCasa.gesto(figura, AiriCasa.REPOSO, 2) }
                     else -> AiriCasa.gesto(figura, AiriCasa.SALTA, 1)
