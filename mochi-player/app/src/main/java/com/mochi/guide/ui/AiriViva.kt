@@ -298,15 +298,18 @@ fun AiriViva(pantalla: String, lugar: Int, cuantas: Int, conBarra: Boolean, modi
                 if (e.choca(aqui())) llego = false
                 if (globo != null && dondeGlobo?.let { e.choca(it) } == true && !respondiendo) callar()
             }
-            delay(400)
+            delay(300)
             while (true) {
-                val e = leerEscena(vistaRaiz, d.density)
+                // La lista puede seguir deslizándose: espera a leer dos veces lo mismo, o pisaría una portada que todavía sube.
+                var e = leerEscena(vistaRaiz, d.density)
+                for (i in 1..8) { delay(120); val otra = leerEscena(vistaRaiz, d.density); val igual = otra == e; e = otra; if (igual) break }
                 escena = e
                 val estorba = e == null || e.limpia(anchoT, altoT).choca(aqui())
                 if (globo == null || estorba) {
                     val ahora = sitio?.takeIf { llego }
-                    val a = if (e == null) null else withContext(Dispatchers.Default) { AiriLugar.elegir(e, anchoT, altoT, if (conBarra) 72f else 8f, ahora, GLOBO) }
-                    if (a == null) llego = false else ir(a, e!!)
+                    val vio = e
+                    val a = if (vio == null) null else withContext(Dispatchers.Default) { AiriLugar.elegir(vio, anchoT, altoT, if (conBarra) 72f else 8f, ahora, GLOBO) }
+                    if (a == null || e == null) llego = false else ir(a, e)
                 }
                 delay(4000)   // el carrusel avanza solo y las listas terminan de cargar
             }
