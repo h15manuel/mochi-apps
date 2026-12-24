@@ -218,7 +218,7 @@ fun HomeScreen(app: AppState, actions: Actions) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(p.card).padding(horizontal = 18.dp, vertical = 8.dp)) {
             app.history.take(3).forEach { h ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(h.optString("title"), Modifier.weight(1f), color = p.on, fontFamily = Fonts.semi, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(app.clean(h.optString("title")), Modifier.weight(1f), color = p.on, fontFamily = Fonts.semi, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(clock(h.optLong("t") * 1000), color = p.onVar, fontFamily = Fonts.medium, fontSize = 13.sp)
                 }
             }

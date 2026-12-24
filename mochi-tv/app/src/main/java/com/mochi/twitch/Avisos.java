@@ -284,16 +284,16 @@ final class Avisos implements Transport.EventListener {
     /** Datos de la notificación fija: quién está en vivo de tu lista, espectadores y temperatura. */
     private void pulse(JSONObject d) {
         org.json.JSONArray live = d.optJSONArray("live");
-        String title, text;
+        String title, text, temp = d.optInt("temp") > 0 ? d.optInt("temp") + " °C" : "";   // hay teles que no la informan
         if (live != null && live.length() > 0) {
             JSONObject first = live.optJSONObject(0);
             title = first.optString("name") + " · " + viewers(first.optInt("viewers")) + " espectadores";
             StringBuilder more = new StringBuilder();
             for (int i = 1; i < live.length(); i++) more.append(i == 1 ? "También: " : ", ").append(live.optJSONObject(i).optString("name"));
-            text = (more.length() > 0 ? more + " · " : "") + d.optInt("temp") + " °C";
+            text = more + (more.length() > 0 && !temp.isEmpty() ? " · " : "") + temp;
         } else {
             title = "Ningún canal de tu lista en vivo";
-            text = d.optInt("temp") + " °C · RAM " + d.optLong("ram_used_mb") + "/" + d.optLong("ram_total_mb") + " MB"
+            text = (temp.isEmpty() ? "" : temp + " · ") + "RAM " + d.optLong("ram_used_mb") + "/" + d.optLong("ram_total_mb") + " MB"
                     + (d.optBoolean("auto") ? " · automático activado" : "");
         }
         if (t.devices().size() > 1) title = t.deviceName(slot) + " · " + title;

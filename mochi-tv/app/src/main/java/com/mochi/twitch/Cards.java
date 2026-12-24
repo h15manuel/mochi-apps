@@ -85,7 +85,7 @@ final class Cards {
         Canvas c = new Canvas(out);
         if (shot != null) drawCover(c, shot, new RectF(0, 0, W, H));
         Paint shade = new Paint();
-        shade.setShader(new LinearGradient(0, H * 0.3f, 0, H, Color.TRANSPARENT, Color.argb(240, 0, 0, 0), Shader.TileMode.CLAMP));
+        shade.setShader(new LinearGradient(0, H * 0.3f, 0, H * 0.8f, Color.TRANSPARENT, Color.argb(225, 0, 0, 0), Shader.TileMode.CLAMP));
         c.drawRect(0, 0, W, H, shade);
         pill(c, 44, 44, "EN VIVO", Color.parseColor(Avisos.EN_VIVO), BLANCO, 32);
         if (racha > 0) {
