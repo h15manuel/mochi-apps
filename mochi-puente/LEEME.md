@@ -4,7 +4,11 @@
 de Hola Soy Germán») y Claude maneje las apps del celular, sin ADB ni depuración.
 
 - Paquete `com.mochi.puente` · Celular (A55) · Android 12 o más nuevo.
-- Versión **1.11.1** (conector 1.12.0).
+- Versión **1.12** (conector 1.13.0).
+
+> **1.12 / conector 1.13.0 (24/12/2026): tu biblioteca de Mochi Play 6.0.** Herramientas nuevas, solo en el celular: `player_viendo`,
+> `player_proximos` y `player_marcar` (solo sube, nunca baja). `player_ver_anime` acepta `temporada` y `en_que_voy`. Necesita Mochi Play
+> 6.0 y esta versión de Mochi Puente en el celular. Se apaga en Mochi Play › Ajustes › IA.
 
 > **Conector 1.12.0 (22/12/2026): anime y controles de Mochi Player en la tele.** `player_ver_anime_tele` (nombres o serie, capítulo, audio,
 > `solo_buscar`), `player_control_tele` y `player_estado_tele`, con `tele` opcional. Mismos argumentos y revisiones que en el celular. Necesita
