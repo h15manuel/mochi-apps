@@ -14,6 +14,15 @@ class_name = "Telefono"
 tag = "v1"
 new_sqlite_classes = ["Telefono"]
 
+# 1.15: Casa, el camino entre Mochi TV y sus teles (src/casa.js)
+[[durable_objects.bindings]]
+name = "CASA"
+class_name = "Casa"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Casa"]
+
 [observability]
 enabled = false
 
