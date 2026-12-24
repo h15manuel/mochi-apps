@@ -69,6 +69,7 @@ fun ColumnScope.SheetContent(app: AppState, s: Sheet, actions: Actions) {
         Sheet.AddAdb -> AddAdbSheet(app)
         Sheet.PegarEnlace -> EnlaceSheet(null, cerrar = { app.closeSheet() }, vincular = { app.openPair(give = false) })
         Sheet.Bot -> BotSheet(app)
+        is Sheet.Novedades -> NovedadesSheet(app, s.app)
         is Sheet.Backup -> BackupSheet(app, s, actions)
     }
 }
@@ -151,6 +152,7 @@ private fun AppInfoSheet(app: AppState, s: Sheet.AppInfo) {
                 }
             }
         }
+        ControlIA(app, a.optString("package"))
         Gap(14.dp)
         var armed by remember(a.optString("package")) { mutableStateOf(false) }
         LaunchedEffect(armed) { if (armed) { delay(4000); armed = false } }
@@ -165,7 +167,62 @@ private fun AppInfoSheet(app: AppState, s: Sheet.AppInfo) {
             }
             BigButton("‹ Apps", Modifier.weight(1f), tonal = true) { app.openApps(s.kind) }
         }
-        if (a.optBoolean("protected")) Sub("Mochi Hija y Shizuku están protegidas: no se detienen ni se desinstalan desde acá.", modifier = Modifier.padding(8.dp), maxLines = 3)
+        if (a.optBoolean("protected")) Sub("Está protegida: no se detiene ni se desinstala desde aquí.", modifier = Modifier.padding(8.dp), maxLines = 3)
+    }
+}
+
+/** «Control por IA» de una app: solo si el conector la maneja y la tele tiene Puente directo (Mochi Hija 3.5+). */
+@Composable
+private fun ControlIA(app: AppState, pkg: String) {
+    if (pkg !in PuenteMama.APPS_IA || app.state?.optJSONObject("puente") == null) return
+    val p = LocalPal.current
+    val c = ctx()
+    val slot = app.activeSlot
+    var apps by remember(slot, pkg) { mutableStateOf(PuenteMama.apps(c, slot)) }
+    Gap(14.dp)
+    Card(Modifier.fillMaxWidth(), color = p.surfHigh, pad = 12.dp) {
+        SettingRow("Control por IA", if (PuenteMama.claude(c, slot)) "Claude puede abrirla en esta tele" else "Falta activarlo en Ajustes › Control por IA") {
+            MSwitch(pkg in apps) { on ->
+                apps = if (on) apps + pkg else apps - pkg
+                PuenteMama.setApps(c, slot, apps)
+                PuenteMama.refirmarTodas(c)
+            }
+        }
+    }
+}
+
+// ── qué trae una actualización ───────────────────────────────────────────────
+@Composable
+private fun NovedadesSheet(app: AppState, which: String) {
+    val p = LocalPal.current
+    val c = ctx()
+    val hecha = which == "hecha"
+    val rel = if (hecha) null else remember(which) { if (which == "tv") app.tvUpdate() else app.hijaUpdate() }
+    if (!hecha && rel == null) { SheetTitle("Todo al día"); BigButton("Cerrar", Modifier.fillMaxWidth(), tonal = true) { app.closeSheet() }; return }
+    val lista = remember(which) { if (rel == null) listOf(versionName(c) to Updater.propias(c)) else Updater.novedades(c, rel, app.state?.optString("version")) }
+    SheetTitle(if (hecha) "Mochi TV se actualizó" else if (which == "tv") "Mochi TV ${rel!!.version}" else "Mochi Hija ${rel!!.version}")
+    if (rel != null) Sub((if (which == "tv") "Para este celular" else "Para " + app.activeName) + " · " + rel.sizeMb.toString().replace('.', ',') + " MB", maxLines = 1, modifier = Modifier.padding(start = 6.dp, bottom = 12.dp))
+    Column(Modifier.fillMaxWidth().heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+        lista.ifEmpty { listOf((rel?.version ?: "") to emptyList()) }.forEach { (version, cambios) ->
+            Card(Modifier.fillMaxWidth(), color = p.surfHigh, pad = 18.dp) {
+                if (hecha || lista.size > 1) { Text("Versión $version", color = p.detalle, fontFamily = Fonts.title, fontSize = 15.sp); Gap(8.dp) }
+                if (cambios.isEmpty()) Sub("Sin detalles")
+                cambios.forEachIndexed { i, x ->
+                    if (i > 0) Gap(8.dp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(Modifier.padding(top = 7.dp)) { Dot(p.detalle) }
+                        Text(x, Modifier.weight(1f), color = p.on, fontFamily = Fonts.medium, fontSize = 15.sp, lineHeight = 20.sp)
+                    }
+                }
+            }
+            Gap(10.dp)
+        }
+    }
+    Gap(6.dp)
+    if (hecha) BigButton("Listo", Modifier.fillMaxWidth()) { app.closeSheet() }
+    else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        BigButton("Ahora no", Modifier.weight(1f), tonal = true) { app.closeSheet() }
+        BigButton("Actualizar", Modifier.weight(1.4f), icon = Ic.upload) { app.closeSheet(); if (which == "tv") app.updateTv() else app.updateHija() }
     }
 }
 
@@ -191,7 +248,7 @@ private fun ApkSheet(app: AppState, a: JSONObject) {
         tv == null -> "Revisando qué tiene la tele…"
         tv.optBoolean("unknown") -> "No pude ver qué tiene la tele."
         !tv.optBoolean("installed") -> "No está en la tele: se instala nueva."
-        tv.optLong("version_code") > a.optLong("version_code") -> "⚠ La tele tiene la ${tv.optString("version")}, más nueva: Android no deja volver atrás."
+        tv.optLong("version_code") > a.optLong("version_code") -> "La tele tiene la ${tv.optString("version")}, más nueva: Android no deja volver atrás."
         tv.optLong("version_code") == a.optLong("version_code") -> "La tele ya tiene esta versión: se reinstala."
         else -> "La tele tiene la ${tv.optString("version")} → se actualiza a la ${a.optString("version")}."
     } + if (a.optString("package") == Updater.HIJA_PKG) " Mochi Hija se reinicia sola y te aviso cuando vuelva." else ""
@@ -350,7 +407,7 @@ private fun PairSheet(app: AppState, s: Sheet.Pair) = Scroll {
         Segmented(listOf("Es otra tele" to Ic.add, "Reemplaza a " + app.devices.first().name to Ic.refresh), if (add) 0 else 1) { add = it == 0 }
         Gap(8.dp)
         Sub(
-            if (add) "Se suma a tu lista con su propio bot y su propia clave: las dos teles no se pisan. Después elegís cuál manejar arriba en Inicio."
+            if (add) "Se suma a tu lista con su propio bot y su propia clave: las dos teles no se pisan. Después eliges cuál manejar arriba, en Inicio."
             else "La tele nueva recibe las mismas claves que " + app.devices.first().name + " (para cuando cambias un aparato por otro).",
             maxLines = 4, modifier = Modifier.padding(horizontal = 6.dp),
         )
@@ -452,17 +509,17 @@ private fun DevicesSheet(app: AppState) = Scroll {
     SheetTitle("¿Qué tele manejas?")
     app.devices.forEach { d ->
         val sel = d.slot == app.activeSlot && (!control || app.adbTarget == null)
-        Card(Modifier.fillMaxWidth(), color = if (sel) p.priCont else p.surfHigh, pad = 16.dp, onClick = {
+        Card(Modifier.fillMaxWidth(), color = if (sel) p.sel else p.surfHigh, pad = 16.dp, onClick = {
             app.sheet = null
             if (control) app.selectTarget("")
             app.switchDevice(d.slot)
         }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Ic.tv, null, tint = if (sel) p.onPriCont else p.onVar, modifier = Modifier.size(24.dp))
+                Icon(Ic.tv, null, tint = if (sel) p.onSel else p.onVar, modifier = Modifier.size(24.dp))
                 Box(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(d.name, color = if (sel) p.onPriCont else p.on, fontFamily = Fonts.title, fontSize = 18.sp)
-                    Sub(if (sel) "La que manejas ahora" else "Mochi Hija", color = if (sel) p.onPriCont else p.onVar, maxLines = 1)
+                    Text(d.name, color = if (sel) p.onSel else p.on, fontFamily = Fonts.title, fontSize = 18.sp)
+                    Sub(if (sel) "La que manejas ahora" else "Mochi Hija", color = if (sel) p.onSel else p.onVar, maxLines = 1)
                 }
                 SmallButton("Nombre") { app.sheet = Sheet.Tele(d.slot) }
             }
@@ -476,13 +533,13 @@ private fun DevicesSheet(app: AppState) = Scroll {
         app.adbDevices.forEach { d ->
             var armed by remember(d.id) { mutableStateOf(false) }
             val sel = app.ctrlTarget == d.id
-            Card(Modifier.fillMaxWidth(), color = if (sel) p.priCont else p.surfHigh, pad = 16.dp, onClick = { app.selectTarget(d.id); app.sheet = null }) {
+            Card(Modifier.fillMaxWidth(), color = if (sel) p.sel else p.surfHigh, pad = 16.dp, onClick = { app.selectTarget(d.id); app.sheet = null }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Ic.remote, null, tint = if (sel) p.onPriCont else p.onVar, modifier = Modifier.size(24.dp))
+                    Icon(Ic.remote, null, tint = if (sel) p.onSel else p.onVar, modifier = Modifier.size(24.dp))
                     Box(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(d.name, color = if (sel) p.onPriCont else p.on, fontFamily = Fonts.title, fontSize = 18.sp)
-                        Sub(d.id, color = if (sel) p.onPriCont else p.onVar, maxLines = 1)
+                        Text(d.name, color = if (sel) p.onSel else p.on, fontFamily = Fonts.title, fontSize = 18.sp)
+                        Sub(d.id, color = if (sel) p.onSel else p.onVar, maxLines = 1)
                     }
                     SmallButton(if (armed) "¿Seguro?" else "Quitar") { if (armed) app.removeAdb(d) else armed = true }
                 }
@@ -490,8 +547,6 @@ private fun DevicesSheet(app: AppState) = Scroll {
             Gap(8.dp)
         }
     }
-    Gap(8.dp)
-    BigButton("Agregar otra tele con Mochi Hija", Modifier.fillMaxWidth(), icon = Ic.add, tonal = true) { app.openPair(give = true, add = true) }
     if (control) {
         Gap(8.dp)
         BigButton("Agregar un aparato por ADB", Modifier.fillMaxWidth(), icon = Ic.remote, tonal = true) { app.sheet = Sheet.AddAdb }
@@ -515,10 +570,6 @@ private fun TeleSheet(app: AppState, s: Sheet.Tele) = Scroll {
         app.renameDevice(d.slot, name); app.sheet = null; app.snack("Nombre guardado ✦")
     }
     Gap(10.dp)
-    if (d.slot != app.activeSlot) {
-        BigButton("Manejar esta tele", Modifier.fillMaxWidth(), icon = Ic.tv, tonal = true) { app.sheet = null; app.switchDevice(d.slot) }
-        Gap(10.dp)
-    }
     if (d.slot != Transport.MAIN) {
         BigButton(if (armed) "¿Seguro? Toca otra vez" else "Quitar de Mochi TV", Modifier.fillMaxWidth(), danger = true, tonal = true) {
             if (!armed) armed = true else app.removeDevice(d.slot)
@@ -626,7 +677,7 @@ private fun BackupSheet(app: AppState, s: Sheet.Backup, actions: Actions) = Scro
     // 5.1: las copias nuevas piden 12 caracteres; para importar alcanza con 10 (las copias viejas se hicieron así)
     val minPass = if (s.export) Vincular.MIN_PASS else 10
     Field(pass, if (s.export) "Contraseña (mínimo $minPass caracteres)" else "Contraseña de la copia", androidx.compose.ui.text.input.KeyboardType.Password, password = true) { pass = it }
-    if (s.export) { Gap(8.dp); Field(again, "Repetí la contraseña", androidx.compose.ui.text.input.KeyboardType.Password, password = true) { again = it } }
+    if (s.export) { Gap(8.dp); Field(again, "Repite la contraseña", androidx.compose.ui.text.input.KeyboardType.Password, password = true) { again = it } }
     Gap(14.dp)
     val ok = pass.length >= minPass && (!s.export || pass == again)
     BigButton(if (s.export) "Elegir dónde guardar" else "Elegir el archivo", Modifier.fillMaxWidth().height(56.dp), icon = if (s.export) Ic.upload else Ic.key, enabled = ok) {

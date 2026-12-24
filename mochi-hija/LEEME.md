@@ -1,5 +1,12 @@
 # Mochi Hija 2.7 — una sola app para el Chromecast y la TV-Box de la pieza
 
+> **3.13.0 (versionCode 60, proto 23), 24/12/2026: limpieza** (pedido de Nacho).
+> - El registro guarda una semana (tope de 16 MB en total: si se llena, borra lo más viejo).
+> - Núcleo propio siempre activado y órdenes escritas en el bot siempre apagadas: ya no son ajustes.
+> - «Cerrar sesión» de Twitch borra la sesión, las rachas y los puntos en el momento. Antes, con el navegador cerrado,
+>   las cookies quedaban en la tele hasta la próxima vez que se abría.
+> - Los avisos ya no hablan de Shizuku. Su código sigue: el Chromecast todavía puede necesitarlo para arrancar el núcleo.
+
 > **3.12.0 (versionCode 59, proto 22), 22/12/2026: anime de Mochi Player por IA en la tele** (pedido de Nacho: «Pon Serial Experiments Lain»).
 > - La orden `player` ahora también busca y pone anime, dice qué se ve y lo controla (pausa, siguiente, saltar opening, audio, velocidad,
 >   dormir…). Necesita Mochi Player 5.7 en la tele y que esté en «Apps que Claude puede abrir» de Mochi TV.

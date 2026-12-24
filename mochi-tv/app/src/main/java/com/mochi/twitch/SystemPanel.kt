@@ -43,12 +43,10 @@ fun SystemPanel(s: JSONObject) {
         val sys = s.optJSONObject("sys")
         if (sys != null && sys.optDouble("ram_total_mb") > 0) {
             Gap(18.dp)
-            UsageRow("Memoria RAM", sys.optDouble("ram_used_mb"), sys.optDouble("ram_total_mb"), p.blue)
+            UsageRow("Memoria RAM", sys.optDouble("ram_used_mb"), sys.optDouble("ram_total_mb"), p.on)
             Gap(14.dp)
-            UsageRow("Almacenamiento", sys.optDouble("disk_used_mb"), sys.optDouble("disk_total_mb"), p.violet)
+            UsageRow("Almacenamiento", sys.optDouble("disk_used_mb"), sys.optDouble("disk_total_mb"), p.on)
         }
-        Gap(10.dp)
-        Sub("La tele mide la temperatura cada minuto. Esta pantalla se actualiza cada 10 s por Wi‑Fi y cada 30 s por Telegram.", maxLines = 3)
     }
 }
 

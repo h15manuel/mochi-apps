@@ -241,10 +241,6 @@ final class NucleoLauncher {
 
     static void tick(Store store) {
         if (NucleoClient.alive() && !granted) { granted = true; new Thread(NucleoLauncher::selfGrants, "nucleo-permisos").start(); }
-        if (!store.cfg.optBoolean("nucleo", true)) {
-            if (NucleoClient.alive()) { Log.i("NUCLEO", "Ajuste «nucleo» apagado: apago el núcleo"); NucleoClient.exitCurrent(); }
-            return;
-        }
         boolean need = !NucleoClient.alive() || NucleoClient.version() != NucleoClient.myVersion;
         if (!need || launching || System.currentTimeMillis() < nextTry) return;
         if (!NucleoClient.alive() && !Shell.shizukuReady() && !AdbLocal.ready()) return;   // sin llave con qué lanzarlo

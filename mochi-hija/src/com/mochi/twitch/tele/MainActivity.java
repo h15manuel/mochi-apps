@@ -38,8 +38,8 @@ public class MainActivity extends Activity {
         status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         status.setPadding(0, 24, 0, 24);
         Button grant = new Button(this);
-        grant.setText("Dar la llave de Shizuku");
-        grant.setOnClickListener(v -> { try { Shizuku.requestPermission(7); } catch (Throwable t) { status.setText("Shizuku no está activo"); } });
+        grant.setText("Dar permiso a Mochi Hija");
+        grant.setOnClickListener(v -> { try { Shizuku.requestPermission(7); } catch (Throwable t) { status.setText("No hay nada que permitir en esta tele"); } });
         // ── vincular: código grande, IP y tiempo ──
         pairBox = new LinearLayout(this);
         pairBox.setOrientation(LinearLayout.VERTICAL);

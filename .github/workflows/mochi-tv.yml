@@ -69,6 +69,12 @@ jobs:
           [ -n "$KEY_PASS" ] && echo "MOCHI_KEY_PASS=$KEY_PASS" >> "$GITHUB_ENV"
           echo "MOCHI_BUILD=${{ github.run_number }}" >> "$GITHUB_ENV"
 
+      # Sin novedades no hay versión: Mochi TV se las muestra a Nacho antes de actualizar.
+      - name: Revisar las novedades
+        run: |
+          V=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          [ "$(head -1 NOVEDADES.md)" = "$V" ] && grep -q '^- ' NOVEDADES.md || { echo "::error::NOVEDADES.md no cuenta qué trae la $V"; exit 1; }
+
       - name: Compilar
         run: |
           set -o pipefail
@@ -85,14 +91,14 @@ jobs:
           if [ "${{ github.ref }}" = "refs/heads/main" ]; then
             gh release create "mochi-tv-$V-b${{ github.run_number }}" "$RUNNER_TEMP/$N" \
               --title "Mochi TV $V (compilación ${{ github.run_number }})" \
-              --notes "Commit ${{ github.sha }}. Firmado con la llave mochi: se instala encima de la versión anterior." \
+              --notes "$(printf '%s\n\n%s' "$(cat NOVEDADES.md)" "Commit ${{ github.sha }}. Firmado con la llave mochi: se instala encima de la versión anterior.")" \
               --latest
           else
             # Compilación desde otra rama: solo para probar, como prerelease con etiqueta «prueba-»
             # (Mochi TV no se actualiza sola con estas).
             gh release create "prueba-mochi-tv-$V-b${{ github.run_number }}" "$RUNNER_TEMP/$N" \
               --title "PRUEBA Mochi TV $V (rama ${{ github.ref_name }}, compilación ${{ github.run_number }})" \
-              --notes "Commit ${{ github.sha }} de la rama ${{ github.ref_name }}. Para probar a mano; no es una actualización automática." \
+              --notes "$(printf '%s\n\n%s' "$(cat NOVEDADES.md)" "Commit ${{ github.sha }} de la rama ${{ github.ref_name }}. Para probar a mano; no es una actualización automática.")" \
               --prerelease --target "${{ github.sha }}"
           fi
 

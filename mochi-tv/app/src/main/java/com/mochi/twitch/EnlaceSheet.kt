@@ -177,14 +177,14 @@ fun ColumnScope.SesionTwitchSheet(texto: String, cerrar: () -> Unit) {
         when (x) {
             Paso.Elegir -> {
                 SheetTitle("¿Usar esta sesión de Twitch?")
-                Texto("Se guarda cifrada en este celular y pasa a $tele por el Wi‑Fi de casa. Hazlo solo si la exportaste tú desde Keta.")
+                Texto("Queda cifrada y pasa a $tele por el Wi‑Fi de casa. Hazlo solo si la exportaste tú desde Keta.")
                 Gap(18.dp)
                 Boton("Usar en $tele", Ic.key) {
                     if (paso != Paso.Elegir) return@Boton   // un segundo toque mientras la hoja cambia no la manda dos veces
                     paso = Paso.Enviando(tele)
                     scope.launch {
                         paso = Paso.Listo(tele, withContext(Dispatchers.IO) {
-                            val r = t.on(slot) { TwitchSesion.importAndSend(c.applicationContext, texto) }
+                            val r = TwitchSesion.iniciar(c.applicationContext, slot, texto).mensaje
                             if (!isActive) avisar(c, r)
                             r
                         })
@@ -254,18 +254,18 @@ private fun ColumnScope.Elegir(
                     val nota = listOfNotNull("La que manejas".takeIf { d.slot == activa }, textoSenal(senales[d.slot] ?: Senal.REVISANDO)).joinToString(" · ")
                     Card(
                         Modifier.fillMaxWidth().semantics { role = Role.RadioButton; selected = sel },
-                        color = if (sel) p.priCont else p.surfHigh, pad = 16.dp, onClick = { elegir(d.slot) },
+                        color = if (sel) p.sel else p.surfHigh, pad = 16.dp, onClick = { elegir(d.slot) },
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            Icon(Ic.tv, null, Modifier.size(24.dp), tint = if (sel) p.onPriCont else p.onVar)
+                            Icon(Ic.tv, null, Modifier.size(24.dp), tint = if (sel) p.onSel else p.onVar)
                             Column(Modifier.weight(1f)) {
-                                Text(d.name, color = if (sel) p.onPriCont else p.on, fontFamily = Fonts.title, fontSize = 18.sp)
+                                Text(d.name, color = if (sel) p.onSel else p.on, fontFamily = Fonts.title, fontSize = 18.sp)
                                 if (nota.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     colorSenal(senales[d.slot])?.let { Dot(it) }
-                                    Sub(nota, color = if (sel) p.onPriCont else p.onVar)
+                                    Sub(nota, color = if (sel) p.onSel else p.onVar)
                                 }
                             }
-                            if (sel) Icon(Ic.check, null, Modifier.size(22.dp), tint = p.onPriCont)
+                            if (sel) Icon(Ic.check, null, Modifier.size(22.dp), tint = p.onSel)
                         }
                     }
                     Gap(8.dp)

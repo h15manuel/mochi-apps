@@ -17,7 +17,7 @@ android {
         minSdk = 26
         targetSdk = 33
         versionCode = (System.getenv("MOCHI_BUILD")?.toIntOrNull() ?: 0) + 100
-        versionName = "5.13"
+        versionName = "5.14"
     }
     signingConfigs {
         create("casita") {
@@ -43,6 +43,14 @@ android {
     lint { checkReleaseBuilds = false; abortOnError = false }
 }
 
+// NOVEDADES.md va dentro del APK: así la app muestra qué trae la versión instalada.
+val novedades by tasks.registering(Copy::class) {
+    from(rootProject.file("NOVEDADES.md")) { rename { "novedades.md" } }
+    into(layout.buildDirectory.dir("novedades"))
+}
+android.sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("novedades"))
+tasks.named("preBuild") { dependsOn(novedades) }
+
 dependencies {
     val bom = platform("androidx.compose:compose-bom:2026.09.00")
     implementation(bom)
@@ -55,4 +63,5 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.animation:animation")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20250517")   // el de Android no funciona en las pruebas del computador
 }

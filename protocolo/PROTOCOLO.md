@@ -1,6 +1,6 @@
 # Protocolo Mochi TV (Mamá) ↔ Mochi Hija
 
-**Versión del protocolo: 19**
+**Versión del protocolo: 23**
 
 Este archivo es el contrato entre las dos apps. Mochi TV (`com.mochi.twitch`, celular) decide qué pedir;
 Mochi Hija (`com.mochi.twitch.tele`, Chromecast) es la única que toca la tele (ADB por Shizuku).
@@ -45,6 +45,7 @@ Si una función nueva necesita que la tele haga algo distinto, se cambia **aquí
 | 20 | 5.12 | 3.10 | Orden nueva `player {accion, buscar?, id?}` (Mochi Player 4.3+): `canales` (sin buscar = favoritos; buscar = letras/números/espacio y `.&+-`, ≤40) → `{canales:[{id, nombre, grupo, lista, favorito}]}`; `recientes` → `{recientes:[{id, titulo, tipo, quedaste_min?, dura_min?}]}`; `poner {id}` (id `[cr]` + 16 hex) y `seguir` (el primero de recientes) abren `PlayerActivity --es puente_id`. La Hija lee la puerta `content://com.mochi.player.puente` por shell (permiso DUMP). Nunca hay enlaces. En `PUENTE_OK` y `PUENTE_DIRECTO_OK`; exige Mochi Player en `apps_ok` y respeta la pantalla delicada. Todo es agregado |
 | 21 | 5.13 | 3.11 | **Compartir videos de redes.** `open_url` ya no rechaza enlaces sin app propia: Facebook, TikTok, Instagram, X, Vimeo, Dailymotion, Streamable, listas `.m3u8`, archivos de video y otras webs se abren en **Mochi Player** (`am start … -d <url>`). Responde `app: com.mochi.player`. Error si falta Mochi Player, o si es de una red y Mochi Player es anterior a la 5.6. **Desde la IA** (`_via` puente o Puente directo) solo se aceptan apps propias y las redes de `Device.REDES`, siempre https; nunca un enlace cualquiera, y exige Mochi Player en `apps_ok`. Una Hija con proto < 21 contesta el error de antes: Mamá lo avisa. Todo es agregado |
 | 22 | 5.13 | 3.12 | **Anime, estado y controles de Mochi Player en la tele** (Mochi Player 5.7+). La orden `player` suma `accion`: `buscar_anime {nombres}` → `{series}`; `ver_anime {nombres o serie, capitulo?, audio?}` abre el capítulo y responde `{titulo, sin_doblaje, message}`, o `{elegir:[…]}` sin abrir nada si hay varias temporadas; `anime_nuevo` → `{capitulos}`; `estado`; `control {que, segundos?, minutos?, velocidad?}`. La Hija revisa cada argumento y lo pasa en b64 a `content://com.mochi.player.puente` (permiso DUMP). Mismos permisos que antes: `apps_ok` y pantalla delicada. Mamá no cambia: ya deja pasar `player`. Todo es agregado |
+| 23 | 5.14 | 3.13.0 | **Limpieza.** `log {hours}` acepta hasta 168 (una semana; la Hija guarda como mucho 16 MB y borra lo más viejo). `nucleo` y `bot_orders` ya no se eligen: la Hija los acepta en `set` y los ignora (núcleo siempre activado, órdenes escritas en el bot siempre apagadas). `twitch_session {clear}` borra en el momento la sesión, las rachas y los puntos, aunque el navegador esté cerrado, y responde error si no pudo. `state.twitch_web` agrega `pending` (bool): hay una sesión recibida que se usará al abrir el navegador. Mochi TV 5.14 sigue entendiendo Hijas desde el proto 19 |
 | 3 | 3.7 | 2.1 | Nueva orden `tv_volume` `{level}`: activa CEC, baja la TV a 0 y la sube a `level`, y apaga CEC si estaba apagado |
 
 ## 2. Transporte
@@ -132,7 +133,7 @@ Los avisos se borran del canal a las 6 h (el pulso, a los 15 min). La mamá desc
 | `open_app` | `package` | Abre una app |
 | `player` | `accion` (`canales`/`recientes`/`poner`/`seguir`; proto 22: `buscar_anime`/`ver_anime`/`anime_nuevo`/`estado`/`control`), `buscar?`, `id?` | (proto 20) Mochi Player por comandos: canales por nombre o favoritos, «Seguir viendo» y poner por id opaco (ver historial) |
 | `shizuku` | — | Estado de la llave |
-| `log` | — · o `hours` (1‑48) | Sin argumentos: últimas 60 líneas (JSON `log`). Con `hours`: el registro completo de esas horas como **archivo** gzip (Wi‑Fi: cuerpo `application/gzip`; Telegram: `hija-registro.txt.gz`, igual que la captura) |
+| `log` | — · o `hours` (1‑168; hasta el proto 22, 1‑48) | Sin argumentos: últimas 60 líneas (JSON `log`). Con `hours`: el registro completo de esas horas como **archivo** gzip (Wi‑Fi: cuerpo `application/gzip`; Telegram: `hija-registro.txt.gz`, igual que la captura) |
 | `card` | `kind` (solo Wi‑Fi) | Vista previa de tarjeta (pruebas) |
 
 ---

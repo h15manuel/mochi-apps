@@ -49,6 +49,8 @@ sealed class Sheet {
     object PegarEnlace : Sheet()
     /** 5.4: poner o cambiar el bot de Mochi TV (para manejar las teles fuera de casa). */
     object Bot : Sheet()
+    /** Qué trae una actualización: «tv», «hija» o «hecha» (lo que trajo la que se acaba de instalar). */
+    data class Novedades(val app: String) : Sheet()
 }
 
 /** Otro aparato manejado directo por ADB (por ejemplo la TCL), guardado en el celular. */
@@ -342,6 +344,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
             capturesFixed = true
             scope.launch { call("set", JSONObject().put("screenshot_enabled", true), quiet = true) }
         }
+        s.optJSONObject("twitch_web")?.optJSONArray("streaks")?.let { Avisos.rachas(act, activeSlot, it) }   // para la tarjeta de «en vivo»
         val file = stateFile   // la caché de ESTA tele, aunque elijas otra antes de que se termine de guardar
         scope.launch(Dispatchers.IO) { try { file.writeText(s.toString()) } catch (e: Exception) { } }
     }
@@ -512,7 +515,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     }
 
     fun checkShizuku() {
-        snack("Revisando Shizuku…")
+        snack("Reintentando…")
         scope.launch { call("shizuku")?.let { snack(clean(it.optString("message", "Listo"))); refresh() } }
     }
 
@@ -589,30 +592,35 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
 
 
     // ── sesión de Twitch para el navegador de la tele (cifrada, solo Wi‑Fi) ──
-    val twitchSessionSaved get() = TwitchSesion.has(act)
+    /** ¿La tele elegida tiene la sesión puesta (o recibida, lista para usarse al abrir Twitch)? */
+    val twitchSession get() = TwitchSesion.enTele(state)
 
-    /** Toma la sesión del portapapeles (exportación de Cookie-Editor), la guarda cifrada, la manda y vacía el portapapeles. */
-    fun twitchSessionFromClipboard() = scope.launch {
+    /**
+     * «Iniciar sesión»: usa la exportación de Cookie-Editor que esté en el portapapeles; si no hay, la que ya está guardada
+     * en el celular. Si la tele ya tiene una sesión, no se reemplaza: primero hay que cerrarla.
+     */
+    fun twitchSessionStart() = once("tw_session") {
         val cm = act.getSystemService(android.content.ClipboardManager::class.java)
         val text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(act)?.toString()
-        if (!TwitchSesion.looksLike(text)) { snack("En el portapapeles no hay una sesión de Twitch (Cookie-Editor → Exportar → JSON)"); return@launch }
-        val msg = withContext(Dispatchers.IO) { TwitchSesion.importAndSend(act, text!!) }
-        runCatching { cm.clearPrimaryClip() }
-        snack(msg)
-        refresh()
+        val slot = activeSlot
+        when {
+            TwitchSesion.looksLike(text) -> {
+                val x = withContext(Dispatchers.IO) { TwitchSesion.iniciar(act, slot, text!!) }
+                if (x.guardada) runCatching { cm.clearPrimaryClip() }
+                snack(x.mensaje)
+            }
+            TwitchSesion.has(act) -> snack(withContext(Dispatchers.IO) { TwitchSesion.iniciar(act, slot, null) }.mensaje)
+            else -> snack("En Keta: Cookie-Editor → Exportar → JSON. Después compártela con Mochi TV o toca aquí otra vez")
+        }
+        if (slot == activeSlot) refresh()
     }
 
-    fun twitchSessionResend() = scope.launch {
-        val msg = withContext(Dispatchers.IO) { runCatching { TwitchSesion.send(act, t).optString("message", "Listo") }.keepCancel().getOrElse { "No pude: ${it.message}" } }
-        snack(msg); refresh()
+    /** «Cerrar sesión»: la borra en la tele (con sus rachas) y en el celular. Si la tele no contesta, no se da por cerrada. */
+    fun twitchSessionEnd() = once("tw_session") {
+        val slot = activeSlot
+        snack(withContext(Dispatchers.IO) { TwitchSesion.cerrar(act, slot) })
+        if (slot == activeSlot) refresh()
     }
-
-    fun twitchSessionClear() = scope.launch {
-        val msg = withContext(Dispatchers.IO) { runCatching { TwitchSesion.send(act, t, clear = true).optString("message", "Listo") }.keepCancel().getOrElse { "No pude: ${it.message}" } }
-        snack(msg); refresh()
-    }
-
-    fun twitchSessionForget() { TwitchSesion.forget(act); snack("Borré la sesión de Twitch del teléfono") }
 
     fun piezaFree() = scope.launch { call("pieza_free")?.let { applyState(it); snack("Marqué la tele como libre") } }
 
@@ -677,7 +685,6 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     }
 
     // ── control remoto ───────────────────────────────────────────────────────
-    /** Botón del control: a la Hija (Chromecast) o, si está elegido otro aparato, directo por ADB. */
     /** ¿La Hija entiende «tv_on»? (protocolo 10) */
     val canTvOn get() = (state?.optInt("proto", 0) ?: 0) >= 10
 
@@ -751,10 +758,11 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         }
     }
 
-    fun key(k: String) {
-        if (adbTarget != null) { touch("k $k"); return }
-        scope.launch { call("key", JSONObject().put("key", k)) }
-    }
+    /** Botón de Inicio o del mini reproductor: siempre a la tele elegida arriba. */
+    fun key(k: String) { scope.launch { call("key", JSONObject().put("key", k)) } }
+
+    /** Botón de la pantalla Control: al aparato por ADB si hay uno elegido ahí; si no, a la tele. */
+    fun controlKey(k: String) { if (adbTarget != null) touch("k $k") else key(k) }
 
     fun touch(line: String) {
         val dev = adbTarget
@@ -778,34 +786,38 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
     fun shareLog(hours: Int) {
         if (logBusy) return
         logBusy = true
-        Bitacora.i("REGISTRO", "Compartir las últimas $hours h")
+        Bitacora.i("REGISTRO", "Compartir las últimas ${horas(hours)}")
         scope.launch {
             try {
                 val file = withContext(Dispatchers.IO) {
                     val now = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date())
-                    val sb = StringBuilder()
-                    sb.append("Registro de Mochi TV y Mochi Hija · últimas $hours h · $now\n")
+                    val dir = java.io.File(act.cacheDir, "registro").apply { mkdirs() }
+                    dir.listFiles()?.forEach { it.delete() }
+                    val out = java.io.File(dir, "mochi-registro-" + now.replace(' ', '_').replace(":", "") + ".txt")
+                    // directo al archivo: una semana entera no cabe cómoda en memoria
+                    out.bufferedWriter().use { sb ->
+                    sb.append("Registro de Mochi TV y Mochi Hija · últimas ${horas(hours)} · $now\n")
                     sb.append("Mochi TV ${versionName(act)} · protocolo $PROTO · ${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.RELEASE} · camino: ${route.ifEmpty { "—" }}\n")
                     state?.let { sb.append("Mochi Hija ${it.optString("version").removePrefix("hija ")} · protocolo ${it.optInt("proto")}\n") }
-                    sb.append("\n===== MOCHI TV (celular) =====\n").append(Bitacora.lastHours(hours))
+                    sb.append("\n===== MOCHI TV (celular) =====\n"); Bitacora.lastHours(hours, sb)
                     sb.append("\n===== MOCHI HIJA (tele) =====\n")
                     try {
                         if ((state?.optInt("proto", 0) ?: 0) >= 7) {
-                            val r = t.call("log", JSONObject().put("hours", hours))
-                            sb.append(String(java.util.zip.GZIPInputStream(r.bytes.inputStream()).readBytes(), Charsets.UTF_8))
+                            // antes de la 3.13 la Hija guardaba solo 48 h
+                            val r = t.call("log", JSONObject().put("hours", if ((state?.optInt("proto", 0) ?: 0) >= 23) hours else minOf(hours, 48)))
+                            java.util.zip.GZIPInputStream(r.bytes.inputStream()).bufferedReader().use { it.copyTo(sb) }
                         } else {
                             val r = t.call("log", JSONObject())
                             sb.append("(Mochi Hija vieja: solo sus últimas líneas)\n").append(r.json?.optString("log") ?: "")
                         }
                     } catch (e: Exception) { sb.append("No pude traer el registro de la tele: ${e.message}\n") }
-                    val dir = java.io.File(act.cacheDir, "registro").apply { mkdirs() }
-                    dir.listFiles()?.forEach { it.delete() }
-                    java.io.File(dir, "mochi-registro-" + now.replace(' ', '_').replace(":", "") + ".txt").apply { writeText(sb.toString()) }
+                    }
+                    out
                 }
                 val uri = androidx.core.content.FileProvider.getUriForFile(act, "com.mochi.twitch.archivos", file)
                 val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
                     .putExtra(android.content.Intent.EXTRA_STREAM, uri)
-                    .putExtra(android.content.Intent.EXTRA_SUBJECT, "Registro de Mochi TV (${hours} h)")
+                    .putExtra(android.content.Intent.EXTRA_SUBJECT, "Registro de Mochi TV (${horas(hours)})")
                     .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 act.startActivity(android.content.Intent.createChooser(send, "Mandar el registro"))
             } catch (e: Exception) {
@@ -992,6 +1004,9 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         return updates["hija"]?.takeIf { Updater.hijaIsNewer(v, it) }
     }
 
+    /** «Actualizar»: primero se ve qué trae. Si ya se está bajando, no se abre de nuevo. */
+    fun openNews(which: String) { if (updBusy == null) sheet = Sheet.Novedades(which) }
+
     fun updateTv() {
         val r = tvUpdate() ?: return
         if (updBusy != null) return
@@ -999,10 +1014,11 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         scope.launch {
             try {
                 val f = File(act.cacheDir, "MochiTV-nueva.apk")
-                withContext(Dispatchers.IO) { Updater.download(act, r, f) { pct -> scope.launch { updProgress = pct } } }
+                withContext(Dispatchers.IO) { Updater.download(act, r, f) { pct -> Avisos.descarga(act, r.version, pct); scope.launch { updProgress = pct } } }
                 if (Updater.installSelf(act, f)) snack("Toca «Actualizar» en la ventana de Android")
                 else snack("Activa «Permitir de esta fuente», vuelve y toca Actualizar otra vez")
             } catch (e: Exception) { snack(e.message ?: "No pude actualizar") }
+            finally { Avisos.descargaFin(act) }
             updBusy = null
         }
     }
@@ -1013,9 +1029,10 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         updBusy = "hija"; updProgress = 0
         scope.launch {
             try {
-                val info = withContext(Dispatchers.IO) { Updater.download(act, r, ApkTools.file(act)) { pct -> scope.launch { updProgress = pct } } }
+                val info = withContext(Dispatchers.IO) { Updater.download(act, r, ApkTools.file(act)) { pct -> Avisos.descarga(act, r.version, pct); scope.launch { updProgress = pct } } }
                 showApk(info.toString())
             } catch (e: Exception) { snack(e.message ?: "No pude descargar Mochi Hija") }
+            finally { Avisos.descargaFin(act) }
             updBusy = null
         }
     }
@@ -1150,7 +1167,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         scope.launch {
             try {
                 withContext(Dispatchers.IO) { act.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(Vincular.exportBackup(t, pass)) } }
-                snack("Copia cifrada guardada ✦ Guardala bien y no olvides la contraseña"); sheet = null
+                snack("Copia cifrada guardada ✦ Guárdala bien y no olvides la contraseña"); sheet = null
             } catch (e: Exception) { snack(e.message ?: "No pude guardar la copia") }
             pass.fill(' '); backupPass = null
         }
@@ -1177,7 +1194,7 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
                 withContext(Dispatchers.IO) { Vincular.rotateKey(t) }
                 snack("Clave del buzón cambiada en la tele y en este celular ✦")
             } catch (e: Exception) {
-                snack((e.message ?: "No se pudo") + ". Si la tele dejó de responder, vinculala de nuevo con su código.")
+                snack((e.message ?: "No se pudo") + ". Si la tele dejó de responder, vincúlala de nuevo con su código.")
             }
         }
     }
@@ -1190,6 +1207,9 @@ class AppState(private val act: MainActivity, private val scope: CoroutineScope)
         sheet = null
     }
 }
+
+/** «24 h», «48 h» o «1 semana». */
+fun horas(h: Int) = if (h >= 168) "1 semana" else "$h h"
 
 // ── utilidades ───────────────────────────────────────────────────────────────
 fun fmtViewers(n: Int): String = if (n >= 1000) String.format(Locale.US, "%.1f", n / 1000.0).replace(".", ",") + " mil" else n.toString()

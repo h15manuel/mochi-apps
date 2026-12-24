@@ -14,14 +14,34 @@ import java.net.URL
  * Busca APK nuevas en las Releases del repo (público desde 5.1: sin token se consulta anónimo; si hay un token de GitHub
  * de solo lectura, cifrado en Vault, se sigue usando, así no se topa con el límite de consultas anónimas).
  * Mochi TV se actualiza a sí misma; Mochi Hija se descarga acá y se manda a la tele como siempre.
- * Antes de instalar se comprueba que la APK esté firmada con la llave «casita».
+ * Antes de instalar se comprueba que la APK esté firmada con la llave «mochi».
  */
 object Updater {
     private const val REPO = "h15manuel/mochi-apps"
     private val TAG = Regex("^mochi-(tv|hija)-([0-9.]+)-b([0-9]+)$")
 
     /** Una versión publicada. */
-    data class Rel(val app: String, val version: String, val build: Int, val assetId: Long, val name: String, val sizeMb: Double)
+    data class Rel(val app: String, val version: String, val build: Int, val assetId: Long, val name: String, val sizeMb: Double, val notas: List<Nota> = emptyList())
+
+    /** Notas publicadas con una versión, tal como vienen de GitHub. */
+    data class Nota(val version: String, val build: Int, val texto: String)
+
+    /**
+     * Las novedades de unas notas: solo las líneas «- …», como texto simple y con tope de largo y de cantidad (vienen de
+     * internet). Vacío si esa versión no las trae.
+     */
+    fun cambios(texto: String): List<String> = texto.lineSequence().map { it.trim() }.filter { it.startsWith("- ") }
+        .map { l -> l.drop(2).filter { !it.isISOControl() }.replace("**", "").replace("`", "").trim() }.filter { it.isNotEmpty() }
+        .map { if (it.length > 180) it.take(179).trimEnd() + "…" else it }.take(12).toList()
+
+    /** Lo que falta para llegar a [r] desde lo instalado: una entrada por versión saltada, de la más nueva a la más vieja. */
+    fun pendientes(r: Rel, instalada: (Nota) -> Boolean): List<Pair<String, List<String>>> =
+        r.notas.filter { !instalada(it) && !newer(it.version, it.build, r.version, r.build) }
+            .sortedWith { a, b -> if (newer(a.version, a.build, b.version, b.build)) -1 else if (a == b) 0 else 1 }
+            .distinctBy { it.version }.take(8).map { it.version to cambios(it.texto) }
+
+    /** Qué trae la versión instalada (el NOVEDADES.md con que se compiló). */
+    fun propias(c: Context): List<String> = try { cambios(c.assets.open("novedades.md").bufferedReader().use { it.readText() }) } catch (e: Exception) { emptyList() }
 
     fun hasToken(c: Context) = Transport.get(c).pref("gh_token").isNotEmpty()
 
@@ -45,6 +65,7 @@ object Updater {
         if (code != 200) throw Exception("GitHub respondió $code")
         val arr = JSONArray(h.inputStream.use { it.readBytes().toString(Charsets.UTF_8) })
         val best = HashMap<String, Rel>()
+        val notas = HashMap<String, MutableList<Nota>>()
         for (i in 0 until arr.length()) {
             val r = arr.getJSONObject(i)
             if (r.optBoolean("draft") || r.optBoolean("prerelease")) continue
@@ -53,10 +74,11 @@ object Updater {
                 .firstOrNull { it.optString("name").endsWith(".apk") } ?: continue
             val rel = Rel(m.groupValues[1], m.groupValues[2], m.groupValues[3].toInt(), asset.getLong("id"), asset.optString("name"),
                 Math.round(asset.optLong("size") / 104857.6) / 10.0)
+            notas.getOrPut(rel.app) { mutableListOf() }.add(Nota(rel.version, rel.build, if (r.isNull("body")) "" else r.optString("body").take(8000)))
             val cur = best[rel.app]
             if (cur == null || newer(rel.version, rel.build, cur.version, cur.build)) best[rel.app] = rel
         }
-        return best
+        return best.mapValues { (app, r) -> r.copy(notas = notas[app].orEmpty()) }
     }
 
     private fun newer(v: String, b: Int, v2: String, b2: Int): Boolean { val c = cmp(v, v2); return c > 0 || (c == 0 && b > b2) }
@@ -70,9 +92,10 @@ object Updater {
     }
 
     /** Mochi TV: cada compilación tiene versionCode = 100 + número de compilación. */
-    fun tvIsNewer(c: Context, r: Rel): Boolean {
-        val mine = try { c.packageManager.getPackageInfo(c.packageName, 0).longVersionCode } catch (e: Exception) { 0L }
-        return 100L + r.build > mine
+    fun tvIsNewer(c: Context, r: Rel): Boolean = 100L + r.build > tvCode(c)
+
+    private fun tvCode(c: Context): Long {
+        return try { c.packageManager.getPackageInfo(c.packageName, 0).longVersionCode } catch (e: Exception) { 0L }
     }
 
     /** Paquete de Mochi Hija desde la 3.0. Hasta la 2.26 era [HIJA_VIEJA]. */
@@ -93,6 +116,11 @@ object Updater {
         val v = stateVersion.removePrefix("hija").trim()
         return v.isEmpty() || cmp(r.version, v) > 0
     }
+
+    /** Versiones que se van a instalar de una vez, con lo que trae cada una. */
+    fun novedades(c: Context, r: Rel, stateVersion: String?): List<Pair<String, List<String>>> =
+        if (r.app == "tv") { val mia = tvCode(c); pendientes(r) { 100L + it.build <= mia } }
+        else { val v = stateVersion.orEmpty().removePrefix("hija").trim(); pendientes(r) { v.isNotEmpty() && cmp(it.version, v) <= 0 } }
 
     /** Descarga la APK a [dest] y comprueba paquete y firma. Devuelve la ficha de ApkTools. */
     fun download(c: Context, r: Rel, dest: File, progress: (Int) -> Unit): JSONObject {

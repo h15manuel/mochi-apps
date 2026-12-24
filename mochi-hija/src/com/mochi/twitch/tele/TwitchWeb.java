@@ -234,11 +234,13 @@ public final class TwitchWeb extends Activity {
             String plain = Vault.open(new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8"));
             JSONObject o = new JSONObject(plain);
             if (o.optBoolean("clear")) {
-                CookieManager.getInstance().removeAllCookies(null);
                 android.webkit.WebStorage.getInstance().deleteAllData();
-                CookieManager.getInstance().flush();
-                Log.i("TWITCH WEB", "Sesión borrada (pedido de Mochi TV)");
-                saveLogin();
+                // el borrado termina después: recién ahí se anota que no hay sesión
+                CookieManager.getInstance().removeAllCookies(ok -> {
+                    CookieManager.getInstance().flush();
+                    saveLogin();
+                    Log.i("TWITCH WEB", "Sesión borrada (pedido de Mochi TV)");
+                });
             } else {
                 importText(o.optString("cookies").trim());
             }

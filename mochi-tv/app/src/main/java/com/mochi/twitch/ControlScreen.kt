@@ -56,7 +56,7 @@ fun ControlScreen(app: AppState) {
         Card(Modifier.fillMaxWidth()) {
             CardHeader(Ic.wifi, "Fuera de casa")
             Gap(12.dp)
-            Sub("El control y el touchpad funcionan con el Wi‑Fi de casa. Por Telegram igual puedes abrir canales, apps y el despertador.", maxLines = 4)
+            Sub("El control funciona con el Wi‑Fi de casa. Desde aquí igual puedes abrir canales, apps y el despertador.", maxLines = 3)
         }
         return
     }
@@ -73,35 +73,37 @@ fun ControlScreen(app: AppState) {
     if (!pad) {
         // ── cruceta ──
         Box(Modifier.fillMaxWidth().aspectRatio(1f).padding(horizontal = 36.dp).clip(CircleShape).background(p.card)) {
-            val k = { key: String -> haptic(false); app.key(key) }
+            val k = { key: String -> haptic(false); app.controlKey(key) }
             DirKey(Ic.up, Modifier.align(Alignment.TopCenter)) { k("up") }
             DirKey(Ic.down, Modifier.align(Alignment.BottomCenter)) { k("down") }
             DirKey(Ic.left, Modifier.align(Alignment.CenterStart)) { k("left") }
             DirKey(Ic.right, Modifier.align(Alignment.CenterEnd)) { k("right") }
             Box(
-                Modifier.align(Alignment.Center).fillMaxSize(.4f).tap(strong = true) { app.key("select") }.clip(Cookie).background(p.pri),
+                Modifier.align(Alignment.Center).fillMaxSize(.4f).tap(strong = true) { app.controlKey("select") }.clip(Cookie).background(p.pri),
                 contentAlignment = Alignment.Center,
             ) { Text("OK", color = p.onPri, fontFamily = Fonts.display, fontSize = 24.sp) }
         }
         Gap(18.dp)
-        // «Encender» y «Apagar» la tele (Hija 2.12+ y 2.17+; con otro aparato por ADB no aplica)
-        if (app.adbTarget == null && app.canTvOn) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                KeyButton(Ic.power, "Encender la tele", Modifier.weight(1f)) { haptic(true); app.tvOn() }
-                if (app.canTvOff) KeyButton(Ic.stop, "Apagar la tele", Modifier.weight(1f)) { haptic(true); app.tvOff() }
-            }
-            Gap(12.dp)
+        // reproducción: anterior · pausa · siguiente
+        KeyRow {
+            RoundBtn(Ic.prev, "Anterior", 58.dp) { app.controlKey("media_previous") }
+            RoundBtn(Ic.playPause, "Pausa", 72.dp, filled = true) { app.controlKey("play_pause") }
+            RoundBtn(Ic.next, "Siguiente", 58.dp) { app.controlKey("media_next") }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            KeyButton(Ic.back, "Atrás", Modifier.weight(1f)) { app.key("back") }
-            KeyButton(Ic.home, "Inicio", Modifier.weight(1f)) { app.key("home") }
-            KeyButton(Ic.playPause, "Pausa", Modifier.weight(1f)) { app.key("play_pause") }
+        Gap(14.dp)
+        KeyRow {
+            RoundBtn(Ic.volDown, "Bajar volumen", 58.dp) { app.controlKey("volume_down") }
+            RoundBtn(Ic.mute, "Silencio", 58.dp) { app.controlKey("mute") }
+            RoundBtn(Ic.volUp, "Subir volumen", 58.dp) { app.controlKey("volume_up") }
         }
-        Gap(12.dp)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            KeyButton(Ic.volDown, "Bajar", Modifier.weight(1f)) { app.key("volume_down") }
-            KeyButton(Ic.mute, "Silencio", Modifier.weight(1f)) { app.key("mute") }
-            KeyButton(Ic.volUp, "Subir", Modifier.weight(1f)) { app.key("volume_up") }
+        Gap(14.dp)
+        // «Encender» y «Apagar» van a la tele de Mochi Hija: con otro aparato por ADB no aplican
+        val tele = app.adbTarget == null
+        KeyRow {
+            if (tele && app.canTvOn) RoundBtn(Ic.power, "Encender la tele", 58.dp) { app.tvOn() }
+            RoundBtn(Ic.back, "Atrás", 58.dp) { app.controlKey("back") }
+            RoundBtn(Ic.home, "Inicio", 58.dp) { app.controlKey("home") }
+            if (tele && app.canTvOff) RoundBtn(Ic.stop, "Apagar la tele", 58.dp) { app.tvOff() }
         }
     } else {
         TouchPad(app)
@@ -114,6 +116,11 @@ fun ControlScreen(app: AppState) {
         }
     }
 }
+
+/** Fila de botones redondos, repartidos parejo. */
+@Composable
+private fun KeyRow(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) =
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically, content = content)
 
 @Composable
 private fun DirKey(icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
@@ -198,7 +205,7 @@ private fun TouchPad(app: AppState) {
         val d = dot
         if (d != null) Box(Modifier.offset { IntOffset(d.x.roundToInt() - 36, d.y.roundToInt() - 36) }.size(26.dp).clip(Cookie).background(p.pri.copy(alpha = .5f)))
         else Sub(
-            "Deslizá para mover · toca para hacer clic · mantén para arrastrar · dos dedos para desplazar",
+            "Desliza para mover · toca para hacer clic · mantén para arrastrar · dos dedos para desplazar",
             modifier = Modifier.align(Alignment.Center).padding(36.dp), maxLines = 4,
         )
     }

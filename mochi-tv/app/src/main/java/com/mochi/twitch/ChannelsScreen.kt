@@ -68,8 +68,8 @@ fun ChannelsScreen(app: AppState) {
         if (q.isNotEmpty()) Icon(Ic.close, "Borrar", Modifier.size(24.dp).tap { q = ""; app.search("") }, tint = p.onVar)
     }
 
-    // ── estilo Mochy: tarjetas con número grande y fotos asomando (como la Biblioteca de Mochy Music) ──
-    if (Fonts.mochy && q.isBlank()) {
+    // ── tarjetas con número grande y fotos asomando ──
+    if (q.isBlank()) {
         val live = app.followed.orEmpty()
         val mine = s.optJSONArray("channels").objects()
         val streaks = s.optJSONObject("twitch_web")?.optJSONArray("streaks").objects().filter { it.optInt("v") > 0 }
@@ -82,7 +82,7 @@ fun ChannelsScreen(app: AppState) {
             Gap(12.dp)
             val best = streaks.maxByOrNull { it.optInt("v") }
             BigTile("Rachas", streaks.size, emptyList(), Modifier.fillMaxWidth(),
-                note = best?.let { "La más larga: 🔥" + it.optInt("v") + " en " + it.optString("ch") })
+                note = best?.let { "La más larga: " + it.optInt("v") + " en " + it.optString("ch") })
         }
     }
 
@@ -112,7 +112,7 @@ fun ChannelsScreen(app: AppState) {
                 Sub("Esperando que autorices…")
             }
             !app.twitchUser -> {
-                Sub("Conectá tu cuenta de Twitch para ver acá los canales que sigues cuando están en vivo.")
+                Sub("Conecta tu cuenta para ver los canales que sigues cuando están en vivo.")
                 Gap(14.dp)
                 BigButton("Conectar mi Twitch", icon = Ic.person) { app.twitchLogin() }
             }
@@ -129,9 +129,9 @@ fun ChannelsScreen(app: AppState) {
 
     // ── lista del automático ──
     val chans = s.optJSONArray("channels").objects()
-    Section(if (Fonts.mochy) "Tu lista" else "Mi lista del automático", if (editing) "Listo" else "Editar") { editing = !editing }
+    Section("Tu lista", if (editing) "Listo" else "Editar") { editing = !editing }
     Card(Modifier.fillMaxWidth(), pad = 10.dp) {
-        if (chans.isEmpty()) Sub(if (Fonts.mochy) "Vacía · busca un canal y toca +" else "La lista está vacía. Busca un canal arriba y toca «+ Lista».", modifier = Modifier.padding(12.dp))
+        if (chans.isEmpty()) Sub("Vacía · busca un canal y toca +", modifier = Modifier.padding(12.dp))
         chans.forEachIndexed { i, c -> androidx.compose.runtime.key(c.optString("login").lowercase()) {
             val sub = if (c.optBoolean("live")) liveSub(c) else app.endedText(c.optString("login"))
             ChannelRow(c, c.optBoolean("live"), sub, onClick = if (editing) null else ({ app.openChannel(c.optString("login"), c.optString("name")) }), index = i) {
@@ -139,22 +139,18 @@ fun ChannelsScreen(app: AppState) {
                     RoundIcon(Ic.arrowUp, enabled = i > 0) { app.moveChannel(i, -1) }
                     RoundIcon(Ic.arrowDown, enabled = i < chans.lastIndex) { app.moveChannel(i, 1) }
                     RoundIcon(Ic.close, tint = p.live) { app.moveChannel(i, 0) }
-                } else if (c.optBoolean("live")) Pill("EN VIVO", p.live, Color.White)
+                } else if (c.optBoolean("live")) Pill("EN VIVO", p.enVivo, Color.White)
                 else Text("${i + 1}º", color = p.onVar, fontFamily = Fonts.title, fontSize = 14.sp)
             }
         } }
     }
-    if (!Fonts.mochy) Sub(
-        "El automático abre el primero de esta lista que esté en vivo. Para agregar, busca arriba y toca «+ Lista».",
-        modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp), maxLines = 3,
-    )
 
     // ── lista de Kick (Mochi Hija 2.7+) ──
     val kick = s.optJSONObject("kick") ?: return
     val kchans = kick.optJSONArray("channels").objects()
     var kEditing by rememberSaveable { mutableStateOf(false) }
     var kq by rememberSaveable { mutableStateOf("") }
-    Section(if (Fonts.mochy) "Kick" else "Mi lista de Kick", if (kEditing) "Listo" else "Editar") { kEditing = !kEditing }
+    Section("Kick", if (kEditing) "Listo" else "Editar") { kEditing = !kEditing }
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(p.card).height(52.dp).padding(start = 18.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -181,7 +177,7 @@ fun ChannelsScreen(app: AppState) {
                     RoundIcon(Ic.arrowUp, enabled = i > 0) { app.moveKick(i, -1) }
                     RoundIcon(Ic.arrowDown, enabled = i < kchans.lastIndex) { app.moveKick(i, 1) }
                     RoundIcon(Ic.close, tint = p.live) { app.moveKick(i, 0) }
-                } else if (live) Pill("EN VIVO", p.live, Color.White)
+                } else if (live) Pill("EN VIVO", p.enVivo, Color.White)
                 else Text("${i + 1}º", color = p.onVar, fontFamily = Fonts.title, fontSize = 14.sp)
             }
         } }
@@ -193,7 +189,7 @@ fun ChannelsScreen(app: AppState) {
         else -> null
     }
     Sub(
-        "Twitch va primero: Kick se abre cuando no hay nadie de tu lista de Twitch en vivo." + (warn?.let { "\n⚠️ $it" } ?: ""),
+        "Twitch va primero: Kick se abre cuando no hay nadie de tu lista de Twitch en vivo." + (warn?.let { "\n$it" } ?: ""),
         modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp), maxLines = 5,
     )
 }
@@ -221,7 +217,7 @@ fun ChannelRow(c: JSONObject, live: Boolean, sub: String, onClick: (() -> Unit)?
 @Composable
 fun SmallButton(text: String, onClick: () -> Unit) {
     val p = LocalPal.current
-    if (Fonts.mochy && text == "+ Lista") {
+    if (text == "+ Lista") {
         Box(Modifier.size(42.dp).clip(androidx.compose.foundation.shape.CircleShape).background(p.surfHighest).tap(onClick = onClick), contentAlignment = Alignment.Center) {
             Icon(Ic.add, "Agregar a la lista", Modifier.size(22.dp), tint = p.on)
         }

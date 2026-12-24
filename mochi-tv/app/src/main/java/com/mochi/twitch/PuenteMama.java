@@ -32,11 +32,12 @@ final class PuenteMama {
     private static final long DURA = 48 * 3600, RENOVAR_SI_QUEDA = 36 * 3600;
     /** Apps que Claude puede abrir si Nacho no eligió otras (las que pidió el 20/12). */
     static final String[] APPS_BASE = {"tv.twitch.android.app", "tv.pluto.android", "org.smarttube.stable",
-            "com.casita.player", "com.mochi.player", "com.mochy.mochymusic", "com.casita.box"};
-    /** Lo que se muestra en Ajustes para elegir (TMPlayer se ofrece, pero parte apagado: lo elige Nacho). */
-    static final String[] APPS_OPCION = {"tv.twitch.android.app", "tv.pluto.android", "org.smarttube.stable",
-            "com.casita.player", "com.mochi.player", "com.mochy.mochymusic", "com.tmplayer", "com.casita.box"};
-    static final String[] APPS_NOMBRE = {"Twitch", "Pluto TV", "SmartTube", "Mochi Player", "Mochi Player (nuevo)", "Mochy Music", "TMPlayer", "Mochi Home"};
+            "com.mochi.player", "com.mochy.mochymusic", "com.casita.box"};
+    /** Las apps que el conector sabe manejar: solo su ficha muestra «Control por IA» (TMPlayer parte apagado). */
+    static final java.util.List<String> APPS_IA = java.util.Arrays.asList("tv.twitch.android.app", "tv.pluto.android", "org.smarttube.stable",
+            "com.mochi.player", "com.mochy.mochymusic", "com.tmplayer", "com.casita.box");
+    /** Mochi Player viejo: ya no existe; si quedó en una lista guardada, no cuenta. */
+    private static final String APP_MUERTA = "com.casita.player";
 
     private PuenteMama() { }
 
@@ -116,14 +117,14 @@ final class PuenteMama {
             String raw = p(c).getString("apps@" + slot, null);
             if (raw == null) { for (String a : APPS_BASE) out.add(a); return out; }
             JSONArray a = new JSONArray(raw);
-            for (int i = 0; i < a.length(); i++) if (!out.contains(a.getString(i))) out.add(a.getString(i));   // nada se agrega solo
+            for (int i = 0; i < a.length(); i++) if (!out.contains(a.getString(i)) && !APP_MUERTA.equals(a.getString(i))) out.add(a.getString(i));   // nada se agrega solo
         } catch (Exception ignored) { }
         return out;
     }
     static void setApps(Context c, String slot, java.util.List<String> apps) {
         JSONArray a = new JSONArray();
         for (String s : apps) if (s.matches("[A-Za-z0-9_.]{3,60}")) a.put(s);
-        p(c).edit().putString("apps@" + slot, a.toString()).apply();
+        p(c).edit().putString("apps@" + slot, a.toString()).putBoolean("falta@" + slot, true).apply();
     }
 
     /** Id corto y estable de la tele para el conector (no usa el nombre: puede cambiar). */
@@ -191,14 +192,17 @@ final class PuenteMama {
                 .put("desde", ahora - 60).put("hasta", ahora + DURA);
         String b64 = Base64.encodeToString(b.toString().getBytes("UTF-8"), Base64.NO_WRAP | Base64.URL_SAFE | Base64.NO_PADDING);
         t.callOn(slot, "puente_boleto", new JSONObject().put("boleto", b64).put("firma", firmar(b64)));
-        p(c).edit().putLong("hasta@" + slot, ahora + DURA).apply();
+        SharedPreferences.Editor e = p(c).edit().putLong("hasta@" + slot, ahora + DURA);
+        // si mientras tanto cambió la lista, sigue faltando avisarle
+        if (apps.toString().equals(new JSONArray(apps(c, slot)).toString())) e.remove("falta@" + slot);
+        e.apply();
         Bitacora.i("PUENTE", "Boleto nuevo para " + t.deviceName(slot) + " (48 h)");
     }
 
     /** 5.11: borra todo lo de Claude de una tele quitada (permiso, apps, id, boleto y si era la por defecto). */
     static void olvidar(Context c, String slot) {
         SharedPreferences.Editor e = p(c).edit();
-        for (String k : new String[] {"claude@", "apps@", "id@", "hasta@"}) e.remove(k + slot);
+        for (String k : new String[] {"claude@", "apps@", "id@", "hasta@", "falta@"}) e.remove(k + slot);
         if (slot.equals(p(c).getString("defecto", ""))) e.remove("defecto");
         e.apply();
     }
@@ -216,7 +220,8 @@ final class PuenteMama {
         if (puente == null || !claude(c, slot) || conector(c).isEmpty()) return;
         long ahora = System.currentTimeMillis() / 1000;
         long hasta = puente.optLong("hasta");
-        if (hasta - ahora > RENOVAR_SI_QUEDA && puente.optBoolean("claude", true)) return;
+        // 5.14: si un cambio de apps no le llegó (tele apagada), se le manda con el primer pulso
+        if (!p(c).getBoolean("falta@" + slot, false) && hasta - ahora > RENOVAR_SI_QUEDA && puente.optBoolean("claude", true)) return;
         new Thread(() -> {
             try { firmarPara(c, slot); }
             catch (Exception e) { Bitacora.w("PUENTE", "No pude renovar el boleto: " + e.getMessage()); }

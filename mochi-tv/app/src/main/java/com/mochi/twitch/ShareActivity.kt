@@ -34,15 +34,14 @@ class ShareActivity : ComponentActivity() {
         val look = Look.load(this)
         setContent {
             MochiTheme(look) {
-                val claro = !LocalPal.current.dark
                 SideEffect {
                     val ic = WindowCompat.getInsetsController(window, window.decorView)
                     ic.isAppearanceLightStatusBars = false   // arriba queda la otra app oscurecida
-                    ic.isAppearanceLightNavigationBars = claro
+                    ic.isAppearanceLightNavigationBars = false
                 }
                 LaunchedEffect(Unit) { abierta = true }
                 // la hoja termina de bajar antes de soltar la pantalla
-                LaunchedEffect(cerrando) { if (cerrando) { delay(if (look.mochy) 520 else 260); finish() } }
+                LaunchedEffect(cerrando) { if (cerrando) { delay(520); finish() } }
                 BackHandler(!cerrando) { cerrar() }
                 BottomSheet(abierta, ::cerrar, maxWidth = 640.dp) {
                     if (TwitchSesion.looksLike(texto)) SesionTwitchSheet(texto!!) { cerrar() }

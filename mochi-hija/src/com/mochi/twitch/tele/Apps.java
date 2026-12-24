@@ -202,7 +202,7 @@ final class Apps {
      * Borrar la de una sola app («pm clear --cache-only») en este Chromecast se cuelga y no borra nada.
      */
     JSONObject freeCache() throws Exception {
-        if (!Shell.ready()) throw new IllegalStateException("Shizuku no responde");
+        if (!Shell.ready()) throw new IllegalStateException("La tele todavía no puede ejecutar órdenes");
         long before = new StatFs("/data").getAvailableBytes();
         Shell.Result r = Shell.run("timeout 60 pm trim-caches 64G 2>&1", 65);
         if (!r.ok()) throw new RuntimeException("Android no liberó la caché: " + r.text());
@@ -227,7 +227,7 @@ final class Apps {
 
     /** Instala la APK (y la borra después). Si es la propia hija, responde antes y se instala en segundo plano. */
     JSONObject install(File apk, String via) throws Exception {
-        if (!Shell.ready()) { apk.delete(); throw new IllegalStateException("Shizuku no responde: no puedo instalar"); }
+        if (!Shell.ready()) { apk.delete(); throw new IllegalStateException("La tele todavía no puede ejecutar órdenes: no puedo instalar"); }
         PackageManager pm = ctx.getPackageManager();
         PackageInfo neu = pm.getPackageArchiveInfo(apk.getPath(), 0);
         if (neu == null) {

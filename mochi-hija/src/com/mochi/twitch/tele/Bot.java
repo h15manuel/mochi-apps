@@ -133,7 +133,7 @@ final class Bot {
                 + "/twitch — lista · /twitch_agregar canal · /twitch_quitar canal · /twitch_abrir canal\n"
                 + "/kick — lista · /kick_agregar canal · /kick_quitar canal · /kick_abrir canal\n"
                 + "/auto on|off|reanudar\n"
-                + "/llave — qué llave usa la tele (Shizuku o ADB fijo)\n"
+                + "/llave — qué llave usa la tele \n"
                 + "/adb [minutos|cerrar] — abre la depuración inalámbrica un rato\n"
                 + "/compartida on|off|auto|espera|libre\n"
                 + "/reparto on|off — no repetir el directo de otra tele\n"

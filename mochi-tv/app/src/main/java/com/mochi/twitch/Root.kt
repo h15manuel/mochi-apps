@@ -58,7 +58,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -91,7 +90,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
@@ -105,25 +103,19 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun MochiRoot(act: MainActivity) = MochiTheme(act.look, wall = act.wall != null) {
-    val dark = LocalPal.current.dark
     val view = LocalView.current
     SideEffect {
         val ic = WindowCompat.getInsetsController(act.window, view)
-        ic.isAppearanceLightStatusBars = !dark
-        ic.isAppearanceLightNavigationBars = !dark
+        ic.isAppearanceLightStatusBars = false
+        ic.isAppearanceLightNavigationBars = false
     }
     MochiScreen(act)
 }
 
-/** Colores, letra y tamaño elegidos en Ajustes, para la app entera y para las hojas que se abren desde otras apps. */
+/** Colores, letra y tamaño, para la app entera y para las hojas que se abren desde otras apps. */
 @Composable
 internal fun MochiTheme(look: Look, wall: Boolean = false, content: @Composable () -> Unit) {
-    val dark = look.mochy || isAppDark(look.mode)   // el estilo Mochy es siempre oscuro
-    val c = ctx()
-    Fonts.mochy = look.mochy
-    val base = if (look.mochy) mochyPalette(COLORS[look.color])
-        else (if (look.materialYou) systemPalette(c, dark) else null) ?: palette(COLORS[look.color], dark)
-    val pal = base.copy(wall = wall)
+    val pal = Pal(wall = wall)
     val d = LocalDensity.current
     val scaled = Density(d.density * look.ui / 100f, d.fontScale)
     CompositionLocalProvider(LocalPal provides pal, LocalDensity provides scaled) {
@@ -181,13 +173,10 @@ private fun MochiScreen(act: MainActivity) {
             )
             val dim by animateFloatAsState(if (app.showWall) 0f else look.dim / 100f, tween(350), label = "dim")
             Box(Modifier.fillMaxSize().background(p.bg.copy(alpha = dim)))
-            if (look.mochy) {
-                // estilo Mochy: la foto queda «más al fondo», arriba, y se funde con el negro hacia abajo
-                val fade by animateFloatAsState(if (app.showWall) 0f else 1f, tween(350), label = "fade")
-                Box(Modifier.fillMaxSize().graphicsLayer { alpha = fade }.background(
-                    androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black.copy(alpha = .35f), .32f to Color.Black.copy(alpha = .78f), .62f to Color.Black)
-                ))
-            }
+            // la foto se funde con el negro hacia abajo, hasta donde diga la barra «Negro» de Ajustes
+            val fade by animateFloatAsState(if (app.showWall) 0f else 1f, tween(350), label = "fade")
+            val stops = remember(look.negro) { degradadoNegro(look.negro).map { (y, a) -> y to Color.Black.copy(alpha = a) }.toTypedArray() }
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = fade }.background(androidx.compose.ui.graphics.Brush.verticalGradient(*stops)))
         }
         val uiAlpha by animateFloatAsState(if (app.showWall) 0f else 1f, tween(300), label = "ui")
         Column(Modifier.fillMaxSize().graphicsLayer { alpha = uiAlpha }) {
@@ -201,19 +190,12 @@ private fun MochiScreen(act: MainActivity) {
                 } else AnimatedContent(
                     app.tab, label = "tab",
                     transitionSpec = {
-                        if (Fonts.mochy) {
-                            // Mochy: las pestañas cambian con un fundido (entra 250 ms, sale 200 ms), sin deslizar
-                            fadeIn(tween(250)) togetherWith fadeOut(tween(200))
-                        } else {
-                            val dir = if (targetState > initialState) 1 else -1
-                            (slideInHorizontally(springSpatial()) { it / 5 * dir } + fadeIn(tween(220))) togetherWith
-                                (slideOutHorizontally(tween(200)) { -it / 6 * dir } + fadeOut(tween(140)))
-                        }
+                        fadeIn(tween(250)) togetherWith fadeOut(tween(200))   // fundido, sin deslizar
                     },
                 ) { tab ->
                     Column(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = if (look.mochy) 190.dp else 28.dp),
+                            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 190.dp),
                     ) {
                         when (tab) {
                             0 -> HomeScreen(app, actions)
@@ -224,10 +206,9 @@ private fun MochiScreen(act: MainActivity) {
                     }
                 }
             }
-            if (!look.mochy) NavBar(app)
         }
-        if (look.mochy && app.configured) {
-            // estilo Mochy: mini reproductor de la tele y barra flotante solo con íconos
+        if (app.configured) {
+            // mini reproductor de la tele y barra flotante solo con íconos
             Column(Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = uiAlpha }.windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 16.dp, vertical = 10.dp)) {
                 if (app.tab != 0) TvMini(app)
                 Gap(10.dp)
@@ -238,7 +219,7 @@ private fun MochiScreen(act: MainActivity) {
 
         SheetHost(app, actions)
 
-        SnackbarHost(app.snacks, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = if (look.mochy) 104.dp else 80.dp)) { d ->
+        SnackbarHost(app.snacks, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 104.dp)) { d ->
             Text(
                 d.visuals.message,
                 Modifier.padding(horizontal = 16.dp).fillMaxWidth().shadow(16.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp))
@@ -260,12 +241,9 @@ private fun Header(app: AppState, title: String) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, color = p.on, fontFamily = Fonts.display, fontSize = if (Fonts.mochy) 40.sp else 32.sp, letterSpacing = (-.02).em, maxLines = 1)
+            Text(title, color = p.on, fontFamily = Fonts.display, fontSize = 40.sp, letterSpacing = (-.02).em, maxLines = 1)
         }
-        HeadButton(Ic.eye, p.on) { app.sheet = Sheet.Shot; if (app.shot == null) app.loadShot() }
-        HeadButton(Ic.heart, p.heart) {
-            if (app.hasWall) app.showWall = !app.showWall else app.snack("Poné un fondo en Ajustes y el corazón lo muestra completo")
-        }
+        if (app.hasWall) HeadButton(Ic.heart, p.detalle) { app.showWall = !app.showWall }   // muestra el fondo completo
     }
 }
 
@@ -279,7 +257,7 @@ private fun Onboarding(app: AppState) {
             Gap(12.dp)
             Text("Este celular todavía no tiene las claves de tu tele.", color = p.on, fontFamily = Fonts.semi, fontSize = 17.sp)
             Gap(6.dp)
-            Sub("En la tele abre Mochi Hija y toca «Vincular un celular»: aparece un código de 6 números. Después toca acá abajo y escríbelo.", maxLines = 5)
+            Sub("En la tele abre Mochi Hija y toca «Vincular un celular»: aparece un código de 6 números. Después toca aquí abajo y escríbelo.", maxLines = 5)
             Gap(14.dp)
             BigButton("Vincular con mi tele", Modifier.fillMaxWidth(), icon = Ic.tv) { app.openPair(give = false) }
             Gap(10.dp)
@@ -299,7 +277,7 @@ private fun Gate(text: String, onClick: () -> Unit = {}) {
 }
 
 /**
- * Estilo Mochy: barra flotante de 64 dp (vidrio 131313, borde blanco 5 %) solo con íconos. El indicador (blanco 10 %)
+ * Barra flotante de 64 dp (vidrio 131313, borde blanco 5 %) solo con íconos. El indicador (blanco 10 %)
  * se desliza de una pestaña a otra y se puede arrastrar con el dedo por la barra, como en Mochy Music.
  */
 @Composable
@@ -345,7 +323,7 @@ private fun FloatingNav(app: AppState) {
     }
 }
 
-/** Estilo Mochy: «mini reproductor» de la tele (qué muestra, foto de la captura y Pausa). Toca para ver la captura. */
+/** «Mini reproductor» de la tele (qué muestra, foto de la captura y Pausa). Toca para ver la captura. */
 @Composable
 private fun TvMini(app: AppState) {
     val p = LocalPal.current
@@ -373,37 +351,6 @@ private fun TvMini(app: AppState) {
         Box(Modifier.size(48.dp).clip(CircleShape).tap { app.key("play_pause") }, contentAlignment = Alignment.Center) {
             Icon(Ic.playPause, "Pausa", Modifier.size(28.dp), tint = p.on)
         }
-    }
-}
-
-/** Barra de navegación: indicador en píldora alrededor del ícono y la etiqueta abajo, como Cajita. */
-@Composable
-private fun NavBar(app: AppState) {
-    val p = LocalPal.current
-    Row(
-        Modifier.fillMaxWidth().background(p.nav).windowInsetsPadding(WindowInsets.navigationBars).padding(top = 10.dp, bottom = 8.dp),
-    ) {
-        NavItem(Ic.home, "Inicio", app.tab == 0) { app.tab = 0 }
-        NavItem(Ic.tv, "Canales", app.tab == 1) { app.tab = 1; if (app.followed == null) app.loadFollowed() }
-        NavItem(Ic.remote, "Control", app.tab == 2) { app.tab = 2 }
-        NavItem(Ic.gear, "Ajustes", app.tab == 3) { app.tab = 3 }
-    }
-}
-
-@Composable
-private fun RowScope.NavItem(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
-    val p = LocalPal.current
-    val sx by animateFloatAsState(if (selected) 1f else .4f, springSpatial(), label = "ind")
-    val a by animateFloatAsState(if (selected) 1f else 0f, springSoft(), label = "a")
-    Column(
-        Modifier.weight(1f).tap(onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Box(Modifier.size(64.dp, 36.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.fillMaxSize().graphicsLayer { scaleX = sx; alpha = a }.clip(RoundedCornerShape(50)).background(p.secCont))
-            Icon(icon, label, Modifier.size(22.dp), tint = if (selected) p.onSecCont else p.onVar)
-        }
-        Text(label, color = if (selected) p.on else p.onVar, fontFamily = Fonts.semi, fontSize = 13.sp)
     }
 }
 
@@ -475,11 +422,9 @@ internal fun BottomSheet(open: Boolean, close: () -> Boolean, maxWidth: Dp = Dp.
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         AnimatedVisibility(
             open,
-            // Mochy: abre con resorte suave (0,88 / 150) y cierra con su curva de 560 ms (sale rápido, aterriza suave)
-            enter = if (Fonts.mochy) slideInVertically(spring(dampingRatio = 0.88f, stiffness = 150f)) { it } + fadeIn(tween(200))
-                    else slideInVertically(spring(dampingRatio = 0.82f, stiffness = 260f)) { it } + fadeIn(tween(160)),
-            exit = if (Fonts.mochy) slideOutVertically(tween(560, easing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0f, 0.1f, 1f))) { it } + fadeOut(tween(400))
-                   else slideOutVertically(tween(240)) { it } + fadeOut(tween(240)),
+            // abre con resorte suave y cierra rápido, aterrizando suave
+            enter = slideInVertically(spring(dampingRatio = 0.88f, stiffness = 150f)) { it } + fadeIn(tween(200)),
+            exit = slideOutVertically(tween(560, easing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0f, 0.1f, 1f))) { it } + fadeOut(tween(400)),
         ) {
             Column(
                 Modifier.widthIn(max = maxWidth).fillMaxWidth().offset { IntOffset(0, drag.roundToInt()) }
@@ -518,7 +463,8 @@ private fun sheetKey(s: Sheet): String = when (s) {
     is Sheet.Tele -> "tele:" + s.slot
     Sheet.Devices -> "devices"
     Sheet.PegarEnlace -> "enlace"
+    is Sheet.Novedades -> "novedades:" + s.app
 }
 
 /** Profundidad para saber si se entra (→) o se vuelve (←). */
-private fun sheetDepth(s: Sheet): Int = if (s is Sheet.AppInfo || s is Sheet.PlutoPick) 1 else 0
+private fun sheetDepth(s: Sheet): Int = if (s is Sheet.AppInfo || s is Sheet.PlutoPick || s is Sheet.Tele) 1 else 0

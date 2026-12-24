@@ -32,6 +32,7 @@ final class Store {
     private void defaults() {
         try {
             put(cfg, "auto_enabled", false);
+            cfg.remove("nucleo"); cfg.remove("bot_orders");     // 3.13: núcleo siempre activado, órdenes en el bot siempre apagadas
             put(cfg, "switch_mode", "priority");
             put(cfg, "manual_hold_minutes", 60);
             put(cfg, "schedule_enabled", false);

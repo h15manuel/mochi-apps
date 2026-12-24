@@ -11,7 +11,7 @@ import java.util.zip.GZIPOutputStream;
 
 /**
  * Registro: va a logcat (etiqueta «hija»), a una memoria corta para la pantalla y a archivos por día
- * (files/registro/AAAA-MM-DD.txt). Se guardan las últimas 48 horas; Mochi TV las pide con la orden
+ * (files/registro/AAAA-MM-DD.txt). Se guarda la última semana, con un tope total; Mochi TV las pide con la orden
  * «log» {hours} para mandárselas a Claude cuando algo falla. Nunca se escriben claves ni tokens.
  */
 final class Log {
@@ -19,8 +19,10 @@ final class Log {
     private static final SimpleDateFormat fmt = new SimpleDateFormat("dd/MM HH:mm:ss", Locale.US);
     private static final SimpleDateFormat line = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US);
     private static final SimpleDateFormat day = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
-    static final int KEEP_HOURS = 48;
+    static final int KEEP_HOURS = 168;   // 3.13: una semana
     private static final long MAX_DAY_BYTES = 4L << 20;   // tope por día (el Chromecast tiene poco disco)
+    private static final long MAX_TOTAL_BYTES = 16L << 20;   // tope de todos los días juntos: al llenarse se borra el más viejo
+    private static int sinceTrim;
     private static File dir;
     private static String lastClean = "";
     private static String lastKey = "";
@@ -59,7 +61,7 @@ final class Log {
         lastKey = key; lastAt = t; repeats = 0;
         try {
             String d = day.format(now);
-            if (!d.equals(lastClean)) clean();
+            if (!d.equals(lastClean) || ++sinceTrim >= 500) clean();
             File f = new File(dir, d + ".txt");
             if (f.length() > MAX_DAY_BYTES) return;
             try (FileOutputStream o = new FileOutputStream(f, true)) {
@@ -68,13 +70,20 @@ final class Log {
         } catch (Exception ignored) { }
     }
 
-    /** Borra los días que ya quedaron fuera de las 48 horas. */
+    /** Borra los días que ya quedaron fuera de la semana y, si aun así pesan mucho, los más viejos. */
     private static void clean() {
         lastClean = day.format(new Date());
+        sinceTrim = 0;
         File[] fs = dir == null ? null : dir.listFiles();
         if (fs == null) return;
         String oldest = day.format(new Date(System.currentTimeMillis() - (KEEP_HOURS + 24) * 3600_000L));
-        for (File f : fs) if (f.getName().compareTo(oldest + ".txt") < 0) f.delete();
+        java.util.Arrays.sort(fs);
+        long total = 0;
+        for (int i = fs.length - 1; i >= 0; i--) {   // del más nuevo al más viejo
+            total += fs[i].length();
+            boolean today = i == fs.length - 1;
+            if (fs[i].getName().compareTo(oldest + ".txt") < 0 || (!today && total > MAX_TOTAL_BYTES)) { total -= fs[i].length(); fs[i].delete(); }
+        }
     }
 
     static synchronized String tail(int n) {
@@ -84,7 +93,7 @@ final class Log {
         return sb.toString();
     }
 
-    /** Las últimas [hours] horas (máx. 48), comprimidas con gzip para mandarlas. */
+    /** Las últimas [hours] horas (máx. una semana), comprimidas con gzip para mandarlas. */
     static byte[] lastHours(int hours) throws Exception {
         hours = Math.max(1, Math.min(KEEP_HOURS, hours));
         String from = line.format(new Date(System.currentTimeMillis() - hours * 3600_000L));

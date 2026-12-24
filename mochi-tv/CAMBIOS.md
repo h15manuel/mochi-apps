@@ -1,5 +1,20 @@
 # Cambios de Mochi TV
 
+## 5.14
+
+- **Un solo estilo**, el Mochi Diseño: se fue Cajita (quien lo tenía pasa solo). Fondo con barra «Negro» (0 a 100).
+- **Inicio:** atajos Apps, Enlace e Instalar, y tus rachas con «en peligro». Pausa y volumen van siempre a la tele elegida arriba
+  (antes, con un aparato ADB elegido en Control, se iban a ese aparato).
+- **Control:** botones redondos y anterior · pausa · siguiente (también por ADB).
+- **Ajustes:** Apariencia · Esta tele · Control por IA · Dispositivos · Acerca de · Registro. Fuera núcleo propio, órdenes del bot y
+  textos de Shizuku. «Claves» pasa a «Cambiar de celular» dentro de Dispositivos.
+- **Sesión de Twitch única:** iniciada sí o no. Para poner otra hay que cerrar la que está; cerrarla la borra de la tele (con sus
+  rachas) y del celular, y si la tele no contesta no se da por cerrada.
+- **Control por IA por app**, en la ficha de cada app. Si la tele estaba apagada al cambiarlo, se le avisa cuando vuelve.
+- **Novedades:** antes de actualizar se ve qué trae (junta las versiones saltadas) y después de actualizar también.
+- **Notificaciones nuevas:** directo con imagen grande y racha, avance de la descarga y una sola por tele y tema.
+- **Registro:** guarda una semana (tope 16 MB) y se arma directo en archivo.
+
 ## 5.13
 
 - **«Abrir en la tele» con el estilo de la app.** Al compartir un enlace sube una hoja que dice qué es (video de Facebook,

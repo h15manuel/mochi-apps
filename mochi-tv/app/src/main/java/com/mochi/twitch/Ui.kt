@@ -130,6 +130,9 @@ object Ic {
     val down = icon("M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z")
     val left = icon("M15.41 16.59L10.83 12l4.58-4.59L14 6l-6 6 6 6 1.41-1.41z")
     val right = icon("M8.59 16.59L13.17 12 8.59 7.41 10 6l6 6-6 6-1.41-1.41z")
+    val prev = icon("M6 6h2v12H6zm3.5 6l8.5 6V6z")
+    val next = icon("M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z")
+    val fire = icon("M13.5.67s.74 2.65.74 4.8c0 2.06-1.35 3.73-3.41 3.73-2.07 0-3.63-1.67-3.63-3.73l.03-.36C5.21 7.51 4 10.62 4 14c0 4.42 3.58 8 8 8s8-3.58 8-8C20 8.61 17.41 3.8 13.5.67zM11.71 19c-1.78 0-3.22-1.4-3.22-3.14 0-1.62 1.05-2.76 2.81-3.12 1.77-.36 3.6-1.21 4.62-2.58.39 1.29.59 2.65.59 4.04 0 2.65-2.15 4.8-4.8 4.8z")
     val back = icon("M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z")
     val playPause = icon("M2 6v12l8-6zM12 6h3v12h-3zM17 6h3v12h-3z")
     val volUp = icon("M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z")
@@ -178,22 +181,12 @@ class WavyShape(private val lobes: Int, private val amp: Float, private val rota
 }
 
 val Cookie = WavyShape(9, .07f)
-val Clover = WavyShape(4, .11f, (PI / 4).toFloat())
-val Flower = WavyShape(6, .09f)
 
 // ── vibración corta ──────────────────────────────────────────────────────────
 @Composable
 fun rememberHaptic(): (Boolean) -> Unit {
     val view = LocalView.current
     return remember(view) { { strong -> view.performHapticFeedback(if (strong) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY) } }
-}
-
-/** Al apretar, se encoge con muelle (Material 3 Expressive). */
-@Composable
-fun Modifier.pressSpring(source: MutableInteractionSource, pressed: Float = .95f): Modifier {
-    val p by source.collectIsPressedAsState()
-    val s by animateFloatAsState(if (p) pressed else 1f, springFast(), label = "press")
-    return this.graphicsLayer { scaleX = s; scaleY = s }
 }
 
 /**
@@ -238,13 +231,12 @@ fun Modifier.press3D(maxTilt: Float = 7f, pressedScale: Float = .97f): Modifier 
         }
 }
 
-/** Toque con muelle + vibración, sin ripple gris (como Cajita). En el estilo Mochy, con la inclinación 3D de Mochy. */
+/** Toque con muelle + vibración, sin ripple gris y con la inclinación 3D. */
 @Composable
 fun Modifier.tap(strong: Boolean = false, pressed: Float = .95f, onClick: () -> Unit): Modifier {
     val src = remember { MutableInteractionSource() }
     val haptic = rememberHaptic()
-    val m = if (Fonts.mochy) this.press3D(pressedScale = if (pressed >= .98f) .985f else .97f, maxTilt = if (pressed >= .98f) 4f else 7f)
-            else this.pressSpring(src, pressed)
+    val m = this.press3D(pressedScale = if (pressed >= .98f) .985f else .97f, maxTilt = if (pressed >= .98f) 4f else 7f)
     return m.clickable(src, null) { haptic(strong); onClick() }
 }
 
@@ -301,45 +293,15 @@ fun Modifier.enter(index: Int = 0): Modifier {
 @Composable
 fun Sub(text: String, color: Color = LocalPal.current.onVar, maxLines: Int = 2, modifier: Modifier = Modifier) =
     Text(text, modifier, color = color, fontFamily = Fonts.medium, fontSize = 13.sp, lineHeight = 18.sp,
-        maxLines = if (Fonts.mochy) maxLines.coerceAtMost(2) else maxLines, overflow = TextOverflow.Ellipsis)
-
-/** Mosaico de dato: etiqueta, cifra, nota (como TOTAL DINERO / AVANCES). */
-@Composable
-fun StatTile(label: String, value: String, note: String? = null, modifier: Modifier = Modifier, valueColor: Color = LocalPal.current.on, size: Float = 30f, trailing: ImageVector? = null, onClick: (() -> Unit)? = null) {
-    val p = LocalPal.current
-    Card(modifier, shape = R28, pad = 18.dp, onClick = onClick) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Label(label, modifier = Modifier.weight(1f))
-            if (trailing != null) Icon(trailing, null, Modifier.size(18.dp), tint = p.violet)
-        }
-        Box(Modifier.height(6.dp))
-        Num(value, size, valueColor)
-        if (note != null) { Box(Modifier.height(4.dp)); Sub(note) }
-    }
-}
-
-/** Píldora grande con ícono en burbuja (como «Depósito» / «Crédito»). */
-@Composable
-fun ActionPill(icon: ImageVector, label: String, bubble: Color, modifier: Modifier = Modifier, shape: Shape = Clover, onClick: () -> Unit) {
-    val p = LocalPal.current
-    Row(
-        modifier.tap(onClick = onClick).clip(RoundedCornerShape(50)).background(p.card).padding(start = 10.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(Modifier.size(44.dp).clip(shape).background(bubble), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(22.dp), tint = Color.White)
-        }
-        Text(label, color = p.on, fontFamily = Fonts.title, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
+        maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 
 /** Botón circular de la cabecera (ojo, corazón, burbuja llena). */
 @Composable
 fun HeadButton(icon: ImageVector, tint: Color, filled: Boolean = false, onClick: () -> Unit) {
     val p = LocalPal.current
     Box(
-        Modifier.size(if (Fonts.mochy) 46.dp else 44.dp).tap(onClick = onClick).clip(CircleShape)
-            .background(if (filled) p.secCont else if (Fonts.mochy) p.surfHigh else Color.Transparent),
+        Modifier.size(46.dp).tap(onClick = onClick).clip(CircleShape)
+            .background(if (filled) p.secCont else p.surfHigh),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, null, Modifier.size(24.dp), tint = tint) }
 }
@@ -349,9 +311,9 @@ fun HeadButton(icon: ImageVector, tint: Color, filled: Boolean = false, onClick:
  * Tocarla despliega todo (datos, controles y opciones). Así la pantalla queda limpia y sin párrafos.
  */
 @Composable
-private fun MochySection(
-    icon: ImageVector, title: String, info: List<Pair<String, String>>, open: Boolean,
-    always: (@Composable ColumnScope.() -> Unit)?, more: (@Composable ColumnScope.() -> Unit)?,
+fun Section(
+    icon: ImageVector, title: String, info: List<Pair<String, String>> = emptyList(), open: Boolean = false,
+    always: (@Composable ColumnScope.() -> Unit)? = null, more: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val p = LocalPal.current
     var expanded by androidx.compose.runtime.saveable.rememberSaveable(title) { mutableStateOf(open) }
@@ -396,7 +358,7 @@ fun FilterChip(text: String, selected: Boolean, icon: ImageVector? = null, dot: 
     Row(
         Modifier.tap(onClick = onClick).clip(shape)
             .background(if (selected) p.secCont.copy(alpha = if (p.wall) .92f else 1f) else Color.Transparent)
-            .then(if (selected) Modifier else Modifier.border(1.5.dp, p.outline.copy(alpha = .7f), shape))
+            .then(if (selected) Modifier else Modifier.border(1.5.dp, p.onVar.copy(alpha = .5f), shape))
             .heightIn(min = 36.dp).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -411,7 +373,7 @@ fun FilterChip(text: String, selected: Boolean, icon: ImageVector? = null, dot: 
     }
 }
 
-/** Grupo segmentado (Sistema · Claro · Oscuro). */
+/** Grupo segmentado (una opción entre varias). */
 @Composable
 fun Segmented(options: List<Pair<String, ImageVector?>>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
     val p = LocalPal.current
@@ -427,11 +389,11 @@ fun Segmented(options: List<Pair<String, ImageVector?>>, selected: Int, modifier
                 else -> RoundedCornerShape(inner)
             }
             Row(
-                Modifier.weight(1f).tap { onSelect(i) }.clip(shape).background(if (sel) (if (p.dark) p.onPriCont else p.pri) else p.surfHigh)
+                Modifier.weight(1f).tap { onSelect(i) }.clip(shape).background(if (sel) p.sel else p.surfHigh)
                     .height(44.dp).padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
             ) {
-                val fg = if (sel) (if (Fonts.mochy) p.onPri else if (p.dark) p.vivid else p.onPri) else p.on
+                val fg = if (sel) p.onSel else p.on
                 if (ic != null) { Icon(ic, null, Modifier.size(16.dp), tint = fg); Box(Modifier.width(6.dp)) }
                 Text(label, color = fg, fontFamily = Fonts.semi, fontSize = 14.sp, maxLines = 1, softWrap = false)
             }
@@ -444,73 +406,10 @@ fun Segmented(options: List<Pair<String, ImageVector?>>, selected: Int, modifier
 fun CardHeader(icon: ImageVector, title: String) {
     val p = LocalPal.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.size(42.dp).clip(CircleShape).background(if (Fonts.mochy) p.surfHighest else p.vivid), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(42.dp).clip(CircleShape).background(p.surfHighest), contentAlignment = Alignment.Center) {
             Icon(icon, null, Modifier.size(22.dp), tint = Color.White)
         }
         Text(title, color = p.on, fontFamily = Fonts.medium, fontSize = 22.sp, letterSpacing = (-.01).em)
-    }
-}
-
-/**
- * Tarjeta de Ajustes: encabezado limpio (ícono suelto, sin burbuja), unas líneas de información siempre a la vista
- * y, si hay más, «Ver más» despliega el resto. Recuerda si estaba abierta mientras la app sigue viva.
- */
-@Composable
-fun Section(
-    icon: ImageVector,
-    title: String,
-    info: List<Pair<String, String>> = emptyList(),
-    open: Boolean = false,
-    always: (@Composable ColumnScope.() -> Unit)? = null,
-    more: (@Composable ColumnScope.() -> Unit)? = null,
-) {
-    if (Fonts.mochy) { MochySection(icon, title, info, open, always, more); return }
-    val p = LocalPal.current
-    var expanded by androidx.compose.runtime.saveable.rememberSaveable(title) { mutableStateOf(open) }
-    val turn by animateFloatAsState(if (expanded) 180f else 0f, springSoft(), label = "chevron")
-    Card(Modifier.fillMaxWidth(), pad = 22.dp) {
-        Row(
-            Modifier.fillMaxWidth().then(if (more != null) Modifier.tap(pressed = .98f) { expanded = !expanded } else Modifier),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            if (Fonts.mochy) {
-                // estilo Mochy: ícono dentro de un círculo gris y título más firme
-                Box(Modifier.size(50.dp).clip(CircleShape).background(p.surfHighest), contentAlignment = Alignment.Center) {
-                    Icon(icon, null, Modifier.size(24.dp), tint = p.on)
-                }
-                Text(title, Modifier.weight(1f), color = p.on, fontFamily = Fonts.title, fontSize = 23.sp, letterSpacing = (-.01).em, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            } else {
-                Icon(icon, null, Modifier.size(26.dp), tint = p.pri)
-                Text(title, Modifier.weight(1f), color = p.on, fontFamily = Fonts.medium, fontSize = 21.sp, letterSpacing = (-.01).em, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        if (info.isNotEmpty()) {
-            Box(Modifier.height(14.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { info.forEach { (k, v) -> InfoLine(k, v) } }
-        }
-        if (always != null) { Box(Modifier.height(14.dp)); always() }
-        if (more != null) {
-            androidx.compose.animation.AnimatedVisibility(
-                expanded,
-                enter = androidx.compose.animation.expandVertically(springSoft()) + fadeIn(tween(180)),
-                exit = androidx.compose.animation.shrinkVertically(tween(200)) + fadeOut(tween(120)),
-            ) {
-                Column {
-                    Box(Modifier.height(10.dp))
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(p.outline.copy(alpha = .25f)))
-                    Box(Modifier.height(6.dp))
-                    more()
-                }
-            }
-            Box(Modifier.height(8.dp))
-            Row(
-                Modifier.align(Alignment.CenterHorizontally).tap { expanded = !expanded }.clip(RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(if (expanded) "Ver menos" else "Ver más", color = p.pri, fontFamily = Fonts.semi, fontSize = 14.sp)
-                Icon(Ic.down, null, Modifier.size(20.dp).graphicsLayer { rotationZ = turn }, tint = p.pri)
-            }
-        }
     }
 }
 
@@ -611,17 +510,36 @@ fun Bar(fraction: Float, color: Color = LocalPal.current.pri, modifier: Modifier
 @Composable
 fun Section(text: String, action: String? = null, onAction: () -> Unit = {}) {
     val p = LocalPal.current
-    if (Fonts.mochy) {
-        // Mochy: títulos de fila grandes («Escuchado recientemente»), la acción en gris a la derecha
-        Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 4.dp, top = 26.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(text, Modifier.weight(1f), color = p.on, fontFamily = Fonts.title, fontSize = 24.sp, letterSpacing = (-.02).em, maxLines = 1)
-            if (action != null) Text(action, Modifier.tap(onClick = onAction).padding(horizontal = 8.dp, vertical = 4.dp), color = p.onVar, fontFamily = Fonts.semi, fontSize = 15.sp)
-        }
-        return
+    Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 4.dp, top = 26.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f), color = p.on, fontFamily = Fonts.title, fontSize = 24.sp, letterSpacing = (-.02).em, maxLines = 1)
+        if (action != null) Text(action, Modifier.tap(onClick = onAction).padding(horizontal = 8.dp, vertical = 4.dp), color = p.onVar, fontFamily = Fonts.semi, fontSize = 15.sp)
     }
-    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 18.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Label(text, modifier = Modifier.weight(1f))
-        if (action != null) Text(action, Modifier.tap(onClick = onAction).padding(horizontal = 8.dp, vertical = 4.dp), color = p.pri, fontFamily = Fonts.semi, fontSize = 13.sp)
+}
+
+/** Botón redondo de control; el principal va lleno en blanco. [desc] es lo que lee TalkBack. */
+@Composable
+fun RoundBtn(icon: ImageVector, desc: String, size: Dp, filled: Boolean = false, onClick: () -> Unit) {
+    val p = LocalPal.current
+    Box(
+        Modifier.size(size).clip(CircleShape).background(if (filled) p.pri else p.surfHigh).tap(strong = filled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, desc, Modifier.size(size * .44f), tint = if (filled) p.onPri else p.on) }
+}
+
+/** Aviso de una línea con un botón. */
+@Composable
+fun Notice(icon: ImageVector, text: String, action: String, tint: Color? = null, onClick: () -> Unit) {
+    val p = LocalPal.current
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(p.card).padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(p.surfHighest), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(20.dp), tint = tint ?: p.on)
+        }
+        Text(text, Modifier.weight(1f).padding(horizontal = 12.dp), color = p.on, fontFamily = Fonts.semi, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(action, Modifier.clip(RoundedCornerShape(50)).background(p.pri).tap(onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp),
+            color = p.onPri, fontFamily = Fonts.title, fontSize = 14.sp)
     }
 }
 
@@ -687,19 +605,12 @@ fun NetImage(url: String?, modifier: Modifier = Modifier, maxSide: Int = 200) {
 fun Avatar(url: String?, size: Dp, live: Boolean = false, shape: Shape = CircleShape) {
     val p = LocalPal.current
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-        if (live) Box(Modifier.size(size).clip(shape).background(p.live))
+        if (live) Box(Modifier.size(size).clip(shape).background(p.enVivo))
         NetImage(url, Modifier.size(if (live) size - 6.dp else size).clip(shape))
     }
 }
 
 fun Offset.Companion.of(x: Float, y: Float) = Offset(x, y)
-
-@Composable
-fun isAppDark(mode: String): Boolean = when (mode) {
-    "dark" -> true
-    "light" -> false
-    else -> androidx.compose.foundation.isSystemInDarkTheme()
-}
 
 @Composable
 fun ctx() = LocalContext.current

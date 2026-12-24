@@ -92,7 +92,7 @@ final class Shell {
 
     private static Result run(String command, int timeoutSec, java.io.File input, int big) {
         if (!procReady()) {
-            if (!AdbLocal.ready()) return new Result(255, "Sin llave: ni núcleo ni Shizuku responden".getBytes());
+            if (!AdbLocal.ready()) return new Result(255, "La tele todavía no puede ejecutar órdenes".getBytes());
             long t0 = System.currentTimeMillis();
             Result r = AdbLocal.run(command, timeoutSec, input, big);
             if (r.code != 255) lastLatencyMs = System.currentTimeMillis() - t0;

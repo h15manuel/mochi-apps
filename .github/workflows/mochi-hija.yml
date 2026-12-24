@@ -66,6 +66,12 @@ jobs:
           [ -n "$KEY_PASS" ] && echo "KEY_PASS=$KEY_PASS" >> "$GITHUB_ENV"
           true
 
+      # Sin novedades no hay versión: Mochi TV se las muestra a Nacho antes de actualizar.
+      - name: Revisar las novedades
+        run: |
+          V=$(grep -oP 'versionName="\K[^"]+' mochi-hija/AndroidManifest.xml)
+          [ "$(head -1 mochi-hija/NOVEDADES.md)" = "$V" ] && grep -q '^- ' mochi-hija/NOVEDADES.md || { echo "::error::NOVEDADES.md no cuenta qué trae la $V"; exit 1; }
+
       - name: Compilar
         run: |
           set -o pipefail
@@ -82,14 +88,14 @@ jobs:
           if [ "${{ github.ref }}" = "refs/heads/main" ]; then
             gh release create "mochi-hija-$V-b${{ github.run_number }}" "$RUNNER_TEMP/$N" \
               --title "Mochi Hija $V (compilación ${{ github.run_number }})" \
-              --notes "Commit ${{ github.sha }}. Instalala en la tele desde Mochi TV → Apps → Instalar APK." \
+              --notes "$(printf '%s\n\n%s' "$(cat mochi-hija/NOVEDADES.md)" "Commit ${{ github.sha }}. Instálala en la tele desde Mochi TV → Apps → Instalar APK.")" \
               --latest=false
           else
             # Compilación a mano desde otra rama: APK firmada «casita» para probar, como prerelease
             # (Mochi TV ignora las prerelease y esta etiqueta: no se ofrece como actualización).
             gh release create "prueba-mochi-hija-$V-b${{ github.run_number }}" "$RUNNER_TEMP/$N" \
               --title "PRUEBA Mochi Hija $V (rama ${{ github.ref_name }}, compilación ${{ github.run_number }})" \
-              --notes "Commit ${{ github.sha }} de la rama ${{ github.ref_name }}. Para probar a mano; no es una actualización automática." \
+              --notes "$(printf '%s\n\n%s' "$(cat mochi-hija/NOVEDADES.md)" "Commit ${{ github.sha }} de la rama ${{ github.ref_name }}. Para probar a mano; no es una actualización automática.")" \
               --prerelease --target "${{ github.sha }}"
           fi
 

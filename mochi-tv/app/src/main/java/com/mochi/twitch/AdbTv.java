@@ -159,6 +159,7 @@ final class AdbTv {
             case "home": usage = 0x223; break; case "back": usage = 0x224; break;
             case "volume_up": usage = 0xE9; break; case "volume_down": usage = 0xEA; break;
             case "play_pause": usage = 0xCD; break; case "mute": usage = 0xE2; break;
+            case "media_next": usage = 0xB5; break; case "media_previous": usage = 0xB6; break;
             default: throw new IllegalArgumentException("tecla");
         }
         report(3, usage & 0xff, usage >> 8);
@@ -190,6 +191,7 @@ final class AdbTv {
             case "up": code = 19; break; case "down": code = 20; break; case "left": code = 21; break; case "right": code = 22; break;
             case "select": code = 23; break; case "back": code = 4; break; case "home": code = 3; break;
             case "play_pause": code = 85; break; case "volume_up": code = 24; break; case "volume_down": code = 25; break;
+            case "media_next": code = 87; break; case "media_previous": code = 88; break;
             case "mute": code = 164; break; case "backspace": code = 67; break;
             default: throw new IllegalArgumentException("tecla");
         }

@@ -14,9 +14,9 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "3.12.0";
+    static final String VERSION = "3.13.0";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
-    static final int PROTO = 22;
+    static final int PROTO = 23;
     final Store store;
     final Twitch twitch;
     final Kick kick;
@@ -162,12 +162,10 @@ final class Core {
                 warned = true;
                 try { telegram.event("shizuku", new JSONObject().put("ok", false).put("mode", lastMode)); } catch (Exception ignored) { }
                 notify("nucleo".equals(lastMode)
-                        ? "⚠️ Se cayó el núcleo de la tele: intento encenderlo otra vez solo (con el ADB de la tele o Shizuku)."
+                        ? "⚠️ Se cayó el núcleo de la tele: intento encenderlo otra vez solo."
                         : "adb".equals(lastMode)
                         ? "⚠️ Se cortó el ADB de la tele (puerto " + AdbLocal.port + "): no se puede controlar. Si la tele se reinició, vuelve a activar la depuración por red (ADB) en sus opciones de desarrollador."
-                        : "⚠️ Shizuku no responde: la tele no se puede controlar."
-                        + (store.secrets.optString("shizuku_auth", "").isEmpty() ? "" : " Intento iniciarlo solo;")
-                        + " si no vuelve, en la tele abre Shizuku y toca «Iniciar».");
+                        : "⚠️ La tele no puede ejecutar órdenes. Intento recuperarla sola.");
             }
             try { NucleoLauncher.tick(store); } catch (Exception e) { Log.w("NUCLEO", "tick: " + e.getClass().getSimpleName()); }
             try { llave.tick(ok, ok ? 0 : System.currentTimeMillis() - downSince); } catch (Exception e) { Log.w("SHIZUKU", "llave: " + e); }
@@ -226,14 +224,14 @@ final class Core {
             }
             store.saveState();
             peers.clearMine();
-            Log.i("REINICIO", "Espero a Shizuku para retomar el automático");
+            Log.i("REINICIO", "Espero la llave para retomar el automático");
             long t0 = android.os.SystemClock.elapsedRealtime();
             while (!Shell.ready() && android.os.SystemClock.elapsedRealtime() - t0 < 10 * 60_000) sleep(5000);
             long readyAt = android.os.SystemClock.elapsedRealtime();
             long target = Math.max(120_000, readyAt + 30_000);
             while (android.os.SystemClock.elapsedRealtime() < target) sleep(5000);
             Log.i("REINICIO", "Listo: " + (store.cfg.optBoolean("auto_enabled") ? "retomo el automático" : "el automático está apagado")
-                    + (Shell.ready() ? "" : " (Shizuku todavía no responde)"));
+                    + (Shell.ready() ? "" : " (la llave todavía no responde)"));
         } catch (Exception e) {
             Log.w("REINICIO", "retomar: " + e);
         } finally {
@@ -267,7 +265,7 @@ final class Core {
         } catch (Exception ignored) { }
         if (!telegram.chatNotices()) return;
         byte[] card = Cards.reboot(label(), clock(aliveAt), clock(bootAt), before, now, reason.isEmpty() ? "sin registro" : reason);
-        telegram.card(card, "⚡ " + label() + " se reinició. Ya estoy de vuelta y Shizuku " + (Shell.ready() ? "funciona." : "todavía no responde."), null);
+        telegram.card(card, "⚡ " + label() + " se reinició. Ya estoy de vuelta" + (Shell.ready() ? "." : ", pero todavía no puedo ejecutar órdenes."), null);
     }
 
     // ── despertador ─────────────────────────────────────────────────────────
@@ -794,14 +792,46 @@ final class Core {
      * por la línea de comandos).
      */
     void twitchSessionPending(String plain) throws Exception {
+        boolean clear = new JSONObject(plain).optBoolean("clear");
+        boolean onScreen = Device.TWITCH_WEB.equals(device.foreground());
+        if (clear) {
+            synchronized (store) { store.st.remove("tw_streaks"); store.st.remove("tw_points"); store.st.remove("tw_streaks_at"); }
+            store.saveState();
+            if (!onScreen) { twitchSessionWipe(); return; }   // 3.13: se borra ya, sin esperar a que alguien abra el navegador
+        }
         java.io.File f = new java.io.File(ctx.getFilesDir(), TwitchWeb.PENDING);
         java.io.File tmp = new java.io.File(ctx.getFilesDir(), TwitchWeb.PENDING + ".tmp");
         try (java.io.FileOutputStream o = new java.io.FileOutputStream(tmp)) { o.write(Vault.seal(plain).getBytes("UTF-8")); }
         if (!tmp.renameTo(f)) throw new Exception("no pude guardar la sesión");
-        if (Device.TWITCH_WEB.equals(device.foreground())) {
+        if (onScreen) {
             String ch = store.st.optString("confirmed_channel", store.st.optString("last_channel", ""));
             pool.execute(() -> device.openWeb("https://www.twitch.tv/" + ch));
         }
+    }
+
+    /**
+     * 3.13: borra la sesión con el navegador fuera de la pantalla: una sesión sin importar, el proceso :web si quedó vivo
+     * y toda su carpeta (cookies y datos de Twitch; TwitchWeb es el único WebView de la app). Si algo no se pudo borrar,
+     * falla: Mochi TV no da la sesión por cerrada.
+     */
+    private void twitchSessionWipe() throws Exception {
+        java.io.File pending = new java.io.File(ctx.getFilesDir(), TwitchWeb.PENDING);
+        if (pending.exists() && !pending.delete()) throw new Exception("no pude borrar la sesión que estaba por usarse");
+        android.app.ActivityManager am = (android.app.ActivityManager) ctx.getSystemService(android.content.Context.ACTIVITY_SERVICE);
+        List<android.app.ActivityManager.RunningAppProcessInfo> ps = am.getRunningAppProcesses();
+        if (ps != null) for (android.app.ActivityManager.RunningAppProcessInfo i : ps)
+            if ((ctx.getPackageName() + ":web").equals(i.processName)) { android.os.Process.killProcess(i.pid); sleep(600); }
+        java.io.File web = new java.io.File(ctx.getDataDir(), "app_webview");
+        if (!wipe(web)) throw new Exception("no pude borrar la sesión del navegador");
+        java.io.File login = new java.io.File(ctx.getFilesDir(), TwitchWeb.FILE);
+        if (login.exists() && !login.delete()) throw new Exception("no pude borrar el dato de la sesión");
+    }
+
+    private static boolean wipe(java.io.File f) {
+        if (!f.exists()) return true;
+        java.io.File[] in = java.nio.file.Files.isSymbolicLink(f.toPath()) ? null : f.listFiles();
+        if (in != null) for (java.io.File x : in) if (!wipe(x)) return false;
+        return f.delete();
     }
 
     /** Navegador propio de Twitch (proto 12): si está activado y si hay sesión iniciada (lo deja TwitchWeb). */
@@ -812,6 +842,8 @@ final class Core {
             java.io.File f = new java.io.File(ctx.getFilesDir(), TwitchWeb.FILE);
             JSONObject l = f.isFile() ? new JSONObject(new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8")) : new JSONObject();
             o.put("logged", l.optBoolean("logged")).put("login", l.optString("login"));
+            // 3.13: hay una sesión recibida que el navegador usará cuando se abra
+            o.put("pending", new java.io.File(ctx.getFilesDir(), TwitchWeb.PENDING).isFile());
             o.put("mode", device.twitchWebMobile() ? "mobile" : "desktop").put("chat", store.cfg.optBoolean("twitch_web_chat"));
             JSONArray st = store.st.optJSONArray("tw_streaks");
             o.put("streaks", st == null ? new JSONArray() : st).put("streaks_at", store.st.optLong("tw_streaks_at"));
@@ -1080,8 +1112,8 @@ final class Core {
         // 2.26: estado de seguridad para Mochi TV (depuración inalámbrica cerrada o abierta hasta tal hora)
         out.put("security", new JSONObject().put("adb_open_until", st.optLong("adb_open_until") / 1000)
                 .put("adb_lock", cfg.optBoolean("adb_lock", true)).put("sealed", true)
-                .put("nucleo", cfg.optBoolean("nucleo", true)).put("nucleo_on", NucleoClient.alive())
-                .put("nucleo_via", NucleoLauncher.via).put("bot_orders", cfg.optBoolean("bot_orders", false)));   // 3.3
+                .put("nucleo", true).put("nucleo_on", NucleoClient.alive())
+                .put("nucleo_via", NucleoLauncher.via).put("bot_orders", false));   // 3.3
         out.put("now", now);
         out.put("puente", puente.estado());   // 3.5
         out.put("twitch_web", twitchWebState());
@@ -1500,7 +1532,7 @@ final class Core {
                 NucleoLauncher.retryNow();
                 return new JSONObject().put("message", Shell.ready() ? "La llave responde: " + Shell.modeText() + " (" + Shell.lastLatencyMs + " ms por orden)."
                         : "dinamico".equals(AdbLocal.kind) || AdbLocal.kind.isEmpty() || "cerrado".equals(AdbLocal.kind)
-                        ? "Shizuku no responde. En la tele abre Shizuku y toca «Iniciar»."
+                        ? "La tele todavía no puede ejecutar órdenes. Lo estoy intentando otra vez."
                         : "La tele tiene ADB en puerto fijo, pero falta aceptar el aviso «¿Permitir la depuración?» en la tele (marca «Permitir siempre»).");
             case "log": return new JSONObject().put("log", Log.tail(60));   // con «hours» va como archivo (Lan/Telegram)
             case "set": return setConfig(a);
@@ -1654,14 +1686,8 @@ final class Core {
                     store.setCfg(k, a.getBoolean(k));
                     Log.i("TWITCH WEB", a.getBoolean(k) ? "Twitch se abre en el navegador de Mochi" : "Twitch se abre en la app de Twitch");
                     break;
-                case "bot_orders":   // 3.3: órdenes escritas en el bot (apagadas por defecto)
-                    store.setCfg(k, a.getBoolean(k));
-                    store.setState("bot_cmds", "");   // vuelve a publicar el menú «/»
-                    break;
-                case "nucleo":   // 3.3 (proto 15): núcleo propio en vez de Shizuku
-                    store.setCfg(k, a.getBoolean(k));
-                    NucleoLauncher.retryNow();
-                    Log.i("NUCLEO", a.getBoolean(k) ? "Núcleo propio activado" : "Núcleo propio desactivado");
+                case "bot_orders": case "nucleo":   // 3.13 (proto 23): ya no se eligen; una Mochi TV vieja los puede mandar igual
+                    Log.i("AJUSTES", "Ignoro «" + k + "»: el núcleo va siempre activado y las órdenes escritas en el bot, siempre apagadas");
                     break;
                 case "pieza_mode": case "memory_guard":
                     store.setCfg(k, a.getBoolean(k));

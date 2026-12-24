@@ -22,7 +22,7 @@ public class EscuchaService extends Service {
 
     static Notification build(android.content.Context ctx, String title, String text) {
         PendingIntent pi = PendingIntent.getActivity(ctx, 0, new Intent(ctx, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
-        return new Notification.Builder(ctx, Avisos.CH_SERVICE).setSmallIcon(R.drawable.ic_stat).setColor(Color.parseColor("#d6457f"))
+        return new Notification.Builder(ctx, Avisos.CH_SERVICE).setSmallIcon(R.drawable.ic_stat).setColor(Color.parseColor(Avisos.DETALLE))
                 .setContentTitle(title).setContentText(text).setContentIntent(pi).setOngoing(true).setOnlyAlertOnce(true).build();
     }
 

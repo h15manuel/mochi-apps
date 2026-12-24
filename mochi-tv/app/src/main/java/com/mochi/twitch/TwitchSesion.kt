@@ -13,7 +13,7 @@ import javax.crypto.spec.SecretKeySpec
 /**
  * Sesión de Twitch para el navegador de la tele (Hija 2.24+). Twitch no deja iniciar sesión dentro de la tele (su
  * control antibots no termina en un WebView), así que la sesión se trae de un navegador del teléfono:
- * Keta → Cookie-Editor → Exportar (JSON) → Compartir con Mochi TV (o copiar y «Pegar sesión» en Ajustes).
+ * Keta → Cookie-Editor → Exportar (JSON) → Compartir con Mochi TV (o copiar y «Iniciar sesión» en Ajustes).
  *
  * - Solo se guardan cookies de twitch.tv (se descarta todo lo demás).
  * - En el teléfono queda cifrada con el almacén de llaves de Android (Vault); nunca en texto ni en el registro.
@@ -74,14 +74,50 @@ object TwitchSesion {
         return t.lanOnlyWithId("twitch_session", body, id)
     }
 
-    /** Guarda una sesión nueva y la manda a la tele elegida. Devuelve el mensaje para mostrar. */
-    fun importAndSend(ctx: Context, text: String): String {
-        val clean = clean(text) ?: return "Eso no es una sesión de Twitch (falta el auth-token de twitch.tv)"
-        save(ctx, clean)
-        return try {
-            send(ctx, Transport.get(ctx)).optString("message", "Sesión de Twitch guardada en la tele")
-        } catch (e: Exception) {
-            "Guardé la sesión en el teléfono, pero no pude pasarla a la tele: ${e.message}. Prueba «Volver a mandar» con Wi‑Fi."
+    /** ¿Ese estado de la tele dice que hay sesión? (puesta, o recibida y esperando a que se abra el navegador) */
+    fun enTele(state: JSONObject?): Boolean {
+        val tw = state?.optJSONObject("twitch_web") ?: return false
+        return tw.optBoolean("logged") || tw.optBoolean("pending")
+    }
+
+    /** [guardada]: el texto ya quedó en el celular o en la tele (se puede vaciar el portapapeles). */
+    class Resultado(val mensaje: String, val guardada: Boolean)
+
+    const val YA_HAY = "Ya hay una sesión iniciada. Ciérrala primero en Ajustes › Esta tele"
+
+    /**
+     * Regla de la sesión única: qué hacer con una sesión nueva. [tele]: true = la tele ya tiene una, false = no tiene,
+     * null = no contestó. Sin respuesta de la tele no se pisa la copia que ya había en el celular.
+     */
+    fun permite(tele: Boolean?, enCelular: Boolean): Boolean = if (tele == null) !enCelular else !tele
+
+    /** Inicia sesión en la tele [slot] con [texto], o con la copia guardada en el celular si es null. */
+    fun iniciar(ctx: Context, slot: String, texto: String?): Resultado {
+        val t = Transport.get(ctx)
+        val limpia = if (texto == null) null else clean(texto) ?: return Resultado("Eso no es una sesión de Twitch (falta el auth-token de twitch.tv)", false)
+        val tele: Boolean? = runCatching { t.callOn(slot, "state", JSONObject()).json?.let { enTele(it) } }.getOrNull()
+        if (limpia == null) { if (tele == true) return Resultado(YA_HAY, false) }
+        else {
+            if (!permite(tele, has(ctx))) return Resultado(if (tele == true) YA_HAY else "La tele no contesta y ya hay una sesión guardada en el celular: prueba con la tele encendida", false)
+            save(ctx, limpia)
         }
+        return try {
+            t.on(slot) { send(ctx, t) }
+            Resultado("Sesión iniciada en " + t.deviceName(slot), true)
+        } catch (e: Exception) {
+            Resultado("La sesión quedó en el celular, pero no llegó a la tele (${e.message}). Toca «Iniciar sesión» con la tele encendida", true)
+        }
+    }
+
+    /** Cierra la sesión en la tele y recién entonces borra la copia del celular. */
+    fun cerrar(ctx: Context, slot: String): String {
+        val t = Transport.get(ctx)
+        try { t.on(slot) { send(ctx, t, clear = true) } }
+        catch (e: Exception) { return "No se cerró: la tele no contestó (${e.message}). Prueba con la tele encendida y en el Wi‑Fi de casa" }
+        forget(ctx)
+        Avisos.rachas(ctx, slot, JSONArray())
+        // antes de la 3.13 la Hija la borra recién al abrir su navegador
+        return if (runCatching { t.protoOf(slot) }.getOrDefault(0) >= 23) "Sesión cerrada en la tele y en el celular"
+        else "Sesión cerrada. Esta tele la termina de borrar cuando abra Twitch"
     }
 }

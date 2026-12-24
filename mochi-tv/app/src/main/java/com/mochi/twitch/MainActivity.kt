@@ -23,8 +23,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 
 /**
- * Mochi TV 3.0 — toda la app es nativa (Jetpack Compose, Material 3 Expressive), con el diseño de Cajita.
- * Ya no hay WebView: Inicio, Canales, Control y Ajustes se dibujan directo.
+ * Mochi TV — toda la app es nativa (Jetpack Compose), con el Mochi Diseño: Inicio, Canales, Control y Ajustes se dibujan directo.
  */
 class MainActivity : ComponentActivity() {
     lateinit var app: AppState
@@ -45,6 +44,7 @@ class MainActivity : ComponentActivity() {
         loadWall()
         ensureListening()
         handleApk(intent)
+        if (intent.getBooleanExtra("novedades", false) == true) { intent.removeExtra("novedades"); app.sheet = Sheet.Novedades("hecha") }
         setContent { MochiRoot(this) }
     }
 
@@ -52,6 +52,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleApk(intent)
+        if (intent.getBooleanExtra("novedades", false) == true) { intent.removeExtra("novedades"); app.sheet = Sheet.Novedades("hecha") }
     }
 
     override fun onResume() {
