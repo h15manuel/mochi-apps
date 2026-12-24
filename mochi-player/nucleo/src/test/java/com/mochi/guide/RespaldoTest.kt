@@ -15,6 +15,17 @@ class RespaldoTest {
         assertEquals(list, back)
     }
 
+    /** Las imágenes del ZIP vuelven, pero nunca pisan una que elegiste en este aparato. */
+    @Test fun lasPortadasVuelvenSinPisarLasTuyas() {
+        assertEquals("no hay ninguna", true, Respaldo.tocaImagen(null, "p1-9.webp", false))
+        assertEquals("la tuya gana a la automática", true, Respaldo.tocaImagen("p1-5.webp", "m7-9.webp", false))
+        assertEquals("dos automáticas: da lo mismo", false, Respaldo.tocaImagen("p1-5.webp", "p1-9.webp", false))
+        assertEquals("ya elegiste otra aquí", false, Respaldo.tocaImagen("m3-5.webp", "m7-9.webp", false))
+        assertEquals("ni siquiera si la serie es nueva", false, Respaldo.tocaImagen("m3-5.webp", "m7-9.webp", true))
+        assertEquals("serie recién traída: vuelve la del respaldo", true, Respaldo.tocaImagen("f3-5.webp", "f8-9.webp", true))
+        assertEquals("serie que ya tenías: se queda la tuya", false, Respaldo.tocaImagen("f3-5.webp", "f8-9.webp", false))
+    }
+
     @Test fun csvConPuntoYComaYEspañol() {
         val csv = "franquicia;produccion;estado;episodio;favorito\nBoticaria;T3;Viendo;10;sí\n"
         val r = Respaldo.fromCsv(csv).single()

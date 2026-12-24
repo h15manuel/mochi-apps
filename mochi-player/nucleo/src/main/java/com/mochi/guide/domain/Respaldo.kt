@@ -66,6 +66,18 @@ object Respaldo {
         }
     }
 
+    // ───────── Portadas y logos ─────────
+    /**
+     * ¿Se pone la imagen del respaldo? Se reconoce de dónde salió cada una por su nombre: «m…» la elegiste a mano, «p…» la
+     * bajó la app. [local]: el archivo que hay ahora (null = ninguno). [nueva]: la serie llegó recién con este respaldo, así
+     * que lo que tiene es lo automático. Una imagen que ya elegiste en este aparato nunca se pisa.
+     */
+    fun tocaImagen(local: String?, respaldo: String, nueva: Boolean): Boolean = when {
+        local == null -> true
+        nueva -> !local.startsWith("m")
+        else -> respaldo.startsWith("m") && local.startsWith("p")
+    }
+
     // ───────── CSV ─────────
     val HEADER = listOf("franquicia", "produccion", "tipo", "anilist_id", "estado", "episodio", "total", "nota", "favorito", "notas")
 

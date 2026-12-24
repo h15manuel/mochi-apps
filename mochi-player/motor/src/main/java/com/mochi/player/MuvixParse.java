@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
  * cartelera de UN cine (Talca = «02»), preventas, próximos estrenos y, por película, ficha y horarios con su enlace
  * de compra. Java puro (sin Android), para poder probarlo con páginas guardadas.
  *
- * Estructura que lee (ver CINE.md):
+ * Estructura que lee:
  * - /Browsing: #home-now-showing → div.movie-container[data-cinema] (div.pre-buy = preventa, img poster, h4 título,
  *   enlace /Browsing/Movies/Details/{código}, .experiences-view con AERA/MX4D); #home-coming-soon → fecha en h2.
  * - /Browsing/Movies/Details/{código}: h2.movie-title, h4 «N Minutos | GÉNERO | ícono de clasificación», tráiler

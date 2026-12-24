@@ -10,7 +10,7 @@ import com.mochi.guide.domain.RemoteProduction
 
 /**
  * Base local (fuente principal de datos, «local-first»).
- * Fase 1: SQLite directo, sin generación de código. Ver docs/DECISIONES.md.
+ * Fase 1: SQLite directo, sin generación de código.
  */
 class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 10) {
 

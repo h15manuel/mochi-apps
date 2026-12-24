@@ -420,11 +420,11 @@ private fun BackupBlock() {
     SettingBlock {
         Text("Tu biblioteca en un archivo: seguimiento, notas, favoritos e historial. Nunca incluye tus claves.",
             color = Pal.Muted, fontSize = Letra.Detalle)
-        ToggleRow("Incluir portadas en el ZIP", "Más pesado, pero queda todo igual al restaurar.", covers) { covers = it }
-        PrimaryButton("Exportar ZIP completo", null, onClick = { abrirSelector(context) { zipOut.launch("mochi-guide-$today.zip") } }, modifier = Modifier.fillMaxWidth())
+        ToggleRow("Incluir portadas y logos en el ZIP", "Más pesado. Al importarlo vuelven también las que elegiste a mano.", covers) { covers = it }
+        PrimaryButton("Exportar ZIP completo", null, onClick = { abrirSelector(context) { zipOut.launch("mochi-play-$today.zip") } }, modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GhostButton("JSON", null, onClick = { abrirSelector(context) { jsonOut.launch("mochi-guide-$today.json") } }, modifier = Modifier.weight(1f))
-            GhostButton("CSV (planilla)", null, onClick = { abrirSelector(context) { csvOut.launch("mochi-guide-$today.csv") } }, modifier = Modifier.weight(1f))
+            GhostButton("JSON", null, onClick = { abrirSelector(context) { jsonOut.launch("mochi-play-$today.json") } }, modifier = Modifier.weight(1f))
+            GhostButton("CSV (planilla)", null, onClick = { abrirSelector(context) { csvOut.launch("mochi-play-$today.csv") } }, modifier = Modifier.weight(1f))
         }
         Divider()
         GhostButton("Importar (ZIP, JSON o CSV)", AppIcons.Bajar, onClick = { abrirSelector(context) { importIn.launch(arrayOf("*/*")) } }, modifier = Modifier.fillMaxWidth())

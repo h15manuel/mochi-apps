@@ -20,13 +20,14 @@ class RespaldoIlegible(cause: Throwable) : Exception(cause.message, cause)
 class RespaldoIo(private val g: AppGraph) {
     data class Report(
         val applied: Int, val same: Int, val imported: Int, val created: Int,
-        val conflicts: List<String>, val failed: List<String>,
+        val conflicts: List<String>, val failed: List<String>, val imagenes: Int = 0,
     ) {
         val summary: String
             get() = buildString {
                 append("✅ ${applied + imported + created} agregadas o actualizadas")
                 if (imported > 0) append(" ($imported desde AniList)")
                 append(" · $same ya estaban iguales")
+                if (imagenes > 0) append(" · $imagenes ${if (imagenes == 1) "portada o logo" else "portadas y logos"}")
                 if (conflicts.isNotEmpty()) append("\n⚠️ ${conflicts.size} con otro progreso en este teléfono (se dejó el tuyo): " + conflicts.take(6).joinToString(", ") + if (conflicts.size > 6) "…" else "")
                 if (failed.isNotEmpty()) append("\n❌ No se pudieron agregar: " + failed.take(6).joinToString(", "))
             }
@@ -44,13 +45,31 @@ class RespaldoIo(private val g: AppGraph) {
         )
     }
 
-    suspend fun toJson(): String {
+    /** De qué serie o temporada es cada imagen del ZIP (los números internos cambian de un aparato a otro). */
+    private fun imagenes(): Pair<JSONObject, List<File>> {
+        val archivos = LinkedHashMap<String, File>()
+        fun nombre(ruta: String?): String? = ruta?.let(::File)?.takeIf { it.isFile }?.let { archivos[it.name] = it; it.name }
+        val filas = g.store.productions.zip(entries())
+        val producciones = JSONArray(filas.mapNotNull { (p, e) ->
+            nombre(p.coverPath)?.let { JSONObject().put("clave", e.key).put("portada", it).putOpt("tono", p.tint) }
+        })
+        val franquicias = JSONArray(g.store.franchises.mapNotNull { f ->
+            val claves = filas.filter { it.first.franchiseId == f.id }.map { it.second.key }
+            val portada = nombre(f.coverPath); val logo = nombre(f.logoPath)
+            if (claves.isEmpty() || (portada == null && logo == null)) null
+            else JSONObject().put("claves", JSONArray(claves)).putOpt("portada", portada).putOpt("logo", logo).putOpt("tono", f.tint).putOpt("titulo", f.titleColor)
+        })
+        return JSONObject().put("producciones", producciones).put("franquicias", franquicias) to archivos.values.toList()
+    }
+
+    /** [imagenes]: el mapa de imágenes, solo en el ZIP con portadas (la copia de Drive no las lleva). */
+    suspend fun toJson(imagenes: JSONObject? = null): String {
         val list = entries()
         val keyById = g.store.productions.zip(list).associate { (p, e) -> p.id to e.key }
         val history = g.store.read { it.history() }
         return JSONObject()
             .put("app", "Mochi Play").put("formato", 1).put("exportado", System.currentTimeMillis())
-            .put("apodo", g.prefs.userName)
+            .put("apodo", g.prefs.userName).putOpt("imagenes", imagenes)
             .put("entradas", JSONArray(list.map { e ->
                 JSONObject().put("franquicia", e.franchise).put("produccion", e.production).put("tipo", e.kind)
                     .putOpt("anilist_id", e.anilistId).putOpt("estado", e.status).put("episodio", e.episode)
@@ -65,23 +84,21 @@ class RespaldoIo(private val g: AppGraph) {
 
     fun toCsv(): String = Respaldo.toCsv(entries().filter { it.tracked })
 
-    /** ZIP completo: datos (JSON), planilla (CSV), un manifiesto y, si querés, las portadas. */
+    /** ZIP completo: datos (JSON), planilla (CSV), un manifiesto y, si quieres, las portadas y los logos. */
     suspend fun writeZip(out: OutputStream, withCovers: Boolean) {
-        val json = toJson()
+        val (mapa, archivos) = if (withCovers) imagenes() else null to emptyList<File>()
+        val json = toJson(mapa)
         ZipOutputStream(out).use { z ->
             fun put(name: String, bytes: ByteArray) { z.putNextEntry(ZipEntry(name)); z.write(bytes); z.closeEntry() }
             put("manifest.json", JSONObject().put("app", "Mochi Play").put("formato", 1).put("contenido", JSONArray(listOf("datos.json", "biblioteca.csv") + if (withCovers) listOf("portadas/") else emptyList()))
                 .toString(1).toByteArray())
             put("datos.json", json.toByteArray())
             put("biblioteca.csv", ("﻿" + toCsv()).toByteArray())
-            if (withCovers) {
-                val files = (g.store.franchises.mapNotNull { it.coverPath } + g.store.productions.mapNotNull { it.coverPath }).distinct()
-                files.map { File(it) }.filter { it.isFile }.forEach { f -> put("portadas/${f.name}", f.readBytes()) }
-            }
+            archivos.forEach { f -> if (f.isFile) put("portadas/${f.name}", f.readBytes()) }
         }
     }
 
-    private data class Parsed(val entries: List<Respaldo.Entry>, val history: List<Triple<String, Pair<String, Int>, Long>>)
+    private data class Parsed(val entries: List<Respaldo.Entry>, val history: List<Triple<String, Pair<String, Int>, Long>>, val imagenes: JSONObject? = null)
 
     private fun parseJson(text: String): Parsed {
         val o = JSONObject(text)
@@ -104,7 +121,7 @@ class RespaldoIo(private val g: AppGraph) {
             val r = h.optJSONObject(i) ?: return@mapNotNull null
             Triple(r.optString("clave"), r.optString("estado") to r.optInt("episodio"), r.optLong("en"))
         }
-        return Parsed(entries, history)
+        return Parsed(entries, history, o.optJSONObject("imagenes"))
     }
 
     private fun parse(bytes: ByteArray): Parsed {
@@ -142,11 +159,12 @@ class RespaldoIo(private val g: AppGraph) {
         )
     }
 
-    /** Importa un respaldo (ZIP, JSON o CSV) combinándolo con lo que ya tenés. */
+    /** Importa un respaldo (ZIP, JSON o CSV) combinándolo con lo que ya tienes. */
     suspend fun import(bytes: ByteArray, onProgress: (texto: String, hecho: Int, total: Int) -> Unit = { _, _, _ -> }): Report {
         // Si no se puede leer, el archivo no sirve (no es un respaldo): se distingue de un error a mitad de camino.
         val parsed = try { parse(bytes) } catch (e: Exception) { throw RespaldoIlegible(e) }
         g.store.refresh()
+        val deAntes = g.store.franchises.map { it.id }.toSet()
         // Primero lo que estás viendo y lo último que tocaste (es lo primero que vas a buscar); después el resto.
         val plan = Respaldo.ordenImportar(Respaldo.plan(entries(), parsed.entries))
         var applied = 0; var same = 0; var imported = 0; var created = 0
@@ -194,6 +212,73 @@ class RespaldoIo(private val g: AppGraph) {
             restoredKeys[key]?.let { pid -> com.mochi.guide.domain.Recap.Row(pid, se.first, se.second, at) }
         })
         g.store.refresh()
-        return Report(applied, same, imported, created, conflicts, failed)
+        val porClave = parsed.entries.associateBy { it.key }
+        val puestas = parsed.imagenes?.let { mapa ->
+            onProgress("Portadas y logos", plan.size, plan.size)
+            restaurarImagenes(bytes, mapa, deAntes) { clave -> restoredKeys[clave]?.let(g.store::production) ?: porClave[clave]?.let(::localProduction) }
+        } ?: 0
+        return Report(applied, same, imported, created, conflicts, failed, puestas)
     }
+
+    /** Lo que hay que hacer con una imagen del ZIP: guardarla con ese nombre y anotarla donde va. */
+    private class Destino(val nombre: String, val vieja: String?, val anotar: (Db, String) -> Unit)
+
+    /**
+     * Pone las portadas y logos del ZIP. El nombre de cada archivo solo sirve para buscarlo en el mapa: nunca se usa como
+     * ruta. Una imagen dañada o enorme se salta y lo demás sigue. Devuelve cuántas puso.
+     */
+    private suspend fun restaurarImagenes(zip: ByteArray, mapa: JSONObject, deAntes: Set<Long>, local: (String) -> Production?): Int {
+        val destinos = HashMap<String, MutableList<Destino>>()
+        fun JSONArray.objetos() = (0 until length()).mapNotNull { optJSONObject(it) }
+        fun JSONObject.color(k: String) = if (has(k)) optInt(k) else null
+        fun pedir(archivo: String, d: Destino) { destinos.getOrPut(archivo) { ArrayList() } += d }
+        mapa.optJSONArray("producciones")?.objetos()?.forEach { o ->
+            val p = local(o.optString("clave")) ?: return@forEach
+            val archivo = o.optString("portada")
+            if (Respaldo.tocaImagen(p.coverPath?.let { File(it).name }, archivo, nueva = false)) {
+                // El prefijo dice si la elegiste a mano: se conserva para que nada la cambie sola después.
+                val nombre = if (archivo.startsWith("p") && p.anilistId != null) "p${p.anilistId}" else "m${p.id}"
+                pedir(archivo, Destino(nombre, p.coverPath) { db, ruta -> db.setProductionCover(p.id, ruta, o.color("tono")) })
+            }
+        }
+        mapa.optJSONArray("franquicias")?.objetos()?.forEach { o ->
+            val claves = o.optJSONArray("claves") ?: return@forEach
+            val fid = (0 until claves.length()).firstNotNullOfOrNull { local(claves.optString(it)) }?.franchiseId ?: return@forEach
+            val f = g.store.franchise(fid) ?: return@forEach
+            val nueva = fid !in deAntes
+            o.optString("portada").takeIf { it.isNotEmpty() && Respaldo.tocaImagen(f.coverPath?.let { r -> File(r).name }, it, nueva) }
+                ?.let { pedir(it, Destino("f$fid", f.coverPath) { db, ruta -> db.setCover(fid, ruta, o.color("tono"), o.color("titulo")) }) }
+            o.optString("logo").takeIf { it.isNotEmpty() && Respaldo.tocaImagen(f.logoPath?.let { r -> File(r).name }, it, nueva) }
+                ?.let { pedir(it, Destino("logo-f$fid", f.logoPath) { db, ruta -> db.setLogo(fid, ruta) }) }
+        }
+        if (destinos.isEmpty()) return 0
+        val puestas = ArrayList<Pair<Destino, String>>()
+        ZipInputStream(ByteArrayInputStream(zip)).use { z ->
+            while (true) {
+                val e = z.nextEntry ?: break
+                val van = destinos.remove(e.name.removePrefix("portadas/")) ?: continue
+                val datos = leerHasta(z, MAX_IMAGEN) ?: continue
+                van.forEach { d -> g.covers.restaurar(datos, d.nombre)?.let { puestas += d to it } }
+            }
+        }
+        if (puestas.isEmpty()) return 0
+        g.store.write { db -> puestas.forEach { (d, ruta) -> d.anotar(db, ruta) } }
+        g.store.refresh()
+        // La automática que se reemplazó ya no la usa nadie.
+        puestas.forEach { (d, _) -> d.vieja?.let { File(it).delete() } }
+        return puestas.size
+    }
+
+    /** null si pasa de [max]: una imagen nuestra nunca pesa tanto. */
+    private fun leerHasta(z: java.io.InputStream, max: Int): ByteArray? {
+        val b = java.io.ByteArrayOutputStream(); val parte = ByteArray(16 * 1024)
+        while (true) {
+            val r = z.read(parte)
+            if (r < 0) return b.toByteArray()
+            if (b.size() + r > max) return null
+            b.write(parte, 0, r)
+        }
+    }
+
+    private companion object { const val MAX_IMAGEN = 6 * 1024 * 1024 }
 }

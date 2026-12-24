@@ -386,3 +386,6 @@ rehace y se borra en la misma etapa.
 346. La revisión de capítulos nuevos se reprograma al abrir la app. Antes, si Android la perdía, no volvía hasta abrir el reproductor.
 347. Los horarios del cine se bajan por adelantado desde Inicio: la ficha abre al instante y Airi puede decir qué dan hoy. Solo lo hacía la portada vieja.
 348. Al volver de un video, «Seguir viendo» muestra primero lo recién visto. Antes quedaba escondido a la izquierda.
+349. **El respaldo devuelve las portadas y los logos.** El ZIP los guardaba, pero no anotaba de qué serie era cada uno y al importar no se leían. Vuelven también los que elegiste a mano, y nunca pisan uno que ya elegiste en ese aparato.
+350. Los respaldos nuevos se llaman `mochi-play-…` y la copia de Drive `MochiPlay-copia.json`. Los de antes se siguen pudiendo importar; en un ZIP viejo las portadas automáticas se bajan de nuevo, pero las elegidas a mano no se pueden recuperar.
+351. Se borraron siete documentos viejos, con el sí de Nacho: tres de Mochi Guide, las dos bitácoras de la noche, `CATALOGO.md` y `CINE.md`. Siguen en el historial de git.

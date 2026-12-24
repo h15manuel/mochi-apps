@@ -334,7 +334,7 @@ Rediseño integral para Google TV con Material 3 Expressive (tema oscuro), sin q
 ## Versión 2.0 (versionCode 8) — 29/11/2026
 - **Inicio nuevo** (Material 3 Expressive, para la tele): destacado con fondo de TMDB, accesos rápidos (abrir enlace,
   pegar y ver), cartelera de **Muvix Go Florida Talca** con preventas y próximos estrenos, estrenos y tendencias de TMDB.
-- **Ficha de cine** con todas las funciones por día, sala y formato, y **QR para comprar** en el teléfono. Ver `CINE.md`.
+- **Ficha de cine** con todas las funciones por día, sala y formato, y **QR para comprar** en el teléfono.
 - Encabezados de sección más grandes en todas las pestañas. Pendiente: rediseño de la pestaña IPTV y versión para teléfono.
 
 ## Versión 1.6 (versionCode 7) — 28/11/2026
@@ -355,7 +355,7 @@ Rediseño integral para Google TV con Material 3 Expressive (tema oscuro), sin q
 - **Películas y series** (nuevo): buscar con Enter, resultados con imagen, nombre, año y tipo; en las series, temporada y
   episodio; subtítulos en español y servidor preferido (opcional). Se ve el **embed público de BingeAPI** en un WebView a
   pantalla completa (`EmbedActivity`, proceso `:web`), con puntero manejable con la cruceta y PiP. Metadatos de TMDB si hay
-  clave cargada en la tele; si no, búsqueda por ID de IMDb/TMDB. Detalle, control y dónde va la clave: `CATALOGO.md`.
+  clave cargada en la tele; si no, búsqueda por ID de IMDb/TMDB.
   El reproductor de siempre no cambió.
 
 ## Versión 1.2 (versionCode 3) — 10/11/2026

@@ -334,6 +334,16 @@ class Covers(private val context: Context) {
         runCatching { decodeBytes(bytes, 900)?.let { save(it, name, sourceColor) } }.getOrNull()
     }
 
+    /** Guarda una imagen de un respaldo tal cual (ya venía achicada). null si no es una imagen o no hay espacio. */
+    suspend fun restaurar(bytes: ByteArray, name: String): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+            if (o.outWidth !in 1..4096 || o.outHeight !in 1..4096) return@runCatching null
+            File(dir(), "$name-${System.currentTimeMillis()}.webp").apply { writeBytes(bytes) }.absolutePath
+        }.getOrNull()
+    }
+
     suspend fun saveRemoteLogo(bytes: ByteArray, name: String): String? = withContext(Dispatchers.IO) {
         runCatching {
             val bmp = reducir(decodeBytes(bytes, 700) ?: return@runCatching null, 700)

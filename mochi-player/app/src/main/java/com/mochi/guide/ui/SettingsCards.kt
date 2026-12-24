@@ -522,7 +522,7 @@ internal fun NubeCard() {
     }
     SettingBlock {
         ToggleRow("Copia en Google Drive", estado, on) {
-            if (it) abrirSelector(context) { crear.launch("MochiGuide-copia.json") } else com.mochi.guide.data.CopiaNube.quitar(context)
+            if (it) abrirSelector(context) { crear.launch("MochiPlay-copia.json") } else com.mochi.guide.data.CopiaNube.quitar(context)
         }
     }
     prefs.cloudError?.let {
