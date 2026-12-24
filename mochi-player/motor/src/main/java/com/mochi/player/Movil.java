@@ -1,0 +1,150 @@
+package com.mochi.player;
+
+import android.app.PictureInPictureParams;
+import android.content.pm.ActivityInfo;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.graphics.Rect;
+import android.os.Build;
+import android.util.Rational;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+
+/** 5.0: lo que cambia en el celular respecto de la tele: ventana, bordes, giro y ventana flotante. */
+final class Movil {
+    private Movil() { }
+
+    // ---------------------------------------------------------------- ventana y bordes
+
+    static void ventana(final PlayerActivity a) {
+        Window w = a.getWindow();
+        w.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        // sin esta marca Android ignora los colores (el tema es de los antiguos) y deja una franja negra arriba y otra abajo
+        w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        w.setStatusBarColor(Color.TRANSPARENT); w.setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 29) w.setNavigationBarContrastEnforced(false);
+        if (Build.VERSION.SDK_INT >= 28) {
+            WindowManager.LayoutParams l = w.getAttributes();
+            l.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= 30 ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            w.setAttributes(l);
+        }
+        if (Build.VERSION.SDK_INT >= 30) w.setDecorFitsSystemWindows(false);
+        a.root.setOnApplyWindowInsetsListener((v, i) -> {
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets b = i.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                a.bL = b.left; a.bT = b.top; a.bR = b.right; a.bB = b.bottom;
+            } else { a.bL = i.getSystemWindowInsetLeft(); a.bT = i.getSystemWindowInsetTop(); a.bR = i.getSystemWindowInsetRight(); a.bB = i.getSystemWindowInsetBottom(); }
+            medidas(a);
+            return i;
+        });
+        orientar(a, false);
+        barras(a, true);
+    }
+
+    static boolean ancho(PlayerActivity a) { return a.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE; }
+
+    /** Muestra u oculta la hora y la barra de gestos (en el video, solo se ve el video). */
+    static void barras(PlayerActivity a, boolean ver) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController c = a.getWindow().getInsetsController();
+            if (c == null) return;
+            c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            if (ver) c.show(WindowInsets.Type.systemBars()); else c.hide(WindowInsets.Type.systemBars());
+        } else {
+            int f = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+            a.getWindow().getDecorView().setSystemUiVisibility(ver ? f : f | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        }
+    }
+
+    static void orientar(PlayerActivity a, boolean acostado) {
+        a.setRequestedOrientation(acostado ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+    }
+
+    static void modoVideo(PlayerActivity a, boolean video) {
+        orientar(a, video && a.acostado());
+        barras(a, !video);
+        if (video) a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else a.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);   // en los menús la pantalla se apaga como siempre
+        pipAuto(a);
+    }
+
+    /** En pausa la pantalla se apaga sola como siempre: no calienta ni gasta. */
+    static void pantallaEncendida(PlayerActivity a, boolean si) {
+        if (si) a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else a.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    // ---------------------------------------------------------------- ventana flotante
+
+    static boolean enVentana(PlayerActivity a) { return Build.VERSION.SDK_INT >= 26 && a.isInPictureInPictureMode(); }
+
+    private static PictureInPictureParams params(PlayerActivity a, boolean auto) {
+        PictureInPictureParams.Builder b = new PictureInPictureParams.Builder();
+        if (a.vw > 0 && a.vh > 0) {
+            float r = a.vw * a.par / a.vh;
+            b.setAspectRatio(r > 2.35f ? new Rational(235, 100) : r < 0.45f ? new Rational(45, 100) : new Rational(Math.round(r * 1000), 1000));
+        }
+        Rect q = new Rect();
+        if (a.surface.getGlobalVisibleRect(q)) b.setSourceRectHint(q);
+        if (Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(auto);
+        return b.build();
+    }
+    static boolean aVentana(PlayerActivity a) {
+        if (Build.VERSION.SDK_INT < 26 || a.player == null || a.url == null) return false;
+        try { a.hideOverlay(); return a.enterPictureInPictureMode(params(a, true)); } catch (RuntimeException e) { return false; }
+    }
+    /** Android 12+: al salir con el video andando, pasa solo a la ventana flotante. */
+    static void pipAuto(PlayerActivity a) {
+        if (Build.VERSION.SDK_INT < 31) return;
+        try { a.setPictureInPictureParams(params(a, a.url != null && a.player != null && a.player.isPlaying())); } catch (RuntimeException ignored) { }
+    }
+
+    // ---------------------------------------------------------------- opciones y ventanas en vertical
+
+    /** Una sola vez, después de armar todo: cambia lo que en la tele va al costado por lo que va abajo. */
+    static void pantallas(final PlayerActivity a) {
+        ((FrameLayout.LayoutParams) a.toast.getLayoutParams()).gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        medidas(a);
+    }
+
+    /** Alto que ocupa una cabecera con la letra que tenga puesta el celular. */
+    static int alto(View v) { v.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)); return v.getMeasuredHeight(); }
+
+    private static void margen(View v, int l, int t, int r, int b) {
+        ViewGroup.MarginLayoutParams m = (ViewGroup.MarginLayoutParams) v.getLayoutParams();
+        if (m.leftMargin == l && m.topMargin == t && m.rightMargin == r && m.bottomMargin == b) return;
+        m.setMargins(l, t, r, b); v.setLayoutParams(m);
+    }
+
+    /** Vuelve a calcular todo lo que depende del tamaño, el giro, la cámara, las barras y el teclado. */
+    static void medidas(PlayerActivity a) {
+        if (a.sheetBox == null || a.tactil == null) return;
+        boolean ancho = ancho(a);
+        int abajo = Math.max(a.bB, a.dp(8));
+        a.tactil.bordes(a.bL, a.bT, a.bR, a.bB);
+        margen(a.toast, a.dp(16), 0, a.dp(16), abajo + a.dp(ancho ? 24 : 88));
+        // panel de opciones del video: al costado si está acostado, desde abajo si está de pie
+        FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) a.panel.getLayoutParams();
+        int alto = a.getResources().getDisplayMetrics().heightPixels;
+        p.width = ancho ? a.dp(380) : -1; p.height = ancho ? -1 : Math.round(alto * 0.58f);
+        p.gravity = ancho ? Gravity.END : Gravity.BOTTOM; a.sombraDelPanel(ancho);
+        p.setMargins(a.dp(10), a.dp(12), a.dp(10) + (ancho ? a.bR : 0), ancho ? a.dp(12) : abajo + a.dp(6)); a.panel.setLayoutParams(p);
+        FrameLayout.LayoutParams in = (FrameLayout.LayoutParams) a.infoView.getLayoutParams();
+        in.gravity = Gravity.TOP | Gravity.START; in.setMargins(a.bL + a.dp(20), a.bT + a.dp(72), a.dp(20), 0); a.infoView.setLayoutParams(in);
+        // ventanas: opciones desde abajo; escribir, arriba del teclado
+        FrameLayout.LayoutParams s = (FrameLayout.LayoutParams) a.sheetBox.getLayoutParams();
+        s.width = ancho ? a.dp(460) : -1; s.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        s.setMargins(a.dp(8), a.bT + a.dp(40), a.dp(8), abajo + a.dp(4)); a.sheetBox.setLayoutParams(s);
+        for (View b : new View[] { a.askBox, a.addBox }) {
+            FrameLayout.LayoutParams q = (FrameLayout.LayoutParams) b.getLayoutParams();
+            q.width = ancho ? a.dp(520) : -1; q.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            q.setMargins(a.dp(12), a.bT + a.dp(ancho ? 8 : 90), a.dp(12), 0); b.setLayoutParams(q);
+        }
+    }
+}

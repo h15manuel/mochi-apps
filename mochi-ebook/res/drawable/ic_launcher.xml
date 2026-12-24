@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Libro abierto negro sobre círculo blanco con borde: se lee bien en tinta. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#FFFFFFFF" android:strokeColor="#FF000000" android:strokeWidth="2.5"
+        android:pathData="M24,2.5a21.5,21.5 0,1 1,0 43a21.5,21.5 0,1 1,0 -43z" />
+    <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="2.6"
+        android:strokeLineJoin="round"
+        android:pathData="M24,15.5 Q18,12 11,13 V33 Q18,32 24,35 Q30,32 37,33 V13 Q30,12 24,15.5 Z M24,15.5 V35" />
+    <path android:fillColor="#FFB3261E" android:pathData="M29,12.6 h4 v9 l-2,-1.6 l-2,1.6 z" />
+</vector>

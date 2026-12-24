@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- versionCode lo pone build.sh con el número de compilación (BUILD); acá queda 1 para compilar a mano. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.mochi.ebook" android:versionCode="1" android:versionName="1.2">
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="30" />
+
+    <!-- Sin INTERNET a propósito: el launcher no se conecta a nada. -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <!-- Solo para el icono de Wi‑Fi (saber si hay red), no abre conexiones. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Rotación y luz (Settings.System). Se concede por adb: appops set com.mochi.ebook WRITE_SETTINGS allow -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <!-- Opcional: deja abrir Mochi desde la barra de Bigme aunque esté en segundo plano. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <application android:label="Mochi Ebook" android:icon="@drawable/ic_launcher"
+        android:allowBackup="false" android:largeHeap="true" android:supportsRtl="false"
+        android:requestLegacyExternalStorage="true"
+        android:theme="@style/Ebook">
+        <activity android:name=".HomeActivity"
+            android:launchMode="singleTask"
+            android:stateNotNeeded="true"
+            android:clearTaskOnLaunch="true"
+            android:resumeWhilePausing="true"
+            android:excludeFromRecents="true"
+            android:screenOrientation="nosensor"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale"
+            android:windowSoftInputMode="adjustNothing|stateHidden"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".ReaderActivity"
+            android:theme="@style/Ebook.Reader"
+            android:screenOrientation="user"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
+            android:windowSoftInputMode="adjustNothing|stateHidden"
+            android:exported="false" />
+        <activity android:name=".EinkTestActivity"
+            android:screenOrientation="nosensor"
+            android:exported="false" />
+        <receiver android:name=".LightAlarm" android:exported="false" />
+        <service android:name=".MochiNav"
+            android:label="Mochi Ebook · navegación"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/mochi_nav" />
+        </service>
+        <service android:name=".MusicListener"
+            android:label="Mochi Ebook (música en Inicio)"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+        <provider android:name=".FilesProvider"
+            android:authorities="com.mochi.ebook.files"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+        <!-- barra-bigme: botones de la barra superior de Bigme (antes los atendía el launcher de fábrica).
+             La variante «sin-barra» se compila sin este bloque por si Android rechaza la autoridad. -->
+        <provider android:name=".BigmeBarProvider"
+            android:authorities="com.xrz.LauncherProvider"
+            android:exported="true" />
+        <!-- /barra-bigme -->
+    </application>
+</manifest>
