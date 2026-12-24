@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Banner de Android TV (320×180): la carátula con play del ícono, en sakura (antes lila) sobre fondo oscuro cálido. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp" android:height="180dp" android:viewportWidth="320" android:viewportHeight="180">
+    <path android:fillColor="#1A1418" android:pathData="M0,0h320v180h-320z"/>
+    <path android:fillColor="#3A2A33" android:pathData="M0,120 C80,90 200,150 320,110 L320,180 L0,180 Z"/>
+    <path android:fillColor="#F7CFE0" android:pathData="M132,40h56a10,10 0,0 1,10 10v72a10,10 0,0 1,-10 10h-56a10,10 0,0 1,-10 -10v-72a10,10 0,0 1,10 -10z"/>
+    <path android:fillColor="#1A1418" android:pathData="M150,66v40l32,-20z"/>
+    <path android:fillColor="#FF9A66" android:pathData="M132,124h56v5h-56z"/>
+</vector>
