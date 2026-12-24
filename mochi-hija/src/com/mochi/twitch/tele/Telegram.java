@@ -79,37 +79,12 @@ final class Telegram {
         return j;
     }
 
-    // ── eventos para la app del celular (datos cortos y firmados) ───────────
-    /** Publica {"e": "<json>", "s": hmac} en el buzón; el celular lo convierte en notificación. */
-    void event(String type, JSONObject data) { event(type, data, 6 * 3600_000L); }
-
-    /** ttlMs: cuánto queda en el buzón antes de borrarse (el «pulso» dura poco). */
-    void event(String type, JSONObject data, long ttlMs) {
-        if (!enabled() || channel() == 0) { Log.i("EVENTO", type + " " + data); return; }
-        core.pool.execute(() -> {
-            try {
-                JSONObject inner = new JSONObject().put("ev", type).put("d", data).put("ts", System.currentTimeMillis() / 1000)
-                        .put("id", Long.toHexString(Double.doubleToLongBits(Math.random())))
-                        .put("from", core.deviceId());   // proto 8: qué aparato manda el aviso
-                String text = inner.toString();
-                // proto 13: el aviso va cifrado; afuera solo queda lo que la OTRA tele necesita para el reparto (no tiene
-                // esta clave): qué tele es, el tipo y, en «watching»/«pulse», qué canal muestra («p»)
-                String key = core.store.secret("mailbox_key");
-                String sealed = Sobre.seal(key, "aviso|" + core.deviceId(), text.getBytes("UTF-8"));
-                JSONObject envj = new JSONObject().put("v", sealed).put("s", Lan.hmac(key, sealed.getBytes("UTF-8")))
-                        .put("from", core.deviceId()).put("ev", type);
-                if (type.equals("watching")) envj.put("p", data);
-                else if (type.equals("pulse") && data.has("showing")) envj.put("p", new JSONObject().put("showing", data.get("showing")));
-                String env = envj.toString();
-                long mid = call("sendMessage", "chat_id", String.valueOf(channel()), "text", env, "disable_notification", "true")
-                        .getJSONObject("result").optLong("message_id");
-                if (!type.equals("pulse")) Log.i("EVENTO", type);
-                Core.sleep(ttlMs);   // queda un tiempo por si el celular estaba apagado; después se borra
-                call("deleteMessage", "chat_id", String.valueOf(channel()), "message_id", String.valueOf(mid));
-            } catch (Exception e) {
-                Log.w("EVENTO", type + ": " + e.getMessage());
-            }
-        });
+    /** Deja un aviso ya armado (Buzon) en el canal; queda un tiempo por si el celular estaba apagado y después se borra. */
+    void publicar(String env, long ttlMs) throws Exception {
+        long mid = call("sendMessage", "chat_id", String.valueOf(channel()), "text", env, "disable_notification", "true")
+                .getJSONObject("result").optLong("message_id");
+        Core.sleep(ttlMs);
+        call("deleteMessage", "chat_id", String.valueOf(channel()), "message_id", String.valueOf(mid));
     }
 
     boolean chatNotices() { return core.store.cfg.optBoolean("chat_notify", true); }
@@ -209,73 +184,25 @@ final class Telegram {
         if (text.startsWith("{\"re\"")) return;                                // respuesta de otra tele a Mamá
         if (text.startsWith("{\"lista\"")) { core.pool.execute(() -> core.adoptList(text)); return; }   // lista compartida (firmada)
         if (!text.startsWith("{\"m\"") && !text.startsWith("{\"o\"")) { Log.i("BUZÓN", "mensaje que no es una orden: " + (text.length() > 40 ? text.substring(0, 40) : text)); return; }
-        JSONObject env = new JSONObject(text);
-        String key = core.store.secret("mailbox_key");
-        String inner;
-        final boolean enc = env.has("o");
-        if (enc) {
-            // proto 13: orden cifrada {"o": sobre, "s": hmac(clave, sobre), "to": id de la tele}
-            String to = env.optString("to");
-            if (!to.isEmpty() && !to.equals(core.deviceId())) return;   // es para otra tele: ni se mira
-            String sealed = env.optString("o");
-            if (key.length() < 32 || !Lan.same(Lan.hmac(key, sealed.getBytes("UTF-8")), env.optString("s"))) { Log.w("BUZÓN", "firma inválida"); return; }
-            inner = new String(Sobre.open(key, "orden|" + to, sealed), "UTF-8");
-        } else {
-            inner = env.optString("m");
-            // proto 8/9: una orden con «to» es solo para ese aparato; las demás Hijas la dejan pasar sin tocarla ni anotarla
-            // (mirar «to» antes de la firma es seguro: lo único que puede pasar es ignorar la orden)
-            try { String to = new JSONObject(inner).optString("to"); if (!to.isEmpty() && !to.equals(core.deviceId())) return; } catch (Exception ignored) { }
-            if (key.length() < 32 || !Lan.same(Lan.hmac(key, inner.getBytes("UTF-8")), env.optString("s"))) { Log.w("BUZÓN", "firma inválida"); return; }
-        }
-        JSONObject m = new JSONObject(inner);
-        String id = m.optString("id");
-        long mts = (long) m.optDouble("ts");
-        boolean fresh = "install".equals(m.optString("cmd"))   // subir la APK puede tardar: 15 min, y el id vale una sola vez
-                ? Math.abs(System.currentTimeMillis() / 1000 - mts) <= 900 && Lan.claim(id, mts) : Lan.fresh(id, mts);
-        if (!fresh) { Log.w("BUZÓN", "orden vieja o repetida"); return; }
-        String cmd = m.optString("cmd");
-        Log.i("BUZÓN", "orden " + cmd);
+        Buzon.Orden o = core.buzon.leer(new JSONObject(text));
+        if (o == null) return;
         long ch = channel();
         long[] toDelete = {post.optLong("message_id"), 0};
+        String body;
         try {
-            if (cmd.equals("install")) {
-                JSONObject data = installFromPost(post, m.optJSONObject("a") == null ? new JSONObject() : m.getJSONObject("a"), id);
-                String body = replyBody(id, enc, key, data);
-                toDelete[1] = call("sendMessage", "chat_id", String.valueOf(ch), "text", body, "disable_notification", "true")
-                        .getJSONObject("result").optLong("message_id");
-            } else if (cmd.equals("log") && m.optJSONObject("a") != null && m.getJSONObject("a").has("hours")) {
-                byte[] gz = Log.lastHours(m.getJSONObject("a").optInt("hours", 24));
-                JSONObject r = enc
-                        ? upload("sendDocument", "document", ch, Sobre.sealBytes(key, "archivo|" + id, gz), "hija.bin", "application/octet-stream",
-                                new JSONObject().put("re", id).put("ok", true).put("f", "g1").toString(), null)
-                        : upload("sendDocument", "document", ch, gz, "hija-registro.txt.gz", "application/gzip",
-                                new JSONObject().put("re", id).put("ok", true).toString(), null);
-                toDelete[1] = r.getJSONObject("result").optLong("message_id");
-            } else if (cmd.equals("shot")) {
-                byte[] jpeg = core.device.screenshotJpeg(Lan.SHOT_W);
-                JSONObject r = enc
-                        ? upload("sendDocument", "document", ch, Sobre.sealBytes(key, "archivo|" + id, jpeg), "tele.bin", "application/octet-stream",
-                                new JSONObject().put("re", id).put("ok", true).put("f", "g1").toString(), null)
-                        : upload("sendDocument", "document", ch, jpeg, "tele.jpg", "image/jpeg",
-                                new JSONObject().put("re", id).put("ok", true).toString(), null);
-                toDelete[1] = r.getJSONObject("result").optLong("message_id");
+            if (o.archivo()) {
+                byte[] b = core.buzon.archivo(o);
+                boolean foto = o.cmd.equals("shot");
+                toDelete[1] = upload("sendDocument", "document", ch, b, o.enc ? "tele.bin" : foto ? "tele.jpg" : "hija-registro.txt.gz",
+                        o.enc ? "application/octet-stream" : foto ? "image/jpeg" : "application/gzip", Buzon.leyenda(o), null).getJSONObject("result").optLong("message_id");
+                body = null;
             } else {
-                JSONObject data = core.action(cmd, m.optJSONObject("a") == null ? new JSONObject() : m.getJSONObject("a"));
-                if (cmd.equals("state") || cmd.equals("toggle") || cmd.equals("set") || cmd.equals("resume_auto")) data.put("lan", core.lanAddress());
-                String body = replyBody(id, enc, key, data);
-                if (body.length() > 4000) body = new JSONObject().put("re", id).put("ok", false).put("e", "Respuesta demasiado grande").toString();
-                toDelete[1] = call("sendMessage", "chat_id", String.valueOf(ch), "text", body, "disable_notification", "true")
-                        .getJSONObject("result").optLong("message_id");
+                body = o.cmd.equals("install") ? Buzon.bien(o, installFromPost(post, o.a, o.id)) : core.buzon.hacer(o);
+                if (body.length() > 4000) body = new JSONObject().put("re", o.id).put("ok", false).put("e", "Respuesta demasiado grande").toString();
             }
-        } catch (Exception e) {
-            String msg = e.getMessage() == null ? "Error en la tele" : e.getMessage();
-            msg = msg.length() > 300 ? msg.substring(0, 300) : msg;
-            JSONObject bad = new JSONObject().put("re", id).put("ok", false);
-            if (enc) bad.put("x", Sobre.seal(key, "re|" + id, zipRaw(new JSONObject().put("e", msg).toString())));
-            else bad.put("e", msg);
-            toDelete[1] = call("sendMessage", "chat_id", String.valueOf(ch), "text", bad.toString(),
-                    "disable_notification", "true").getJSONObject("result").optLong("message_id");
-        }
+        } catch (Exception e) { body = Buzon.mal(o, e); }
+        if (body != null) toDelete[1] = call("sendMessage", "chat_id", String.valueOf(ch), "text", body, "disable_notification", "true")
+                .getJSONObject("result").optLong("message_id");
         core.pool.execute(() -> {   // el buzón queda limpio a los 2 minutos
             Core.sleep(120_000);
             for (long mid : toDelete) if (mid > 0) try { call("deleteMessage", "chat_id", String.valueOf(ch), "message_id", String.valueOf(mid)); } catch (Exception ignored) { }
@@ -318,14 +245,6 @@ final class Telegram {
         if (got != size || !Lan.same(hex.toString(), sha)) { f.delete(); throw new IllegalArgumentException("La APK llegó distinta a la que mandaste"); }
         Log.i("BUZÓN", "APK recibida (" + (size >> 10) + " kB)");
         return core.apps.install(f, "telegram");
-    }
-
-    /** Respuesta a una orden: cifrada («x», proto 13) si la orden vino cifrada; si no, comprimida («z») como antes. */
-    private static String replyBody(String id, boolean enc, String key, JSONObject data) throws Exception {
-        JSONObject b = new JSONObject().put("re", id).put("ok", true);
-        if (enc) b.put("x", Sobre.seal(key, "re|" + id, zipRaw(data.toString())));
-        else b.put("z", zip(data.toString()));
-        return b.toString();
     }
 
     static byte[] zipRaw(String s) throws Exception { return Base64.decode(zip(s), Base64.NO_WRAP); }

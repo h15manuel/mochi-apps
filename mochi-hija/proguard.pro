@@ -1,6 +1,6 @@
-# Solo se recorta BouncyCastle (queda el J-PAKE). Todo lo demás se deja tal cual, como con d8.
+# Nada se recorta ni se cambia: todo queda tal cual, como con d8.
 -dontobfuscate
 -dontoptimize
+-dontshrink
 -dontwarn **
 -keepattributes *
--keep class !org.bouncycastle.** { *; }

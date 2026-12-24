@@ -155,6 +155,7 @@ final class Lan {
                 if (name.equals("shot")) { ok(out, enc, key, sobre, "image/jpeg", core.device.screenshotJpeg(SHOT_W)); return; }
                 if (name.equals("card")) { ok(out, enc, key, sobre, "image/jpeg", core.cardPreview(args.optString("kind"))); return; }
                 if (name.equals("rotate_key")) { ok(out, enc, key, sobre, "application/json", rotateKey(key, id, args).toString().getBytes("UTF-8")); return; }
+                if (name.equals("casa")) { ok(out, enc, key, sobre, "application/json", core.casa.poner(args).toString().getBytes("UTF-8")); return; }
                 if (name.equals("twitch_session")) { ok(out, enc, key, sobre, "application/json", twitchSession(key, id, args).toString().getBytes("UTF-8")); return; }
                 JSONObject r = core.action(name, args);
                 if (name.equals("state") || name.equals("toggle") || name.equals("set") || name.equals("resume_auto")) r.put("lan", core.lanAddress());
@@ -241,7 +242,7 @@ final class Lan {
         }
     }
 
-    /** Vinculación con código (ver Pairing). Sin firma: solo existe mientras la tele muestra un código. */
+    /** Vinculación (ver Pairing). Sin firma: solo existe mientras la tele tiene abierta la pantalla de vincular. */
     private void pair(String step, InetAddress peer, Socket sock, InputStream in, OutputStream out, Map<String, String> h) throws Exception {
         if (!Pairing.privatePeer(peer)) { err(out, 403, "solo red de casa"); return; }
         if (!step.matches("[a-z0-9]{2,6}")) { err(out, 404, "no existe"); return; }

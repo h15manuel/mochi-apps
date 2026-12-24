@@ -14,9 +14,9 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "3.13.0";
+    static final String VERSION = "3.14.0";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
-    static final int PROTO = 23;
+    static final int PROTO = 24;
     final Store store;
     final Twitch twitch;
     final Kick kick;
@@ -34,6 +34,8 @@ final class Core {
     private volatile long cecHoldUntil;
     private volatile boolean alarmBusy;
     Telegram telegram;
+    final Buzon buzon;            // 3.14: órdenes y avisos fuera del Wi‑Fi, iguales por Casa y por Telegram
+    final Casa casa;              // 3.14: conexión con Mochi TV por Cloudflare
     EventSub eventsub;
     final Pairing pairing;
     final Pieza pieza;
@@ -59,6 +61,8 @@ final class Core {
         this.ctx = ctx.getApplicationContext();
         Cards.init(ctx);
         telegram = new Telegram(this);
+        buzon = new Buzon(this);
+        casa = new Casa(this);
         eventsub = new EventSub(this);
         pairing = new Pairing(this);
         pieza = new Pieza(this);
@@ -94,11 +98,11 @@ final class Core {
         thread1("teclas", teclas::loop);
         thread("guardian", guard::tick);
         thread("puente", puente::loop);
+        thread("casa", casa::loop);
         pool.execute(this::checkReboot);
         pool.execute(() -> { sleep(15_000); apps.reportSelfUpdate(); });
         telegram.start();
         eventsub.start();
-        pairing.ensureIfNoKeys();   // tele nueva: espera a Mochi TV con un código en pantalla
     }
 
     // ── direcciones y textos ────────────────────────────────────────────────
@@ -160,7 +164,7 @@ final class Core {
             if (!ok && downSince == 0) downSince = System.currentTimeMillis();
             if (!ok && !warned && System.currentTimeMillis() - downSince > 90_000) {
                 warned = true;
-                try { telegram.event("shizuku", new JSONObject().put("ok", false).put("mode", lastMode)); } catch (Exception ignored) { }
+                try { buzon.event("shizuku", new JSONObject().put("ok", false).put("mode", lastMode)); } catch (Exception ignored) { }
                 notify("nucleo".equals(lastMode)
                         ? "⚠️ Se cayó el núcleo de la tele: intento encenderlo otra vez solo."
                         : "adb".equals(lastMode)
@@ -171,7 +175,7 @@ final class Core {
             try { llave.tick(ok, ok ? 0 : System.currentTimeMillis() - downSince); } catch (Exception e) { Log.w("SHIZUKU", "llave: " + e); }
             if (ok) {
                 if (warned) {
-                    try { telegram.event("shizuku", new JSONObject().put("ok", true).put("mode", Shell.mode())); } catch (Exception ignored) { }
+                    try { buzon.event("shizuku", new JSONObject().put("ok", true).put("mode", Shell.mode())); } catch (Exception ignored) { }
                     notify("✅ Volvió la llave (" + Shell.modeText() + "): la tele se puede controlar de nuevo.");
                 }
                 downSince = 0;
@@ -260,7 +264,7 @@ final class Core {
         String now = t == null ? "—" : Math.round(t[0]) + " °C";
         Log.i("REINICIO", "corte≈" + clock(aliveAt) + " arranque " + clock(bootAt) + " motivo " + reason + " temp " + before + " → " + now);
         try {
-            telegram.event("reboot", new JSONObject().put("cut", aliveAt).put("back", bootAt).put("before", before).put("now", now)
+            buzon.event("reboot", new JSONObject().put("cut", aliveAt).put("back", bootAt).put("before", before).put("now", now)
                     .put("reason", reason.isEmpty() ? "sin registro" : reason).put("shizuku", Shell.ready()));
         } catch (Exception ignored) { }
         if (!telegram.chatNotices()) return;
@@ -612,7 +616,7 @@ final class Core {
                 synchronized (store) { store.st.remove("confirmed_channel"); store.st.remove("last_auto_channel"); }
                 store.saveState();
                 peers.clearMine();
-                try { telegram.event("ended", new JSONObject().put("ch", on).put("next", JSONObject.NULL)); } catch (Exception ignored) { }
+                try { buzon.event("ended", new JSONObject().put("ch", on).put("next", JSONObject.NULL)); } catch (Exception ignored) { }
                 restDevice("terminó " + on);
             });
         } catch (Exception e) { Log.w("FIN", String.valueOf(e)); }
@@ -687,7 +691,7 @@ final class Core {
                 String claim = o.optString("claim");
                 if (!claim.isEmpty() && !seenOnce("tw_claim", claim)) {
                     Log.i("TWITCH WEB", "Cofre disponible en " + ch);
-                    telegram.event("twitch", new JSONObject().put("k", "cofre").put("ch", ch), 30 * 60_000L);
+                    buzon.event("twitch", new JSONObject().put("k", "cofre").put("ch", ch), 30 * 60_000L);
                 }
                 return;
             }
@@ -700,7 +704,7 @@ final class Core {
                     int v = d.optInt("watch_streak_value");
                     Log.i("TWITCH WEB", "Racha de " + v + " en " + ch);
                     updateStreak(ch, v);
-                    telegram.event("twitch", new JSONObject().put("k", "racha").put("ch", ch).put("v", v).put("pts", d.optInt("watch_streak_reward")));
+                    buzon.event("twitch", new JSONObject().put("k", "racha").put("ch", ch).put("v", v).put("pts", d.optInt("watch_streak_reward")));
                     break;
                 }
                 case "points-earned": {
@@ -720,7 +724,7 @@ final class Core {
                     String id = d.optJSONObject("claim") == null ? "" : d.optJSONObject("claim").optString("id");
                     if (seenOnce("tw_claim", id)) break;
                     Log.i("TWITCH WEB", "Cofre disponible en " + ch);
-                    telegram.event("twitch", new JSONObject().put("k", "cofre").put("ch", ch), 30 * 60_000L);
+                    buzon.event("twitch", new JSONObject().put("k", "cofre").put("ch", ch), 30 * 60_000L);
                     break;
                 }
                 case "drop-progress":
@@ -741,7 +745,7 @@ final class Core {
                             : low.matches("(?s).*(drop|reward|badge|emblema|recompensa|premio).*") ? "premio" : "";
                     Log.i("TWITCH WEB", "Notificación de Twitch (" + type + ")" + (kind.isEmpty() ? "" : " → " + kind));
                     if (kind.isEmpty()) break;
-                    telegram.event("twitch", new JSONObject().put("k", kind).put("ch", channelIn(url, body)).put("text", body.length() > 300 ? body.substring(0, 300) : body).put("url", url));
+                    buzon.event("twitch", new JSONObject().put("k", kind).put("ch", channelIn(url, body)).put("text", body.length() > 300 ? body.substring(0, 300) : body).put("url", url));
                     break;
                 }
             }
@@ -934,7 +938,7 @@ final class Core {
         }
         Log.i("ALARMA", result);
         store.setState("last_result", "⏰ " + result);
-        try { telegram.event("alarm", new JSONObject().put("time", store.cfg.optString("pluto_alarm_time")).put("result", result)); } catch (Exception ignored) { }
+        try { buzon.event("alarm", new JSONObject().put("time", store.cfg.optString("pluto_alarm_time")).put("result", result)); } catch (Exception ignored) { }
         if (!telegram.chatNotices()) return;
         telegram.card(Cards.alarm(store.cfg.optString("pluto_alarm_time"), result), "⏰ " + result,
                 Telegram.buttons(new String[]{"📸 Ver la tele", "shot", "⏰ Apagar despertador", "alarm_off"}));
@@ -968,16 +972,22 @@ final class Core {
         }
         Log.i("ALARMA", result);
         store.setState("last_result", "⏰ " + result);
-        try { telegram.event("alarm", new JSONObject().put("time", store.cfg.optString("pluto_alarm_time")).put("result", result)); } catch (Exception ignored) { }
+        try { buzon.event("alarm", new JSONObject().put("time", store.cfg.optString("pluto_alarm_time")).put("result", result)); } catch (Exception ignored) { }
         notify("⏰ " + result);
+    }
+
+    /** La pantalla en chico, para el aviso de directo. null si las capturas están apagadas o no se pudo. */
+    private byte[] fotoAviso() {
+        if (!casa.activa() || !store.cfg.optBoolean("screenshot_enabled", true)) return null;
+        try { byte[] b = device.screenshotJpeg(640); return b.length > 120 * 1024 ? null : b; } catch (Exception e) { return null; }
     }
 
     // ── tarjeta de directo ──────────────────────────────────────────────────
     void liveCard(String channel) {
         try {
             JSONObject inf = twitch.info(Twitch.list(channel), false).get(channel.toLowerCase());
-            telegram.event("live", new JSONObject().put("ch", channel).put("name", inf == null ? channel : inf.optString("name", channel))
-                    .put("game", inf == null ? "" : inf.optString("game")).put("viewers", inf == null ? 0 : inf.optInt("viewers")));
+            buzon.event("live", new JSONObject().put("ch", channel).put("name", inf == null ? channel : inf.optString("name", channel))
+                    .put("game", inf == null ? "" : inf.optString("game")).put("viewers", inf == null ? 0 : inf.optInt("viewers")), 6 * 3600_000L, fotoAviso());
         } catch (Exception ignored) { }
         if (!telegram.chatNotices()) return;
         try {
@@ -1002,8 +1012,8 @@ final class Core {
         try { inf = kick.info(Twitch.list(slug), false).get(slug.toLowerCase()); } catch (Exception ignored) { }
         String name = inf == null ? slug : inf.optString("name", slug);
         try {
-            telegram.event("live", new JSONObject().put("ch", slug).put("pf", "kick").put("name", name)
-                    .put("game", inf == null ? "" : inf.optString("game")).put("viewers", inf == null ? 0 : inf.optInt("viewers")));
+            buzon.event("live", new JSONObject().put("ch", slug).put("pf", "kick").put("name", name)
+                    .put("game", inf == null ? "" : inf.optString("game")).put("viewers", inf == null ? 0 : inf.optInt("viewers")), 6 * 3600_000L, fotoAviso());
         } catch (Exception ignored) { }
         if (!telegram.chatNotices()) return;
         try {
@@ -1030,7 +1040,7 @@ final class Core {
         return Cards.live(device.screenshot(), av, info == null ? ch : info.optString("name", ch), info == null ? "" : info.optString("game"), info == null ? 0 : info.optInt("viewers"));
     }
 
-    void stop() { running = false; NucleoLauncher.stopping = true; wakeUp(); wakeAlive(); puente.cortar(); puente.despertar(); pool.shutdownNow(); }
+    void stop() { running = false; NucleoLauncher.stopping = true; wakeUp(); wakeAlive(); puente.cortar(); puente.despertar(); casa.cortar(); casa.despertar(); pool.shutdownNow(); }
 
     private void thread(String name, Runnable r) {
         Thread t = new Thread(() -> {
@@ -1116,6 +1126,7 @@ final class Core {
                 .put("nucleo_via", NucleoLauncher.via).put("bot_orders", false));   // 3.3
         out.put("now", now);
         out.put("puente", puente.estado());   // 3.5
+        out.put("casa", casa.estado());       // 3.14
         out.put("twitch_web", twitchWebState());
         out.put("lista_at", cfg.optLong("lista_at"));
         // por qué está quieto el automático: tele compartida en uso, esperando tu orden, o porque se usó a mano
@@ -1537,6 +1548,7 @@ final class Core {
             case "log": return new JSONObject().put("log", Log.tail(60));   // con «hours» va como archivo (Lan/Telegram)
             case "set": return setConfig(a);
             case "rotate_key": throw new IllegalStateException("La clave solo se cambia por el Wi-Fi de casa");
+            case "casa": throw new IllegalStateException("Eso solo se cambia por el Wi-Fi de casa");
             case "twitch_session": throw new IllegalStateException("La sesión de Twitch solo se pasa por el Wi-Fi de casa");
             case "media_volume": {   // 3.3: volumen del aparato (no HDMI-CEC), en porcentaje. Orden fija con número validado.
                 int level = a.getInt("level");
@@ -1833,7 +1845,7 @@ final class Core {
                     lastPulse = now;
                     double[] t = Shell.ready() ? device.temperatures() : null;
                     JSONObject sys = device.system();
-                    telegram.event("pulse", new JSONObject().put("live", live).put("watching", store.st.optString("confirmed_channel", ""))
+                    buzon.event("pulse", new JSONObject().put("live", live).put("watching", store.st.optString("confirmed_channel", ""))
                             .put("temp", t == null ? 0 : Math.round(t[0])).put("ram_used_mb", sys.optLong("ram_used_mb")).put("ram_total_mb", sys.optLong("ram_total_mb"))
                             .put("auto", store.cfg.optBoolean("auto_enabled")).put("showing", peers.showing())
                             .put("lan", lanAddress() == null ? "" : lanAddress())
@@ -1967,7 +1979,7 @@ final class Core {
                 JSONObject d = new JSONObject().put("ch", ch).put("auto", true).put("tries", 3);
                 if (kick) d.put("pf", "kick");
                 if (!why.isEmpty()) d.put("why", why);
-                telegram.event("open_failed", d);
+                buzon.event("open_failed", d);
             } catch (Exception ignored) { }
             notify("⚠️ " + label() + " · No pude abrir el directo de " + ch + (kick ? " en Kick" : "") + " después de 3 intentos. "
                     + "El automático lo deja de lado y sigue con el resto de tu lista." + hint);
@@ -1979,7 +1991,7 @@ final class Core {
             JSONObject d = new JSONObject().put("ch", ch);
             if (kick) d.put("pf", "kick");
             if (!why.isEmpty()) d.put("why", why);
-            telegram.event("open_failed", d);
+            buzon.event("open_failed", d);
         } catch (Exception ignored) { }
         notify("⚠️ " + label() + " · Pedí el directo de " + ch + (kick ? " en Kick" : "") + " dos veces, pero no se está reproduciendo." + hint);
     }
@@ -2102,7 +2114,7 @@ final class Core {
                 Log.i("AUTO", "Terminó " + ended);
                 if (Device.isTwitch(device.foreground())) device.home();
                 peers.clearMine();
-                try { telegram.event("ended", new JSONObject().put("ch", ended).put("next", first)); } catch (Exception ignored) { }
+                try { buzon.event("ended", new JSONObject().put("ch", ended).put("next", first)); } catch (Exception ignored) { }
                 notify("📴 " + ended + " terminó su transmisión." + (first == null ? " Espero al próximo canal." : ""));
                 if (first == null && store.kickChannels().length == 0) restDevice("terminó " + ended + " y no queda otro en vivo");
             } else if (ended.equalsIgnoreCase(previous)) {
@@ -2169,7 +2181,7 @@ final class Core {
                 Log.i("AUTO", "Kick: terminó " + ended);
                 if (device.kickPkg().equals(device.foreground())) device.home();
                 peers.clearMine();
-                try { telegram.event("ended", new JSONObject().put("ch", ended).put("pf", "kick").put("next", first)); } catch (Exception ignored) { }
+                try { buzon.event("ended", new JSONObject().put("ch", ended).put("pf", "kick").put("next", first)); } catch (Exception ignored) { }
                 notify("📴 " + ended + " terminó su transmisión en Kick." + (first == null ? " Espero al próximo canal." : ""));
             } else if (ended.equalsIgnoreCase(previous)) {
                 long since = System.currentTimeMillis() / 1000 - store.st.optLong("kick_last_open_at");
@@ -2277,7 +2289,7 @@ final class Core {
             }
             String done = freedText(wasLive, closed);
             result("Tele en uso: " + done);
-            try { telegram.event("pieza", new JSONObject().put("busy", true).put("why", pieza.why).put("live", wasLive).put("closed", closed)); } catch (Exception ignored) { }
+            try { buzon.event("pieza", new JSONObject().put("busy", true).put("why", pieza.why).put("live", wasLive).put("closed", closed)); } catch (Exception ignored) { }
             notify("📺 " + label() + " · Tele en uso (" + pieza.why + "). " + Character.toUpperCase(done.charAt(0)) + done.substring(1)
                     + ". El automático queda en pausa hasta que la apaguen.");
         } catch (Exception e) {

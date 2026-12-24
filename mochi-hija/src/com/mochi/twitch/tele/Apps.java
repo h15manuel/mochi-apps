@@ -324,7 +324,7 @@ final class Apps {
             String msg = ok ? "✅ Mochi Hija actualizada a " + me.versionName : "❌ La actualización de Mochi Hija a " + p.optString("version") + " no se instaló";
             Log.i("INSTALAR", msg);
             core.store.setState("last_result", msg);
-            core.telegram.event("installed", new JSONObject().put("ok", ok).put("name", "Mochi Hija").put("version", ok ? me.versionName : p.optString("version"))
+            core.buzon.event("installed", new JSONObject().put("ok", ok).put("name", "Mochi Hija").put("version", ok ? me.versionName : p.optString("version"))
                     .put("previous", p.optString("previous")).put("result", msg));
         } catch (Exception e) { Log.w("INSTALAR", "aviso: " + e); }
     }

@@ -53,7 +53,7 @@ final class Peers {
         } catch (Exception ignored) { }
         core.store.setState("showing", mine);
         // se anuncia siempre (aunque el reparto esté apagado en esta tele, las otras pueden evitar este canal)
-        try { core.telegram.event("watching", showing().put("name", core.label()), 30 * 60_000L); } catch (Exception ignored) { }
+        try { core.buzon.event("watching", showing().put("name", core.label()), 30 * 60_000L); } catch (Exception ignored) { }
     }
 
     void clearMine() { setMine("", "", false); }
@@ -65,7 +65,7 @@ final class Peers {
     void hello() {
         try {
             Core.sleep(8000);   // que el buzón de Telegram ya esté escuchando
-            core.telegram.event("watching", showing().put("name", core.label()).put("hello", true), 5 * 60_000L);
+            core.buzon.event("watching", showing().put("name", core.label()).put("hello", true), 5 * 60_000L);
         } catch (Exception ignored) { }
     }
 
@@ -78,6 +78,11 @@ final class Peers {
     }
 
     // ── lo que muestran las otras ───────────────────────────────────────────
+    /** Por Casa el conector ya dice de qué tele es y lo manda limpio; aquí se revisa igual que lo de Telegram. */
+    void deCasa(String de, JSONObject p) {
+        try { if (p != null) onEvent(new JSONObject().put("v", "").put("from", de).put("ev", "watching").put("p", p).toString()); } catch (Exception ignored) { }
+    }
+
     /** Llega cualquier aviso del canal ({"e": …}); solo se miran `watching` y `pulse` de otra tele. */
     void onEvent(String text) {
         try {
@@ -99,7 +104,7 @@ final class Peers {
             // otra tele recién arrancó y pregunta: se le repite lo que muestra esta (como mucho una vez cada 20 s)
             if (d.optBoolean("hello") && System.currentTimeMillis() - lastEcho > 20_000 && !showing().optString("ch").isEmpty()) {
                 lastEcho = System.currentTimeMillis();
-                try { core.telegram.event("watching", showing().put("name", core.label()), 30 * 60_000L); } catch (Exception ignored) { }
+                try { core.buzon.event("watching", showing().put("name", core.label()), 30 * 60_000L); } catch (Exception ignored) { }
             }
             boolean changed;
             synchronized (others) {

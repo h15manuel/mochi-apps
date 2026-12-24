@@ -69,7 +69,7 @@ final class PuenteDirecto {
     }
 
     /** Firma ECDSA P-256/SHA-256 en formato P1363 (r‖s, 64 bytes), como lo pide WebCrypto. */
-    private static String sign(String text) throws Exception {
+    static String sign(String text) throws Exception {
         Signature s = Signature.getInstance("SHA256withECDSA");
         s.initSign((PrivateKey) ks().getKey(ALIAS, null));
         s.update(text.getBytes("UTF-8"));
@@ -226,7 +226,7 @@ final class PuenteDirecto {
         JSONObject g = core.store.st.optJSONObject("puente_boleto");
         if (g == null) return;
         String host = b.getString("host"), tele = b.getString("tele");
-        String nonce = pedirNonce(host);
+        String nonce = pedirNonce(host, "/tele/v1");
         Map<String, String> h = new LinkedHashMap<>();
         h.put("X-Mochi-Boleto", g.getString("b64"));
         h.put("X-Mochi-Firma-Mama", g.getString("firma"));
@@ -300,8 +300,8 @@ final class PuenteDirecto {
         });
     }
 
-    private static String pedirNonce(String host) throws Exception {
-        HttpURLConnection c = (HttpURLConnection) new URL("https", host, 443, "/tele/v1/nonce").openConnection();
+    static String pedirNonce(String host, String ruta) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL("https", host, 443, ruta + "/nonce").openConnection();
         try {
             c.setRequestMethod("POST");
             c.setConnectTimeout(15_000);

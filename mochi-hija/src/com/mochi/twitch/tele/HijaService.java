@@ -53,7 +53,7 @@ public class HijaService extends Service {
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("hija", "Mochi Hija", NotificationManager.IMPORTANCE_MIN));
         Notification n = new Notification.Builder(this, "hija").setContentTitle("Mochi Hija")
-                .setContentText("Controlando la tele").setSmallIcon(R.drawable.banner).setOngoing(true).build();
+                .setContentText("Controlando la tele").setSmallIcon(R.drawable.ic_mochi).setColor(0xFFF7CFE0).setOngoing(true).build();
         try { startForeground(1, n); } catch (Exception e) { Log.w("INICIO", "Sin notificación fija: " + e.getClass().getSimpleName()); }
     }
 

@@ -15,15 +15,15 @@ import android.graphics.Typeface;
 
 import java.io.ByteArrayOutputStream;
 
-/** Tarjetas de aviso con el estilo de Mochi TV, dibujadas en la tele y enviadas como foto. */
+/** Tarjetas de aviso con el Mochi Diseño, dibujadas en la tele y enviadas como foto. */
 final class Cards {
     static final int W = 1200, H = 630;
     private static Typeface bold, regular;
 
     static void init(Context ctx) {
         try {
-            bold = new Typeface.Builder(ctx.getAssets(), "nunito.ttf").setFontVariationSettings("'wght' 850").build();
-            regular = new Typeface.Builder(ctx.getAssets(), "nunito.ttf").setFontVariationSettings("'wght' 600").build();
+            bold = new Typeface.Builder(ctx.getAssets(), "quicksand.ttf").setFontVariationSettings("'wght' 700").build();
+            regular = new Typeface.Builder(ctx.getAssets(), "quicksand.ttf").setFontVariationSettings("'wght' 600").build();
         } catch (Exception e) {
             bold = Typeface.DEFAULT_BOLD;
             regular = Typeface.DEFAULT;
@@ -96,14 +96,14 @@ final class Cards {
     static byte[] live(byte[] screenshotPng, byte[] avatarImg, String name, String game, int viewers) {
         Bitmap out = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(out);
-        c.drawColor(Color.parseColor("#1c1420"));
+        c.drawColor(Color.parseColor("#000000"));
         Bitmap shot = decode(screenshotPng);
         if (shot != null) { drawCover(c, shot, new RectF(0, 0, W, H)); shot.recycle(); }
         Paint shade = new Paint();
-        shade.setShader(new LinearGradient(0, H * 0.35f, 0, H, Color.TRANSPARENT, Color.argb(235, 20, 10, 24), Shader.TileMode.CLAMP));
+        shade.setShader(new LinearGradient(0, H * 0.35f, 0, H, Color.TRANSPARENT, Color.argb(235, 0, 0, 0), Shader.TileMode.CLAMP));
         c.drawRect(0, 0, W, H, shade);
         Paint top = new Paint();
-        top.setShader(new LinearGradient(0, 0, 0, 140, Color.argb(160, 20, 10, 24), Color.TRANSPARENT, Shader.TileMode.CLAMP));
+        top.setShader(new LinearGradient(0, 0, 0, 140, Color.argb(160, 0, 0, 0), Color.TRANSPARENT, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, W, 140, top);
         brand(c, Color.parseColor("#ffd0e2"));
         Bitmap av = decode(avatarImg);
