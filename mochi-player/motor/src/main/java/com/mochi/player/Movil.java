@@ -18,7 +18,7 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** 5.0: lo que cambia en el celular respecto de la tele: ventana, bordes, giro, ventana flotante y portada en vertical. */
+/** 5.0: lo que cambia en el celular respecto de la tele: ventana, bordes, giro y ventana flotante. */
 final class Movil {
     private Movil() { }
 
@@ -105,79 +105,16 @@ final class Movil {
     /** Android 12+: al salir con el video andando, pasa solo a la ventana flotante. */
     static void pipAuto(PlayerActivity a) {
         if (Build.VERSION.SDK_INT < 31) return;
-        boolean menu = a.home != null && a.home.getVisibility() == View.VISIBLE;
-        try { a.setPictureInPictureParams(params(a, !menu && a.url != null && a.player != null && a.player.isPlaying())); } catch (RuntimeException ignored) { }
+        try { a.setPictureInPictureParams(params(a, a.url != null && a.player != null && a.player.isPlaying())); } catch (RuntimeException ignored) { }
     }
 
-    /**
-     * Sombra bajo la hora y la batería donde el contenido pasa por detrás (Inicio y cartelera), para que se lean sobre
-     * una carátula clara. Es un degradado fijo: no usa capas.
-     */
-    private static View velo(PlayerActivity a) {
-        View v = new View(a);
-        v.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[] { Ui.alpha(Ui.BG, 0xB3), Ui.alpha(Ui.BG, 0x73), Ui.alpha(Ui.BG, 0) }));
-        v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        return v;
-    }
-
-    // ---------------------------------------------------------------- portada, listas y ventanas en vertical
+    // ---------------------------------------------------------------- opciones y ventanas en vertical
 
     /** Una sola vez, después de armar todo: cambia lo que en la tele va al costado por lo que va abajo. */
     static void pantallas(final PlayerActivity a) {
         ((FrameLayout.LayoutParams) a.toast.getLayoutParams()).gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-        a.homeScroll.setVerticalFadingEdgeEnabled(false);
-        a.pageTitle.setVisibility(View.VISIBLE);
-        a.homeCard.setVisibility(View.GONE);
-        ViewGroup cont = (ViewGroup) a.homeScroll.getParent();
-        cont.addView(a.veloInicio = velo(a), cont.indexOfChild(a.homeScroll) + 1, new FrameLayout.LayoutParams(-1, 0, Gravity.TOP));
-        // barra de abajo: píldora de vidrio con ícono y nombre
-        a.rail.removeAllViews();
-        a.rail.setOrientation(LinearLayout.HORIZONTAL);
-        a.rail.setBackground(Ui.panel(32));
-        a.rail.setPadding(a.dp(6), a.dp(6), a.dp(6), a.dp(6));
-        for (int i = 0; i < PlayerActivity.RAIL_TAB.length; i++) a.rail.addView(destino(a, i), new LinearLayout.LayoutParams(0, -1, 1));
-        a.railTip.setVisibility(View.GONE);
         Avisos.programar(a);
-        View g = Ui.icon(a, Ui.Icon.SETTINGS, Ui.ON_SURFACE, 22);
-        g.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES); g.setContentDescription("Ajustes");
-        Ui.presion(g, Ui.SECONDARY_CONTAINER, 24);
-        g.setOnClickListener(v -> a.ajustes());
-        ((FrameLayout) a.homeScroll.getParent()).addView(g, new FrameLayout.LayoutParams(a.dp(48), a.dp(48), Gravity.TOP | Gravity.END));
-        a.engranaje = g;
-        a.markTabs();
         medidas(a);
-    }
-
-    private static View destino(final PlayerActivity a, final int i) {
-        LinearLayout l = new LinearLayout(a);
-        l.setOrientation(LinearLayout.VERTICAL); l.setGravity(Gravity.CENTER);
-        View ic = Ui.icon(a, PlayerActivity.RAIL_ICON[i], Ui.ON_SURFACE_VARIANT, 22);
-        l.addView(ic, new LinearLayout.LayoutParams(a.dp(26), a.dp(24)));
-        TextView t = Ui.label(a, PlayerActivity.RAIL_NAME[i], 11, Ui.ON_SURFACE_VARIANT);
-        t.setTypeface(Ui.medium); t.setIncludeFontPadding(false); t.setPadding(0, a.dp(4), 0, 0); t.setGravity(Gravity.CENTER); t.setSingleLine(true);
-        l.addView(t, new LinearLayout.LayoutParams(-1, -2));
-        l.setBackground(Ui.box(0, 26));
-        l.setClickable(true); l.setFocusable(true);
-        l.setContentDescription(PlayerActivity.RAIL_NAME[i]);
-        Ui.hundir(l);
-        a.railItems[i] = l; a.railIcons[i] = (Ui.Icon) ic.getTag(); l.setTag(t);
-        l.setOnClickListener(v -> {
-            int d = PlayerActivity.RAIL_TAB[i];
-            if (d < 0) Motor.abrirExplorar(a);
-            else if (d == a.tab) a.homeScroll.smoothScrollTo(0, 0);
-            else a.selectTab(d, false);
-        });
-        return l;
-    }
-
-    static void marcar(PlayerActivity a, int i) {
-        View it = a.railItems[i];
-        boolean sel = PlayerActivity.RAIL_TAB[i] == a.tab;
-        ((android.graphics.drawable.GradientDrawable) it.getBackground()).setColor(sel ? Ui.SECONDARY_CONTAINER : 0);
-        a.railIcons[i].setColor(sel ? Ui.ON_SURFACE : Ui.ON_SURFACE_VARIANT);
-        if (it.getTag() instanceof TextView) ((TextView) it.getTag()).setTextColor(sel ? Ui.ON_SURFACE : Ui.ON_SURFACE_VARIANT);
-        it.setSelected(sel);
     }
 
     /** Alto que ocupa una cabecera con la letra que tenga puesta el celular. */
@@ -191,21 +128,10 @@ final class Movil {
 
     /** Vuelve a calcular todo lo que depende del tamaño, el giro, la cámara, las barras y el teclado. */
     static void medidas(PlayerActivity a) {
-        if (a.home == null || a.feed == null || a.panel == null) return;
+        if (a.sheetBox == null || a.tactil == null) return;
         boolean ancho = ancho(a);
         int abajo = Math.max(a.bB, a.dp(8));
         a.tactil.bordes(a.bL, a.bT, a.bR, a.bB);
-        // portada
-        margen((View) a.homeScroll.getParent(), a.bL, 0, a.bR, 0);
-        margen(a.homeScroll, 0, 0, 0, 0);
-        margen(a.pageTitle, a.dp(22), a.bT + a.dp(14), 0, 0);
-        margen(a.engranaje, 0, a.bT + a.dp(4), a.dp(16), 0);
-        for (View v : new View[] { a.veloInicio }) if (v != null && v.getLayoutParams().height != a.bT + a.dp(20)) { v.getLayoutParams().height = a.bT + a.dp(20); v.requestLayout(); }
-        a.homeScroll.inset = a.bT + a.dp(60);
-        a.homeRows.setPadding(a.dp(12), a.bT + a.dp(56), 0, abajo + a.dp(96));
-        FrameLayout.LayoutParams r = (FrameLayout.LayoutParams) a.rail.getLayoutParams();
-        r.width = Math.min(a.dp(420), a.getResources().getDisplayMetrics().widthPixels - a.dp(32)); r.height = a.dp(66); r.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-        r.setMargins(0, 0, 0, abajo + a.dp(6)); a.rail.setLayoutParams(r);
         margen(a.toast, a.dp(16), 0, a.dp(16), abajo + a.dp(ancho ? 24 : 88));
         // panel de opciones del video: al costado si está acostado, desde abajo si está de pie
         FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) a.panel.getLayoutParams();

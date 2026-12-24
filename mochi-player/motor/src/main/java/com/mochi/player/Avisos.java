@@ -32,10 +32,11 @@ public class Avisos extends JobService {
 
     static boolean sigue(Context c, String slug) { return todas(c).has(slug); }
     static int cuantas(Context c) { return todas(c).length(); }
-    /** Series con aviso: {clave, título}. Sin red: sirve para quitarlas aunque el sitio ya no las tenga. */
-    static List<String[]> lista(Context c) {
-        List<String[]> l = new java.util.ArrayList<>(); JSONObject o = todas(c);
-        for (Iterator<String> it = o.keys(); it.hasNext();) { String k = it.next(); JSONObject s = o.optJSONObject(k); l.add(new String[] { k, s == null ? k : s.optString("t", k) }); }
+    /** Series con aviso, por nombre. Sin red: sirve para quitarlas aunque el sitio ya no las tenga. */
+    static List<Motor.AvisoAv1> lista(Context c) {
+        List<Motor.AvisoAv1> l = new java.util.ArrayList<>(); JSONObject o = todas(c);
+        for (Iterator<String> it = o.keys(); it.hasNext();) { String k = it.next(); JSONObject s = o.optJSONObject(k); l.add(new Motor.AvisoAv1(k, s == null ? k : s.optString("t", k), s == null ? -1 : s.optDouble("n", -1))); }
+        l.sort((a, b) -> a.titulo.compareToIgnoreCase(b.titulo));
         return l;
     }
 

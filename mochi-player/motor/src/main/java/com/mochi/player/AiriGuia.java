@@ -14,26 +14,22 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Une a Airi con la app: junta lo que la app ya sabe (historial, capítulos nuevos, cartelera), se lo pasa a {@link AiriSabe}
+ * Une a Airi con la app: junta lo que la app ya sabe de la serie que se ve, se lo pasa a {@link AiriSabe}
  * y decide cuándo habla según el modo elegido. El historial se lee en segundo plano y se guarda resumido: al dibujar no se
  * abre ningún archivo ni JSON. Todo queda en el aparato (prefs «airi»); lo visto en privado no se anota ni se comenta.
  */
 final class AiriGuia {
     static final int NORMAL = AiriCasa.NORMAL, CALLADA = AiriCasa.CALLADA, SIN = AiriCasa.SIN;
-    private static final long ENTRE_IDEAS = 75_000L, NOTA_VALE = 45 * AiriSabe.DIA;
+    private static final long NOTA_VALE = 45 * AiriSabe.DIA;
 
     private final PlayerActivity a;
     private final SharedPreferences p;
-    private final Random azar = new Random();
     private int modoPuesto, lookPuesto;       // lo que se ve ahora: Ajustes los puede cambiar mientras tanto
     private final java.util.concurrent.ExecutorService io = java.util.concurrent.Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "airi-guia"); t.setPriority(Thread.MIN_PRIORITY); return t; });
     // resumen del historial: solo se cambia en el hilo principal
     private List<AiriSabe.Serie> series = new ArrayList<>();
-    private int aMedias; private boolean veAnime, prefiereDoblado; private long leidoA;
+    private boolean prefiereDoblado;
     private volatile FuenteWeb.Serie ficha;   // la última ficha abierta: ahí se sabe si está en emisión
-    private long ultimaIdea, saludoA;
-    private String pendiente;                 // la felicitación espera a que se vuelva a una pantalla
-    private String linea; private LinearLayout tira; private TextView tiraTexto;
 
     AiriGuia(PlayerActivity act) {
         a = act; p = a.getSharedPreferences("airi", 0);
@@ -57,18 +53,17 @@ final class AiriGuia {
         a.airi.soloGlobo(m == SIN);
         if (!a.movil && m != SIN) a.airi.cargar(l);
         a.airi.hush();
-        pintarTira(); if (a.tactil != null) a.tactil.verAiri(m != SIN);
+        if (a.tactil != null) a.tactil.verAiri(m != SIN);
         a.updateAiri();
     }
 
     // ---------------------------------------------------------------- lo que sabe
 
-    /** Relee el historial en segundo plano; después, listo (en el hilo principal, puede ser null). */
-    void leer(final Runnable listo) {
-        final List<FuenteWeb.Serie> nuevos = a.feed == null ? new ArrayList<>() : a.feed.anime;
+    /** Relee el historial en segundo plano (después de anotar el capítulo que partió). */
+    private void leer() {
         try { io.execute(() -> {
-            final Leido x = historial(a, nuevos);
-            a.h.post(() -> { series = x.series; aMedias = x.aMedias; veAnime = !x.series.isEmpty(); prefiereDoblado = x.doblado; leidoA = System.currentTimeMillis(); if (listo != null) listo.run(); });
+            final Leido x = historial(a, Novedades.guardadas(a));
+            a.h.post(() -> { series = x.series; prefiereDoblado = x.doblado; });
         }); } catch (java.util.concurrent.RejectedExecutionException ignored) { }
     }
 
@@ -145,76 +140,21 @@ final class AiriGuia {
     private static int hora() { return Calendar.getInstance().get(Calendar.HOUR_OF_DAY); }
     private boolean dormirPuesto() { return !"apagado".equals(a.textoDormir()); }
 
-    private AiriSabe.Contexto contexto() {
-        AiriSabe.Contexto c = new AiriSabe.Contexto();
-        c.movil = a.movil; c.veAnime = veAnime; c.saltaPreguntando = "boton".equals(a.modoSaltar()); c.dormirPuesto = dormirPuesto();
-        c.iaApagada = !ProveedorIA.permitida(a); c.avisos = a.movil ? Avisos.cuantas(a) : 0; c.hora = hora(); c.mes = Calendar.getInstance().get(Calendar.MONTH) + 1;
-        return c;
-    }
-
     // ---------------------------------------------------------------- lo que dice
 
     private String decir(List<AiriSabe.Frase> l) {
         return AiriCasa.decir(a, l);   // una sola memoria: lo que contó en Inicio no lo repite aquí
     }
 
-    /** Algo útil para un rato libre, según la pantalla que se ve. null = mejor no decir nada (hace un gesto y ya). */
-    String idea() {
-        long ya = System.currentTimeMillis();
-        if (!conversa() || a.isSheetOpen() || ya - ultimaIdea < ENTRE_IDEAS && ya >= ultimaIdea) return null;
-        if (ya - leidoA > 5 * AiriSabe.MIN || ya < leidoA) leer(null);   // para la próxima
-        List<AiriSabe.Frase> l = new ArrayList<>();
-        if (a.home.getVisibility() == View.VISIBLE) inicio(l);
-        String t = decir(l);
-        if (t != null) ultimaIdea = ya;
-        return t;
-    }
-
-    private void inicio(List<AiriSabe.Frase> l) {
-        if (!a.hayRed()) l.add(new AiriSabe.Frase("sinred", 8, 10 * AiriSabe.MIN, 0, "Estamos sin internet…\nEn cuanto vuelva, seguimos 📡"));
-        l.addAll(AiriSabe.deSeries(series, System.currentTimeMillis(), a.movil, prefiereDoblado));
-        l.addAll(AiriSabe.funciones(contexto()));
-        if (a.feed == null) return;
-        AiriCasa.deCine(l, a.feed.nowMovies, a.feed.soonMovies, a.feed::summary);
-        AiriCasa.deTmdb(l, a.feed.list("soon"), a.feed.list("trend"));
-    }
-
-    /** Al llegar a la portada: felicita si terminó una serie; si no, saluda (una vez cada tanto) y cuenta lo más útil. */
-    void llegar() {
-        if (modo() == SIN) { pendiente = null; return; }
-        leer(() -> {
-            if (a.home.getVisibility() != View.VISIBLE || !a.visible) return;
-            String f = pendiente; pendiente = null; AiriCasa.felicitar(null);
-            if (!conversa()) { linea = null; pintarTira(); return; }
-            Calendar k = Calendar.getInstance(); long ya = System.currentTimeMillis();
-            boolean saluda = saludoA == 0 || ya < saludoA || ya - saludoA > 4 * AiriSabe.HORA;
-            String d = AiriSabe.dato(series), t = f != null ? f
-                    : saluda ? AiriSabe.saludo(k.get(Calendar.HOUR_OF_DAY), k.get(Calendar.DAY_OF_MONTH), k.get(Calendar.MONTH) + 1, azar) + "\n" + (d != null ? d : algoCorto())
-                    : a.movil ? idea() : null;
-            if (f == null && saluda) saludoA = ya;
-            if (a.movil) { if (t != null) linea = t; pintarTira(); return; }
-            if (t == null) t = d != null ? resumenVideos() : algoCorto();
-            a.airiCharla(f != null ? Airi.JUMP : Airi.WAVE, t, 6500);
-            a.airiHold = Long.MAX_VALUE / 2;
-        });
-    }
-
-    private String algoCorto() {
-        if (a.feed != null && !a.feed.nowMovies.isEmpty()) return "Hay " + a.feed.nowMovies.size() + " películas en Muvix Talca 🍿";
-        return "¿Qué vemos hoy?";
-    }
-
-    /** Lo último de la pestaña Videos, o null. */
-    String resumenVideos() { String d = AiriSabe.dato(series); return d == null ? null : d + (aMedias > 1 ? "\nTienes " + aMedias + " videos a medias." : ""); }
-
     // ---------------------------------------------------------------- con un video
 
     /** Primera imagen. desde: dónde retomó. */
     String alPartir(long desde) {
-        pendiente = null; AiriCasa.felicitar(null);
+        AiriCasa.felicitar(null);
         FuenteWeb.Video v = a.webVideo;
         if (a.privateNow) return a.live ? "¡Estamos en vivo!" : "¡Listo! Que lo disfrutes";
         vioCapitulo(v);
+        leer();
         boolean noche = false;
         if (!a.movil && conversa() && !a.live && AiriSabe.tarde(hora()) && !dormirPuesto()) {
             List<AiriSabe.Frase> l = new ArrayList<>();
@@ -250,9 +190,9 @@ final class AiriGuia {
         for (AiriSabe.Serie s : series) if (em == null && v.id.equals(s.clave)) em = s.emision;
         java.util.Set<String> vistos = a.vistos(v.id);   // este capítulo se marca recién al guardar
         int n = vistos.size() + (vistos.contains(FuenteWeb.numero(v.numero)) ? 0 : 1);
-        pendiente = AiriSabe.alTerminar(v.serie == null ? FuenteWeb.nombreDe(v.id).replace('-', ' ') : v.serie, v.capitulos.size(), n, em);
-        AiriCasa.felicitar(pendiente);   // si al salir se vuelve a Inicio, lo celebra ahí
-        return pendiente;
+        String t = AiriSabe.alTerminar(v.serie == null ? FuenteWeb.nombreDe(v.id).replace('-', ' ') : v.serie, v.capitulos.size(), n, em);
+        AiriCasa.felicitar(t);   // al salir, lo celebra en Inicio
+        return t;
     }
 
     /** Alguien tocó algo y Airi estaba dormida. */
@@ -263,31 +203,6 @@ final class AiriGuia {
         l.add(new AiriSabe.Frase("despierta", 1, 6 * AiriSabe.HORA, 0, "¡Ay! Me quedé dormida 😳"));
         String t = decir(l);
         if (t != null) a.airiCharla(Airi.JUMP, t, 2200);
-    }
-
-    // ---------------------------------------------------------------- celular: una línea dentro del Inicio
-
-    /** Airi chica con su texto al lado. Va en la lista como una fila más: no tapa nada ni recibe toques. */
-    View fila(String texto, int gesto) {
-        LinearLayout l = new LinearLayout(a); l.setGravity(Gravity.CENTER_VERTICAL);
-        l.setPadding(a.dp(10), a.dp(8), a.dp(20), a.dp(4));
-        l.addView(new AiriMini(a, gesto, 3), new LinearLayout.LayoutParams(a.dp(46), a.dp(70)));
-        TextView t = a.label(texto, 13, Ui.ON_SURFACE); t.setBackground(a.box(Ui.SURFACE_HIGH, 18)); t.setPadding(a.dp(14), a.dp(9), a.dp(14), a.dp(9)); t.setLineSpacing(a.dp(2), 1f);
-        LinearLayout.LayoutParams p2 = new LinearLayout.LayoutParams(-2, -2); p2.leftMargin = a.dp(6);
-        l.addView(t, p2);
-        return l;
-    }
-    /** La línea del Inicio (se rehace con la portada, pero dice lo mismo hasta la próxima visita). */
-    void ponerTira(LinearLayout filas) {
-        tira = (LinearLayout) fila(linea == null ? "" : linea, Airi.WAVE); tiraTexto = (TextView) tira.getChildAt(1);
-        filas.addView(tira, new LinearLayout.LayoutParams(-1, -2));
-        pintarTira();
-    }
-    private void pintarTira() {
-        if (tira == null) return;
-        boolean ver = linea != null && conversa();
-        if (ver) tiraTexto.setText(linea);
-        tira.setVisibility(ver ? View.VISIBLE : View.GONE);
     }
 
     void cerrar() { io.shutdown(); }

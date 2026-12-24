@@ -113,7 +113,6 @@ fun LibraryScreen(onOpen: (Long) -> Unit, onRecap: () -> Unit = {}, onEnVivo: ()
         }
         // 6.0: Biblioteca es tu anime; lo demás tuyo (canales y videos) tiene su propia pantalla, con un solo botón.
         item(span = { GridItemSpan(maxLineSpan) }) {
-            val context = LocalContext.current
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     val vivo = rememberVivo()
@@ -122,15 +121,6 @@ fun LibraryScreen(onOpen: (Long) -> Unit, onRecap: () -> Unit = {}, onEnVivo: ()
                     }
                     val portadas = remember(tracked) { tracked.sortedByDescending { it.tracking!!.updatedAt }.mapNotNull { it.coverPath ?: store.franchise(it.franchiseId)?.coverPath }.distinct().take(2) }
                     if (tracked.isNotEmpty()) Acceso("Tu Recap", LocalDate.now().year.toString(), null, Modifier.weight(1f), onRecap) { i, m -> portadas.getOrNull(i)?.let { Cover(it, null, "", m) } }
-                }
-                // Provisional: lo del reproductor que todavía no se muda (cartelera y sus ajustes).
-                FocoSurface(onClick = { com.mochi.player.Motor.abrirPortada(context) }, shape = Forma.Portada, color = Pal.Card, modifier = Modifier.fillMaxWidth()) {
-                    Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(AppIcons.Play, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text("Reproductor", style = MaterialTheme.typography.labelLarge)
-                        Text("Cartelera y ajustes", color = Pal.Muted, fontSize = Letra.Detalle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        Icon(AppIcons.Avanza, contentDescription = null, tint = Pal.Muted, modifier = Modifier.size(18.dp))
-                    }
                 }
             }
         }

@@ -7,12 +7,6 @@ import android.content.Intent;
 public final class Motor {
     private Motor() { }
 
-    /**
-     * Portada anterior del reproductor (listas IPTV, cartelera, anime y enlaces). Provisional: se retira en la etapa 5,
-     * cuando Explorar y Biblioteca reemplacen cada parte y estén probadas.
-     */
-    public static void abrirPortada(Context c) { c.startActivity(new Intent(c, PlayerActivity.class)); }
-
     /** Algo que quedó a medias en el reproductor, para «Seguir viendo» de Inicio. Solo datos para mostrar. */
     public static final class Reciente {
         public final String id, titulo, imagen; public final long posMs, durMs;
@@ -198,16 +192,10 @@ public final class Motor {
         enMochiPlay(c, "av1:" + clave);
     }
 
-    /** Abre en Mochi Play la ficha de una película o serie de la portada anterior. */
-    static void abrirTitulo(Context c, Catalog.Title t) {
-        String clave = Titulos.recordar(t);
-        if (clave != null) enMochiPlay(c, "titulo:" + clave);
+    /** Mochi Play tal como quedó (Inicio, si estaba cerrada). */
+    static void abrirInicio(Context c) {
+        c.startActivity(new Intent().setClassName(c, "com.mochi.guide.MainActivity").addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
     }
-
-    /** La ficha de una película de la cartelera, en Mochi Play. */
-    static void abrirCine(Context c, String clave) { if (Cine.claveValida(clave)) enMochiPlay(c, "cine:" + clave); }
-    /** Un grupo de Ajustes de Mochi Play. */
-    static void abrirAjustes(Context c, String grupo) { enMochiPlay(c, "ajustes:" + grupo); }
 
     /** «Buscar»: el único buscador es Explorar. */
     static void abrirExplorar(Context c) { enMochiPlay(c, "tab:EXPLORE"); }
@@ -319,6 +307,15 @@ public final class Motor {
         return FuenteWeb.enlace(clave, Double.parseDouble(numero));
     }
 
+    /** Una serie de AnimeAV1 con «Avisarme» puesto. [ultimo]: el último capítulo ya avisado. */
+    public static final class AvisoAv1 {
+        public final String clave, titulo; final double ultimo;
+        AvisoAv1(String clave, String titulo, double ultimo) { this.clave = clave; this.titulo = titulo; this.ultimo = ultimo; }
+    }
+    public static java.util.List<AvisoAv1> avisosAv1(Context c) { return Avisos.lista(c); }
+    /** Lo quita o lo devuelve desde Ajustes › Avisos, sin preguntarle nada al sitio. */
+    public static void ponerAviso(Context c, AvisoAv1 a, boolean si) { Avisos.seguir(c, a.clave, a.titulo, a.ultimo, si); }
+
     /** «Avisarme» de los capítulos nuevos de una serie de AnimeAV1 (celular). */
     public static boolean avisa(Context c, String clave) { return Avisos.sigue(c, clave); }
     public static boolean avisar(Context c, SerieAv1 s, boolean si) { Avisos.seguir(c, s.clave, s.titulo, s.ultimo, si); return Avisos.sigue(c, s.clave); }
@@ -341,6 +338,8 @@ public final class Motor {
         if (red) try { h = Muvix.home(c, false); } catch (Exception e) { android.util.Log.w("Motor", "cartelera: " + e.getMessage()); }
         java.util.List<Pelicula> out = new java.util.ArrayList<>();
         if (h == null) return out;
+        // Las carátulas y sinopsis de TMDB se buscan una vez por película; sin clave o sin red quedan las de Muvix.
+        if (red) { Catalog.CatalogProvider p = Catalog.current(c); if (p instanceof Catalog.Tmdb) synchronized (MuvixTmdb.class) { MuvixTmdb.resolve(c, h, (Catalog.Tmdb) p); } }
         MuvixTmdb.apply(c, h);
         for (MuvixParse.Movie m : MuvixParse.group(estrenos ? h.soon : h.now)) {
             if (m.key == null || m.title == null) continue;

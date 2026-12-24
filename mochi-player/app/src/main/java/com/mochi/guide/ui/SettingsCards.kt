@@ -375,6 +375,21 @@ internal fun AvisosPage() {
             ToggleRow("Estrenos de la semana", "Una vez por semana, los animes nuevos que empiezan esos días", prefs.notifyPremieres, onChange = prefs::updateNotifyPremieres)
         }
         Hairline()
+        // Las que marcaste con «Avisarme» en su ficha de AnimeAV1. Apagada se puede volver a prender mientras sigas aquí.
+        val tele = com.mochi.guide.notif.Avisos.esTele(context)
+        val series = remember { com.mochi.player.Motor.avisosAv1(context) }
+        if (!tele || series.isNotEmpty()) {
+            Rotulo("Series de AnimeAV1")
+            SettingBlock {
+                if (series.isEmpty()) Text("Aquí aparecen las que marques con «Avisarme» en su ficha de AnimeAV1", color = Pal.Muted, fontSize = Letra.Detalle)
+                series.forEachIndexed { i, s ->
+                    var si by remember(s.clave) { mutableStateOf(true) }
+                    if (i > 0) Divider()
+                    ToggleRow(s.titulo, if (si) null else "Ya no te aviso de esta serie", si) { com.mochi.player.Motor.ponerAviso(context, s, it); si = it }
+                }
+            }
+            Hairline()
+        }
         // Se vuelve a mirar al regresar de los ajustes de Android.
         val vuelta = vueltas()
         val canNotify = remember(vuelta) { com.mochi.guide.notif.Avisos.canNotify(context) }

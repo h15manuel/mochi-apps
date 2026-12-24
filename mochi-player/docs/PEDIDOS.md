@@ -35,7 +35,7 @@ comprobar en un aparato), **a medias**, **falta**.
 | Explorar en 3 × 3, 2 × 2 o lista, desde Personalización | visto en el celular (b133); falta la tele |
 | Fuentes y claves más compacto, con el verde verificado de verdad | visto en el celular (b133); falta la tele |
 | AnimeAV1 y BingeAPI en Fuentes y claves | visto en el celular (b133); falta la tele |
-| Que la app vieja desaparezca del todo | falta (etapa 5) |
+| Que la app vieja desaparezca del todo | hecho (cambios 338–344); falta verlo, y limpiar el código que quedó sin uso |
 | Pasar la biblioteca de Mochi Guide | falta; necesita su respaldo |
 | Sincronizar con Google Drive | falta; necesita su proyecto de Google Cloud |
 | Un solo sistema de avisos | falta; espera que elija cómo silenciar una serie |

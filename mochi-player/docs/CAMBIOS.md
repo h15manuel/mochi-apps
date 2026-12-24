@@ -372,3 +372,13 @@ rehace y se borra en la misma etapa.
 335. Con «Reducir animaciones», Airi se queda quieta.
 336. Pruebas nuevas: `AiriSabeTest` y `airiTieneUnSoloDueno`.
 337. Al volver de una ficha, la cronología de capítulos queda exactamente donde estaba.
+
+## Lo último de Mochi Player
+
+338. **Se borró la portada vieja del reproductor** con el sí de Nacho (23/12): destacado, capítulos, cartelera, tendencias, barra lateral y ajustes. Más de mil líneas menos. También la tarjeta «Reproductor» de Biblioteca.
+339. **El reproductor solo reproduce.** Sin video vuelve a Mochi Play, o a la app que mandó el enlace. Hay una sola salida (`irse`); antes eran cuatro, y una mostraba la portada.
+340. Si algo no se puede abrir, el motivo se ve aunque la pantalla se cierre.
+341. **Ajustes › Avisos** muestra las «Series de AnimeAV1» con «Avisarme». Se apagan ahí mismo, y se pueden volver a prender sin buscarlas.
+342. Las carátulas y sinopsis de TMDB para la cartelera se buscan desde Inicio. Solo lo hacía la portada vieja: sin este cambio, las películas nuevas se habrían quedado sin ellas.
+343. Airi conoce la serie aunque el video se abra desde una ficha. Antes tenía que pasar por la portada.
+344. `HomeFeed` quedó solo con las listas de TMDB.

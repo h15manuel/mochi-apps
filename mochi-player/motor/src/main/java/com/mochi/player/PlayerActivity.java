@@ -114,8 +114,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
     boolean viaIptv;
     /** Pedidos por el Panel Casita para la cámara: RTSP por TCP de entrada y sin dejar rastro en recientes. */
     boolean nextTcp, nextPrivate, privateNow, nextExternal, external;
-    /** Datos de la portada (TMDB + cartelera). */
-    HomeFeed feed;
     long resumePos;
     boolean puenteConfiable; long puenteGen;
     private String paginaProxima;   // la del enlace que se está por abrir
@@ -158,12 +156,12 @@ public class PlayerActivity extends Activity implements Player.Listener {
     FrameLayout root;
     SurfaceView surface;
     SubtitleView subs;
-    View overlay, panel, home;
+    View overlay, panel;
     LinearLayout panelList, panelCabeza, buttons;
     TextView detalleView;                      // «Temporada · Capítulo 5 · Nombre», bajo el título
     View panelSombra;                          // oscurece un poco el video detrás del panel: se lee también en escenas claras
     final PanelCapitulos panelCaps = new PanelCapitulos(this);
-    TextView titleView, timeView, infoView, panelTitle, toast, liveBadge, homeInfo;
+    TextView titleView, timeView, infoView, panelTitle, toast, liveBadge;
     Bar bar;
     TextView bFirst, bLive, bSpeed, bCache, lastBtn, mState, mRes, mBuf, mDl, mClock;
     EditText urlBox;
@@ -215,17 +213,14 @@ public class PlayerActivity extends Activity implements Player.Listener {
         retomar = null;   // lo nuevo que llega manda
         setIntent(i);
         volverAInicio = i.getBooleanExtra(DESDE_INICIO, false);   // lo nuevo que llega decide adónde se vuelve
-        inicioAlVolver = false;
         cancelarAviso(i);
         handleIntent(i);
     }
 
     @Override protected void onStart() {
         super.onStart();
-        if (inicioAlVolver) { inicioAlVolver = false; if (irAInicio()) return; }
         visible = true;
         guia.alDia();
-        if (portadaVieja) { portadaVieja = false; if (home.getVisibility() == View.VISIBLE) fillHome(false); }
         if (redPendiente != null) { Runnable r = redPendiente; redPendiente = null; r.run(); }
         if (movil && player != null && url != null) {
             if (live) player.seekToDefaultPosition();
@@ -233,6 +228,48 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (seguirAlVolver) player.setPlayWhenReady(true);
         }
         seguirAlVolver = false;
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        h.post(this::siQuedoVacio);
+    }
+    @Override protected void onPause() { super.onPause(); otraPantalla = false; }
+
+    /** Se está abriendo otra pantalla nuestra (navegador de Mochi, video de redes): esta queda vacía detrás hasta volver. */
+    private boolean otraPantalla;
+    /** Pedidos por id o por lista que todavía se están buscando en disco. */
+    private int buscando;
+
+    /** 6.0: sin video, aquí no hay nada que mostrar (la portada es el Inicio de Mochi Play). */
+    private void siQuedoVacio() {
+        if (url == null && buscando == 0 && !otraPantalla && redPendiente == null) irse();
+    }
+
+    /** Sale del reproductor: a Mochi Play, o a la app que mandó el video. Con {@link #volverAInicio}, siempre a Mochi Play. */
+    void irse() {
+        if (isFinishing()) return;
+        boolean deAfuera = external && !volverAInicio;
+        // En ventana flotante no se abre Inicio encima de lo que estás usando: solo se cierra la ventana
+        if (!deAfuera && !Movil.enVentana(this)) Motor.abrirInicio(this);
+        finish();
+    }
+    /** Lo pedido no se pudo abrir. Con otro video puesto, se avisa ahí; si no, se sale (el aviso de Android sobrevive a la pantalla). */
+    private void noSePudo(String motivo) {
+        if (url != null) { if (motivo != null) toast(motivo); return; }
+        if (motivo != null) android.widget.Toast.makeText(getApplicationContext(), motivo, android.widget.Toast.LENGTH_LONG).show();
+        irse();
+    }
+
+    /** Deja la pantalla sin video ni controles, mientras se abre otra o se sale. */
+    private void limpiar() {
+        hideOverlay();
+        panel.setVisibility(View.GONE);
+        infoView.setVisibility(View.GONE); infoOn = false;
+        status(null, false);
+        if (movil) Movil.modoVideo(this, false);
+        airiBusy = false; airiHold = 0;
+        updateAiri();
     }
 
     @Override protected void onStop() {
@@ -254,7 +291,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 if (!headers.isEmpty()) retomar.put("h", new JSONObject(headers));
                 if (paginaOrigen != null) retomar.put("pagina", paginaOrigen);
             } catch (Exception e) { retomar = null; }
-            stopPlayback(false); showHome();
+            stopPlayback(false); limpiar();
         }
     }
 
@@ -289,36 +326,36 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (n != 0) try { ((android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(n); } catch (Exception ignored) { }
     }
 
-    /** Extra de Mochi Play: al salir del video o de la ficha de cine, volver a sus pantallas. */
+    /** Extra de Mochi Play: al salir del video, volver a sus pantallas. */
     static final String DESDE_INICIO = "desde_inicio";
     /** Se decide con cada intent que llega de afuera (onCreate, onNewIntent), no con los que arma esta actividad. */
     boolean volverAInicio;
-    /** Se abrió otra pantalla (navegador de Mochi, video de redes) desde algo de Inicio: al volver aquí, ir a Inicio. */
-    private boolean inicioAlVolver;
 
     void handleIntent(Intent i) {
         // 6.0: un enlace de tu lista de capítulos, tocado en «En vivo y videos». Solo un id: el enlace ya está en la cola.
         final String colaId = i.getStringExtra("cola_id");
         if (colaId != null) {
             if (trustedCaller(i)) for (int k = 0; k < queue.size(); k++) if (colaId.equals(PuenteProvider.id("r", queue.get(k).optString("u")))) { puenteGen++; playIndex(k); return; }
-            if (url == null && !irAInicio()) showHome();
+            noSePudo("Ese video ya no está en tu lista");
             return;
         }
         // 4.3: la IA (Mochi Hija por shell) pide un canal o un «seguir viendo» por id opaco: nunca manda enlaces
         final String pid = i.getStringExtra("puente_id");
         if (pid != null) {
-            if (!trustedCaller(i) || !pid.matches("[acr][0-9a-f]{16}")) { if (url == null) showHome(); return; }
+            if (!trustedCaller(i) || !pid.matches("[acr][0-9a-f]{16}")) { noSePudo(null); return; }
             final int s0 = session; final long g0 = ++puenteGen;
             // 6.0: tocado en «En vivo y videos»: ya se sabe cuál es y con cuáles se cambia de canal
             final Canales.Pedido cp = Canales.tomar(pid);
             if (cp != null) { loadedUrl = null; playSet(cp.conjunto, cp.ch); return; }
+            buscando++;
             new Thread(() -> {
                 JSONObject r = null;
                 try { r = PuenteProvider.resolver(this, pid); } catch (Exception e) { Log.w(TAG, "puente_id", e); }
                 final JSONObject fr = r;
                 h.post(() -> {
+                    buscando--;
                     if (g0 != puenteGen || s0 != session) return;   // llegó otra cosa mientras buscaba
-                    if (fr == null) { toast("Ya no encuentro ese canal o video"); if (url == null) showHome(); return; }
+                    if (fr == null) { noSePudo("Ya no encuentro ese canal o video"); return; }
                     Intent n = new Intent().putExtra("url", fr.optString("url")).putExtra("title", fr.optString("title"));
                     if (fr.has("iptv_list")) n.putExtra("iptv_list", fr.optString("iptv_list")).putExtra("iptv_group", fr.optString("iptv_group", ""));
                     if (fr.optJSONObject("headers") != null) n.putExtra("headers", fr.optJSONObject("headers").toString());
@@ -335,14 +372,13 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (Intent.ACTION_SEND.equals(i.getAction())) u = firstUrl(i.getStringExtra(Intent.EXTRA_TEXT));
         else if (i.getData() != null) u = i.getDataString();
         else if (i.hasExtra("url")) u = i.getStringExtra("url");
-        if (u == null || u.trim().isEmpty()) { if (url == null) showHome(); return; }
+        if (u == null || u.trim().isEmpty()) { noSePudo(null); return; }
         u = Enlace.limpiar(u);
         // Cualquier app puede mandar enlaces: solo las Mochi (misma llave) o adb pueden pasar cabeceras, lista o cola
         final boolean trusted = trustedCaller(i);
         if (!allowedLink(u, trusted)) {
             Log.w(TAG, "Enlace rechazado (esquema no permitido)");
-            if (url == null) showHome();
-            toast("Ese tipo de enlace no se puede abrir");
+            noSePudo("Ese tipo de enlace no se puede abrir");
             return;
         }
         if (!trusted) {
@@ -375,9 +411,11 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (il != null) {
             final String ig = i.getStringExtra("iptv_group"), fu = u.trim(), ft = i.getStringExtra("title");
             final Map<String, String> fhd = hd;
+            buscando++;
             new Thread(() -> {
                 final List<Iptv.Ch> all = Canales.leer(this, il).canales;
                 h.post(() -> {
+                    buscando--;
                     List<Iptv.Ch> sel = new ArrayList<>();
                     int ix = -1;
                     Iptv.Ch me = null;
@@ -470,7 +508,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (t == null || t.isEmpty()) title = entryTitle(qi);
         prefs.edit().putString("cached_url", privateNow ? "" : u).apply();
         final int s = ++session;
-        home.setVisibility(View.GONE);
         hideOverlay();
         greeted = false; dlCheered = false; airiHold = 0; sinRed = false;
         if (chPlaying == null && !privateNow && Enlace.de(u) == null) {
@@ -514,7 +551,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
         }, "detect").start();
     }
 
-    private boolean portadaVieja;   // el historial cambió con otra pantalla encima: se redibuja al volver, no cada vez
     private Runnable redPendiente;
     /** Android no deja abrir pantallas con la app atrás: si se salió mientras cargaba, se abre al volver. */
     private void cuandoSeVea(Runnable r) { if (visible) r.run(); else redPendiente = r; }
@@ -554,8 +590,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
                             .putExtra("pos", r == null ? 0 : r.optLong("p"));
                     if (!privado) i.putExtra("aviso", avisoRed());
                     if (dormirA > 0) i.putExtra("dormir_ms", Math.max(1000, dormirA - System.currentTimeMillis()));
-                    stopPlayback(false); showHome();
-                    inicioAlVolver = volverAInicio;
+                    stopPlayback(false); limpiar();
+                    otraPantalla = true;
                     startActivity(i);
                 });
             });
@@ -651,7 +687,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         webPrivado = privateNow;
         long pos = resumePos > 0 ? resumePos : player == null ? 0 : player.getCurrentPosition();
         stopPlayback(false);
-        showHome();
+        limpiar();
         aWeb(p, t0, new Intent(this, WebVideoActivity.class).putExtra("url", p).putExtra("title", t0).putExtra("pagina", true)
                 .putExtra("sin_nativo", true).putExtra("pos", pos).putExtra("extraer", extraerOn()));
     }
@@ -1081,7 +1117,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (live || kind == RTSP) recover("terminó el directo");
             else if (qi + 1 < queue.size() && !saltos.ocultas.contains("sig")) { toast("Siguiente: " + entryTitle(qi + 1)); playIndex(qi + 1); }
             else if (webVideo != null && webVideo.siguiente != null && !saltos.ocultas.contains("sig")) sigueSolo();
-            else { String t = guia.alTerminar(); if (t == null || movil) toast(t == null ? "Fin del video" : t.replace('\n', ' ')); else airiCharla(Airi.JUMP, t, 9000); h.postDelayed(() -> { if (player != null && player.getPlaybackState() == Player.STATE_ENDED) { stopPlayback(); if (!irAInicio()) showHome(); } }, 2500); }
+            else { String t = guia.alTerminar(); if (t == null || movil) toast(t == null ? "Fin del video" : t.replace('\n', ' ')); else airiCharla(Airi.JUMP, t, 9000); h.postDelayed(() -> { if (player != null && player.getPlaybackState() == Player.STATE_ENDED) { stopPlayback(); irse(); } }, 2500); }
         }
         pantalla();
         refreshButtons();
@@ -1254,18 +1290,18 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     void abrirEnNavegador(boolean pagina) {
         final String u0 = url, t0 = title;
-        stopPlayback(false); showHome();
+        stopPlayback(false); limpiar();
+        otraPantalla = true;
         startActivity(new Intent(this, WebVideoActivity.class).putExtra("url", u0).putExtra("title", t0).putExtra("pagina", pagina).putExtra("extraer", extraerOn()));
     }
 
     /** Abre una página en el navegador de Mochi. sinNativo: no volver a probar el reproductor nativo (ya falló con Cloudflare). */
     void abrirPagina(String pag, String t0, boolean sinNativo) {
-        stopPlayback(false); showHome();
+        stopPlayback(false); limpiar();
         verPagina(pag, t0, sinNativo);
     }
 
-    /** Igual, pero sin tocar lo que hay debajo: al volver se sigue en la misma pantalla (el catálogo). */
-    void verPagina(String pag, String t0, boolean sinNativo) {
+    private void verPagina(String pag, String t0, boolean sinNativo) {
         JSONObject r = recent(pag);
         aWeb(pag, t0, new Intent(this, WebVideoActivity.class).putExtra("no_history", webPrivado).putExtra("url", pag).putExtra("title", t0).putExtra("pos", r == null ? 0 : r.optLong("p"))
                 .putExtra("pagina", true).putExtra("sin_nativo", sinNativo).putExtra("extraer", extraerOn()));
@@ -1276,7 +1312,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     private void aWeb(String u, String t, Intent i) {
         webUrl = webPrivado ? null : u; webPrivado = false; webTitulo = t;
         if (dormirA > 0) i.putExtra("dormir_ms", Math.max(1000, dormirA - System.currentTimeMillis()));
-        inicioAlVolver = volverAInicio;
+        otraPantalla = true;
         startActivityForResult(i, 7);
     }
 
@@ -1304,7 +1340,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
             Historial.guardar(prefs, "recents", neu);
             FuenteWeb fw = FuenteWeb.de(webUrl);
             if (fin && fw != null) marcarVisto(FuenteWeb.serieDe(webUrl), fw.capituloDelEnlace(webUrl), true);
-            if (!visible) portadaVieja = true; else if (home.getVisibility() == View.VISIBLE) fillHome(false);
         } catch (Exception e) { Log.w(TAG, "recents web", e); }
     }
 
@@ -1397,8 +1432,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     final Runnable tick = new Runnable() {
         @Override public void run() {
             h.postDelayed(this, 1000);
-            if (player == null && home.getVisibility() == View.VISIBLE && feed != null && System.currentTimeMillis() / 1000 % 600 == 0) feed.refresh(false, onFeed);
-            if (player == null) { if (home.getVisibility() == View.VISIBLE && System.currentTimeMillis() / 1000 % 30 == 0) clockView.setText(new java.text.SimpleDateFormat("EEEE d · HH:mm", new Locale("es")).format(new java.util.Date())); return; }
+            if (player == null) return;
             try { seguirVisto(); } catch (Exception e) { Log.w(TAG, "visto: " + e.getClass().getSimpleName()); }   // nunca debe molestar al video
             int st = player.getPlaybackState();
             // una llamada quita el sonido por un momento: eso no es una imagen congelada
@@ -1764,7 +1798,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (s != session) return;
             if (ferr != null) {   // 4.3: no era una lista: era el video con un tropiezo. Reintentar sin borrar la cola
                 if (player != null) { recover("El video no respondió bien"); return; }
-                stopPlayback(false); toast(ferr); if (!irAInicio()) showHome(); return;
+                stopPlayback(false); noSePudo(ferr); return;
             }
             stopPlayback(false);
             queue.clear(); saveQueue();
@@ -1839,13 +1873,10 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     // ---------------------------------------------------------------- navegador de canales
 
-
     /** Nombre limpio para mostrar: sin estrellitas ni el «| CL» del final. */
     static String cleanName(String n) { return Canales.limpio(n); }
 
     static String norm(String s) { return Canales.norm(s); }
-
-
 
     /** Abre un canal desde la portada; CH+ / CH− recorren su mismo conjunto (favoritos, recientes, su lista…). */
     void playSet(List<Iptv.Ch> set, Iptv.Ch c) {
@@ -1878,15 +1909,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     void markSeen(String u) {
         Canales.visto(prefs, u);
-    }
-
-
-    long airiQuiet;
-
-    /** Comentario corto de Airi (no interrumpe cuando está contando algo importante). */
-    void airiNote(String s) {
-        if (airi == null || s == null || movil || !guia.conversa() || System.currentTimeMillis() < airiQuiet) return;
-        airi.note(s);   // espera a que el foco se quede quieto
     }
 
     // ---------------------------------------------------------------- lista de capítulos
@@ -1970,7 +1992,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(addInput.getWindowToken(), 0);
         addBox.setVisibility(View.GONE);
         if (url != null) { if (overlay.getVisibility() != View.VISIBLE) showOverlay(false); menuQueue(); }
-        else showHome();
+        else irse();
     }
 
     void menuQueue() {
@@ -2140,27 +2162,13 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) { if (e.getAction() == KeyEvent.ACTION_UP) closeAsk(); return true; }
             return super.dispatchKeyEvent(e);
         }
-        // barra lateral de la portada: ↑ ↓ dentro de la barra, → al contenido
-        if (home.getVisibility() == View.VISIBLE && (railKey(e) || homeVKey(e))) return true;
-        // filas horizontales en las pantallas (no en el video sin menú, donde ←/→ adelantan)
-        if ((home.getVisibility() == View.VISIBLE
-                || overlay.getVisibility() == View.VISIBLE) && rowKey(e)) return true;
+        // filas de botones (no en el video sin menú, donde ←/→ adelantan)
+        if (overlay.getVisibility() == View.VISIBLE && rowKey(e)) return true;
         if (addBox.getVisibility() == View.VISIBLE) {
             if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) { if (e.getAction() == KeyEvent.ACTION_UP) closeAdd(); return true; }
             return super.dispatchKeyEvent(e);
         }
-        if (home.getVisibility() == View.VISIBLE && e.getKeyCode() == KeyEvent.KEYCODE_BACK) {
-            // Atrás en la portada: primero a las pestañas, después a Inicio, y recién ahí se sale
-            if (movil) { if (e.getAction() == KeyEvent.ACTION_UP) { if (tab != 0) selectTab(0, false); else finish(); } return true; }
-            if (e.getAction() == KeyEvent.ACTION_UP) {
-                View f = getCurrentFocus();
-                if (f == null || f.getParent() != rail) railItems[railOf(tab)].requestFocus();
-                else if (tab != 0) railItems[0].requestFocus();
-                else finish();
-            }
-            return true;
-        }
-        if (home.getVisibility() != View.VISIBLE && player == null && url != null) {   // abriendo, o no se pudo abrir
+        if (player == null && url != null) {   // abriendo, o no se pudo abrir
             int c = e.getKeyCode();
             if (c == KeyEvent.KEYCODE_BACK) { if (e.getAction() == KeyEvent.ACTION_UP) atrasVideo(); return true; }
             if (failed && (c == KeyEvent.KEYCODE_DPAD_CENTER || c == KeyEvent.KEYCODE_ENTER || c == KeyEvent.KEYCODE_NUMPAD_ENTER || c == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || c == KeyEvent.KEYCODE_MEDIA_PLAY)) {
@@ -2168,7 +2176,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 return true;
             }
         }
-        if (home.getVisibility() == View.VISIBLE || player == null) return super.dispatchKeyEvent(e);
+        if (player == null) return super.dispatchKeyEvent(e);
         int k = e.getKeyCode();
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
         switch (k) {
@@ -2224,34 +2232,16 @@ public class PlayerActivity extends Activity implements Player.Listener {
         return super.dispatchKeyEvent(e);
     }
 
-    /** Sale del video: abierto desde la ficha, la portada o los canales, vuelve ahí; desde afuera, se cierra. */
+    /** Sale del video: abierto desde Mochi Play, vuelve ahí; desde otra app, se cierra. */
     void atrasVideo() {
         dormirAlFinal = false;   // «al terminar» era para este video
         grabShot();
         stopPlayback();
-        if (external && !movil) { if (!irAInicio()) finish(); }
-        else if (!irAInicio()) showHome();
-    }
-
-    /**
-     * Mochi Play: si esto se abrió desde sus pantallas (Inicio, la ficha, un aviso), salir vuelve allá y no a la portada
-     * vieja. Se abre MainActivity a propósito: puede haber quedado cerrada (esta actividad es singleTask).
-     */
-    private boolean irAInicio() {
-        if (!volverAInicio) return false;
-        volverAInicio = false;
-        inicioAlVolver = false;
-        // En ventana flotante no se abre Inicio encima de lo que estás usando: solo se cierra la ventana
-        if (Movil.enVentana(this)) { finish(); return true; }
-        try {
-            startActivity(new Intent().setClassName(this, "com.mochi.guide.MainActivity").addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
-        } catch (Exception e) { return false; }
-        finish();
-        return true;
+        irse();
     }
 
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
-        if (movil && url != null && home.getVisibility() != View.VISIBLE
+        if (movil && url != null
                 && addBox.getVisibility() != View.VISIBLE && !isSheetOpen()) {
             if (panel.getVisibility() == View.VISIBLE) {
                 android.graphics.Rect r = new android.graphics.Rect(); panel.getGlobalVisibleRect(r);
@@ -2326,24 +2316,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
         arteProximo = imagen; nextPrivate = privateNow;
         conservarCache = proximo != null && p.equals(proximo.pagina);
         open(p, null, new LinkedHashMap<>(), "auto", 0, null);
-    }
-
-    private void ajustesAvisos() {
-        List<Item> it = new ArrayList<>();
-        for (final String[] s : Avisos.lista(this)) it.add(new Item("Quitar «" + s[1] + "»", false, () -> { Avisos.seguir(this, s[0], s[1], 0, false); toast("Ya no te aviso de " + s[1]); }));
-        sheet("Avisos de capítulos nuevos", it);
-    }
-
-    /** Celular: los ajustes de toda la app, desde el engranaje de la portada. */
-    void ajustes() {
-        List<Item> it = new ArrayList<>();
-        // 6.0: «Permitir que la IA controle esta app» pasó a Ajustes › IA de Mochi Play (un solo interruptor)
-        // 6.0: servidor y subtítulos de películas y series se eligen en su ficha; «videos de páginas web», en Ajustes › Fuentes
-        int av = Avisos.cuantas(this);
-        if (av > 0) it.add(new Item("Avisos de capítulos nuevos: " + av + (av == 1 ? " serie" : " series"), false, this::ajustesAvisos));
-        // 6.0: el monitor de FPS se cambia en un solo lugar del reproductor: Más › Información
-        it.add(new Item("Airi: cuánto habla y su look", false, () -> Motor.abrirAjustes(this, "airi")));
-        sheet("Ajustes", it);
     }
 
     /** Celular: cambiar de canal sin salir del video. */
@@ -2633,12 +2605,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
         // Airi mira lo seleccionado y se aparta si lo tapa (después de que la lista termina de desplazarse)
         root.getViewTreeObserver().addOnGlobalFocusChangeListener((o, n) -> {
             h.removeCallbacks(airiTrack); h.postDelayed(airiTrack, 180);
-            h.removeCallbacks(artFollow); h.postDelayed(artFollow, 350);
-            if (n != null && homeRows != null && inside(n, homeRows)) lastHomeFocus = n;
         });
         airi.setVisibility(View.INVISIBLE);
-        airi.ideas = guia::idea;
-        airi.pantalla = () -> home;
         root.addView(airi, new FrameLayout.LayoutParams(-1, -1));
 
         // Miniaturas: un segundo reproductor mudo dibuja aquí y se le saca una foto
@@ -2672,9 +2640,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         ab.setVisibility(View.GONE);
         root.addView(ab, new FrameLayout.LayoutParams(dp(640), -2, Gravity.CENTER));
 
-        buildHome();
-        feed = new HomeFeed(this);
-        feed.onSummary = this::refreshSummaries;
+        buildDialogs();
         airi.bringToFront();
         toast.bringToFront();
         if (movil) Movil.pantallas(this);
@@ -2687,301 +2653,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
         lp.setMargins(dp(3), 0, dp(3), 0);
         buttons.addView(v, lp);
-    }
-
-    // ---------------------------------------------------------------- portada: barra lateral (Inicio · Buscar)
-
-    /** Margen de abajo del contenido (Airi camina encima del contenido, no se le reserva franja). */
-    static final int STRIP = 24;
-    static final String[] TABS = { "Inicio" };
-    /** Destinos de la barra lateral: 0 = Inicio o -1 = Buscar (abre Explorar de Mochi Play). */
-    static final int[] RAIL_TAB = { 0, -1 };
-    static final String[] RAIL_NAME = { "Inicio", "Buscar" };
-    static final String[] RAIL_ICON = { Ui.Icon.HOME, Ui.Icon.SEARCH };
-    /** Alto de la cabecera de la portada: ahí se alinea la fila elegida al bajar o subir. */
-    static final int HEAD = 76;
-    LinearLayout homeRows, rail;
-    View engranaje;  // ajustes, arriba a la derecha (solo en el celular)
-    View veloInicio;   // sombra bajo la barra de estado (solo en el celular)
-    View homeCard;   // la hora y la marca, arriba a la derecha (solo en la tele)
-    AlignScroll homeScroll;
-    TextView clockView, pageTitle;
-    final View[] railItems = new View[RAIL_TAB.length];
-    final Ui.Icon[] railIcons = new Ui.Icon[RAIL_TAB.length];
-    int tab;
-    boolean homeGreeted;
-    /** Último elemento con foco dentro del contenido: → desde la barra vuelve ahí. */
-    View lastHomeFocus;
-
-    /**
-     * ScrollView que, al moverse el foco hacia arriba o abajo, deja la fila elegida entera y alineada bajo la
-     * cabecera (título de la fila + tarjetas), en vez de mostrar solo lo justo y dejarla cortada.
-     */
-    static final class AlignScroll extends ScrollView {
-        int inset;
-        AlignScroll(Context c) { super(c); }
-
-        @Override protected int computeScrollDeltaToGetChildRectOnScreen(android.graphics.Rect r) { return 0; }
-
-        @Override public void requestChildFocus(View child, View focused) {
-            super.requestChildFocus(child, focused);
-            align(focused, true);
-        }
-
-        void align(View focused, boolean smooth) {
-            if (getChildCount() == 0 || !(getChildAt(0) instanceof ViewGroup)) return;
-            ViewGroup rows = (ViewGroup) getChildAt(0);
-            // recién armadas, las filas todavía no tienen posición: se alinea después del próximo dibujo
-            if (rows.isLayoutRequested() || isLayoutRequested()) { post(() -> { View cf = findFocus(); if (cf != null) align(cf, false); }); return; }
-            View row = focused;
-            while (row != null && row.getParent() != rows) row = row.getParent() instanceof View ? (View) row.getParent() : null;
-            if (row == null) return;
-            int i = rows.indexOfChild(row);
-            // el título de la sección va justo antes de su fila
-            View anchor = row instanceof android.widget.HorizontalScrollView && i > 0 && !(rows.getChildAt(i - 1) instanceof android.widget.HorizontalScrollView)
-                    ? rows.getChildAt(i - 1) : row;
-            int max = Math.max(0, rows.getHeight() - getHeight());
-            int y = Math.max(0, Math.min(max, anchor.getTop() - inset));
-            if (i == 0) y = 0;
-            if (y == getScrollY()) return;
-            if (smooth) smoothScrollTo(0, y); else scrollTo(0, y);
-        }
-    }
-
-    /** Fondo grande del inicio (imagen de lo elegido + brillo desenfocado), detrás de las filas. */
-    Backdrop backdrop;
-    /** Nombre del destino de la barra, en una píldora al lado de la barra mientras está elegido. */
-    TextView railTip;
-
-    void buildHome() {
-        FrameLayout hr = new FrameLayout(this);
-        hr.setBackgroundColor(BASE);
-        backdrop = new Backdrop(this);
-        hr.addView(backdrop, new FrameLayout.LayoutParams(-1, -1));
-
-        // contenido: a todo el ancho (lo que corre hacia la izquierda sale por el borde de la pantalla, detrás de la barra).
-        // OJO: tiene que recortar a sus hijos. Con setClipChildren(false) las filas se dibujaban también por encima del
-        // borde de homeScroll, enteras, y el difuminado empezaba recién en ese borde: esa era la franja oscura de la tele.
-        FrameLayout content = new FrameLayout(this);
-        homeScroll = new AlignScroll(this);
-        homeScroll.setFillViewport(true);
-        homeScroll.setVerticalScrollBarEnabled(false);
-        homeScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        // las filas se desvanecen al pasar bajo la cabecera (borde transparente: el fondo sigue viéndose) y ahí terminan
-        homeScroll.setVerticalFadingEdgeEnabled(true);
-        homeScroll.setFadingEdgeLength(dp(Ui.FADE_EDGE));
-        homeScroll.setOnScrollChangeListener((v, x, y, ox, oy) -> {
-            backdrop.setScrolled(y);
-            if (movil) { float al = Math.max(0f, 1f - y / (float) dp(44)); pageTitle.setAlpha(al); pageTitle.setTranslationY(-y * 0.5f); if (engranaje != null) { engranaje.setAlpha(al); engranaje.setVisibility(al < 0.05f ? View.INVISIBLE : View.VISIBLE); } }
-        });
-        homeRows = new LinearLayout(this);
-        homeRows.setOrientation(LinearLayout.VERTICAL);
-        homeRows.setPadding(dp(Ui.RAIL + Ui.XL), dp(TOP_PAD), dp(Ui.SAFE_H), dp(Ui.SAFE_V + 40));
-        homeRows.setClipChildren(false); homeRows.setClipToPadding(false);
-        homeScroll.addView(homeRows);
-        homeScroll.inset = dp(TOP_PAD);
-        FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(-1, -1);
-        slp.topMargin = dp(HEAD - TOP_PAD);
-        content.addView(homeScroll, slp);
-
-        // cabecera: nombre de la sección a la izquierda; hora y marca a la derecha
-        pageTitle = label("Inicio", Ui.HEADLINE, TEXT);
-        Ui.pagina(pageTitle, movil);
-        FrameLayout.LayoutParams pt = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
-        pt.setMargins(dp(Ui.RAIL + Ui.XL + 4), dp(Ui.SAFE_V), 0, 0);
-        content.addView(pageTitle, pt);
-        // sin título de sección: la barra lateral ya marca dónde estás
-        pageTitle.setVisibility(View.GONE);
-        LinearLayout head = new LinearLayout(this);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setBackground(Ui.panel(Ui.R_FULL));
-        head.setPadding(dp(Ui.L), dp(7), dp(Ui.L), dp(7));
-        clockView = label("", Ui.LABEL, SUB);
-        clockView.setPadding(0, 0, dp(Ui.M), 0);
-        head.addView(clockView);
-        TextView brand = label("Mochi Play", Ui.LABEL, TEXT);
-        brand.setTypeface(monoB);
-        head.addView(brand);
-        FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
-        hp.setMargins(0, dp(Ui.SAFE_V - 2), dp(Ui.SAFE_H), 0);
-        homeCard = head;
-        content.addView(head, hp);
-        hr.addView(content, new FrameLayout.LayoutParams(-1, -1));
-
-        // barra lateral: una píldora de vidrio flotante, centrada, solo con íconos
-        rail = new LinearLayout(this);
-        rail.setOrientation(LinearLayout.VERTICAL);
-        rail.setGravity(Gravity.CENTER_HORIZONTAL);
-        rail.setBackground(Ui.panel(27));
-        rail.setPadding(dp(5), dp(5), dp(5), dp(5));
-        rail.setClipChildren(false); rail.setClipToPadding(false);
-        for (int i = 0; i < RAIL_TAB.length; i++) rail.addView(railItem(i), railLp(i));
-        FrameLayout.LayoutParams rlp = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL | Gravity.START);
-        rlp.leftMargin = dp(RAIL_X);
-        hr.addView(rail, rlp);
-        railTip = label("", Ui.LABEL, TEXT);
-        railTip.setTypeface(monoB); railTip.setIncludeFontPadding(false);
-        railTip.setPadding(dp(Ui.M + 2), dp(7), dp(Ui.M + 2), dp(7));
-        railTip.setBackground(Ui.panel(Ui.R_FULL));
-        railTip.setAlpha(0f);
-        railTip.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        hr.addView(railTip, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START));
-
-        homeInfo = label("", 12, Ui.OUTLINE);
-        buildDialogs();
-
-        home = hr;
-        hr.setVisibility(View.GONE);
-        root.addView(hr, new FrameLayout.LayoutParams(-1, -1));
-    }
-
-    /** Margen izquierdo de la píldora de la barra y lo que el contenido deja arriba sobre la primera fila (dp). */
-    static final int RAIL_X = 22, TOP_PAD = 14;
-
-    LinearLayout.LayoutParams railLp(int i) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(44), dp(48));
-        if (i > 0) lp.topMargin = dp(6);
-        return lp;
-    }
-
-    /** Destino de la barra: solo el ícono (su nombre aparece al lado mientras está elegido). */
-    View railItem(final int i) {
-        final FrameLayout it = new FrameLayout(this);
-        it.setBackground(box(0, 18));
-        it.setFocusable(true); it.setClickable(true);
-        View ic = Ui.icon(this, RAIL_ICON[i], SUB, 20);
-        it.addView(ic, new FrameLayout.LayoutParams(-1, -1));
-        it.setContentDescription(RAIL_NAME[i]);
-        railItems[i] = it; railIcons[i] = (Ui.Icon) ic.getTag();
-        it.setOnFocusChangeListener((v, has) -> {
-            v.animate().scaleX(has ? Ui.SCALE_BUTTON : 1f).scaleY(has ? Ui.SCALE_BUTTON : 1f)
-                    .setDuration(has ? Ui.LONG : Ui.MEDIUM).setInterpolator(has ? Ui.SPRING : Ui.EASE).start();
-            railStyle(i);
-            railTip(has ? i : -1);
-            if (!has) return;
-            if (RAIL_TAB[i] >= 0) selectTab(RAIL_TAB[i], true);
-            else airiNote("Busca películas y series\npor título o ID 🔎");
-        });
-        it.setOnClickListener(v -> {
-            bump();
-            if (RAIL_TAB[i] < 0) { Motor.abrirExplorar(this); return; }
-            View f = firstCard(); if (f != null) f.requestFocus();
-        });
-        railStyle(i);
-        return it;
-    }
-
-    /** Muestra el nombre del destino i al lado de la barra (o lo esconde con -1). */
-    void railTip(int i) {
-        if (railTip == null) return;
-        if (i < 0) {
-            // si el foco pasa a otro destino, ese lo vuelve a mostrar
-            rail.post(() -> { View f = getCurrentFocus(); if (f == null || f.getParent() != rail) railTip.animate().alpha(0f).translationX(-dp(8)).setDuration(Ui.SHORT).setInterpolator(Ui.EASE).start(); });
-            return;
-        }
-        View it = railItems[i];
-        railTip.setText(RAIL_NAME[i]);
-        railTip.measure(0, 0);
-        // a la derecha de la píldora (margen fijo) y a la altura del destino (solo se anima el desplazamiento)
-        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) railTip.getLayoutParams();
-        int left = rail.getRight() + dp(10);
-        if (lp.leftMargin != left) { lp.leftMargin = left; railTip.setLayoutParams(lp); }
-        float y = rail.getTop() + it.getTop() + (it.getHeight() - railTip.getMeasuredHeight()) / 2f;
-        boolean was = railTip.getAlpha() > 0.5f;
-        railTip.animate().cancel();
-        if (was) railTip.animate().translationY(y).alpha(1f).translationX(0).setDuration(Ui.MEDIUM).setInterpolator(Ui.EASE).start();
-        else {
-            railTip.setTranslationY(y); railTip.setTranslationX(-dp(8));
-            railTip.animate().alpha(1f).translationX(0).setDuration(Ui.MEDIUM).setInterpolator(Ui.EASE).start();
-        }
-    }
-
-    int railOf(int t) { for (int i = 0; i < RAIL_TAB.length; i++) if (RAIL_TAB[i] == t) return i; return 0; }
-
-    /** Colores del destino según su estado real: con foco (blanco, ícono negro), elegido (gris) o normal. */
-    void railStyle(int i) {
-        View it = railItems[i];
-        if (it == null) return;
-        if (movil) { if (it.getTag() instanceof TextView) Movil.marcar(this, i); return; }
-        boolean f = it.isFocused(), sel = RAIL_TAB[i] == tab && RAIL_TAB[i] >= 0;
-        ((GradientDrawable) it.getBackground()).setColor(f ? Ui.FOCO : sel ? Ui.FILA : 0);
-        railIcons[i].setColor(f || sel ? TEXT : SUB);
-    }
-
-    /** Posición de Airi al llegar a cada sección (camina por abajo, a la derecha de la barra). */
-    float tabX(int i) { return dp(Ui.RAIL) + dp(90) + i * dp(160); }
-
-    void markTabs() {
-        for (int i = 0; i < RAIL_TAB.length; i++) railStyle(i);
-        if (pageTitle != null) pageTitle.setText(TABS[tab]);
-    }
-
-    /** Cambia de pestaña: Airi corre hasta ella, busca el contenido y cuenta lo que encontró. */
-    void selectTab(int i, boolean animate) {
-        if (i == tab && homeRows.getChildCount() > 0) return;
-        tab = i;
-        markTabs();
-        homeScroll.scrollTo(0, 0);
-        revealNext = true;
-        if (backdrop != null) backdrop.show(i == 0 && heroNow() != null ? heroArt(heroNow()) : null, Images.BACKDROP);
-        fillHome(false);
-        if (!animate || !guia.conversa()) { airi.placeAt(tabX(i)); return; }
-        airi.moveTo(tabX(i));
-        airi.play(Airi.WORK, false, Airi.IDLE);
-        airi.say("A ver qué tenemos hoy…", 0);
-        airiQuiet = System.currentTimeMillis() + 1000;
-        airiHold = Long.MAX_VALUE / 2;
-        updateAiri();
-    }
-
-    View firstCard() {
-        if (tab == 0 && heroPlay != null && heroPlay.isShown()) return heroPlay;
-        for (int i = 0; i < homeRows.getChildCount(); i++) {
-            View v = homeRows.getChildAt(i);
-            if (v instanceof HorizontalScrollView) { ViewGroup r = (ViewGroup) ((ViewGroup) v).getChildAt(0); if (r.getChildCount() > 0) return r.getChildAt(0); }
-        }
-        return null;
-    }
-
-    /**
-     * Cruceta en la barra lateral: ↑ ↓ recorren solo la barra (no se escapa al contenido), → entra al contenido
-     * donde estaba el foco la última vez (o a lo primero) y ← no hace nada.
-     */
-    /**
-     * ↑ ↓ en el contenido de la portada: el foco pasa solo a la fila de arriba o de abajo (nunca salta a la barra ni
-     * se pierde); en la primera y en la última fila se queda donde está.
-     */
-    boolean homeVKey(KeyEvent e) {
-        int k = e.getKeyCode();
-        if (k != KeyEvent.KEYCODE_DPAD_UP && k != KeyEvent.KEYCODE_DPAD_DOWN) return false;
-        View f = getCurrentFocus();
-        if (f == null || !inside(f, homeRows)) return false;
-        if (e.getAction() != KeyEvent.ACTION_DOWN) return true;
-        View n = android.view.FocusFinder.getInstance().findNextFocus(homeRows, f, k == KeyEvent.KEYCODE_DPAD_UP ? View.FOCUS_UP : View.FOCUS_DOWN);
-        if (n != null) n.requestFocus(k == KeyEvent.KEYCODE_DPAD_UP ? View.FOCUS_UP : View.FOCUS_DOWN);
-        return true;
-    }
-
-    boolean railKey(KeyEvent e) {
-        View f = getCurrentFocus();
-        if (f == null || f.getParent() != rail || home.getVisibility() != View.VISIBLE) return false;
-        int k = e.getKeyCode();
-        if (k != KeyEvent.KEYCODE_DPAD_UP && k != KeyEvent.KEYCODE_DPAD_DOWN && k != KeyEvent.KEYCODE_DPAD_LEFT && k != KeyEvent.KEYCODE_DPAD_RIGHT) return false;
-        if (e.getAction() != KeyEvent.ACTION_DOWN) return true;
-        int i = -1;
-        for (int j = 0; j < railItems.length; j++) if (railItems[j] == f) i = j;
-        if (k == KeyEvent.KEYCODE_DPAD_UP && i > 0) railItems[i - 1].requestFocus();
-        else if (k == KeyEvent.KEYCODE_DPAD_DOWN && i >= 0 && i < railItems.length - 1) railItems[i + 1].requestFocus();
-        else if (k == KeyEvent.KEYCODE_DPAD_RIGHT) {
-            View t = lastHomeFocus != null && lastHomeFocus.isShown() && inside(lastHomeFocus, homeRows) ? lastHomeFocus : firstCard();
-            if (t != null) t.requestFocus();
-        }
-        return true;
-    }
-
-    static boolean inside(View v, View parent) {
-        for (android.view.ViewParent p = v == null ? null : v.getParent(); p != null; p = p.getParent()) if (p == parent) return true;
-        return false;
     }
 
     // ---------- ventanas: escribir un texto y elegir una opción
@@ -3048,7 +2719,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     /** Mientras hay una ventana abierta, la cruceta no puede escaparse a lo de atrás. */
     void modal(boolean on) {
         int m = on ? ViewGroup.FOCUS_BLOCK_DESCENDANTS : ViewGroup.FOCUS_AFTER_DESCENDANTS;
-        ((ViewGroup) home).setDescendantFocusability(m);
+        ((ViewGroup) overlay).setDescendantFocusability(m);
     }
 
     void ask(String title, String sub, String hint, boolean isUrl, TextCb cb) {
@@ -3080,7 +2751,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
     /** Abre una ventana con velo y una entrada con muelle (crece desde 92 %). */
     void showDialog(View box) {
         boolean was = scrim.getVisibility() == View.VISIBLE;
-        if (!was) frost();
         scrim.setVisibility(View.VISIBLE);
         scrim.bringToFront();
         if (!was) { scrim.setAlpha(0f); scrim.animate().alpha(1f).setDuration(Ui.MEDIUM).start(); }
@@ -3088,20 +2758,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
         box.setVisibility(View.VISIBLE);
         box.setAlpha(0f); box.setScaleX(0.92f); box.setScaleY(0.92f);
         box.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(Ui.LONG).setInterpolator(Ui.SPRING).start();
-    }
-
-    /**
-     * Velo esmerilado: lo de atrás, desenfocado y oscurecido. Solo sobre la portada o la cartelera (sobre
-     * un video la foto saldría negra: ahí queda el velo oscuro de siempre).
-     */
-    void frost() {
-        boolean menus = home.getVisibility() == View.VISIBLE;
-        Bitmap b = menus ? Ui.frosted(root) : null;
-        if (b == null) { scrim.setBackgroundColor(Ui.SCRIM); return; }
-        android.graphics.drawable.BitmapDrawable bd = new android.graphics.drawable.BitmapDrawable(getResources(), b);
-        bd.setFilterBitmap(true);
-        scrim.setBackground(new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[] {
-                bd, new android.graphics.drawable.ColorDrawable(0x8C000000) }));
     }
 
     void closeAsk() {
@@ -3148,101 +2804,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (!isSheetOpen()) scrim.setVisibility(View.GONE);
         modal(false);
         if (sheetReturn != null && sheetReturn.isShown()) sheetReturn.requestFocus();
-    }
-
-    // ---------- piezas de la portada
-
-    /** Fila con título y desplazamiento horizontal. */
-    LinearLayout section(String title, String hint) {
-        LinearLayout tl = new LinearLayout(this);
-        tl.setGravity(Gravity.CENTER_VERTICAL);
-        tl.setPadding(dp(movil ? 10 : Ui.XS), dp(movil ? 26 : Ui.L), 0, dp(movil ? 6 : 2));   // celular: aire y tamaño como en Mochy Music
-        // título chico, gris claro y con su flechita, como las filas de la tele de Mochy
-        TextView t = label(title, Ui.TITLE, TEXT);
-        Ui.fila(t, movil);
-        tl.addView(t);
-        tl.addView(Ui.icon(this, Ui.Icon.CHEVRON, SUB, 14), new LinearLayout.LayoutParams(dp(18), dp(18)));
-        if (hint != null && !(movil && hint.length() > 22)) { TextView hv = label(hint, Ui.CAPTION + 1, Ui.ON_IMAGE); hv.setPadding(dp(Ui.S), 0, 0, 0); hv.setSingleLine(true); hv.setEllipsize(TextUtils.TruncateAt.END); tl.addView(hv); }
-        homeRows.addView(tl);
-        HorizontalScrollView hs = new HorizontalScrollView(this);
-        hs.setHorizontalScrollBarEnabled(false);
-        hs.setClipChildren(false); hs.setClipToPadding(false);
-        hs.setPadding(dp(Ui.XS), dp(Ui.S + 2), dp(40), dp(Ui.M));
-        hs.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        LinearLayout row = new LinearLayout(this);
-        row.setClipChildren(false);
-        row.setGravity(Gravity.TOP);
-        hs.addView(row);
-        homeRows.addView(hs, new LinearLayout.LayoutParams(-1, -2));
-        return row;
-    }
-
-    /**
-     * Tarjeta de la portada. img: miniatura (llena el recuadro); logo: logotipo (centrado);
-     * sym: símbolo si no hay imagen. progress 0..1 dibuja la barrita de «seguir viendo».
-     */
-    View card(LinearLayout row, int w, int ih, Bitmap img, String logo, String sym, String t1, String t2, int t2color,
-              float progress, final Runnable click, final Runnable longClick, final String note) {
-        LinearLayout c = new LinearLayout(this);
-        c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(dp(0.5f), 0, dp(0.5f), dp(6));
-        c.setClipChildren(false); c.setClipToPadding(false);
-        // sin caja: la imagen con su anillo de foco y el nombre debajo (estilo Mochy)
-        Ui.Ring ring = new Ui.Ring(Ui.R_CARD);
-        FrameLayout rf = Ui.ringFrame(this, ring);
-        FrameLayout pic = new FrameLayout(this);
-        pic.setBackground(box(SURFACE, Ui.R_CARD));
-        pic.setClipToOutline(true);
-        rf.addView(pic, new FrameLayout.LayoutParams(w - dp(12), ih));
-        if (img != null) {
-            ImageView iv = new ImageView(this);
-            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            iv.setImageBitmap(img);
-            pic.addView(iv, new FrameLayout.LayoutParams(-1, -1));
-        } else if (logo != null && !logo.isEmpty()) {
-            ImageView iv = new ImageView(this);
-            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            iv.setPadding(dp(10), dp(8), dp(10), dp(8));
-            Logos.into(iv, logo);
-            pic.addView(iv, new FrameLayout.LayoutParams(-1, -1));
-        } else if (sym != null && Ui.Icon.has(sym)) {
-            pic.addView(Ui.icon(this, sym, ACCENT, 28), new FrameLayout.LayoutParams(-1, -1));
-        } else if (sym != null) {
-            TextView s = label(sym, 22, ACCENT);
-            s.setGravity(Gravity.CENTER);
-            pic.addView(s, new FrameLayout.LayoutParams(-1, -1));
-        }
-        if (progress > 0) {
-            View track = new View(this); track.setBackgroundColor(0x66000000);
-            pic.addView(track, new FrameLayout.LayoutParams(-1, dp(4), Gravity.BOTTOM));
-            View fill = new View(this); fill.setBackgroundColor(ACCENT);
-            pic.addView(fill, new FrameLayout.LayoutParams(Math.max(dp(6), Math.round((w - dp(12)) * Math.min(1f, progress))), dp(4), Gravity.BOTTOM | Gravity.START));
-        }
-        c.addView(rf, new LinearLayout.LayoutParams(-2, -2));
-        TextView a = label(t1, 13, TEXT);
-        a.setTypeface(monoB); a.setSingleLine(true); a.setEllipsize(TextUtils.TruncateAt.END);
-        a.setPadding(dp(Ui.RING_PAD + 1), dp(2), 0, 0);
-        c.addView(a, new LinearLayout.LayoutParams(w - dp(1), -2));
-        TextView b = label(t2 == null ? "" : t2, 11, t2color);
-        b.setSingleLine(true); b.setEllipsize(TextUtils.TruncateAt.END);
-        b.setPadding(dp(Ui.RING_PAD + 1), dp(1), 0, 0);
-        c.addView(b, new LinearLayout.LayoutParams(w - dp(1), -2));
-        Ui.cardFocus(c, ring, Ui.SCALE_CARD);
-        final View.OnFocusChangeListener base = c.getOnFocusChangeListener();
-        c.setOnFocusChangeListener((v, has) -> {
-            base.onFocusChange(v, has);
-            if (has && note != null) airiNote(note);
-        });
-        c.setOnClickListener(v -> click.run());
-        if (longClick != null) c.setOnLongClickListener(v -> { longClick.run(); return true; });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(w, -2);
-        lp.rightMargin = dp(4);
-        row.addView(c, lp);
-        return c;
-    }
-
-    View action(LinearLayout row, String sym, String t1, String t2, Runnable click, Runnable longClick, String note) {
-        return card(row, dp(140), dp(58), null, null, sym, t1, t2, SUB, 0, click, longClick, note);
     }
 
     // ---------- videos: historial, miniaturas y qué serie es
@@ -3312,416 +2873,12 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 String name = videoName(u, null);
                 Log.i(TAG, "reconocido: " + name);
                 if (u.equals(url)) { title = name; ponerTitulo(); airiSay(Airi.JUMP, "¡Lo reconocí!\n" + name, 4500); }
-                else if (home.getVisibility() == View.VISIBLE) { fillHome(false); airiSay(Airi.JUMP, "¡Lo reconocí!\n" + name, 4500); }
             } else if (asked) airiSay(Airi.FAILED, "No logré reconocerlo…\nSolo me sé los anime.", 4500);
         });
     }
 
-    List<JSONObject> recentsOf(String key) {
-        return Historial.leer(prefs, key);
-    }
-
     void saveRecents(String key, List<JSONObject> l) {
         Historial.guardar(prefs, key, l);
-    }
-
-    /** Una vez: lo que antes estaba todo junto en «recientes» se reparte entre videos y canales. */
-    void migrateRecents() {
-        if (prefs.getBoolean("mig2", false)) return;
-        List<JSONObject> vids = new ArrayList<>(), chs = recentsOf("chrecents");
-        for (JSONObject o : recentsOf("recents")) {
-            Iptv.Ch kc = null;
-            for (Map<String, Iptv.Ch> ix : listIndex.values()) if (kc == null) kc = ix.get(o.optString("u"));
-            try {
-                if (kc != null) chs.add(new JSONObject().put("u", kc.url).put("l", kc.list).put("t", cleanName(kc.name)).put("ch", kc.logo));
-                else if (o.optBoolean("lv")) chs.add(o);
-                else vids.add(o);
-            } catch (Exception ignored) { }
-        }
-        saveRecents("recents", vids); saveRecents("chrecents", chs);
-        prefs.edit().putBoolean("mig2", true).apply();
-    }
-
-    // ---------- llenar la portada
-
-    void showHome() {
-        hideOverlay();
-        panel.setVisibility(View.GONE);
-        infoView.setVisibility(View.GONE); infoOn = false;
-        status(null, false);
-        boolean wasHome = home.getVisibility() == View.VISIBLE;
-        if (movil) Movil.modoVideo(this, false);
-        home.setVisibility(View.VISIBLE);
-        if (!wasHome) Ui.pageIn(home);
-        if (tab != 0 && backdrop != null) backdrop.show(null, Images.BACKDROP);
-        if (feed != null) feed.refresh(false, onFeed);
-        h.removeCallbacks(heroTick); h.postDelayed(heroTick, 9000);
-        airiBusy = false;
-        airiHold = Long.MAX_VALUE / 2;
-        updateAiri();
-        markTabs();
-        rail.post(() -> airi.placeAt(tabX(tab)));
-        homeGreeted = false;
-        fillHome(true);
-    }
-
-    void fillHome(final boolean focus) {
-        ensureLists(() -> { if (home.getVisibility() == View.VISIBLE) fillHomeNow(focus); });
-    }
-
-    /** La próxima vez que se llene la portada, las filas entran con su animación. */
-    boolean revealNext;
-
-    void fillHomeNow(boolean focus) {
-        migrateRecents();
-        View had = getCurrentFocus();
-        boolean inRows = had != null && inside(had, homeRows);
-        int keepRow = -1, keepIx = -1, keepScroll = homeScroll.getScrollY();
-        if (inRows && !focus) {
-            ViewGroup r = (ViewGroup) had.getParent();
-            keepIx = r.indexOfChild(had);
-            keepRow = homeRows.indexOfChild((View) r.getParent());
-        }
-        homeRows.removeAllViews();
-        clockView.setText(new java.text.SimpleDateFormat("EEEE d · HH:mm", new Locale("es")).format(new java.util.Date()));
-
-        // 6.0: IPTV y Videos son de «En vivo y videos» (Biblioteca), y «Seguir viendo» del Inicio de Mochi Play
-        heroPlay = null;
-        fillInicio(FuenteWeb.porSerie(recentsOf("recents")));
-
-        // filas que suben y aparecen, una tras otra, solo al llegar a la sección (al refrescar no se mueven)
-        if (revealNext || focus) {
-            revealNext = false;
-            for (int i = 0; i < homeRows.getChildCount(); i++) {
-                View rv = homeRows.getChildAt(i);
-                if (i < 12) Ui.reveal(rv, i * 45); else { rv.setAlpha(1f); rv.setTranslationY(0); }
-            }
-        }
-
-        // foco: lo primero al llegar; si se refrescó, donde estaba
-        View target = null;
-        if (focus) target = firstCard();
-        else if (inRows) {
-            View rv = keepRow >= 0 && keepRow < homeRows.getChildCount() ? homeRows.getChildAt(keepRow) : null;
-            if (rv instanceof HorizontalScrollView) { ViewGroup r = (ViewGroup) ((ViewGroup) rv).getChildAt(0); if (r.getChildCount() > 0) target = r.getChildAt(Math.max(0, Math.min(keepIx, r.getChildCount() - 1))); }
-            if (target == null) target = firstCard();
-        }
-        if (target != null) { final View f = target; f.post(f::requestFocus); }
-        else if (focus || inRows) railItems[railOf(tab)].requestFocus();
-        final int ks = focus ? 0 : keepScroll;
-        homeScroll.post(() -> homeScroll.scrollTo(0, ks));
-
-        if (focus && !homeGreeted) {
-            homeGreeted = true;
-            guia.llegar();
-        }
-    }
-
-    // ---------- Inicio: destacado, accesos, cartelera de Muvix Talca y TMDB
-
-    /** Botón «Ver» del destacado (primer foco del inicio). */
-    View heroPlay;
-    /** Etiqueta (setTag) con la imagen de una carátula que pasa al fondo grande. */
-    static final int ART_TAG = 0x7f0a0b02;
-
-    /** Imagen grande de una película o serie de TMDB (fondo si hay; si no, su carátula). */
-    static String heroArt(Catalog.Title t) { return t == null ? null : t.backdropUrl != null ? t.backdropUrl : t.imageUrl; }
-
-    /** El fondo grande sigue al foco: espera 350 ms quieto para no cargar cada carátula al recorrer una fila. */
-    final Runnable artFollow = () -> {
-        if (backdrop == null || home == null || home.getVisibility() != View.VISIBLE) return;
-        View f = getCurrentFocus();
-        if (f == null) return;
-        Object art = f.getTag(ART_TAG);
-        if (art instanceof String) backdrop.show((String) art, ((String) art).equals(f.getTag(ART_TAG + 1)) ? Images.BACKDROP : Images.POSTER);
-        else if (f == heroPlay && tab == 0) backdrop.show(heroArt(heroNow()), Images.BACKDROP);
-    };
-    TextView heroTag, heroTitle, heroMeta, heroText;
-    Ui.Dots heroDots;
-    List<Catalog.Title> heroItems = new ArrayList<>();
-    int heroIx;
-    View heroBox;
-
-    /** Texto de funciones de cada carátula de Muvix (se actualiza solo cuando llegan los horarios). */
-    final Map<String, TextView> movieSubs = new HashMap<>();
-
-    void refreshSummaries() {
-        for (MuvixParse.Movie m : feed.nowMovies) {
-            TextView t = movieSubs.get(m.key);
-            String s = feed.summary(m);
-            if (t == null || s == null || s.contentEquals(t.getText())) continue;
-            t.setText(s);
-            if (!t.isFocused() && !((View) t.getParent()).isFocused()) t.setTextColor(s.startsWith("Hoy") ? GREEN : ACCENT);
-        }
-    }
-
-    /** Lo que Airi dice al pararse en una película de la cartelera. */
-    String movieNote(MuvixParse.Movie m) {
-        String s = feed.summary(m);
-        if (s == null) return m.title + (m.presale ? "\nEn preventa: ya puedes comprar" : "\nBusco los horarios…");
-        return m.title + "\n" + s + (m.presale ? "\nPreventa abierta 🎟" : "");
-    }
-
-    final HomeFeed.Listener onFeed = () -> { if (home.getVisibility() == View.VISIBLE && tab == 0 && !isSheetOpen()) fillHome(false); };
-
-    /** El destacado cambia solo cada 9 s, salvo que el foco esté encima. */
-    final Runnable heroTick = new Runnable() {
-        @Override public void run() {
-            if (home.getVisibility() != View.VISIBLE || tab != 0 || heroItems.size() < 2 || heroBox == null || !heroBox.isShown()) return;
-            View f = getCurrentFocus();
-            if (!(f != null && inside(f, heroBox))) bindHero(heroIx + 1);
-            h.postDelayed(this, 9000);
-        }
-    };
-
-    void fillInicio(List<JSONObject> vids) {
-        // 1. Destacado: tendencias de TMDB (o la cartelera de Muvix si no hay TMDB)
-        heroItems = new ArrayList<>(feed.list("trend"));
-        if (heroItems.size() > 6) heroItems = heroItems.subList(0, 6);
-        heroBox = null;
-        if (!heroItems.isEmpty()) {
-            homeRows.addView(hero(), new LinearLayout.LayoutParams(-1, dp(330)));
-            bindHero(Math.min(heroIx, heroItems.size() - 1));
-        }
-
-        LinearLayout row;
-        if (movil) guia.ponerTira(homeRows);
-
-        // 3. Capítulos nuevos de AnimeAV1: directo al reproductor
-        if (!feed.anime.isEmpty()) {
-            row = section("Capítulos nuevos", FuenteWeb.TODAS.length == 1 ? FuenteWeb.TODAS[0].nombre() : "anime");
-            java.util.Set<String> sigo = new java.util.HashSet<>();
-            for (JSONObject o : vids) sigo.add(FuenteWeb.serieDe(o.optString("u")));
-            List<FuenteWeb.Serie> orden = new ArrayList<>();
-            for (FuenteWeb.Serie x : feed.anime) if (sigo.contains(x.id)) orden.add(x);
-            final int mias = orden.size();
-            for (FuenteWeb.Serie x : feed.anime) if (!orden.contains(x)) orden.add(x);
-            for (int z = 0; z < orden.size(); z++) {
-                final FuenteWeb.Serie x = orden.get(z);
-                final String cap = (z < mias ? "★ La sigues · " : "Capítulo ") + (z < mias ? "cap. " : "") + FuenteWeb.numero(x.numero);
-                View c = card(row, dp(movil ? 200 : 176), dp(movil ? 112 : 98), null, null, null, x.titulo, cap, ACCENT, 0, () -> {
-                    arteProximo = x.imagen;
-                    open(FuenteWeb.enlace(x.id, x.numero), x.titulo + " · " + FuenteWeb.numero(x.numero), new LinkedHashMap<>(), "auto", 0, null);
-                }, () -> Motor.abrirSerie(this, x.id), x.titulo + "\n" + cap);
-                ImageView iv = new ImageView(this); iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                Images.into(iv, x.imagen, Images.POSTER);
-                ((ViewGroup) ((ViewGroup) ((ViewGroup) c).getChildAt(0)).getChildAt(0)).addView(iv, new FrameLayout.LayoutParams(-1, -1));
-            }
-        }
-
-        // 4. Cartelera de Muvix Talca
-        Muvix.Home mh = feed.muvix;
-        movieSubs.clear();
-        if (mh != null && !feed.nowMovies.isEmpty()) {
-            int pre = 0;
-            for (MuvixParse.Movie m : feed.nowMovies) if (m.presale) pre++;
-            row = section("En cartelera · Muvix Talca", feed.nowMovies.size() + " películas" + (pre > 0 ? " · " + pre + " en preventa" : "") + " · OK: funciones y compra");
-            for (final MuvixParse.Movie m : feed.nowMovies) {
-                String sum = feed.summary(m);
-                View card = posterCard(row, m.poster(), m.title, sum != null ? sum : m.presale ? "Preventa · cargando horarios…" : "Cargando horarios…",
-                        sum != null && sum.startsWith("Hoy") ? GREEN : ACCENT, m.presale ? "PREVENTA" : m.rooms.isEmpty() ? null : TextUtils.join(" · ", m.rooms),
-                        m.presale ? PINK : BLUE, 0, () -> Motor.abrirCine(this, m.key), null);
-                movieSubs.put(m.key, (TextView) ((ViewGroup) card).getChildAt(2));
-                final MuvixParse.Movie fm = m;
-                final View.OnFocusChangeListener base = card.getOnFocusChangeListener();
-                card.setOnFocusChangeListener((v, has) -> { base.onFocusChange(v, has); if (has) airiNote(movieNote(fm)); });
-            }
-        } else {
-            row = section("Cartelera · Muvix Talca", feed.muvixError != null ? feed.muvixError : "cargando…");
-            // 6.0: sin «Actualizar» (se pide sola al abrir y cada 10 min); «Reintentar» solo si hubo un error
-            if (feed.muvixError != null) action(row, "↻", "Reintentar", "cartelera de Talca", () -> { toast("Reintentando…"); feed.refresh(true, onFeed); }, null, "Vuelvo a leer muvix.cl");
-        }
-        if (mh != null && !feed.soonMovies.isEmpty()) {
-            row = section("Próximamente en Muvix", "fecha de estreno en Chile");
-            for (final MuvixParse.Movie m : feed.soonMovies) {
-                posterCard(row, m.poster(), m.title, "Estreno " + Muvix.shortDate(m.date), PEACH, null, 0, 0, () -> Motor.abrirCine(this, m.key), m.title + "\nEstreno: " + m.date);
-            }
-        }
-
-        // 5. TMDB
-        if (feed.hasTmdb()) {
-            tmdbRow("Tendencias de la semana", "películas y series", feed.list("trend"), true, false);
-            tmdbRow("En cines de Chile", "según TMDB", feed.list("now"), false, false);
-            tmdbRow("Próximos estrenos en Chile", "fecha de estreno", feed.list("soon"), false, true);
-            tmdbRow("Series en tendencia", "esta semana", feed.list("tv"), true, false);
-            if (feed.lists.isEmpty() && feed.tmdbError != null) {
-                row = section("Películas y series", feed.tmdbError);
-                action(row, "↻", "Reintentar", "TMDB", () -> feed.refresh(true, onFeed), null, "Vuelvo a preguntarle a TMDB");
-            }
-        }
-
-        // 6. Más (6.0: sin «Actualizar»: la cartelera y los estrenos se piden solos al abrir y cada 10 minutos)
-        row = section("Más", null);
-        action(row, "💜", "Airi", guia.modo() == AiriGuia.SIN ? "apagada" : "cuánto habla y look", () -> Motor.abrirAjustes(this, "airi"), null, "Elige cuánto hablo\ny de qué color ando 💜");
-    }
-
-    void tmdbRow(String title, String hint, List<Catalog.Title> items, boolean ranked, boolean dates) {
-        if (items.isEmpty()) return;
-        LinearLayout row = section(title, hint);
-        for (int i = 0; i < items.size() && i < 20; i++) {
-            final Catalog.Title t = items.get(i);
-            String sub = dates && t.date != null ? "Estreno " + niceDate(t.date) : Catalog.linea(t);
-            View pc = posterCard(row, t.imageUrl, t.name, sub, dates ? PEACH : t.kind == Catalog.Kind.SERIES ? PINK : SUB,
-                    t.rating >= 7.5 ? "★ " + String.format(Locale.ROOT, "%.1f", t.rating) : null, PEACH, ranked && i < 10 ? i + 1 : 0,
-                    () -> Motor.abrirTitulo(this, t), t.name + "\n" + Catalog.linea(t));
-            // en TMDB hay imagen de fondo apaisada: mejor que la carátula estirada
-            if (t.backdropUrl != null) { pc.setTag(ART_TAG, t.backdropUrl); pc.setTag(ART_TAG + 1, t.backdropUrl); }
-        }
-    }
-
-    /** «2026-12-17» → «jue 17 dic». */
-    static String niceDate(String iso) {
-        try {
-            java.util.Date d = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).parse(iso);
-            return new java.text.SimpleDateFormat("EEE d MMM", new Locale("es")).format(d).replace(".", "");
-        } catch (Exception e) { return iso; }
-    }
-
-    /** Carátula 2:3 con insignia opcional (PREVENTA, nota) y número de ranking, al estilo de las tiendas de video. */
-    View posterCard(LinearLayout row, String img, String t1, String t2, int t2color, String badge, int badgeColor, int rank,
-                    final Runnable click, final String note) {
-        int w = dp(146), ih = dp(219);
-        LinearLayout c = new LinearLayout(this);
-        c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(dp(0.5f), 0, dp(0.5f), dp(6));
-        c.setClipChildren(false); c.setClipToPadding(false);
-        Ui.Ring ring = new Ui.Ring(Ui.R_CARD);
-        FrameLayout rf = Ui.ringFrame(this, ring);
-        FrameLayout pic = new FrameLayout(this);
-        pic.setBackground(box(SURFACE, Ui.R_CARD));
-        pic.setClipToOutline(true);
-        rf.addView(pic, new FrameLayout.LayoutParams(w - dp(12), ih));
-        ImageView iv = new ImageView(this);
-        iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        iv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        Images.into(iv, img, Images.POSTER);
-        pic.addView(iv, new FrameLayout.LayoutParams(-1, -1));
-        if (badge != null) {
-            TextView b = label(badge, 10, CRUST);
-            b.setTypeface(monoB); b.setIncludeFontPadding(false);
-            b.setPadding(dp(8), dp(4), dp(8), dp(4));
-            b.setBackground(box(badgeColor, 10));
-            FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
-            bp.setMargins(dp(8), dp(8), 0, 0);
-            pic.addView(b, bp);
-        }
-        if (rank > 0) {
-            TextView r = label(String.valueOf(rank), 14, TEXT);
-            r.setTypeface(monoB); r.setGravity(Gravity.CENTER); r.setIncludeFontPadding(false);
-            r.setBackground(box(Ui.alpha(Ui.BG, 0xCC), 14));
-            FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(dp(28), dp(28), Gravity.BOTTOM | Gravity.START);
-            rp.setMargins(dp(8), 0, 0, dp(8));
-            pic.addView(r, rp);
-        }
-        c.addView(rf, new LinearLayout.LayoutParams(-2, -2));
-        TextView a = label(t1, 13, TEXT);
-        a.setTypeface(monoB); a.setSingleLine(true); a.setEllipsize(TextUtils.TruncateAt.END);
-        a.setPadding(dp(Ui.RING_PAD + 1), dp(3), 0, 0);
-        c.addView(a, new LinearLayout.LayoutParams(w - dp(1), -2));
-        TextView b2 = label(t2 == null ? "" : t2, 11, t2color);
-        b2.setSingleLine(true); b2.setEllipsize(TextUtils.TruncateAt.END);
-        b2.setPadding(dp(Ui.RING_PAD + 1), dp(1), 0, 0);
-        c.addView(b2, new LinearLayout.LayoutParams(w - dp(1), -2));
-        Ui.cardFocus(c, ring, Ui.SCALE_CARD);
-        // su imagen pasa al fondo grande cuando el foco se queda quieto aquí
-        if (img != null) c.setTag(ART_TAG, img);
-        final View.OnFocusChangeListener base = c.getOnFocusChangeListener();
-        c.setOnFocusChangeListener((v, has) -> { base.onFocusChange(v, has); if (has && note != null) airiNote(note); });
-        c.setOnClickListener(v -> click.run());
-        c.setContentDescription(t1 + (t2 == null ? "" : ", " + t2) + (badge == null ? "" : ", " + badge));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(w, -2);
-        lp.rightMargin = dp(4);
-        row.addView(c, lp);
-        return c;
-    }
-
-    /**
-     * Destacado grande con el fondo de la película (M3 Expressive: forma grande, título fuerte). Un solo botón con
-     * foco: OK = ver ahora, mantener OK = ficha, ← → = otra película; los puntos dicen en cuál vas.
-     */
-    View hero() {
-        // sin caja: la imagen es el fondo grande de toda la portada (Backdrop) y aquí van solo las letras
-        FrameLayout hv = new FrameLayout(this);
-        hv.setClipChildren(false); hv.setClipToPadding(false);
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setGravity(Gravity.BOTTOM);
-        col.setPadding(dp(movil ? 10 : Ui.XS + 2), dp(Ui.XL), dp(Ui.XXL + 2), dp(Ui.L));
-        col.setClipChildren(false); col.setClipToPadding(false);
-        heroCol = col;
-        heroTag = label("", Ui.CAPTION + 1, Ui.ON_IMAGE); heroTag.setTypeface(monoB);
-        col.addView(heroTag);
-        heroTitle = label("", Ui.DISPLAY, TEXT); heroTitle.setTypeface(monoB); heroTitle.setLetterSpacing(-0.04f);
-        heroTitle.setMaxLines(2); heroTitle.setEllipsize(TextUtils.TruncateAt.END); heroTitle.setMaxWidth(dp(620));
-        heroTitle.setLineSpacing(0, 0.92f); heroTitle.setPadding(0, dp(Ui.XS), 0, 0);
-        col.addView(heroTitle);
-        heroMeta = label("", Ui.LABEL, Ui.ON_IMAGE); heroMeta.setPadding(0, dp(6), 0, 0);
-        col.addView(heroMeta);
-        heroText = label("", Ui.BODY, Ui.ON_IMAGE);
-        heroText.setMaxLines(2); heroText.setEllipsize(TextUtils.TruncateAt.END); heroText.setMaxWidth(dp(560));
-        heroText.setLineSpacing(dp(2), 1f); heroText.setPadding(0, dp(Ui.S), 0, 0);
-        col.addView(heroText);
-        LinearLayout btns = new LinearLayout(this);
-        btns.setGravity(Gravity.CENTER_VERTICAL);
-        btns.setClipChildren(false);
-        btns.setPadding(0, dp(Ui.L), 0, 0);
-        final TextView play = button(Ui.Icon.PLAY, "Ver ahora", () -> { Catalog.Title t = heroNow(); if (t != null) verAhora(t); }, true);
-        play.setOnLongClickListener(v -> { Catalog.Title t = heroNow(); if (t != null) Motor.abrirTitulo(this, t); return true; });
-        btns.addView(play);
-        heroPlay = play;
-        TextView hint = label(movil ? "" : "← →  otra  ·  mantén OK: ficha", Ui.CAPTION + 1, Ui.ON_IMAGE);
-        hint.setPadding(dp(Ui.L), 0, dp(Ui.L), 0);
-        btns.addView(hint);
-        heroDots = new Ui.Dots(this);
-        btns.addView(heroDots);
-        col.addView(btns);
-        hv.addView(col, new FrameLayout.LayoutParams(-1, -1));
-        LinearLayout.LayoutParams outer = new LinearLayout.LayoutParams(-1, dp(330));
-        hv.setLayoutParams(outer);
-        heroBox = hv;
-        return hv;
-    }
-
-    View heroCol;
-
-    Catalog.Title heroNow() { return heroItems.isEmpty() ? null : heroItems.get(Math.max(0, Math.min(heroIx, heroItems.size() - 1))); }
-
-    /** «Ver ahora» del destacado: la película parte al tiro; una serie abre su ficha para elegir capítulo. */
-    void verAhora(Catalog.Title t) {
-        if (t.kind != Catalog.Kind.MOVIE) { Motor.abrirTitulo(this, t); return; }
-        Reproducir.abrir(this, Catalog.current(this), t, null, (ok, motivo) -> { if (!ok) toast(motivo); });
-    }
-
-    /** ← → en el destacado: la película siguiente o la anterior entra deslizándose desde ese lado. */
-    void heroStep(int d) {
-        bindHero(heroIx + d);
-        h.removeCallbacks(heroTick); h.postDelayed(heroTick, 9000);
-        Catalog.Title t = heroNow();
-        if (t != null) airiNote(t.name + "\nOK para verla · mantén OK: ficha");
-    }
-
-    void bindHero(int ix) {
-        if (heroItems.isEmpty() || heroBox == null) return;
-        int n = heroItems.size();
-        int was = heroIx;
-        heroIx = ((ix % n) + n) % n;
-        Catalog.Title t = heroItems.get(heroIx);
-        // el fondo grande pasa a esta película salvo que el foco esté en otra carátula (esa manda)
-        View f = getCurrentFocus();
-        if (backdrop != null && (f == null || f.getTag(ART_TAG) == null)) backdrop.show(heroArt(t), Images.BACKDROP);
-        // las letras nuevas suben y aparecen (las de antes se van rápido)
-        if (heroCol != null && was != heroIx && heroTitle.getText().length() > 0) {
-            heroCol.animate().cancel();
-            heroCol.setAlpha(0f); heroCol.setTranslationY(dp(14));
-            heroCol.animate().alpha(1f).translationY(0).setDuration(Ui.LONG).setInterpolator(Ui.EASE).start();
-        }
-        heroTag.setText("TENDENCIA #" + (heroIx + 1) + " DE LA SEMANA · " + Catalog.tipo(t.kind).toUpperCase(new Locale("es")));
-        heroTitle.setText(t.name);
-        heroMeta.setText((t.year > 0 ? t.year + "" : "") + (t.rating > 0 ? (t.year > 0 ? "  ·  " : "") + "★ " + String.format(Locale.ROOT, "%.1f", t.rating) : ""));
-        heroText.setText(t.overview == null ? "" : t.overview);
-        heroDots.set(n, heroIx);
-        heroDots.requestLayout();
-        heroPlay.setContentDescription("Ver ahora " + t.name + ". Película " + (heroIx + 1) + " de " + n + ". Izquierda o derecha para cambiar; mantén OK para la ficha");
     }
 
     /** Le dice a Airi qué está seleccionado (en una grilla o lista, la tarjeta elegida, no la grilla entera). */
@@ -3750,15 +2907,11 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (row.getOrientation() != LinearLayout.HORIZONTAL) return false;
         if (e.getAction() != KeyEvent.ACTION_DOWN) return true;
         int i = row.indexOfChild(f), d = k == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1;
-        // destacado del Inicio: ← → cambian la película (los puntos muestran cuál es)
-        if (f == heroPlay && heroItems.size() > 1) { heroStep(d); return true; }
         for (int j = i + d; j >= 0 && j < row.getChildCount(); j += d) {
             View v = row.getChildAt(j);
             if (v.getVisibility() == View.VISIBLE && v.isFocusable()) { v.requestFocus(); return true; }
             if (v.getVisibility() == View.VISIBLE && v instanceof ViewGroup && v.requestFocus(d < 0 ? View.FOCUS_LEFT : View.FOCUS_RIGHT)) return true;
         }
-        // punta izquierda de una fila de la portada: a la barra lateral (en la sección elegida); si no, se queda ahí
-        if (d < 0 && home.getVisibility() == View.VISIBLE && inside(f, homeRows)) railItems[railOf(tab)].requestFocus();
         return true;
     }
 
@@ -3784,7 +2937,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (movil) return;   // en el celular Airi taparía el contenido: lo importante sale como aviso
         airi.play(anim, anim != Airi.IDLE && anim != Airi.WAITING, Airi.IDLE);
         airi.say(text, ms);
-        airiQuiet = System.currentTimeMillis() + Math.min(ms, 3000);
         airiHold = System.currentTimeMillis() + ms + 400;
         updateAiri();
     }
@@ -3792,16 +2944,15 @@ public class PlayerActivity extends Activity implements Player.Listener {
     /** Lo que Airi dice por conversar (saludos, resúmenes, «En pausa»): callada o sin Airi, no sale. */
     void airiCharla(int anim, String text, long ms) { if (text != null && guia.conversa()) airiSay(anim, text, ms); }
 
-    /** Airi aparece con el menú, en la portada o cuando tiene algo que decir; si no, deja ver el video. */
+    /** Airi aparece con el menú o cuando tiene algo que decir; si no, deja ver el video. */
     void updateAiri() {
         if (airi == null) return;
         if (movil) { airi.setVisibility(View.GONE); return; }
-        boolean menu = overlay.getVisibility() == View.VISIBLE, hm = home.getVisibility() == View.VISIBLE,
-                top = hm;
-        airi.setBrowse(top);
-        if (!top) airi.moveTo(-1); // con el video vuelve a su rincón
-        boolean show = airiBusy || menu || top || System.currentTimeMillis() < airiHold;
-        airi.animate().translationY(menu && !top ? -dp(168) : 0).setDuration(260).setInterpolator(EMPHASIZED).start();
+        boolean menu = overlay.getVisibility() == View.VISIBLE;
+        airi.setBrowse(false);
+        airi.moveTo(-1); // en su rincón
+        boolean show = airiBusy || menu || System.currentTimeMillis() < airiHold;
+        airi.animate().translationY(menu ? -dp(168) : 0).setDuration(260).setInterpolator(EMPHASIZED).start();
         if (show && airi.getVisibility() != View.VISIBLE) { airi.setAlpha(0f); airi.setVisibility(View.VISIBLE); airi.animate().alpha(1f).setDuration(200).start(); }
         else if (!show && airi.getVisibility() == View.VISIBLE) airi.setVisibility(View.INVISIBLE);
     }
