@@ -85,17 +85,28 @@ class Actualizador internal constructor(private val context: Context, private va
         try {
             leerCanal()
             if (!callado) paso = Paso.Buscando
-            intentar { Versiones.elegir(pedirLista(), instalada, conPruebas) }
+            intentar { pedirLista().mapNotNull { Versiones.elegir(it, instalada, conPruebas) }.maxByOrNull { it.numero } }
                 .onSuccess { v -> biblioteca.ponerNota(REVISADO, "${System.currentTimeMillis()}"); paso = if (v != null) Paso.Hay(v) else if (callado) Paso.Nada else Paso.AlDia }
                 .onFailure { if (!callado) paso = Paso.Fallo("No pude revisar si hay una versión nueva. ¿Hay internet?") }
         } finally { turno.unlock() }
     }
 
-    private fun pedirLista(): String {
-        val c = abrir(LISTA, 15_000)
+    /**
+     * Las versiones publicadas. Primero la ficha fija que deja cada compilación: la consulta general de GitHub se agota a las
+     * 60 por hora para toda una casa (o para todos los clientes de un proveedor), y entonces nadie podría actualizar.
+     */
+    private fun pedirLista(): List<String> {
+        val fichas = (listOf("estable") + if (conPruebas) listOf("prueba") else emptyList()).mapNotNull { pedir("$FICHAS$it.json", 64 * 1024) }
+        return fichas.ifEmpty { listOf(pedir(LISTA, 6 * 1024 * 1024) ?: throw IOException("sin lista")) }
+    }
+
+    /** null si no existe. Lanza si no hay conexión o el sitio no responde bien. */
+    private fun pedir(url: String, max: Int): String? {
+        val c = abrir(url, 15_000)
         try {
-            if (c.responseCode != 200) throw IOException("respuesta ${c.responseCode}")
-            return c.inputStream.use { leer(it, 6 * 1024 * 1024) }.toString(Charsets.UTF_8)
+            if (c.responseCode == 404) return null
+            if (c.responseCode != 200 || c.url.protocol != "https") throw IOException("respuesta ${c.responseCode}")
+            return c.inputStream.use { leer(it, max) }.toString(Charsets.UTF_8)
         } finally { c.disconnect() }
     }
 
@@ -213,6 +224,8 @@ class Actualizador internal constructor(private val context: Context, private va
     private fun limpiar() { carpeta.listFiles()?.forEach { it.delete() } }
 
     private companion object {
+        /** «estable.json» y «prueba.json»: la última versión de cada una, con la misma forma que la lista de GitHub. */
+        const val FICHAS = "https://github.com/h15manuel/mochi-apps/releases/download/mochi-play-versiones/"
         const val LISTA = "https://api.github.com/repos/h15manuel/mochi-apps/releases?per_page=100"
         const val CANAL = "act_pruebas"
         const val REVISADO = "act_revisado"

@@ -115,6 +115,16 @@ jobs:
               --notes "$(printf '%s\n\n%s' "$(cat mochi-player/NOVEDADES.md)" "Commit ${{ github.sha }} de la rama ${{ github.ref_name }}. De prueba.")" \
               --prerelease --target "${{ github.sha }}"
           fi
+          # Ficha fija de la última versión: la lee Ajustes › Actualizar sin gastar la consulta limitada de GitHub.
+          if [ "${{ github.ref }}" = "refs/heads/main" ]; then F=estable; T="mochi-player-$V-b${{ github.run_number }}"
+          else F=prueba; T="prueba-mochi-player-$V-b${{ github.run_number }}"; fi
+          jq -n --arg t "$T" --rawfile n mochi-player/NOVEDADES.md --argjson s "$(stat -c %s "$RUNNER_TEMP/$N")" \
+            --arg h "sha256:$(sha256sum "$RUNNER_TEMP/$N" | cut -d' ' -f1)" \
+            --arg u "https://github.com/${{ github.repository }}/releases/download/$T/$N" \
+            '[{tag_name:$t, draft:false, body:$n, assets:[{browser_download_url:$u, size:$s, digest:$h}]}]' > "$RUNNER_TEMP/$F.json"
+          gh release view mochi-play-versiones >/dev/null 2>&1 || gh release create mochi-play-versiones \
+            --title "Mochi Play: última versión" --notes "La lee la app para saber si hay una versión nueva. No borrar." --prerelease --target "${{ github.sha }}"
+          gh release upload mochi-play-versiones "$RUNNER_TEMP/$F.json" --clobber
 
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'workflow_dispatch' || inputs.que == 'apk'

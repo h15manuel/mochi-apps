@@ -480,3 +480,5 @@ Pedido de Nacho: compartir desde Telegram el archivo de TMPlayer y que Mochi Pla
 403. **Cada capítulo queda con su fecha y hora reales**, así Tu Recap cuenta el día en que lo viste. El avance solo sube; lo abandonado, en pausa o completado no cambia; compartirlo otra vez no duplica nada.
 404. **No adivina** (`domain/TmPlayer.kt`): el título tiene que ser exacto, y la temporada y el capítulo tienen que existir. Primero busca en tu biblioteca y después en AniList, comparando también la duración. Lo dudoso se nombra en el resumen y no se toca.
 405. Solo anime: las series y películas que AniList no conoce se nombran en el resumen. Lo que quedó a medias no se trae, porque el video vive en Telegram.
+406. **El actualizador ya no depende del límite de GitHub.** En la tele fallaba con «¿Hay internet?»: GitHub deja 60 consultas por hora a toda una casa. Ahora cada compilación deja una ficha fija (`mochi-play-versiones`) y la app lee esa.
+407. TMPlayer: un especial entre dos temporadas ya no corre la cuenta, «S02E40» se entiende como el 16 si la primera tuvo 24, y una serie que se trajo y no calzó no queda en el catálogo.

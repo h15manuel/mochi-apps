@@ -146,7 +146,7 @@ object TmPlayer {
     private fun claves(titulos: List<String>) = titulos.map(::clave).filter { it.length >= 2 }.toSet()
 
     sealed interface Lugar {
-        data class En(val produccion: Production) : Lugar
+        data class En(val produccion: Production, val vistas: List<Vista>) : Lugar
         /** Ninguna serie de tu catálogo se llama así. */
         data object NoEsta : Lugar
         /** La serie está, pero no se sabe con seguridad en qué temporada o capítulo cae. */
@@ -174,8 +174,26 @@ object TmPlayer {
     /** La temporada de ese grupo entre las [producciones] de su serie. */
     fun enSerie(g: Grupo, producciones: List<Production>): Lugar {
         val temporadas = producciones.filter { it.kind == Kind.SEASON }.sortedBy { it.sortOrder }
-        val p = (if (g.temporada != null) temporadas.getOrNull(g.temporada - 1) else temporadas.singleOrNull()) ?: return Lugar.Dudoso
-        return revisar(g, p)
+        if (g.temporada == null) return temporadas.singleOrNull()?.let { revisar(g, it) } ?: Lugar.Dudoso
+        // Un especial de un capítulo entre dos temporadas corre la cuenta: si el título dice «Season 2», eso manda.
+        val dicen = temporadas.filter { numeroEnTitulo(it.title) == g.temporada }
+        val p = when (dicen.size) {
+            0 -> temporadas.getOrNull(g.temporada - 1)?.takeIf { numeroEnTitulo(it.title) == null }
+            1 -> dicen[0]
+            else -> null
+        } ?: return Lugar.Dudoso
+        return revisar(sinCorrer(g, p, temporadas), p)
+    }
+
+    private val NUMERO_EN_TITULO = Regex("""\b(?:(?:Season|Temporada) (\d{1,2})|(\d{1,2})(?:st|nd|rd|th) Season)$""", RegexOption.IGNORE_CASE)
+    private fun numeroEnTitulo(t: String): Int? = NUMERO_EN_TITULO.find(t.trim())?.let { m -> m.groupValues.drop(1).first { it.isNotEmpty() }.toInt() }
+
+    /** El 40 de una temporada 2 de 24 capítulos, con 24 en la primera, es el 16: hay sitios que siguen contando de corrido. */
+    private fun sinCorrer(g: Grupo, p: Production, temporadas: List<Production>): Grupo {
+        val total = p.totalEpisodes?.takeIf { it > 0 } ?: return g
+        val antes = temporadas.takeWhile { it.id != p.id }.sumOf { it.totalEpisodes?.takeIf { n -> n > 0 } ?: return g }
+        if (antes == 0 || g.vistas.none { it.episodio > total }) return g
+        return g.copy(vistas = g.vistas.map { v -> if (v.episodio > total && v.episodio - antes in 1..total) v.copy(episodio = v.episodio - antes) else v }.distinctBy { it.episodio })
     }
 
     private fun calzan(nombres: Set<String>, franquicias: List<Franchise>) =
@@ -187,7 +205,7 @@ object TmPlayer {
         if (total != null && g.vistas.any { it.episodio > total }) return Lugar.Dudoso
         val estreno = p.startDate?.let { d -> intentar { LocalDate.parse(d).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull() }
         if (estreno != null && g.vistas.any { it.en < estreno - 2 * DIA }) return Lugar.Dudoso
-        return Lugar.En(p)
+        return Lugar.En(p, g.vistas)
     }
 
     /** Lo que AniList encontró, si es sin duda la misma obra: el título exacto y un capítulo que dura parecido. */

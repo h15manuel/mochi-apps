@@ -94,13 +94,28 @@ class TmPlayerTest {
     @Test fun ubicaPorTituloYTemporada() {
         val fs = listOf(f(1, "Neko", "El gato azul, Blue Cat"), f(2, "Inu"))
         val ps = listOf(p(10, 1, 0), p(11, 1, 1), p(12, 1, 2, kind = Kind.MOVIE), p(20, 2, 0))
-        assertEquals(TmPlayer.Lugar.En(ps[1]), TmPlayer.ubicar(grupo("El Gato Azúl", 2, 1, 2), fs, ps))
-        assertEquals(TmPlayer.Lugar.En(ps[3]), TmPlayer.ubicar(grupo("Inu", null, 3), fs, ps))
+        assertEquals(TmPlayer.Lugar.En(ps[1], vistas(1, 2)), TmPlayer.ubicar(grupo("El Gato Azúl", 2, 1, 2), fs, ps))
+        assertEquals(TmPlayer.Lugar.En(ps[3], vistas(3)), TmPlayer.ubicar(grupo("Inu", null, 3), fs, ps))
         assertEquals(TmPlayer.Lugar.NoEsta, TmPlayer.ubicar(grupo("El Gato", 1, 1), fs, ps))
         // Sin temporada y con dos posibles, temporada que no existe, y capítulo que no existe.
         assertEquals(TmPlayer.Lugar.Dudoso, TmPlayer.ubicar(grupo("Neko", null, 3), fs, ps))
         assertEquals(TmPlayer.Lugar.Dudoso, TmPlayer.ubicar(grupo("Neko", 4, 3), fs, ps))
         assertEquals(TmPlayer.Lugar.Dudoso, TmPlayer.ubicar(grupo("Neko", 1, 3, 28), fs, ps))
+    }
+
+    @Test fun unEspecialEntremedioNoCorreLasTemporadas() {
+        val fs = listOf(f(1, "Neko"))
+        val ps = listOf(p(10, 1, 0, titulo = "Neko"), p(11, 1, 1, total = 1, titulo = "Neko: Especial"), p(12, 1, 2, titulo = "Neko Season 2"))
+        assertEquals(TmPlayer.Lugar.En(ps[2], vistas(1, 9)), TmPlayer.ubicar(grupo("Neko", 2, 1, 9), fs, ps))
+        assertEquals(TmPlayer.Lugar.Dudoso, TmPlayer.ubicar(grupo("Neko", 3, 1), fs, ps))
+        assertEquals(TmPlayer.Lugar.En(ps[0], vistas(4)), TmPlayer.ubicar(grupo("Neko", 1, 4), fs, ps))
+    }
+
+    @Test fun numeracionDeCorrido() {
+        val ps = listOf(p(10, 1, 0, total = 24), p(11, 1, 1, total = 24))
+        val r = TmPlayer.ubicar(grupo("Neko", 2, 15, 40, 17), listOf(f(1, "Neko")), ps) as TmPlayer.Lugar.En
+        assertEquals(listOf(15, 16, 17), r.vistas.map { it.episodio })
+        assertEquals(TmPlayer.Lugar.Dudoso, TmPlayer.ubicar(grupo("Neko", 2, 60), listOf(f(1, "Neko")), ps))
     }
 
     @Test fun vistoAntesDelEstrenoEsOtraTemporada() {

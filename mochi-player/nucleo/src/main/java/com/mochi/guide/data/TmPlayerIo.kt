@@ -45,7 +45,7 @@ class TmPlayerIo(private val g: AppGraph) {
                 TmPlayer.Lugar.NoEsta -> sinSerie += grupo.etiqueta
                 TmPlayer.Lugar.Dudoso -> dudosos += grupo.etiqueta
                 is TmPlayer.Lugar.En -> {
-                    val r = g.biblioteca.sumarVistas(lugar.produccion.id, grupo.vistas)
+                    val r = g.biblioteca.sumarVistas(lugar.produccion.id, lugar.vistas)
                     if (r.saltos) saltos += grupo.etiqueta
                     val hasta = r.hasta
                     when {
@@ -64,10 +64,14 @@ class TmPlayerIo(private val g: AppGraph) {
         // Una película sin año no se puede distinguir de otra con el mismo nombre.
         if (grupo.pelicula && grupo.anio == null) return TmPlayer.Lugar.NoEsta
         val m = grupo.titulos.take(2).firstNotNullOfOrNull { TmPlayer.elegir(grupo, g.sync.search(it)) } ?: return TmPlayer.Lugar.NoEsta
+        val deAntes = g.store.franchises.mapTo(HashSet()) { it.id }
         val fid = g.store.productions.firstOrNull { p -> p.anilistId == m.id || p.parts.any { it.anilistId == m.id } }?.franchiseId
             ?: g.sync.importById(m.id).also { g.store.refresh() }
         val suyas = g.store.productions.filter { it.franchiseId == fid }
-        if (grupo.pelicula) return suyas.firstOrNull { it.anilistId == m.id }?.let { TmPlayer.Lugar.En(it) } ?: TmPlayer.Lugar.Dudoso
-        return TmPlayer.enSerie(grupo, suyas)
+        val lugar = if (grupo.pelicula) suyas.firstOrNull { it.anilistId == m.id }?.let { TmPlayer.Lugar.En(it, grupo.vistas) } ?: TmPlayer.Lugar.Dudoso
+            else TmPlayer.enSerie(grupo, suyas)
+        // Se trajo recién y no calzó: no queda en tu catálogo una serie que no pediste.
+        if (lugar !is TmPlayer.Lugar.En && fid !in deAntes && suyas.all { it.tracking == null }) g.store.write { it.deleteFranchise(fid) }
+        return lugar
     }
 }
