@@ -59,7 +59,7 @@ class Sync(
             ?: importById(anilistId)
         store.refresh()
         val p = store.productions.firstOrNull { p -> p.franchiseId == fid && (p.anilistId == anilistId || p.parts.any { it.anilistId == anilistId }) }
-            ?: return fid
+            ?: throw SourceException("La serie quedó en tu catálogo, pero no pude ponerla en «Viendo»")
         biblioteca.verViendo(p.id)
         return fid
     }

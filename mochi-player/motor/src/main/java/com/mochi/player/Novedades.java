@@ -12,8 +12,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Los capítulos nuevos de las fuentes de anime, con la hora en que salieron. Único dueño: lo leen Inicio, «Capítulos nuevos»
- * y la portada anterior. El sitio solo publica los últimos 20; aquí se juntan con los ya leídos, hasta dos semanas atrás.
+ * Los capítulos nuevos de las fuentes de anime, con la hora en que salieron. Único dueño: lo leen Inicio, «Capítulos nuevos»,
+ * los avisos y la portada anterior. El sitio solo publica los últimos 20; aquí se juntan con los ya leídos, hasta dos semanas atrás.
  */
 final class Novedades {
     private Novedades() { }
@@ -43,7 +43,7 @@ final class Novedades {
         List<FuenteWeb.Serie> l = unir(nuevas, antes, System.currentTimeMillis() / 1000);
         lista = l; leido = System.currentTimeMillis();
         try {
-            File tmp = new File(c.getCacheDir(), "av1_nuevos.tmp");
+            File tmp = new File(c.getFilesDir(), "av1_nuevos.tmp");
             try (FileOutputStream o = new FileOutputStream(tmp)) { o.write(aJson(l).getBytes("UTF-8")); }
             tmp.renameTo(file(c));
         } catch (Exception ignored) { }   // sin espacio: queda en memoria
@@ -61,7 +61,7 @@ final class Novedades {
         return l.size() > MAXIMO ? new ArrayList<>(l.subList(0, MAXIMO)) : l;
     }
 
-    private static File file(Context c) { return new File(c.getCacheDir(), "av1_nuevos.json"); }
+    private static File file(Context c) { return new File(c.getFilesDir(), "av1_nuevos.json"); }
 
     private static String aJson(List<FuenteWeb.Serie> l) throws org.json.JSONException {
         JSONArray a = new JSONArray();

@@ -352,7 +352,7 @@ rehace y se borra en la misma etapa.
 318. **«Capítulos nuevos · AnimeAV1»** en Inicio: los tres últimos, hacia abajo y con su hora.
 319. Al tocarlo se abre una **cronología por día**: a la izquierda, la hora en que cada capítulo apareció en AnimeAV1 (la publica el sitio); dentro, el estreno en Japón según el Calendario. Se puede ver, abrir la ficha o sumar a «Viendo».
 320. La unión con tu biblioteca y con el Calendario es siempre por el número de MyAnimeList. Si el sitio no lo dice, no se ofrece agregar.
-321. AnimeAV1 solo publica los últimos 20: la app guarda los que ya leyó, hasta dos semanas. **`Novedades`** es su único dueño.
+321. AnimeAV1 solo publica los últimos 20: la app guarda los que ya leyó, hasta dos semanas. **`Novedades`** es su único dueño, y la revisión de avisos también la alimenta.
 322. **«Películas en tendencia» y «Series en tendencia»** en Inicio, bajo «Próximos estrenos». Son las listas de la semana de TMDB que tenía la portada anterior; el anime queda fuera porque tiene su propia ficha.
 323. Se fue «También estás viendo»: repetía lo de arriba. Todo lo que sigues está en Biblioteca.
 324. Pruebas nuevas: `NovedadesTest` y los tonos dinámicos en `DisenoTest`.

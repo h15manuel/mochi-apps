@@ -736,7 +736,10 @@ fun tonoDinamico(on: Boolean, colores: List<Int>, cadaMin: Int): Int? {
     if (!on || colores.isEmpty()) return null
     val cada = cadaMin.coerceAtLeast(1) * 60_000L
     var turno by remember(cada) { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis() / cada) }
-    LaunchedEffect(cada) {
+    // Al volver a la app se pone al día: con el celular dormido la espera se detiene.
+    val vuelta = vueltas()
+    LaunchedEffect(cada, vuelta) {
+        turno = System.currentTimeMillis() / cada
         while (true) { kotlinx.coroutines.delay(cada - System.currentTimeMillis() % cada + 50); turno = System.currentTimeMillis() / cada }
     }
     val tonos = remember(colores) { tonosDinamicos(colores) }

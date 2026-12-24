@@ -169,7 +169,8 @@ fun CapitulosNuevosScreen(onBack: () -> Unit, onSerie: (String) -> Unit, onCalen
             }
             if (hay) item(key = "nota") {
                 Text(
-                    "La hora de la izquierda es cuando el capítulo apareció en AnimeAV1. El estreno es su emisión en Japón, según el Calendario." +
+                    "La hora de la izquierda es cuando el capítulo apareció en AnimeAV1. El estreno en Japón sale del Calendario y también está en hora de Chile. " +
+                        "AnimeAV1 muestra solo sus últimos 20: más atrás puede faltar alguno." +
                         if (sinEstrenos) " Ahora no pude leer todos los estrenos." else "",
                     margen.padding(top = 20.dp), color = Pal.Muted, fontSize = Letra.Detalle,
                 )
@@ -185,8 +186,12 @@ private fun FilaNuevo(n: Motor.NuevoAv1, estrenos: Map<Pair<Int, Int>, AniList.A
     val store = g.store
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val union by produceState<Union?>(null, n, store.productions) {
-        val mal = malDe(g, n.clave) ?: return@produceState
+    var intento by remember(n) { mutableIntStateOf(0) }
+    var fallo by remember(n) { mutableStateOf(false) }
+    val union by produceState<Union?>(null, n, store.productions, intento) {
+        fallo = false
+        val mal = malDe(g, n.clave)
+        if (mal == null) { fallo = true; return@produceState }
         val s = if (mal > 0) intentar { g.capitulos.serie(mal, n.numero.toDouble()) }.getOrNull() else null
         value = Union(mal, s?.temporadas?.firstOrNull { it.actual }?.productionId, s?.episodio ?: 0)
     }
@@ -238,7 +243,7 @@ private fun FilaNuevo(n: Motor.NuevoAv1, estrenos: Map<Pair<Int, Int>, AniList.A
                         )
                         estreno?.let { e ->
                             val d = diaDe(e.airingAt)
-                            Text("Estreno " + (if (n.salio > 0 && d == diaDe(n.salio)) "" else dayLabel(d) + ", ") + timeLabel(e.airingAt), color = Pal.Muted, fontSize = Letra.Detalle)
+                            Text("Estreno en Japón " + (if (n.salio > 0 && d == diaDe(n.salio)) "" else dayLabel(d) + ", ") + timeLabel(e.airingAt), color = Pal.Muted, fontSize = Letra.Detalle)
                         }
                     }
                 }
@@ -250,6 +255,8 @@ private fun FilaNuevo(n: Motor.NuevoAv1, estrenos: Map<Pair<Int, Int>, AniList.A
                     }
                     // Sin su número de MyAnimeList no se ofrece: agregar por el nombre podría traer otra serie.
                     else if ((union?.mal ?: 0) > 0) BotonFila(if (agregando) "Agregando…" else "Viendo", AppIcons.Plus, agregar)
+                    // No se pudo leer su página: sin ella no se sabe si la sigues ni cuándo se estrenó.
+                    else if (fallo) BotonFila("Reintentar", AppIcons.Refresh) { intento++ }
                 }
             }
         }

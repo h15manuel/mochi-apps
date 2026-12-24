@@ -1121,9 +1121,6 @@ private fun Stepper(icon: ImageVector, label: String, enabled: Boolean, modifier
     }
 }
 
-private val CHILE: java.time.ZoneId = java.time.ZoneId.of("America/Santiago")
-private val ES = java.util.Locale.forLanguageTag("es-CL")
-
 /** «vie 5 dic, 11:30» en hora de Chile, a partir de segundos Unix. */
 fun chileTime(epochSeconds: Long): String =
     java.time.Instant.ofEpochSecond(epochSeconds).atZone(CHILE)

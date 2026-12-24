@@ -78,6 +78,7 @@ import com.mochi.guide.ui.SyncProgressDialog
 import com.mochi.guide.ui.Destinos
 import com.mochi.guide.ui.DetailScreen
 import com.mochi.guide.ui.CanalesScreen
+import com.mochi.guide.ui.CapitulosNuevosScreen
 import com.mochi.guide.ui.EnVivoScreen
 import com.mochi.guide.ui.FichaAv1
 import com.mochi.guide.ui.FichaTitulo
@@ -195,6 +196,9 @@ fun AnimeApp(graph: AppGraph) {
     }
 
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
+    // Al Calendario se llegó desde «Capítulos nuevos»: Atrás vuelve ahí. Al pasar a otra sección se olvida.
+    var volverANuevos by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(tab) { if (tab != Tab.CALENDAR) volverANuevos = false }
     // Todo lo que se abre encima de las secciones va en una sola pila: Atrás es igual en todas partes.
     val destinos = rememberDestinos()
     val focos = remember { Focos() }
@@ -234,6 +238,7 @@ fun AnimeApp(graph: AppGraph) {
         when {
             settings && graph.ui.settingsPage != null -> graph.ui.settingsPage = null
             destinos.cima != null -> atras()
+            volverANuevos && tab == Tab.CALENDAR -> { tab = Tab.HOME; destinos.abrir(Destinos.NUEVOS) }
             else -> tab = Tab.HOME
         }
     }
@@ -392,7 +397,7 @@ fun AnimeApp(graph: AppGraph) {
                     s.startsWith(Destinos.CINE) -> FichaCine(s.removePrefix(Destinos.CINE), onBack = { if (destinos.cima == s) atras() })
                     s == Destinos.NUEVOS -> CapitulosNuevosScreen(
                         onBack = { if (destinos.cima == s) atras() }, onSerie = { if (destinos.cima == s) abrirDestino(Destinos.AV1 + it) },
-                        onCalendario = { if (destinos.cima == s) { destinos.cerrarTodo(); graph.ui.calendarTab = 0; tab = Tab.CALENDAR } },
+                        onCalendario = { if (destinos.cima == s) { destinos.cerrarTodo(); graph.ui.calendarTab = 0; tab = Tab.CALENDAR; volverANuevos = true } },
                     )
                     s == Destinos.EN_VIVO -> EnVivoScreen(onBack = { if (destinos.cima == s) atras() }, onPagina = { if (destinos.cima == s) abrirDestino(Destinos.CANALES + it) })
                     s.startsWith(Destinos.CANALES) -> CanalesScreen(

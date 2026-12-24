@@ -58,7 +58,7 @@ public class Avisos extends JobService {
     @Override public boolean onStartJob(final JobParameters q) {
         new Thread(() -> {
             boolean mal = false;
-            try { revisar(this, FuenteWeb.nuevos()); } catch (Exception e) { Log.w("Avisos", "no pude revisar: " + e.getClass().getSimpleName()); mal = true; }
+            try { revisar(this, Novedades.leer(this, true)); } catch (Exception e) { Log.w("Avisos", "no pude revisar: " + e.getClass().getSimpleName()); mal = true; }
             jobFinished(q, mal);
         }, "avisos").start();
         return true;

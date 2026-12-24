@@ -73,6 +73,7 @@ public final class Titulos {
         HomeFeed.Listas l;
         try { l = red ? HomeFeed.alDia(c, tmdb(c), false) : HomeFeed.guardadas(c); } catch (Catalog.CatalogException e) { throw new IOException(e.getMessage(), e); }
         List<Titulo> out = new ArrayList<>();
+        if (l.hora == 0) return out;   // lo guardó una versión anterior: no dice qué es anime
         List<Catalog.Title> de = l.de.get(series ? "tv" : "pelis");
         if (de != null) for (Catalog.Title t : de) if (!t.anime && t.tmdbId > 0) out.add(guardar(new Titulo(t)));
         return out;

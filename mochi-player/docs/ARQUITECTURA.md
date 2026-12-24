@@ -25,6 +25,7 @@ Las dependencias van en un solo sentido: `app` → `motor` → `nucleo`. Las pan
 | `Preferencias` | motor/Preferencias.java | audio preferido por sitio y monitor de FPS | **hecho**: el proceso `:web` pide por la puerta interna |
 | `Reproduccion` | motor (pendiente) | qué suena, pausa, minuto, velocidad, calidad, temporizador y continuar | pendiente; es lo más delicado y va al final |
 | `Canales` | motor/Canales.java | listas IPTV, favoritos, grupos, vistos y señal; las pantallas solo reciben ids opacos | **hecho** (el guardado de listas está en `Iptv`) |
+| `Novedades` | motor/Novedades.java | capítulos nuevos de AnimeAV1 con su hora, hasta dos semanas; lo leen Inicio, su pantalla, los avisos y la portada anterior | **hecho** |
 | `Historial` | motor/Historial.java | videos y canales recientes, nombre y foto de cada video; lee la cola del reproductor | **hecho** |
 | `Avisos` | nucleo (pendiente) | qué se avisa y qué ya se avisó | en parte: `notified` ya guarda el orden; falta unir los dos revisores (etapa 7) |
 | `Ajustes` | nucleo (pendiente) | las demás preferencias, incluidos el permiso de la IA y Airi | pendiente |
