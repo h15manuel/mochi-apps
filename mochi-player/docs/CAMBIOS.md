@@ -389,3 +389,6 @@ rehace y se borra en la misma etapa.
 349. **El respaldo devuelve las portadas y los logos.** El ZIP los guardaba, pero no anotaba de qué serie era cada uno y al importar no se leían. Vuelven también los que elegiste a mano, y nunca pisan uno que ya elegiste en ese aparato.
 350. Los respaldos nuevos se llaman `mochi-play-…` y la copia de Drive `MochiPlay-copia.json`. Los de antes se siguen pudiendo importar; en un ZIP viejo las portadas automáticas se bajan de nuevo, pero las elegidas a mano no se pueden recuperar.
 351. Se borraron siete documentos viejos, con el sí de Nacho: tres de Mochi Guide, las dos bitácoras de la noche, `CATALOGO.md` y `CINE.md`. Siguen en el historial de git.
+352. Al compartir un enlace que se abre en el navegador de Mochi, la salida nueva del reproductor no puede cerrarlo recién abierto.
+353. El respaldo recuerda qué portada y logo de cada serie elegiste tú, sigue bien si se corta a la mitad y no se cae con un archivo dañado.
+354. Con la letra o la pantalla agrandadas, los filtros del Calendario se deslizan y los botones de opciones achican su texto en vez de cortarlo («Esta temporada» en Tu Recap).

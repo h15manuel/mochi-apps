@@ -116,6 +116,14 @@ private fun Muestra(alto: Dp, content: @Composable BoxScope.() -> Unit) {
     Box(Modifier.fillMaxWidth().height(alto).clip(InnerShape).background(InnerCard), content = content)
 }
 
+/** Una línea que se achica sola si no entra (letra o pantalla agrandadas), en vez de cortarse. */
+@Composable
+internal fun TextoQueCabe(texto: String, color: Color, maximo: androidx.compose.ui.unit.TextUnit = Letra.Texto) =
+    androidx.compose.foundation.text.BasicText(
+        texto, Modifier.padding(horizontal = 6.dp), maxLines = 1, style = letra(color = color, fontWeight = FontWeight.SemiBold),
+        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = Letra.Minimo * 0.8f, maxFontSize = maximo),
+    )
+
 /** Dos o tres opciones en píldora (la elegida en blanco), como «Bajo / Alto» de Mochi Music. */
 @Composable
 internal fun PillChoice(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
@@ -126,7 +134,7 @@ internal fun PillChoice(options: List<String>, selected: Int, onSelect: (Int) ->
                 Modifier.weight(1f).clip(CircleShape).background(if (on) elegidoFondo() else Color.Transparent)
                     .clickFoco(CircleShape) { onSelect(i) }.padding(vertical = 9.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(o, color = if (on) elegidoTexto() else Pal.Text, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto) }
+            ) { TextoQueCabe(o, if (on) elegidoTexto() else Pal.Text) }
         }
     }
 }

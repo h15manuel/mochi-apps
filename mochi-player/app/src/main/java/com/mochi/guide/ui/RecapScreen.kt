@@ -359,7 +359,7 @@ private fun PeriodChips(labels: List<String>, selected: Int, onSelect: (Int) -> 
                         modifier = Modifier.weight(1f).elegirAlEnfocar(i == selected) { onSelect(i) },
                         color = if (i == selected) elegidoFondo() else Color.Transparent,
                         contentColor = Color.White,
-                    ) { Text(n, Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 11.dp), textAlign = TextAlign.Center, fontSize = Letra.Texto, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+                    ) { Box(Modifier.fillMaxWidth().padding(vertical = 11.dp), contentAlignment = Alignment.Center) { TextoQueCabe(n, Color.White) } }
                 }
             }
         }

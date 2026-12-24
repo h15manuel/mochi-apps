@@ -6,6 +6,9 @@
 > - Los capítulos vistos en cada sitio pasan a la Biblioteca (un solo lugar). Al terminar un capítulo se marca solo, por número
 >   de MyAnimeList; en privado no se marca. Avisa con «Deshacer».
 > - Inicio muestra «Seguir viendo ▶» con lo que dejaste a medias en el reproductor. La ficha tiene «Reproducir ep. N».
+> - Mochi Player ya no existe como app aparte adentro: su portada, cartelera, tendencias, capítulos nuevos, canales, videos y ajustes
+>   son pantallas de Mochi Play. El reproductor solo reproduce.
+> - Respaldo (Ajustes › Respaldo): el ZIP devuelve también portadas y logos, incluidos los elegidos a mano.
 > - Detalle de los cambios: `docs/CAMBIOS.md`. Cómo está ordenado: `docs/ARQUITECTURA.md`.
 >
 > **IA nueva en la 6.0 (solo celular; necesita la 6.0 en `main` y una versión nueva de Mochi Puente):**
@@ -388,26 +391,15 @@ Rediseño integral para Google TV con Material 3 Expressive (tema oscuro), sin q
   explicaciones en 6 h. Entre dos ideas pasan 75 s como mínimo. Si no hay nada nuevo que decir, no habla.
 - **Momentos:** saludo según la hora y las fiestas, cuánto queda al pausar, el temporizador si es tarde (una vez por noche, al
   partir), felicitación al terminar el último capítulo, aviso si se cae el internet. A los 4 min sin tocar nada se duerme y no redibuja.
-- **Cuánto habla:** Inicio › Más › Airi, o Más › Airi con un video (celular: también en Ajustes). Normal, callada (solo responde
-  a lo que haces) o sin Airi: la figura no se carga (14 MB menos) y los avisos del video siguen saliendo en el globo.
+- **Dónde está:** en Inicio (tocarla hace que cuente otra cosa), al final de los horarios en la ficha de cine y sobre el video.
+- **Cuánto habla:** Ajustes › Airi, para toda la app. Normal, callada (solo responde si la tocas) o sin Airi.
 - **Look:** original (lo de siempre), según la fecha (Navidad, Fiestas Patrias, Halloween) o uno fijo.
 - **Celular:** no flota. Va dentro del contenido, chica: en la pantalla de carga, en una línea del Inicio y en los vacíos.
 - **MCP:** Airi no tiene herramientas propias para la IA; su modo y su look se eligen en la app.
 
 ## Diseño
-La norma es `Ui.java`: colores, letras, espacios, radios, foco y movimiento salen de ahí. Reglas:
-1. **Nada se corta a plomo.** Lo que se desplaza se desvanece en 28 dp (`Ui.FADE_EDGE`) y termina bajo la cabecera; de lado, sale por
-   el borde de la pantalla. El padre de algo que se desplaza tiene que recortar; si no puede, `Ui.grilla`. Ventanas: `Ui.opciones`.
-2. **Letra por función:** `Ui.pagina` (título de pantalla), `Ui.ficha` (nombre en una ficha), `Ui.fila` (título de fila o bloque);
-   tarjetas: nombre `LABEL` y dato `CAPTION`; lo demás `BODY`.
-3. **Radios:** carátulas, miniaturas y tarjetas `R_CARD`; ventanas y paneles `R_XL`; botones, campos y chips sobre el video, píldora.
-4. **Un solo foco:** anillo blanco en imágenes (`Ring`, `Ui.aro`), relleno blanco con letra negra en botones y filas, borde en campos.
-5. **Botones** 44 dp en la tele y 48 en el celular, separados por 8; la acción principal va primera y más clara. Campos: `Ui.campo`.
-6. **Celeste** solo para lo actual (progreso, elegido) y los íconos; texto secundario gris, y `ON_IMAGE` si va sobre una imagen.
-7. **Resultados y capítulos** sin caja: la imagen y su nombre debajo. Caja solo en los canales, que son logotipos sueltos.
-8. **Vacíos y errores:** ícono dibujado de `Ui.Icon`, texto `BODY` y, si sirve, «Reintentar».
-9. **Celular:** el contenido pasa por detrás de las barras del sistema, con sombra bajo la hora; las cabeceras se miden (letra grande).
-10. **Airi** nunca tapa lo elegido, y su globo busca el lugar que no tape letras.
+Las reglas están en `docs/ARQUITECTURA.md` («Diseño») y las vigila `DisenoTest`. La base es `Theme.kt`; `Ui.java` usa los mismos
+colores y letra para el reproductor.
 
 ## Compilar y firmar
 Desde la 6.0 (Mochi Play) es un proyecto Gradle de tres módulos (`nucleo`, `motor`, `app`; ver `docs/ARQUITECTURA.md`).

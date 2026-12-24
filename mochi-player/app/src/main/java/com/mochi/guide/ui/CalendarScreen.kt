@@ -281,7 +281,7 @@ private fun WeekTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia) -
             }
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            PillRow(Modifier.hastaElBorde(20.dp), PaddingValues(horizontal = 20.dp)) {
                 Chip("Todo el anime", filtro == 0, alEnfocar = true) { filtro = 0 }
                 Chip("Solo mi lista", onlyMine, icono = AppIcons.Corazon, alEnfocar = true) { filtro = 1 }
                 Chip("Cine", cine, icono = AppIcons.Cine, alEnfocar = true) { filtro = 2 }

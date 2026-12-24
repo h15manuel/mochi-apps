@@ -7,7 +7,7 @@ comprobar en un aparato), **a medias**, **falta**.
 
 | Pedido | Estado |
 |---|---|
-| Un solo ecosistema: «no una aplicación dentro de otra» | a medias: el anime ya no abre pantallas viejas; cine tiene su ficha propia; faltan los ajustes viejos y la portada |
+| Un solo ecosistema: «no una aplicación dentro de otra» | visto en el celular (b165); falta la tele |
 | Un botón de reproducir en cada capítulo de la ficha | visto en el celular (b130); falta la tele |
 | Cada capítulo con imagen, número, nombre, duración y avance | visto en el celular (b130); falta la tele |
 | Si no se puede ver, decir la fecha o el motivo | escrito |
@@ -36,7 +36,7 @@ comprobar en un aparato), **a medias**, **falta**.
 | Fuentes y claves más compacto, con el verde verificado de verdad | visto en el celular (b133); falta la tele |
 | AnimeAV1 y BingeAPI en Fuentes y claves | visto en el celular (b133); falta la tele |
 | Que la app vieja desaparezca del todo | visto en el celular (b162), con la limpieza de código hecha; falta la tele |
-| Pasar la biblioteca de Mochi Guide | falta; necesita su respaldo |
+| Pasar la biblioteca de Mochi Guide | parece hecho en el celular: importó 73 desde AniList y tiene 82; falta que Nacho lo confirme |
 | Sincronizar con Google Drive | falta; necesita su proyecto de Google Cloud |
 | Un solo sistema de avisos | falta; espera que elija cómo silenciar una serie |
 | Airi más viva y el resto de las acciones por IA | falta |
@@ -51,3 +51,4 @@ comprobar en un aparato), **a medias**, **falta**.
 | Películas y series en tendencia bajo los estrenos, sin «También estás viendo» | visto en el celular (b154); falta la tele |
 | Que Airi no se pierda con el diseño nuevo | visto en el celular (b157): Inicio, cine y Ajustes. En la tele sigue paseando sobre el video y la portada anterior |
 | Borrar la ficha de cine vieja | hecho, con su sí (23/12); visto en el celular (b157) |
+| Que el respaldo devuelva las portadas y los logos | visto en el celular (b165): se quitó una portada y volvió al importar |
