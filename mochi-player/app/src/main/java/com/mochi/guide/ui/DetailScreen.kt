@@ -221,26 +221,22 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
     val wideCols = anchoTele()
     // Tele: la ficha tiene dos posiciones, la cabecera entera o las temporadas desde arriba. El control pasa de una a otra y
     // la pantalla se acomoda sola: antes quedaba a medio camino, con las temporadas cortadas abajo.
-    var abajo by remember(franchiseId) { mutableStateOf(false) }
-    var acomodo by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var enCabecera by remember(franchiseId) { mutableStateOf(false) }
+    var partio by remember(franchiseId) { mutableStateOf(false) }   // hasta que el control entra a la ficha no se mueve nada
     val bajoLaBarra = with(LocalDensity.current) { 80.dp.roundToPx() }
     // Directo a una fila de temporadas, ya debajo de la barra y sin recorrer la ficha: así no se ve cortada ni se vuelve a mover.
-    val irAFila: suspend (Int) -> Unit = { fila -> acomodo?.cancel(); list.scrollToItem(if (fila == 0) PESTANAS else PESTANAS + 1 + fila, -bajoLaBarra) }
-    val acomodar: (Boolean) -> Unit = { a ->
-        if (wideCols && abajo != a) {
-            abajo = a
-            acomodo?.cancel()
-            acomodo = scope.launch {
-                // La lista también se mueve para mostrar lo enfocado y puede cortar este ajuste: se repite hasta quedar.
-                repeat(6) {
-                    kotlinx.coroutines.delay(60)
-                    // Primero que termine el movimiento en curso: si no, gana ese y se queda a medio camino.
-                    kotlinx.coroutines.withTimeoutOrNull(900) { snapshotFlow { list.isScrollInProgress }.first { !it } }
-                    if (if (a) list.firstVisibleItemIndex > 0 else list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) return@launch
-                    try { if (a) list.animateScrollToItem(PESTANAS, -bajoLaBarra) else list.animateScrollToItem(0) }
-                    catch (e: CancellationException) { if (!isActive) throw e }
-                }
-            }
+    val irAFila: suspend (Int) -> Unit = { fila -> list.scrollToItem(if (fila == 0) PESTANAS else PESTANAS + 1 + fila, -bajoLaBarra) }
+    // Mira dónde quedó el control, no cada paso: al cambiar de fila el foco va y vuelve, y el último aviso se podía perder.
+    LaunchedEffect(enCabecera) {
+        if (!wideCols || !partio) return@LaunchedEffect
+        val arriba = enCabecera
+        repeat(6) {
+            kotlinx.coroutines.delay(90)
+            // Primero que termine el movimiento en curso: si no, gana ese y se queda a medio camino.
+            kotlinx.coroutines.withTimeoutOrNull(900) { snapshotFlow { list.isScrollInProgress }.first { !it } }
+            if (if (arriba) list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 else list.firstVisibleItemIndex > 0) return@LaunchedEffect
+            try { if (arriba) list.animateScrollToItem(0) else list.animateScrollToItem(PESTANAS, -bajoLaBarra) }
+            catch (e: CancellationException) { if (!isActive) throw e }
         }
     }
     // Tele: al abrir la ficha el foco arranca en el botón principal (si no, en la flecha de volver de arriba).
@@ -259,7 +255,6 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
         kotlinx.coroutines.delay(60)
         val filas = filasDe(prods.filter { it.kind == p.kind }, p.id, true)
         val fila = filas.indexOfFirst { row -> row.any { it.id == p.id } }
-        abajo = true   // va directo a su temporada: no hay que volver a acomodar
         if (fila >= 0) irAFila(fila)
         focoPendiente = p.id
     }
@@ -281,7 +276,6 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
                                 kotlinx.coroutines.delay(60)
                                 val filas = filasDe(prods.filter { it.kind == cur.kind }, cur.id, true)
                                 val fila = filas.indexOfFirst { row -> row.any { it.id == cur.id } }
-                                abajo = true
                                 if (fila >= 0) irAFila(fila)
                                 focoPendiente = cur.id
                             }
@@ -368,7 +362,7 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item(key = "hero") {
-                Box(Modifier.onFocusChanged { if (it.hasFocus) acomodar(false) }) { Hero(
+                Box(Modifier.onFocusChanged { enCabecera = it.hasFocus; if (it.hasFocus) partio = true }) { Hero(
                     f, accent, onBack,
                     progress = progress,
                     extra = if (wideCols) resumen else null,
@@ -397,7 +391,7 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
                 item(key = "tabs") {
                     // Tele: al bajar a las pestañas el foco cae en la elegida.
                     val focosTab = remember(kinds) { kinds.associateWith { androidx.compose.ui.focus.FocusRequester() } }
-                    PillRow(padding = PaddingValues(horizontal = margenFicha()), modifier = Modifier.appear(2).onFocusChanged { if (it.hasFocus) acomodar(true) }.volverAlElegido(focosTab.getValue(tab))) {
+                    PillRow(padding = PaddingValues(horizontal = margenFicha()), modifier = Modifier.appear(2).volverAlElegido(focosTab.getValue(tab))) {
                         kinds.forEach { k ->
                             Pill(k.tab, k == tab, onClick = { tabChoice = k }, count = prods.count { it.kind == k }, alEnfocar = true, modifier = Modifier.focusRequester(focosTab.getValue(k)))
                         }
@@ -422,7 +416,7 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
                 // En la tele, de a dos por fila; la que está abierta (con episodios) va sola, a todo el ancho.
                 val filas = filasDe(shown, expandedId, wideCols)
                 items(filas, key = { it.first().id }) { fila ->
-                    Box(Modifier.onFocusChanged { if (it.hasFocus) acomodar(true) }.padding(horizontal = if (wideCols) margenFicha() else 0.dp)) {
+                    Box(Modifier.padding(horizontal = if (wideCols) margenFicha() else 0.dp)) {
                     FilaDe(if (fila.size == 1 && fila.first().id == expandedId) 1 else if (wideCols) 2 else 1, fila) { p ->
                         ProductionCard(
                             p, f, accent,
