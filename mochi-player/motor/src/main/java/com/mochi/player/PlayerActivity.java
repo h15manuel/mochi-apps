@@ -1287,7 +1287,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         t.setPadding(Ui.dp(12), Ui.dp(8), Ui.dp(12), Ui.dp(8));
         t.setFocusable(false);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP | android.view.Gravity.START);
-        lp.setMargins(Ui.dp(28), Ui.dp(92), 0, 0);
+        lp.setMargins(Ui.dp(PlayerActivity.esMovil(c) ? 16 : 36), Ui.dp(92), 0, 0);
         t.setLayoutParams(lp);
         return t;
     }
@@ -1680,7 +1680,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         boolean audio = audios() > 1, texto = conSubtitulos();
         if (audio && texto) it.add(new Item("Audio", false, null));
         if (webVideo != null && webVideo.audios.size() > 1) for (final String k : webVideo.audios.keySet())
-            it.add(new Item(fuente.nombreAudio(k), k.equals(webAudio), () -> { closePanel(); cambiarAudioWeb(k, true); }).de(2));
+            it.add(new Item("DUB".equals(k) ? "Doblado" : "SUB".equals(k) ? "Subtitulado" : fuente.nombreAudio(k), k.equals(webAudio), () -> { closePanel(); cambiarAudioWeb(k, true); }).de(2));
         else if (audio) addTracks(it, C.TRACK_TYPE_AUDIO);
         if (audio && texto) it.add(new Item("Subtítulos", false, null));
         if (texto) addTracks(it, C.TRACK_TYPE_TEXT);
@@ -1841,6 +1841,11 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (m.startsWith("avc")) return "H.264";
         if (m.startsWith("hvc") || m.startsWith("hev")) return "H.265";
         if (m.startsWith("mp4a")) return "AAC";
+        if (m.startsWith("av01")) return "AV1";
+        if (m.startsWith("vp09") || m.equals("x-vnd.on2.vp9")) return "VP9";
+        if (m.startsWith("opus")) return "Opus";
+        if (m.startsWith("ac-3")) return "Dolby Digital";
+        if (m.startsWith("ec-3") || m.startsWith("eac3")) return "Dolby Digital+";
         return m;
     }
 
@@ -2293,6 +2298,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (down) seekBy(step(e) * (k == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1));
             return true;
         }
+        // desde la barra se baja al botón que usaste, o al primero (Android elegía el del medio)
+        if (bar.isFocused() && k == KeyEvent.KEYCODE_DPAD_DOWN) { if (down) (lastBtn != null && lastBtn.isShown() ? lastBtn : bFirst).requestFocus(); return true; }
         if (bar.isFocused() && ok) { if (down && e.getRepeatCount() == 0) togglePlay(); return true; }
         return super.dispatchKeyEvent(e);
     }
@@ -2566,7 +2573,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
         buttons = new LinearLayout(this);
         buttons.setGravity(Gravity.CENTER_VERTICAL);
-        buttons.setPadding(dp(5), dp(8), dp(5), dp(6));
+        buttons.setPadding(0, dp(8), 0, dp(6));
+        buttons.setClipChildren(false); buttons.setClipToPadding(false);   // el aro del foco no se corta
         bFirst = button(Ui.Icon.LIST, "Capítulos", () -> { if (chPlaying != null) panelCanales(); else menuCapitulos(); }); addBtn(bFirst);
         bAudio = button(Ui.Icon.SUBS, "Audio", this::menuLang); addBtn(bAudio);
         bSpeed = button(Ui.Icon.SPEED, "Velocidad", this::menuSpeed); addBtn(bSpeed);
