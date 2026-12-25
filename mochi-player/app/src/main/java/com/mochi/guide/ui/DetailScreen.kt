@@ -58,6 +58,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -90,6 +91,7 @@ import com.mochi.guide.data.Tracking
 import com.mochi.guide.domain.Progress
 import com.mochi.guide.domain.intentar
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
@@ -222,14 +224,18 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
     var abajo by remember(franchiseId) { mutableStateOf(false) }
     var acomodo by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val bajoLaBarra = with(LocalDensity.current) { 80.dp.roundToPx() }
+    // Directo a una fila de temporadas, ya debajo de la barra y sin recorrer la ficha: así no se ve cortada ni se vuelve a mover.
+    val irAFila: suspend (Int) -> Unit = { fila -> acomodo?.cancel(); list.scrollToItem(if (fila == 0) PESTANAS else PESTANAS + 1 + fila, -bajoLaBarra) }
     val acomodar: (Boolean) -> Unit = { a ->
         if (wideCols && abajo != a) {
             abajo = a
             acomodo?.cancel()
             acomodo = scope.launch {
                 // La lista también se mueve para mostrar lo enfocado y puede cortar este ajuste: se repite hasta quedar.
-                repeat(4) {
-                    kotlinx.coroutines.delay(if (it == 0) 60 else 90)
+                repeat(6) {
+                    kotlinx.coroutines.delay(60)
+                    // Primero que termine el movimiento en curso: si no, gana ese y se queda a medio camino.
+                    kotlinx.coroutines.withTimeoutOrNull(900) { snapshotFlow { list.isScrollInProgress }.first { !it } }
                     if (if (a) list.firstVisibleItemIndex > 0 else list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) return@launch
                     try { if (a) list.animateScrollToItem(PESTANAS, -bajoLaBarra) else list.animateScrollToItem(0) }
                     catch (e: CancellationException) { if (!isActive) throw e }
@@ -254,7 +260,7 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
         val filas = filasDe(prods.filter { it.kind == p.kind }, p.id, true)
         val fila = filas.indexOfFirst { row -> row.any { it.id == p.id } }
         abajo = true   // va directo a su temporada: no hay que volver a acomodar
-        if (fila >= 0) list.animateScrollToItem(3 + fila)
+        if (fila >= 0) irAFila(fila)
         focoPendiente = p.id
     }
     val heroPx = with(LocalDensity.current) { heroDp().dp.toPx() }
@@ -276,7 +282,7 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
                                 val filas = filasDe(prods.filter { it.kind == cur.kind }, cur.id, true)
                                 val fila = filas.indexOfFirst { row -> row.any { it.id == cur.id } }
                                 abajo = true
-                                if (fila >= 0) list.animateScrollToItem(3 + fila)
+                                if (fila >= 0) irAFila(fila)
                                 focoPendiente = cur.id
                             }
                         }
