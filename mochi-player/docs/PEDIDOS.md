@@ -59,4 +59,5 @@ comprobar en un aparato), **a medias**, **falta**.
 | Barra translúcida con una imagen detrás | visto en la tele (24/12) |
 | Compartir desde Telegram el archivo de TMPlayer y sumar lo visto con su fecha | visto en el celular (b186): fechas exactas, nada perdido. Falta compartirlo desde Telegram mismo |
 | Reproductor con Mochi Diseño, menús compactos, sin opciones vacías y una sola Información | visto en la tele (b191); falta el celular |
-| Mantener apretado algo y que aparezcan sus opciones, en toda la app | hecho (25/12); falta verlo en sus aparatos |
+| Mantener apretado algo y que aparezcan sus opciones, en toda la app | visto en la tele (b195); falta el celular |
+| La ficha abre primero en la portada, no en la temporada | visto en la tele (b202) |
