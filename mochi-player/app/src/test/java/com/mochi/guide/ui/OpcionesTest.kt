@@ -36,6 +36,15 @@ class OpcionesTest {
         assertEquals(1f, cabeceraVisible(0f), 0.001f); assertEquals(1f, cabeceraVisible(0.5f), 0.001f); assertEquals(0f, cabeceraVisible(0.95f), 0.001f)
     }
 
+    @Test fun unaTemporadaLargaNoSeArmaEntera() {
+        assertEquals(0 until 24, ventanaDeCapitulos(24, 5, 16))        // las normales, enteras
+        assertEquals(20 until 36, ventanaDeCapitulos(167, 24, 16))     // desde un poco antes del que toca
+        assertEquals(0 until 16, ventanaDeCapitulos(167, 0, 16))
+        for (toca in listOf(-1, 0, 80, 165, 166)) ventanaDeCapitulos(167, toca, 16).let { v ->
+            assertTrue("$toca: $v", v.first >= 0 && v.last <= 166 && v.count() <= 17 && (if (toca < 0) 166 else toca) in v)
+        }
+    }
+
     /** Todas las tarjetas que abren algo tienen sus opciones: así mantener apretado funciona igual en toda la app. */
     @Test fun todasLasTarjetasTienenOpciones() {
         val ui = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "app/src/main/java/com/mochi/guide/ui") }.first { it.isDirectory }

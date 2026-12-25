@@ -926,6 +926,16 @@ private fun ProductionCard(
     }
 }
 
+/**
+ * Qué capítulos se arman al abrir una temporada larga: [paso] de ellos, desde un poco antes del que te toca ([toca], o -1 si
+ * ya los viste todos: los últimos). Las que casi caben van enteras.
+ */
+internal fun ventanaDeCapitulos(total: Int, toca: Int, paso: Int): IntRange {
+    if (total <= paso + paso / 2) return 0 until total
+    val desde = ((if (toca < 0) total - paso else toca - 4).coerceIn(0, total - paso)) / 2 * 2   // par: en la tele van de a dos
+    return desde until if (total - desde - paso <= 1) total else desde + paso   // uno solo al final no queda afuera
+}
+
 /** Lo que se ve al expandir una producción: su sinopsis y sus episodios. */
 @Composable
 private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
@@ -936,6 +946,9 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
     var loading by remember(p.id) { mutableStateOf(false) }
     var refreshing by remember(p.id) { mutableStateOf(false) }
     var error by remember(p.id) { mutableStateOf<String?>(null) }
+    // Qué capítulos están a la vista (null: los de alrededor del que toca) y a cuál va el foco al abrir más.
+    var abiertos by remember(p.id) { mutableStateOf<IntRange?>(null) }
+    var alAbrirMas by remember(p.id) { mutableStateOf<Int?>(null) }
     // Sin estrenar: no hay episodios que mostrar (ni «por confirmar»); se ofrece avisar cuando salga.
     val unreleased = p.airingStatus == "NOT_YET_RELEASED" && p.parts.size <= 1
     val wantsEpisodes = p.kind != Kind.MOVIE && !unreleased
@@ -1029,6 +1042,21 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
                     color = Pal.Muted, fontSize = Letra.Detalle,
                 )
                 else -> {
+                    // Solo los de alrededor del que te toca: con los 167 de InuYasha la tele se quedaba varios segundos vacía.
+                    val paso = if (anchoTele()) 16 else 30
+                    val inicial = remember(p.id, list.size) { ventanaDeCapitulos(list.size, list.indexOfFirst { it.number > (p.tracking?.episode ?: 0) }, paso) }
+                    val rango = (abiertos ?: inicial).let { it.first.coerceIn(0, list.lastIndex)..it.last.coerceIn(0, list.lastIndex) }
+                    val visibles = list.subList(rango.first, rango.last + 1)
+                    val nuevoFoco = remember { androidx.compose.ui.focus.FocusRequester() }
+                    LaunchedEffect(alAbrirMas) { if (alAbrirMas != null) { kotlinx.coroutines.delay(80); runCatching { nuevoFoco.requestFocus() }; alAbrirMas = null } }
+                    val antes = rango.first
+                    val despues = list.lastIndex - rango.last
+                    val anteriores: @Composable () -> Unit = {
+                        if (antes > 0) GhostButton("Ver los anteriores ($antes)", AppIcons.Subir, onClick = { alAbrirMas = list[rango.first - 1].number; abiertos = maxOf(0, rango.first - paso)..rango.last })
+                    }
+                    val siguientes: @Composable () -> Unit = {
+                        if (despues > 0) GhostButton("Ver los que siguen ($despues)", AppIcons.Chevron, onClick = { alAbrirMas = list[rango.last + 1].number; abiertos = rango.first..minOf(list.lastIndex, rango.last + paso) })
+                    }
                     // Si ningún capítulo se puede ver por la misma razón, se dice una vez y no en cada fila.
                     ver.motivoGeneral?.let { Text(it, color = Pal.Muted, fontSize = Letra.Detalle) }
                     val alternar: (Episode) -> Unit = { e ->
@@ -1064,30 +1092,36 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
                         // Tele: dos columnas de episodios (una sola fila larga desperdiciaba media pantalla). Cada parte
                         // de una temporada dividida arranca su propia fila, con su título.
                         val grupos = mutableListOf<MutableList<Episode>>()
-                        list.forEach { e -> if (grupos.isEmpty() || partStart(p, e.number) != null) grupos += mutableListOf(e) else grupos.last() += e }
+                        visibles.forEach { e -> if (grupos.isEmpty() || partStart(p, e.number) != null) grupos += mutableListOf(e) else grupos.last() += e }
                         var i = 0
                         // Al bajar a los episodios el foco cae en el próximo que te toca ver (antes, en el ep. 1: con 24
                         // episodios eran 12 flechas). Si ya viste todo, en el primero.
                         val proximo = remember(p.id) { androidx.compose.ui.focus.FocusRequester() }
                         val siguiente = (p.tracking?.episode ?: 0) + 1
-                        val objetivo = list.firstOrNull { it.number == siguiente }?.number ?: list.first().number
+                        val objetivo = visibles.firstOrNull { it.number == siguiente }?.number ?: visibles.first().number
                         Column(Modifier.volverAlElegido(proximo), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        anteriores()
                         grupos.forEach { grupo ->
                             parteTitulo(grupo.first())
                             grupo.chunked(2).forEach { fila ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     fila.forEach { e ->
                                         val m = Modifier.weight(1f).appear(i++)
-                                        fila(e, if (e.number == objetivo) m.focusRequester(proximo) else m)
+                                        fila(e, (if (e.number == objetivo) m.focusRequester(proximo) else m).let { x -> if (e.number == alAbrirMas) x.focusRequester(nuevoFoco) else x })
                                     }
                                     if (fila.size == 1) Box(Modifier.weight(1f))
                                 }
                             }
                         }
+                        siguientes()
                         }
-                    } else list.forEachIndexed { i, e ->
-                        parteTitulo(e)
-                        fila(e, Modifier.appear(i))
+                    } else {
+                        anteriores()
+                        visibles.forEachIndexed { i, e ->
+                            parteTitulo(e)
+                            fila(e, Modifier.appear(i))
+                        }
+                        siguientes()
                     }
                 }
             }

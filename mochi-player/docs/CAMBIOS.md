@@ -509,3 +509,4 @@ Pedido de Nacho (25/12): mantener apretado algo y que aparezcan sus opciones. An
 422. **Tele, capítulos de una ficha:** ↑ y ↓ devolvían siempre al capítulo que te tocaba, y a veces el foco quedaba encerrado en «Volver». Ahora se recorren de a uno.
 423. Tele: los menús son más bajos, así caben enteros. «Averiguar qué anime es» solo sale en enlaces sueltos.
 424. **Tele, ficha de una serie:** al bajar a las temporadas, la pantalla sube sola y las muestra desde arriba; al volver, la cabecera entera. La portada ya no se borra a medio camino: antes quedaba media pantalla negra y las temporadas cortadas (lo mostró Nacho, 25/12).
+425. **Fichas largas sin congelarse:** al abrir InuYasha se armaban sus 167 capítulos de una vez y la tele quedaba unos 9 segundos vacía (visto en video, 25/12). Ahora se arman los de alrededor del que te toca, con «Ver los anteriores» y «Ver los que siguen».
