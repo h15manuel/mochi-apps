@@ -643,7 +643,8 @@ internal fun MenuVideo(v: Historial.Video, onCerrar: () -> Unit, alCambiar: () -
             if (onSeguir != null) add(Accion("Seguir viendo", AppIcons.Play, hacer = onSeguir))
             if (v.posMs > 0) add(Accion("Ver desde el principio", AppIcons.Inicio) { onCerrar(); Historial.verDesdeElPrincipio(context, v.id) })
             v.serie?.let { s -> add(Accion("Capítulos", AppIcons.Library) { onCerrar(); Motor.abrirSerie(context, s) }) }
-            add(Accion("Averiguar qué anime es", AppIcons.Search) {
+            // De un sitio ya se sabe qué es: solo sirve para enlaces sueltos.
+            if (v.serie == null) add(Accion("Averiguar qué anime es", AppIcons.Search) {
                 paso = 2
                 scope.launch {
                     val motivo = withContext(Dispatchers.IO) { Historial.averiguar(context, v.id) }

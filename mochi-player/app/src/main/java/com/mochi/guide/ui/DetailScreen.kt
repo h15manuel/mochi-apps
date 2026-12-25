@@ -424,7 +424,8 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    RoundIconButton(AppIcons.Back, "Volver", onBack, background = Pal.CardStrong)
+                    // Tele: sin este botón (el control tiene Atrás): al subir por los capítulos, el foco se iba ahí y no salía.
+                    if (!anchoTele()) RoundIconButton(AppIcons.Back, "Volver", onBack, background = Pal.CardStrong)
                     Box(Modifier.weight(1f)) { TitleLogo(f, maxHeight = 44.dp, fontSize = 18, maxLines = 1) }
                 }
             }

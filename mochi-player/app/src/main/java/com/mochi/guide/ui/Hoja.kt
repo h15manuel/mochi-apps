@@ -174,7 +174,7 @@ private fun FilaAccion(a: Accion) {
         onClick = a.hacer, shape = Forma.Portada, modifier = Modifier.fillMaxWidth().semantics { selected = a.elegida },
         color = if (a.peligro) Pal.PeligroFondo else if (a.elegida) Pal.Elegido else Pal.CardStrong, contentColor = if (a.peligro) Pal.Peligro else Pal.Text,
     ) {
-        Row(Modifier.heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.heightIn(min = if (anchoTele()) 44.dp else 54.dp).padding(horizontal = 16.dp, vertical = if (anchoTele()) 6.dp else 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             if (a.icono != null) Icon(a.icono, contentDescription = null, modifier = Modifier.size(20.dp))
             Text(a.texto, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (a.detalle != null) Text(a.detalle, color = Pal.Muted, fontSize = Letra.Detalle)

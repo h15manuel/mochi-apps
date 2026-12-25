@@ -263,9 +263,14 @@ fun Modifier.volverAlElegido(elegido: androidx.compose.ui.focus.FocusRequester):
     if (!anchoTele()) return this
     // Hecho a mano (focusRestorer no lo hacía al venir desde otra fila): si la fila recibe el foco con ↑ ↓, se lo
     // pasa a lo elegido. Moverse adentro con ← → no cambia nada.
+    // Al pasar de una fila a otra de adentro, el foco se suelta y vuelve en el mismo instante: eso no es entrar. Sin esta
+    // diferencia, en los capítulos de una ficha ↑ y ↓ devolvían siempre al que te tocaba.
     var teniaFoco by remember { androidx.compose.runtime.mutableStateOf(false) }
+    var solto by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     return this.onFocusChanged {
-        if (it.hasFocus && !teniaFoco && TeclaTele.vertical()) runCatching { elegido.requestFocus() }
+        val ahora = android.os.SystemClock.uptimeMillis()
+        if (it.hasFocus && !teniaFoco && ahora - solto > 60 && TeclaTele.vertical()) runCatching { elegido.requestFocus() }
+        if (!it.hasFocus && teniaFoco) solto = ahora
         teniaFoco = it.hasFocus
     }
 }

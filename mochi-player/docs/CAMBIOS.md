@@ -506,3 +506,5 @@ Pedido de Nacho (25/12): mantener apretado algo y que aparezcan sus opciones. An
 419. **En el reproductor:** mantener apretado un capítulo del panel permite verlo o marcarlo; en la lista de enlaces, verlo o quitarlo (antes se quitaba sin preguntar qué hacer).
 420. La tecla OK que abrió un menú no elige nada hasta soltarla y apretar de nuevo.
 421. `OpcionesTest` falla si una tarjeta nueva queda sin opciones.
+422. **Tele, capítulos de una ficha:** ↑ y ↓ devolvían siempre al capítulo que te tocaba, y a veces el foco quedaba encerrado en «Volver». Ahora se recorren de a uno.
+423. Tele: los menús son más bajos, así caben enteros. «Averiguar qué anime es» solo sale en enlaces sueltos.
