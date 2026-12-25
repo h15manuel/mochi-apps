@@ -90,6 +90,7 @@ import com.mochi.guide.data.Tracking
 import com.mochi.guide.domain.Progress
 import com.mochi.guide.domain.intentar
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -219,12 +220,21 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
     // Tele: la ficha tiene dos posiciones, la cabecera entera o las temporadas desde arriba. El control pasa de una a otra y
     // la pantalla se acomoda sola: antes quedaba a medio camino, con las temporadas cortadas abajo.
     var abajo by remember(franchiseId) { mutableStateOf(false) }
+    var acomodo by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val bajoLaBarra = with(LocalDensity.current) { 80.dp.roundToPx() }
     val acomodar: (Boolean) -> Unit = { a ->
         if (wideCols && abajo != a) {
             abajo = a
-            // Después del pequeño movimiento que hace la lista para mostrar lo enfocado: manda este.
-            scope.launch { kotlinx.coroutines.delay(60); if (a) list.animateScrollToItem(PESTANAS, -bajoLaBarra) else list.animateScrollToItem(0) }
+            acomodo?.cancel()
+            acomodo = scope.launch {
+                // La lista también se mueve para mostrar lo enfocado y puede cortar este ajuste: se repite hasta quedar.
+                repeat(4) {
+                    kotlinx.coroutines.delay(if (it == 0) 60 else 90)
+                    if (if (a) list.firstVisibleItemIndex > 0 else list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) return@launch
+                    try { if (a) list.animateScrollToItem(PESTANAS, -bajoLaBarra) else list.animateScrollToItem(0) }
+                    catch (e: CancellationException) { if (!isActive) throw e }
+                }
+            }
         }
     }
     // Tele: al abrir la ficha el foco arranca en el botón principal (si no, en la flecha de volver de arriba).
