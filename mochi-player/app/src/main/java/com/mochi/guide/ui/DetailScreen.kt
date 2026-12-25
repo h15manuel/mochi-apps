@@ -153,7 +153,11 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
     LaunchedEffect(expandedId, focoPendiente) {
         val id = focoPendiente ?: return@LaunchedEffect
         kotlinx.coroutines.delay(150)
-        runCatching { cabeceras[id]?.requestFocus() }
+        // La fila puede tardar en armarse: se insiste un poco antes de soltar.
+        for (i in 0 until 12) {
+            if (runCatching { cabeceras.getValue(id).requestFocus(androidx.compose.ui.focus.FocusDirection.Enter) }.getOrDefault(false)) break
+            kotlinx.coroutines.delay(100)
+        }
         focoPendiente = null
     }
     var target by remember { mutableStateOf<PickTarget>(PickTarget.FranchiseCover) }
@@ -241,7 +245,9 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
     }
     // Tele: al abrir la ficha el foco arranca en el botón principal (si no, en la flecha de volver de arriba).
     val primerFoco = remember { androidx.compose.ui.focus.FocusRequester() }
-    LaunchedEffect(franchiseId) { if (wideCols) { kotlinx.coroutines.delay(400); runCatching { primerFoco.requestFocus() } } }
+    // Si viene directo a una temporada, el foco no pasa por la cabecera: el ajuste de arriba la traía de vuelta y ganaba a veces.
+    val directo = remember(franchiseId) { wideCols && g.ui.produccionPedida?.let { id -> prods.any { it.id == id } } == true }
+    LaunchedEffect(franchiseId) { if (wideCols && !directo) { kotlinx.coroutines.delay(400); runCatching { primerFoco.requestFocus() } } }
     // Tele: si se abrió desde la portada de una temporada (Inicio, Biblioteca), va directo a esa temporada: la despliega,
     // baja hasta ella y le deja el foco (antes había que bajar a buscarla con las flechas).
     LaunchedEffect(franchiseId) {
@@ -297,7 +303,8 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
                                 color = Pal.Muted, fontSize = Letra.Detalle,
                             )
                             ProgressLine(if (summary.total == 0) 0f else summary.completed.toFloat() / summary.total, color = accent)
-                            g.sync.progress?.let { Text(it, color = Pal.Muted, fontSize = Letra.Detalle) }
+                            // Tele: ya lo dice la cápsula «Armando la franquicia»; aquí la línea de más aplastaba los botones.
+                            if (!anchoTele()) g.sync.progress?.let { Text(it, color = Pal.Muted, fontSize = Letra.Detalle) }
                         }
                     }
                     // En la tele los botones no se estiran a todo el ancho.
@@ -707,7 +714,7 @@ private fun Hero(
             if (extra != null) {
                 // Tele: la cabecera aprovecha la pantalla: sinopsis, lo que estás viendo y los botones, al lado de la portada.
                 if (f.synopsis.isNotBlank()) {
-                    ExpandableText(f.synopsis, collapsedLines = 3, modifier = Modifier.padding(top = 6.dp).widthIn(max = 900.dp))
+                    ExpandableText(f.synopsis, collapsedLines = 3, modifier = Modifier.weight(1f, fill = false).padding(top = 6.dp).widthIn(max = 900.dp))   // si falta alto, cede la sinopsis y no los botones
                 }
                 Box(Modifier.padding(top = 8.dp).widthIn(max = 760.dp)) { extra() }
             }
