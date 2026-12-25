@@ -54,7 +54,7 @@ final class PanelCapitulos {
 
     private static final class Fila {
         double orden; String numero, nombre = "", imagen, motivo; Integer minutos;
-        boolean visto, actual; long pos, dur; Runnable abrir;
+        boolean visto, actual; long pos, dur; Runnable abrir, marcar; String textoMarcar;
     }
 
     private Capitulos datos() { return AppGraph.Companion.get(a).getCapitulos(); }
@@ -212,6 +212,14 @@ final class PanelCapitulos {
                 Motor.Avance x = av == null ? null : av.get(c.getNumero());
                 if (x != null && !x.terminado) { f.pos = x.posMs; f.dur = x.durMs; }
                 f.abrir = () -> { if (c.getMal() == mal && v.capitulos.contains((double) c.getNumero())) a.irACapitulo(c.getNumero()); else a.abrirDeSerie(c.getMal(), c.getNumero()); };
+                if (!c.getVisto() && f.motivo == null) {
+                    final long temp = temporada;
+                    f.textoMarcar = "Marcar vistos hasta aquí";
+                    f.marcar = () -> a.biblioteca().marcarLuego(temp, c.getEpisodio(), m -> a.h.post(() -> {
+                        a.toast(m == null ? "No cambió nada" : "Marcaste hasta el " + c.getEpisodio());
+                        if (temp == temporada) cargarTemporada(temp);
+                    }));
+                }
                 puestos.add(f.orden); if (c.getMal() == mal) enSitio.add((double) c.getNumero());
                 out.add(f);
             }
@@ -220,6 +228,7 @@ final class PanelCapitulos {
                 double orden = serie.getEpisodio() + n - v.numero;
                 if (enSitio.contains(n) || !puestos.add(orden)) continue;
                 Fila f = delSitio(v.id, n, captura(v, n), vistos, recientes); f.orden = orden; f.numero = FuenteWeb.numero(orden); f.actual = n == v.numero;
+                marcable(f, v.id, n);
                 f.abrir = () -> a.irACapitulo(n);
                 out.add(f);
             }
@@ -233,12 +242,30 @@ final class PanelCapitulos {
                 Capitulos.Capitulo c = n == Math.rint(n) ? sueltos.get((int) n) : null;
                 if (c != null) { f.nombre = c.getTitulo(); if (c.getImagen() != null) f.imagen = c.getImagen(); }
                 f.actual = esta && n == v.numero;
+                marcable(f, clave, n);
                 f.abrir = () -> { if (clave.equals(v.id)) a.irACapitulo(n); else a.abrirPagina(FuenteWeb.enlace(clave, n), null); };
                 out.add(f);
             }
         }
         Collections.sort(out, (x, y) -> Double.compare(x.orden, y.orden));
         return out;
+    }
+
+    /** Un capítulo que solo conoce el sitio: se marca o desmarca de a uno. */
+    private void marcable(final Fila f, final String clave, final double n) {
+        final boolean si = !f.visto;
+        f.textoMarcar = si ? "Marcar como visto" : "Quitar la marca de visto";
+        f.marcar = () -> { a.marcarVisto(clave, n, si); alDia(); };
+    }
+
+    /** Mantener apretado un capítulo (u OK en la tele): sus opciones. */
+    private boolean opciones(final Fila f) {
+        List<PlayerActivity.Item> l = new ArrayList<>();
+        if (f.motivo == null && !f.actual) l.add(new PlayerActivity.Item(f.pos > 0 ? "Seguir viendo" : "Ver", false, () -> tocar(f)).con(Ui.Icon.PLAY, null));
+        if (f.marcar != null) l.add(new PlayerActivity.Item(f.textoMarcar, false, f.marcar).con(f.visto ? Ui.Icon.CLOSE : Ui.Icon.CHECK, null));
+        if (l.isEmpty()) return false;
+        a.bump(); a.sheet(unir("Capítulo " + f.numero, f.nombre), l);
+        return true;
     }
 
     private static Fila delSitio(String clave, double n, String imagen, Set<String> vistos, Map<String, JSONObject> recientes) {
@@ -446,6 +473,7 @@ final class PanelCapitulos {
         r.setTag("c" + f.orden);
         r.setContentDescription(unir(cap, sinNombre ? "" : f.nombre, estado, f.motivo));
         r.setOnClickListener(v -> { a.bump(); tocar(f); });
+        r.setOnLongClickListener(v -> opciones(f));
         poner(r);
         if (f.imagen != null) imagenes.add(new Object[] { r, iv, f.imagen });
         return r;

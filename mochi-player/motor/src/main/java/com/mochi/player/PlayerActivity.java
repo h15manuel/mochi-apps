@@ -847,7 +847,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     // ---- Capítulos vistos en cada sitio, por serie (no se borran al limpiar el historial). Su dueño es la Biblioteca:
     // desde Mochi Play viven en su base, junto a tu seguimiento. Los de la 5.x los pasa VistosViejos una vez.
-    private com.mochi.guide.data.Biblioteca biblioteca() { return com.mochi.guide.data.AppGraph.Companion.get(this).getBiblioteca(); }
+    com.mochi.guide.data.Biblioteca biblioteca() { return com.mochi.guide.data.AppGraph.Companion.get(this).getBiblioteca(); }
     private com.mochi.guide.data.AlDia alDia() { return com.mochi.guide.data.AppGraph.Companion.get(this).getAlDia(); }
     java.util.Set<String> vistos(String slug) { return new java.util.HashSet<>(biblioteca().vistosEnSitio(slug)); }
     void marcarVisto(String slug, double n, boolean si) { biblioteca().marcarEnSitio(slug, FuenteWeb.numero(n), si); }
@@ -2068,7 +2068,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     void menuQueue() {
         List<Item> it = new ArrayList<>();
         it.add(new Item("Añadir enlace", false, this::openAdd).con(Ui.Icon.ENLACE, null));
-        it.add(new Item("OK: ver  ·  mantener OK: quitar", false, null));
+        it.add(new Item("Mantén OK sobre uno para ver sus opciones", false, null));
         boolean fresh = panel.getVisibility() != View.VISIBLE || !"Lista".contentEquals(panelTitle.getText());
         int keepIx = fresh ? -1 : panelList.indexOfChild(panelList.getFocusedChild());
         showPanel("Lista", it);
@@ -2101,7 +2101,15 @@ public class PlayerActivity extends Activity implements Player.Listener {
             r.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
             expressive(r, rbg, now ? Ui.ELEGIDO : CARD, Ui.R_L, Ui.R_L, Ui.SCALE_ROW, new TextView[] { t1, t2 }, new int[] { TEXT, SUB });
             r.setOnClickListener(v -> { bump(); if (ix == qi && url != null) closePanel(); else playIndex(ix); });
-            r.setOnLongClickListener(v -> { bump(); removeIndex(ix); return true; });
+            r.setOnLongClickListener(v -> {
+                bump();
+                List<Item> op = new ArrayList<>();
+                if (now) { toast("Ese es el que estás viendo"); return true; }
+                op.add(new Item("Ver", false, () -> playIndex(ix)).con(Ui.Icon.PLAY, null));
+                op.add(new Item("Quitar de la lista", false, () -> removeIndex(ix)).con(Ui.Icon.CLOSE, null));
+                sheet(entryTitle(ix), op);
+                return true;
+            });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
             lp.setMargins(0, dp(3), 0, dp(3));
             panelList.addView(r, lp);
@@ -2478,7 +2486,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     /** Los textos hablan del control remoto y de la tele; en el celular, del dedo y del celular. */
     String dedo(String s) {
         if (!movil || s == null) return s;
-        return s.replace("OK: ver  ·  mantener OK: quitar", "Toca para ver  ·  mantén apretado para quitar").replace("OK: funciones y compra", "toca para ver funciones")
+        return s.replace("OK: funciones y compra", "toca para ver funciones")
                 .replace("mantén OK", "mantén apretado").replace("Mantén OK", "Mantén apretado").replace("pulsa Enter", "toca buscar").replace("Pulsa Enter", "Toca buscar")
                 .replace("Libre en la tele", "Libre en el celular").replace("de la tele", "del celular").replace("esta tele", "este celular").replace("La tele", "El celular");
     }
@@ -2705,6 +2713,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         scrim = new View(this);
         scrim.setBackgroundColor(Ui.SCRIM);
         scrim.setVisibility(View.GONE);
+        scrim.setOnClickListener(v -> closeSheet()); scrim.setFocusable(false);   // tocar afuera cierra las opciones
         root.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout ub = new LinearLayout(this);
         ub.setOrientation(LinearLayout.VERTICAL);
@@ -2751,7 +2760,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     /** Mientras hay una ventana abierta, la cruceta no puede escaparse a lo de atrás. */
     void modal(boolean on) {
-        int m = on ? ViewGroup.FOCUS_BLOCK_DESCENDANTS : ViewGroup.FOCUS_AFTER_DESCENDANTS;
+        // con un panel abierto, los controles de atrás siguen sin recibir el foco al cerrar la ventana
+        int m = on || !movil && panel.getVisibility() == View.VISIBLE ? ViewGroup.FOCUS_BLOCK_DESCENDANTS : ViewGroup.FOCUS_AFTER_DESCENDANTS;
         ((ViewGroup) overlay).setDescendantFocusability(m);
     }
 

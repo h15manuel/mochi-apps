@@ -20,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -100,11 +101,13 @@ fun Modifier.focusRing(
 fun Modifier.clickFoco(
     shape: androidx.compose.ui.graphics.Shape,
     enabled: Boolean = true,
+    /** Mantener apretado (u OK en la tele): las opciones. */
+    onLargo: (() -> Unit)? = null,
     onClick: () -> Unit,
 ): Modifier {
     val source = remember { MutableInteractionSource() }
     return this.focusRing(source, shape).clip(shape)
-        .clickable(interactionSource = source, indication = LocalIndication.current, enabled = enabled, onClick = onClick)
+        .combinedClickable(interactionSource = source, indication = LocalIndication.current, enabled = enabled, onLongClickLabel = OPCIONES.takeIf { onLargo != null }, onLongClick = onLargo, onClick = onClick)
 }
 
 /**
@@ -137,11 +140,15 @@ fun FocoSurface(
     )
 }
 
+/** Lo que dice el lector de pantalla al mantener apretado. */
+internal const val OPCIONES = "Opciones"
+
 /** Tarjeta gris lisa, base de casi todo. */
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
     radius: Dp = 28.dp,
+    onLargo: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -154,7 +161,7 @@ fun GlassCard(
             .clip(shape)
             .background(Pal.Card)
             .let { if (onClick != null) it.focusRing(source, shape) else it }
-            .let { if (onClick != null) it.clickable(interactionSource = source, indication = LocalIndication.current, onClick = onClick) else it }
+            .let { if (onClick != null) it.combinedClickable(interactionSource = source, indication = LocalIndication.current, onLongClickLabel = OPCIONES.takeIf { onLargo != null }, onLongClick = onLargo, onClick = onClick) else it }
             .animateContentSize(motion.bouncy()),
         content = content,
     )
@@ -655,9 +662,10 @@ fun Modifier.tecladoConOk(): Modifier {
 fun Modifier.tarjetaClic(
     source: androidx.compose.foundation.interaction.MutableInteractionSource,
     @Suppress("UNUSED_PARAMETER") shape: androidx.compose.ui.graphics.Shape,
+    onLargo: (() -> Unit)? = null,
     onClick: () -> Unit,
 ): Modifier =
-    (if (anchoTele()) this else this.pressScale(source)).clickable(interactionSource = source, indication = null, onClick = onClick)
+    (if (anchoTele()) this else this.pressScale(source)).combinedClickable(interactionSource = source, indication = null, onLongClickLabel = OPCIONES.takeIf { onLargo != null }, onLongClick = onLargo, onClick = onClick)
 
 /** Aro y leve agrandado de una portada cuando su tarjeta tiene el foco (tele). El texto de abajo no queda tapado. */
 @Composable

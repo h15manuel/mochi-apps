@@ -237,7 +237,13 @@ private fun FilaNuevo(n: Motor.NuevoAv1, estrenos: Map<Pair<Int, Int>, AniList.A
         // Tele: la tarjeta entera se quedaba con el foco y no se podía entrar a sus botones. Ahí se enfocan los botones, y uno abre la ficha.
         val tele = anchoTele()
         val alVolver = Modifier.recordarFoco("nuevo-${n.clave}/${n.numero}")
-        GlassCard(Modifier.weight(1f).then(if (tele) Modifier else alVolver), radius = 20.dp, onClick = if (tele) null else onFicha) {
+        GlassCard(Modifier.weight(1f).then(if (tele) Modifier else alVolver), radius = 20.dp, onLargo = {
+            Opciones.abrir(Sobre.Otro("${n.titulo} · ep. ${n.numero}", buildList {
+                add(Accion(if (visto) "Ver de nuevo" else "Ver", AppIcons.Play) { Motor.reproducirDe(context, n.clave, n.numero) })
+                add(Accion("Ver ficha", AppIcons.Library, hacer = onFicha))
+                if (!sigue && (union?.mal ?: 0) > 0) add(Accion("Agregar a «Viendo»", AppIcons.Plus, hacer = agregar))
+            }))
+        }, onClick = if (tele) null else onFicha) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     RemoteCover(n.imagen, null, n.titulo, Modifier.width(96.dp).height(56.dp).clip(Forma.Chica))

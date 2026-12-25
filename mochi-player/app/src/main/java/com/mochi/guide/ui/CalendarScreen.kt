@@ -345,7 +345,7 @@ private fun AiringCard(a: AniList.Airing, mine: Boolean, onAdd: () -> Unit, onCl
         Column(Modifier.width(50.dp).padding(top = 14.dp), horizontalAlignment = Alignment.End) {
             Text(timeLabel(a.airingAt), fontSize = Letra.Texto, fontWeight = FontWeight.Bold)
         }
-        GlassCard(Modifier.weight(1f), radius = 18.dp, onClick = onClick) {
+        GlassCard(Modifier.weight(1f), radius = 18.dp, onLargo = { Opciones.abrir(Sobre.Fuente(m, onClick)) }, onClick = onClick) {
             Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 RemoteCover(m.coverUrl, Franchising.parseColor(m.coverColor), m.displayTitle, Modifier.width(44.dp).height(62.dp).clip(Forma.Chica))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -486,7 +486,7 @@ private fun SeasonButton(text: String, on: Boolean, onClick: () -> Unit) {
 private fun MediaCard(m: SourceMedia, mine: Boolean, onClick: () -> Unit) {
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
-        Modifier.tarjetaClic(source, Forma.Portada, onClick),
+        Modifier.tarjetaClic(source, Forma.Portada, { Opciones.abrir(Sobre.Fuente(m, onClick)) }, onClick),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Box(Modifier.anilloPortada(source, Forma.Portada)) {
@@ -598,7 +598,7 @@ private fun UpcomingTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedi
 private fun ListRow(m: SourceMedia, mine: Boolean, onAdd: (() -> Unit)? = null, detail: String, onClick: () -> Unit) {
     val tele = anchoTele()
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    GlassCard(Modifier.weight(1f), radius = 18.dp, onClick = onClick) {
+    GlassCard(Modifier.weight(1f), radius = 18.dp, onLargo = { Opciones.abrir(Sobre.Fuente(m, onClick)) }, onClick = onClick) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             RemoteCover(m.coverUrl, Franchising.parseColor(m.coverColor), m.displayTitle, Modifier.width(44.dp).height(62.dp).clip(Forma.Chica))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

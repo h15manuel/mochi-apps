@@ -496,3 +496,13 @@ Pedido de Nacho (25/12): el reproductor seguía con el diseño antiguo, los men�
 414. En el celular, Velocidad, Imagen y Más son solo íconos, para que quepan todos sin deslizar.
 415. La página de un sitio, BingeAPI y los videos de redes usan las mismas piezas y colores.
 416. `DisenoTest` falla si el reproductor inventa un tamaño o una esquina, o si vuelve a mostrar una opción vacía.
+
+## Mantener apretado, en toda la app
+
+Pedido de Nacho (25/12): mantener apretado algo y que aparezcan sus opciones. Antes solo estaba en «En vivo y videos».
+
+417. **Un solo menú** (`Opciones.kt`, en la raíz): mantener apretado una tarjeta, u OK en la tele, abre sus opciones en Inicio, Explorar, Calendario, Biblioteca, las fichas y «Capítulos nuevos». Usa las mismas acciones que ya había: nada tiene dos caminos.
+418. **Una serie tuya:** marcar el capítulo que sigue, ficha, estado, favoritos, opinión y quitar (pregunta). **Una que no tienes:** ficha, «Viendo» o «Pendiente». **«Seguir viendo»:** seguir, desde el principio, capítulos, nombre y quitar del historial. **Un canal:** favoritos y grupos. **Un capítulo:** reproducir, marcar y sinopsis. **Películas y series:** reproducir (películas) y ficha.
+419. **En el reproductor:** mantener apretado un capítulo del panel permite verlo o marcarlo; en la lista de enlaces, verlo o quitarlo (antes se quitaba sin preguntar qué hacer).
+420. La tecla OK que abrió un menú no elige nada hasta soltarla y apretar de nuevo.
+421. `OpcionesTest` falla si una tarjeta nueva queda sin opciones.

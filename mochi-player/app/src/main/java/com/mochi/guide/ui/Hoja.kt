@@ -34,6 +34,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -44,6 +45,12 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.nativeKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -58,6 +65,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.mochi.guide.R
+
+private fun esOk(k: Key) = k == Key.DirectionCenter || k == Key.Enter || k == Key.NumPadEnter
 
 /** Dentro de una hoja, el botón que confirma es el blanco (uno por hoja). */
 internal val LocalPrincipal = compositionLocalOf { false }
@@ -92,6 +101,7 @@ fun Hoja(
         val foco = remember { FocusRequester() }
         // Tele: el foco parte en la primera opción (en una pregunta, la que no cambia nada).
         LaunchedEffect(Unit) { if (tele) { kotlinx.coroutines.delay(120); runCatching { foco.requestFocus() } } }
+        var okNuevo by remember { mutableStateOf(false) }
         var bajada by remember { mutableFloatStateOf(0f) }
         var alto by remember { mutableFloatStateOf(1f) }
         val arrastre = rememberDraggableState { d -> bajada = (bajada + d).coerceAtLeast(0f) }
@@ -122,6 +132,12 @@ fun Hoja(
                             },
                         ).navigationBarsPadding(),
                     )
+                    .onPreviewKeyEvent { k ->
+                        // Se abrió manteniendo OK: hasta soltarlo y apretar de nuevo, esa tecla no elige nada.
+                        if (!esOk(k.key)) return@onPreviewKeyEvent false
+                        if (k.type == KeyEventType.KeyDown && k.nativeKeyEvent.repeatCount == 0) okNuevo = true
+                        !okNuevo
+                    }
                     .focusRequester(foco).focusGroup()
                     .padding(start = 20.dp, end = 20.dp, top = if (centrada) 24.dp else 10.dp, bottom = 20.dp),
             ) {

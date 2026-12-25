@@ -782,12 +782,12 @@ private fun ProductionCard(
 
     // Tele: no es la tarjeta entera la que toma el foco sino su cabecera (portada y título): así ↓ llega al estado,
     // al − / + y a los episodios de adentro. En el teléfono se toca la tarjeta, como siempre.
-    GlassCard(modifier.fillMaxWidth(), radius = 22.dp, onClick = if (tele) null else onToggle) {
+    GlassCard(modifier.fillMaxWidth(), radius = 22.dp, onLargo = { menu = true }, onClick = if (tele) null else onToggle) {
         Row(
             (if (tele) Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp)
                 .let { m -> cabecera?.let { m.focusRequester(it) } ?: m }
                 .focusProperties { down = if (masOk) masFoco else estadoFoco }
-                .clickFoco(Forma.Portada, onClick = onToggle).padding(6.dp)
+                .clickFoco(Forma.Portada, onLargo = { menu = true }, onClick = onToggle).padding(6.dp)
             else Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -1012,7 +1012,7 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
                         CapituloFila(
                             e, watched = (p.tracking?.episode ?: 0) >= e.number, accent = accent,
                             ver = ver.de(p, e), callarMotivo = ver.motivoGeneral != null, avance = ver.avance(e.number),
-                            abriendo = sitio != null && abrir.abriendo == sitio, modifier = m,
+                            abriendo = sitio != null && abrir.abriendo == sitio, modifier = m, marcar = "Marcar vistos hasta aquí",
                             onVer = { sitio?.let(abrir::ver) }, onToggleWatched = { alternar(e) },
                         )
                     }
@@ -1338,7 +1338,7 @@ private fun Recommendations(f: Franchise, onOpenOther: (Long) -> Unit) {
 
 /** Tu opinión de una producción: nota del 1 al 10 (o sin nota), favorito y notas. No cambia el progreso. */
 @Composable
-private fun OpinionDialog(title: String, t: Tracking, onDismiss: () -> Unit, onSave: (Tracking) -> Unit) {
+internal fun OpinionDialog(title: String, t: Tracking, onDismiss: () -> Unit, onSave: (Tracking) -> Unit) {
     var score by remember { mutableStateOf(t.score) }
     var fav by remember { mutableStateOf(t.favorite) }
     var notes by remember { mutableStateOf(t.notes) }

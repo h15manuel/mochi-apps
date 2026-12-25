@@ -87,6 +87,7 @@ Todo sale de `app/.../ui/Theme.kt`; `motor/Ui.java` usa los mismos valores y `Di
 | Esquinas | `Forma` | Chica 12, Portada 20, Tarjeta 28, Completa |
 | Color de la portada | `tonoLimpio` + `AnimeBackground` | se limpia al dibujar, nunca al guardar; una sola capa, desde arriba |
 | Menús, preguntas y formularios | `Hoja`, `HojaMenu`, `HojaConfirmar` | nada de `AlertDialog` ni menús de Material. Con algo que escribir, `escribe = true` |
+| Mantener apretado | `Opciones.abrir(Sobre…)` → `OpcionesMantener` en la raíz | toda tarjeta lo tiene (`OpcionesTest`); solo acciones que ya existen |
 | Avisos cortos | `toast()` → `Aviso.kt` | propio si la app está a la vista; si no, el de Android |
 | Botones | `PrimaryButton`, `GhostButton`, `BotonTexto`, `RoundIconButton` | uno blanco por pantalla; `peligro = true` para lo que borra, que siempre pregunta |
 | Filtros | `Pill` | elegido = `elegidoFondo()` / `elegidoTexto()` |

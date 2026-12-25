@@ -441,6 +441,8 @@ fun AnimeApp(graph: AppGraph) {
             }
         }
         AvisoCorto(Modifier.align(Alignment.TopCenter).zIndex(2f))
+        // Mantener apretado una tarjeta, en cualquier pantalla.
+        com.mochi.guide.ui.OpcionesMantener(onFicha = { abrirDestino(Destinos.ficha(it)) })
         // Lo que compartiste desde Telegram: se pregunta antes de sumarlo.
         if (compartido) com.mochi.guide.ui.HojaCompartido { compartido = false }
         // Cápsula «Armando la franquicia»: no bloquea, va sobre la barra de abajo.

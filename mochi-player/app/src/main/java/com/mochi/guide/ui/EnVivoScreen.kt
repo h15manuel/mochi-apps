@@ -560,7 +560,7 @@ private fun NuevoGrupo(canal: Canales.Canal?, onCerrar: () -> Unit, alCambiar: (
 
 /** [pagina]: dónde se está mirando, para ofrecer «Poner primero» en tus favoritos o en un grupo tuyo. */
 @Composable
-private fun MenuCanal(k: Canales.Canal, pagina: String?, onCerrar: () -> Unit, alCambiar: () -> Unit) {
+internal fun MenuCanal(k: Canales.Canal, pagina: String?, onCerrar: () -> Unit, alCambiar: () -> Unit) {
     val context = LocalContext.current
     var nuevo by remember { mutableStateOf(false) }
     if (nuevo) { NuevoGrupo(k, onCerrar, alCambiar); return }
@@ -631,7 +631,7 @@ private fun MenuGrupo(id: String, nombre: String, onCerrar: () -> Unit, alCambia
 }
 
 @Composable
-private fun MenuVideo(v: Historial.Video, onCerrar: () -> Unit, alCambiar: () -> Unit) {
+internal fun MenuVideo(v: Historial.Video, onCerrar: () -> Unit, alCambiar: () -> Unit, onSeguir: (() -> Unit)? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var paso by remember { mutableIntStateOf(0) }   // 0 menú · 1 nombre · 2 mirando la foto · 3 quitar
@@ -640,6 +640,7 @@ private fun MenuVideo(v: Historial.Video, onCerrar: () -> Unit, alCambiar: () ->
         3 -> HojaConfirmar("¿Quitar «${v.titulo}» del historial?", "Se olvida dónde ibas. El video no se borra de donde está.", "Sí, quitarlo", onCerrar) { Historial.quitar(context, v.id); onCerrar(); alCambiar() }
         2 -> Hoja(onDismissRequest = {}, title = { Text(v.titulo, fontWeight = FontWeight.Bold) }, text = { Cargando("Mirando la foto…") }, confirmButton = {})
         else -> HojaMenu(v.titulo, buildList {
+            if (onSeguir != null) add(Accion("Seguir viendo", AppIcons.Play, hacer = onSeguir))
             if (v.posMs > 0) add(Accion("Ver desde el principio", AppIcons.Inicio) { onCerrar(); Historial.verDesdeElPrincipio(context, v.id) })
             v.serie?.let { s -> add(Accion("Capítulos", AppIcons.Library) { onCerrar(); Motor.abrirSerie(context, s) }) }
             add(Accion("Averiguar qué anime es", AppIcons.Search) {

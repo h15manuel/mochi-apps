@@ -24,6 +24,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -116,7 +117,7 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
         ciclo?.addObserver(o)
         onDispose { ciclo?.removeObserver(o) }
     }
-    val seguir by androidx.compose.runtime.produceState(LoUltimo.seguir, vuelta) {
+    val seguir by androidx.compose.runtime.produceState(LoUltimo.seguir, vuelta, Opciones.cambios) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.mochi.player.Motor.seguirViendo(context, 12) }
         LoUltimo.seguir = value
     }
@@ -279,7 +280,7 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
                     LazyRow(Modifier.entraDondeEstaba(memoria, lista.first().clave).quedaEnLaFila(), contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(lista, key = { it.clave }) { x ->
                             Box(Modifier.enFila(memoria, x.clave).recordarFoco("t${x.clave}").appear(lista.indexOf(x))) {
-                                Caratula(x.imagen, x.nombre, listOfNotNull(x.anio.takeIf { it > 0 }?.toString(), x.nota.takeIf { it > 0 }?.let { "★ " + String.format(java.util.Locale.ROOT, "%.1f", it) }).joinToString(" · ")) { onTitulo(x.clave) }
+                                Caratula(x.imagen, x.nombre, listOfNotNull(x.anio.takeIf { it > 0 }?.toString(), x.nota.takeIf { it > 0 }?.let { "★ " + String.format(java.util.Locale.ROOT, "%.1f", it) }).joinToString(" · "), onLargo = { Opciones.abrir(Sobre.Titulo(x) { onTitulo(x.clave) }) }) { onTitulo(x.clave) }
                             }
                         }
                     }
@@ -491,7 +492,7 @@ private fun HeroPage(
                 }
             }
             // En la tele la serie se abre con el botón «Ficha» (si no, el fondo entero tomaría el foco).
-            .then(if (tele) Modifier else Modifier.clickable { onOpen(f.id) }),
+            .then(if (tele) Modifier else Modifier.combinedClickable(onLongClickLabel = OPCIONES, onLongClick = { Opciones.abrir(Sobre.Obra(p.id)) }) { onOpen(f.id) }),
     ) {
         Cover(
             cover, p.tint ?: f.tint, f.title,
@@ -658,7 +659,7 @@ private fun HeroPage(
 fun RecCard(m: SourceMedia, onClick: () -> Unit) {
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
-        Modifier.width(126.dp).tarjetaClic(source, Forma.Portada, onClick),
+        Modifier.width(126.dp).tarjetaClic(source, Forma.Portada, { Opciones.abrir(Sobre.Fuente(m, onClick)) }, onClick),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         RemoteCover(m.coverUrl, Franchising.parseColor(m.coverColor), m.displayTitle, Modifier.fillMaxWidth().height(172.dp).anilloPortada(source, Forma.Portada).clip(Forma.Portada))
@@ -678,7 +679,7 @@ private val FOTOS = android.util.LruCache<String, androidx.compose.ui.graphics.I
 private fun SeguirCard(r: com.mochi.player.Motor.Reciente, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
-        modifier.width(220.dp).tarjetaClic(source, Forma.Portada, onClick),
+        modifier.width(220.dp).tarjetaClic(source, Forma.Portada, { Opciones.abrir(Sobre.Video(r.id)) }, onClick),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(Modifier.anilloPortada(source, Forma.Portada).clip(Forma.Portada)) {
@@ -712,14 +713,14 @@ private object LoUltimo {
 /** Una película de la cartelera: misma forma que las sugerencias. Tocar abre sus horarios. */
 @Composable
 internal fun PeliculaCard(m: com.mochi.player.Motor.Pelicula, modifier: Modifier = Modifier, onClick: () -> Unit) =
-    Caratula(m.imagen, m.titulo, when { m.fecha != null -> "Estreno ${m.fecha}"; m.preventa -> "Preventa"; else -> "En cines" }, modifier, onClick)
+    Caratula(m.imagen, m.titulo, when { m.fecha != null -> "Estreno ${m.fecha}"; m.preventa -> "Preventa"; else -> "En cines" }, modifier, { Opciones.abrir(Sobre.Otro(m.titulo, listOf(Accion("Ver ficha y horarios", AppIcons.Cine, hacer = onClick)))) }, onClick)
 
 /** Una carátula de las filas de Inicio: imagen, nombre y un detalle. */
 @Composable
-private fun Caratula(imagen: String?, titulo: String, detalle: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun Caratula(imagen: String?, titulo: String, detalle: String, modifier: Modifier = Modifier, onLargo: (() -> Unit)? = null, onClick: () -> Unit) {
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
-        modifier.width(126.dp).tarjetaClic(source, Forma.Portada, onClick),
+        modifier.width(126.dp).tarjetaClic(source, Forma.Portada, onLargo, onClick),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         RemoteCover(imagen, null, titulo, Modifier.fillMaxWidth().height(172.dp).anilloPortada(source, Forma.Portada).clip(Forma.Portada))

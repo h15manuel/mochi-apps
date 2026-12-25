@@ -228,6 +228,14 @@ public final class Canales {
         public boolean tuya() { return id.startsWith("g"); }
     }
 
+    /** El canal de un id de Explorar ({@link Motor.Canal#id}), con todo lo que piden sus opciones. null si ya no está. Lee las listas: fuera del hilo de la pantalla. */
+    public static Canal porId(Context c, String id) {
+        if (id == null || !id.matches("c[0-9a-f]{16}")) return null;
+        for (String l : PuenteProvider.listas(c)) for (Iptv.Ch ch : leer(c, l).canales)
+            if (id.equals(PuenteProvider.id("c", l + "\n" + ch.url))) return paraPantalla(c, java.util.Collections.singletonList(ch)).get(0);
+        return null;
+    }
+
     private static List<Canal> paraPantalla(Context c, List<Iptv.Ch> l) {
         Set<String> fav = new HashSet<>();
         JSONArray a = colecciones(prefs(c)).optJSONArray(FAV);
