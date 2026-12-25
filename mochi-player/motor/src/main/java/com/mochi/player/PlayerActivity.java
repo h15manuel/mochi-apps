@@ -2530,6 +2530,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
         // Controles
         FrameLayout ov = new FrameLayout(this);
+        ov.setClipChildren(false);   // si no, corta el aro del primer botón en el borde de la fila
         GradientDrawable shade = new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[] { 0xE6000000, 0x99000000, 0 });
         View sh = new View(this); sh.setBackground(shade);
         ov.addView(sh, new FrameLayout.LayoutParams(-1, dp(240), Gravity.BOTTOM));
