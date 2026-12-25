@@ -1,4 +1,3 @@
-- Comparte el archivo de TMPlayer desde Telegram y se suma lo que viste, con su día y hora
-- Tus aparatos se sincronizan por el Wi-Fi: Ajustes › Dispositivos
-- Mochi Play se actualiza sola desde Ajustes › Actualizar
-- En la tele, la barra de arriba deja ver la imagen de fondo
+- El reproductor estrena el diseño de Mochi Play, en la tele y el celular
+- Los menús ocupan menos y solo muestran lo que el video trae: sin «Calidad» si hay una sola, ni «Subtítulos» si no tiene
+- «Más › Información» reúne todos los datos en un solo lugar

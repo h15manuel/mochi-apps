@@ -81,9 +81,9 @@ final class Tactil {
         arriba.addView(redondo(Ui.Icon.BACK, "Volver", 48, 24, 0, a::atrasVideo));
         LinearLayout tt = new LinearLayout(a); tt.setOrientation(LinearLayout.VERTICAL);
         tt.setPadding(a.dp(6), 0, a.dp(8), 0);
-        titulo = Ui.label(a, "", 17, Ui.ON_SURFACE); titulo.setTypeface(Ui.medium); titulo.setIncludeFontPadding(false);
+        titulo = Ui.label(a, "", Ui.TITLE, Ui.ON_SURFACE); titulo.setTypeface(Ui.medium); titulo.setIncludeFontPadding(false);
         titulo.setSingleLine(true); titulo.setEllipsize(TextUtils.TruncateAt.END);
-        detalle = Ui.label(a, "", 13, Ui.ON_IMAGE); detalle.setMaxLines(2); detalle.setEllipsize(TextUtils.TruncateAt.END);
+        detalle = Ui.label(a, "", Ui.LABEL, Ui.ON_IMAGE); detalle.setMaxLines(2); detalle.setEllipsize(TextUtils.TruncateAt.END);
         detalle.setPadding(0, a.dp(3), 0, 0);
         tt.addView(titulo); tt.addView(detalle);
         arriba.addView(tt, new LinearLayout.LayoutParams(0, -2, 1));
@@ -94,10 +94,11 @@ final class Tactil {
         controles.addView(arriba, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
 
         centro = fila(); centro.setGravity(Gravity.CENTER);
-        prev = redondo(Ui.Icon.PREV, "Capítulo anterior", 52, 24, Ui.GLASS, () -> a.saltoLista(-1));
-        next = redondo(Ui.Icon.NEXT, "Capítulo siguiente", 52, 24, Ui.GLASS, () -> a.saltoLista(1));
-        play = redondo(Ui.Icon.PAUSE, "Pausar", 76, 34, Ui.GLASS, a::togglePlay);
-        centro.addView(prev, sep(52, 0)); centro.addView(diez(-1), sep(56, 14)); centro.addView(play, sep(76, 22)); centro.addView(diez(1), sep(56, 22)); centro.addView(next, sep(52, 14));
+        prev = redondo(Ui.Icon.PREV, "Capítulo anterior", 52, 24, 0, () -> a.saltoLista(-1));
+        next = redondo(Ui.Icon.NEXT, "Capítulo siguiente", 52, 24, 0, () -> a.saltoLista(1));
+        play = redondo(Ui.Icon.PAUSE, "Pausar", 72, 32, Ui.PRIMARY, a::togglePlay);   // el único botón blanco
+        ((Ui.Icon) play.getTag()).setColor(Ui.ON_PRIMARY);
+        centro.addView(prev, sep(52, 0)); centro.addView(diez(-1), sep(56, 14)); centro.addView(play, sep(72, 24)); centro.addView(diez(1), sep(56, 24)); centro.addView(next, sep(52, 14));
         controles.addView(centro, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
 
         abajo = new LinearLayout(a); abajo.setOrientation(LinearLayout.VERTICAL);
@@ -113,10 +114,10 @@ final class Tactil {
         directo = chip(Ui.Icon.LIVE, "Ir al directo", a::goLive);
         canales = chip(Ui.Icon.TV, "Canales", a::panelCanales);
         capitulos = chip(Ui.Icon.LIST, "Capítulos", a::menuCapitulos);
-        idioma = chip(Ui.Icon.SUBS, "Idioma", a::menuLang);
+        idioma = chip(Ui.Icon.SUBS, "Audio", a::menuLang);
         velocidad = chip(Ui.Icon.SPEED, "Velocidad", a::menuSpeed);
-        chip(Ui.Icon.FIT, "Imagen", a::menuFit);
-        chip(Ui.Icon.MORE, "Más", a::menuMas);
+        // solo el ícono: así caben todos sin deslizar
+        soloIcono(velocidad, ""); soloIcono(chip(Ui.Icon.FIT, "Imagen", a::menuFit), ""); soloIcono(chip(Ui.Icon.MORE, "Más opciones", a::menuMas), "");
         HorizontalScrollView hs = new HorizontalScrollView(a);
         hs.setHorizontalScrollBarEnabled(false); hs.setOverScrollMode(View.OVER_SCROLL_NEVER);
         hs.setHorizontalFadingEdgeEnabled(true); hs.setFadingEdgeLength(a.dp(20));
@@ -127,33 +128,33 @@ final class Tactil {
 
         // avisos de los gestos: encima de todo, no reciben toques
         avisos = new FrameLayout(a);
-        aviso = Ui.label(a, "", 15, Ui.ON_SURFACE); aviso.setTypeface(Ui.medium); aviso.setIncludeFontPadding(false);
+        aviso = Ui.label(a, "", Ui.BODY, Ui.ON_SURFACE); aviso.setTypeface(Ui.medium); aviso.setIncludeFontPadding(false);
         aviso.setBackground(Ui.panel(Ui.R_FULL)); aviso.setPadding(a.dp(18), a.dp(11), a.dp(18), a.dp(11)); aviso.setVisibility(View.GONE);
         avisos.addView(aviso, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
-        salto = Ui.label(a, "", 20, Ui.ON_SURFACE); salto.setTypeface(Ui.medium); salto.setGravity(Gravity.CENTER);
-        salto.setBackground(Ui.box(Ui.GLASS, 44)); salto.setVisibility(View.GONE);
+        salto = Ui.label(a, "", Ui.TITLE_L, Ui.ON_SURFACE); salto.setTypeface(Ui.medium); salto.setGravity(Gravity.CENTER);
+        salto.setBackground(Ui.box(Ui.SOBRE_IMAGEN, 44)); salto.setVisibility(View.GONE);
         avisos.addView(salto, new FrameLayout.LayoutParams(a.dp(110), a.dp(88), Gravity.CENTER_VERTICAL));
-        burbuja = Ui.label(a, "", 15, Ui.INVERSE_ON); burbuja.setTypeface(Ui.medium); burbuja.setIncludeFontPadding(false);
-        burbuja.setBackground(Ui.box(Ui.INVERSE_SURFACE, 14)); burbuja.setPadding(a.dp(12), a.dp(7), a.dp(12), a.dp(7)); burbuja.setVisibility(View.GONE);
+        burbuja = Ui.label(a, "", Ui.BODY, Ui.INVERSE_ON); burbuja.setTypeface(Ui.medium); burbuja.setIncludeFontPadding(false);
+        burbuja.setBackground(Ui.box(Ui.INVERSE_SURFACE, Ui.R_M)); burbuja.setPadding(a.dp(12), a.dp(7), a.dp(12), a.dp(7)); burbuja.setVisibility(View.GONE);
         avisos.addView(burbuja, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START));
         rueda = new ProgressBar(a); rueda.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Ui.PRIMARY)); rueda.setVisibility(View.GONE);
         avisos.addView(rueda, new FrameLayout.LayoutParams(a.dp(76), a.dp(76), Gravity.CENTER));
-        proximo = Ui.label(a, "Siguiente capítulo", 15, Ui.INVERSE_ON); proximo.setTypeface(Ui.medium); proximo.setIncludeFontPadding(false);
+        proximo = Ui.label(a, "Siguiente capítulo", Ui.BODY, Ui.INVERSE_ON); proximo.setTypeface(Ui.medium); proximo.setIncludeFontPadding(false);
         proximo.setGravity(Gravity.CENTER_VERTICAL); proximo.setPadding(a.dp(16), 0, a.dp(20), 0);
         Ui.lead(proximo, Ui.Icon.NEXT, 18); Ui.presion(proximo, Ui.INVERSE_SURFACE, 24);
         proximo.setOnClickListener(v -> { if (oferta != null) a.usarOferta(oferta); });
         cajaOferta = fila();
         cajaOferta.addView(proximo, new LinearLayout.LayoutParams(-2, a.dp(48)));
-        cajaOferta.addView(redondo(Ui.Icon.CLOSE, "Ocultar", 48, 18, Ui.GLASS, () -> { if (oferta != null) a.ocultarOferta(oferta); }), sep(48, 8));
+        cajaOferta.addView(redondo(Ui.Icon.CLOSE, "Ocultar", 48, 18, Ui.SOBRE_IMAGEN, () -> { if (oferta != null) a.ocultarOferta(oferta); }), sep(48, 8));
         cajaOferta.setVisibility(View.GONE);
         avisos.addView(cajaOferta, new FrameLayout.LayoutParams(-2, a.dp(48), Gravity.BOTTOM | Gravity.END));
-        deshacer = Ui.label(a, "", 15, Ui.ON_SURFACE); deshacer.setTypeface(Ui.medium); deshacer.setIncludeFontPadding(false);
+        deshacer = Ui.label(a, "", Ui.BODY, Ui.ON_SURFACE); deshacer.setTypeface(Ui.medium); deshacer.setIncludeFontPadding(false);
         deshacer.setGravity(Gravity.CENTER_VERTICAL); deshacer.setPadding(a.dp(16), 0, a.dp(20), 0);
-        Ui.lead(deshacer, Ui.Icon.BACK, 18); Ui.presion(deshacer, Ui.GLASS, 24);
+        Ui.lead(deshacer, Ui.Icon.BACK, 18); Ui.presion(deshacer, Ui.SOBRE_IMAGEN, 24);
         deshacer.setOnClickListener(v -> { Saltos.Oferta d = a.saltos.deshacer(SystemClock.uptimeMillis()); if (d != null) a.usarOferta(d); });
         deshacer.setVisibility(View.GONE);
         avisos.addView(deshacer, new FrameLayout.LayoutParams(-2, a.dp(48), Gravity.BOTTOM | Gravity.START));
-        candado = redondo(Ui.Icon.LOCK, "Desbloquear los toques", 56, 24, Ui.GLASS, () -> bloquear(false)); candado.setVisibility(View.GONE);
+        candado = redondo(Ui.Icon.LOCK, "Desbloquear los toques", 56, 24, Ui.SOBRE_IMAGEN, () -> bloquear(false)); candado.setVisibility(View.GONE);
         FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(a.dp(56), a.dp(56), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL); cl.bottomMargin = a.dp(36);
         avisos.addView(candado, cl);
 
@@ -169,16 +170,16 @@ final class Tactil {
         airi = new AiriMini(a, Airi.WAITING, 0);   // dentro de la columna, sobre el nombre: no tapa nada
         LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(a.dp(60), a.dp(92)); al.bottomMargin = a.dp(6);
         cx.addView(airi, al); verAiri(a.guia.modo() != AiriGuia.SIN);
-        cargaTitulo = Ui.title(a, "", 24); cargaTitulo.setMaxLines(2); cargaTitulo.setEllipsize(TextUtils.TruncateAt.END);
+        cargaTitulo = Ui.title(a, "", Ui.TITLE_L); cargaTitulo.setMaxLines(2); cargaTitulo.setEllipsize(TextUtils.TruncateAt.END);
         cx.addView(cargaTitulo);
-        cargaTexto = Ui.label(a, "", 14, 0xCCFFFFFF); cargaTexto.setPadding(0, a.dp(10), 0, a.dp(14));
+        cargaTexto = Ui.label(a, "", Ui.BODY, Ui.ON_IMAGE); cargaTexto.setPadding(0, a.dp(10), 0, a.dp(14));
         cargaTexto.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         cx.addView(cargaTexto);
         cargaRueda = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal); cargaRueda.setIndeterminate(true);
         cargaRueda.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Ui.PRIMARY));
         cx.addView(cargaRueda, new LinearLayout.LayoutParams(-1, a.dp(6)));
         carga.addView(cx, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
-        carga.addView(redondo(Ui.Icon.BACK, "Volver", 48, 24, Ui.GLASS, a::atrasVideo), new FrameLayout.LayoutParams(a.dp(48), a.dp(48), Gravity.TOP | Gravity.START));
+        carga.addView(redondo(Ui.Icon.BACK, "Volver", 48, 24, Ui.SOBRE_IMAGEN, a::atrasVideo), new FrameLayout.LayoutParams(a.dp(48), a.dp(48), Gravity.TOP | Gravity.START));
         carga.setVisibility(View.GONE);
 
         gestos = new GestureDetector(a, new Dedos());
@@ -220,7 +221,7 @@ final class Tactil {
     private LinearLayout fila() { LinearLayout l = new LinearLayout(a); l.setGravity(Gravity.CENTER_VERTICAL); return l; }
     private LinearLayout.LayoutParams sep(int lado, int izq) { LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(a.dp(lado), a.dp(lado)); l.leftMargin = a.dp(izq); return l; }
     private TextView tiempo() {
-        TextView t = Ui.label(a, "0:00", 13, Ui.ON_SURFACE); t.setTypeface(Ui.medium); t.setMinWidth(a.dp(46));
+        TextView t = Ui.label(a, "0:00", Ui.LABEL, Ui.ON_SURFACE); t.setTypeface(Ui.medium); t.setMinWidth(a.dp(46));
         t.setFontFeatureSettings("tnum"); return t;
     }
 
@@ -242,18 +243,23 @@ final class Tactil {
         TextView n = Ui.label(a, "10", 10, Ui.ON_SURFACE); n.setTypeface(Ui.medium); n.setIncludeFontPadding(false); n.setGravity(Gravity.CENTER);
         FrameLayout.LayoutParams nl = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER); nl.topMargin = a.dp(1); f.addView(n, nl);
         f.setMinimumWidth(a.dp(56)); f.setMinimumHeight(a.dp(56));
-        Ui.presion(f, 0x33000000, 28);
+        Ui.presion(f, 0, 28);
         f.setContentDescription(lado < 0 ? "Retroceder 10 segundos" : "Adelantar 10 segundos");
         f.setOnClickListener(v -> { a.bump(); a.seekBy(10000L * lado); });
         return f;
     }
 
+    private void soloIcono(TextView t, String s) {
+        t.setText(s); t.setCompoundDrawablePadding(s.isEmpty() ? 0 : a.dp(8));
+        t.setPadding(a.dp(14), 0, a.dp(s.isEmpty() ? 14 : 16), 0);
+    }
+
     private TextView chip(String icono, String s, final Runnable r) {
-        TextView t = Ui.label(a, s, 14, Ui.ON_SURFACE); t.setTypeface(Ui.medium); t.setIncludeFontPadding(false);
-        t.setGravity(Gravity.CENTER_VERTICAL); t.setSingleLine(true);
+        TextView t = Ui.label(a, s, Ui.BODY, Ui.ON_SURFACE); t.setTypeface(Ui.medium); t.setIncludeFontPadding(false);
+        t.setGravity(Gravity.CENTER_VERTICAL); t.setSingleLine(true); t.setContentDescription(s);
         t.setPadding(a.dp(14), 0, a.dp(16), 0); t.setMinHeight(a.dp(48));
         Ui.lead(t, icono, 20);
-        Ui.presion(t, Ui.GLASS, 24);
+        Ui.presion(t, Ui.SOBRE_IMAGEN, 24);
         t.setOnClickListener(v -> { a.bump(); r.run(); });
         LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, a.dp(48)); l.rightMargin = a.dp(8);
         chips.addView(t, l);
@@ -303,8 +309,11 @@ final class Tactil {
         capitulos.setText(a.webVideo != null ? "Capítulos" : "Lista");
         capitulos.setVisibility(a.chPlaying != null ? View.GONE : View.VISIBLE);
         float sp = a.player.getPlaybackParameters().speed;
-        velocidad.setText(Math.abs(sp - 1f) < 0.01f || rapido ? "Velocidad" : (sp + "×").replace(".0×", "×"));
-        idioma.setText(a.webVideo != null && a.webVideo.audios.size() > 1 ? ("DUB".equals(a.webAudio) ? "Doblado" : "Subtitulado") : "Idioma");
+        soloIcono(velocidad, Math.abs(sp - 1f) < 0.01f || rapido ? "" : (sp + "×").replace(".0×", "×"));
+        velocidad.setContentDescription("Velocidad" + (velocidad.length() == 0 ? "" : ": " + velocidad.getText()));
+        String au = a.nombreAudio();
+        if (au != null) { idioma.setText(au); a.iconoAudio(idioma); idioma.setContentDescription("Audio: " + au); }
+        idioma.setVisibility(au == null ? View.GONE : View.VISIBLE);   // sin nada que elegir, no está
         boolean pipOk = android.os.Build.VERSION.SDK_INT >= 26 && a.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE);
         pip.setVisibility(pipOk ? View.VISIBLE : View.GONE);
         avance();
@@ -610,7 +619,7 @@ final class Tactil {
             float rad = a.dp(9), g = a.dp(grosor) / 2f, y = getHeight() / 2f, w = getWidth() - 2 * rad;
             p.setColor(0x4DFFFFFF); r.set(rad, y - g, rad + w, y + g); c.drawRoundRect(r, g, g, p);
             p.setColor(lista ? 0x99B7E4C0 : 0x80FFFFFF); r.set(rad, y - g, rad + w * (lista ? 1 : Math.max(pos, Math.min(1, buf))), y + g); c.drawRoundRect(r, g, g, p);
-            p.setColor(Ui.PRIMARY); r.set(rad, y - g, rad + w * pos, y + g); c.drawRoundRect(r, g, g, p);
+            p.setColor(Ui.ACCENT); r.set(rad, y - g, rad + w * pos, y + g); c.drawRoundRect(r, g, g, p);
             c.drawCircle(rad + w * pos, y, a.dp(tocando ? 9 : 7), p);
         }
         @Override public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo n) {

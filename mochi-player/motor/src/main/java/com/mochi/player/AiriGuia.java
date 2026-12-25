@@ -170,7 +170,7 @@ final class AiriGuia {
         List<AiriSabe.Frase> l = new ArrayList<>();
         Saltos.Oferta o = a.oferta(true);
         if (o != null && o.que == Saltos.SALTAR && o.clave.endsWith("op")) l.add(AiriSabe.funcion("salto", "Cuando parte el opening, OK lo salta.\nEn «Más» eliges que salte solo."));
-        else if (a.webVideo != null && a.webVideo.audios.size() > 1 && !prefiereDoblado) l.add(AiriSabe.funcion("audio", "Este capítulo está en dos idiomas:\nelige en «Idioma» y lo recuerdo 🎙"));
+        else if (a.webVideo != null && a.webVideo.audios.size() > 1 && !prefiereDoblado) l.add(AiriSabe.funcion("audio", "Este capítulo está en dos idiomas:\nelige en «Subtitulado» y lo recuerdo 🎙"));
         String t = decir(l);
         if (t != null) a.airiCharla(Airi.REVIEW, t, 5000);
     }

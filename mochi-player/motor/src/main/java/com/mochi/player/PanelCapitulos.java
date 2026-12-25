@@ -340,11 +340,11 @@ final class PanelCapitulos {
         hs.addView(f);
         View con = null, on = null;
         for (final Object[] x : l) {
-            boolean si = (Boolean) x[2]; int color = si ? PlayerActivity.TEXT : PlayerActivity.SUB, fondo = si ? Ui.BRIGHT : Ui.FILA;
+            boolean si = (Boolean) x[2]; int color = PlayerActivity.TEXT, fondo = si ? Ui.ELEGIDO : Ui.FILA;
             TextView t = a.label((String) x[1], Ui.LABEL, color);
             t.setTypeface(a.monoB); t.setIncludeFontPadding(false); t.setGravity(Gravity.CENTER_VERTICAL);
             t.setSingleLine(true); t.setEllipsize(TextUtils.TruncateAt.END); t.setMaxWidth(a.dp(230));
-            t.setPadding(a.dp(14), a.dp(9), a.dp(14), a.dp(9)); t.setMinHeight(a.dp(a.movil ? Ui.TOQUE : 38));
+            t.setPadding(a.dp(14), a.dp(9), a.dp(14), a.dp(9)); t.setMinHeight(a.dp(a.movil ? Ui.TOQUE : 40));
             GradientDrawable bg = Ui.box(fondo, Ui.R_FULL); t.setBackground(bg);
             Ui.focus(t, bg, fondo, Ui.R_FULL, Ui.R_FULL, Ui.SCALE_ROW, new TextView[] { t }, new int[] { color });
             t.setTag(x[0]); t.setSelected(si);
@@ -376,8 +376,8 @@ final class PanelCapitulos {
         TextView t = a.label(s, Ui.BODY, PlayerActivity.TEXT);
         t.setTypeface(a.monoB); t.setIncludeFontPadding(false); t.setGravity(Gravity.CENTER);
         t.setPadding(a.dp(16), a.dp(12), a.dp(16), a.dp(12)); t.setMinHeight(a.dp(a.movil ? Ui.TOQUE : 40));
-        GradientDrawable bg = Ui.box(Ui.FILA, 18); t.setBackground(bg);
-        Ui.focus(t, bg, Ui.FILA, 18, 12, Ui.SCALE_ROW, new TextView[] { t }, new int[] { PlayerActivity.TEXT });
+        GradientDrawable bg = Ui.box(Ui.FILA, Ui.R_L); t.setBackground(bg);
+        Ui.focus(t, bg, Ui.FILA, Ui.R_L, Ui.R_L, Ui.SCALE_ROW, new TextView[] { t }, new int[] { PlayerActivity.TEXT });
         t.setTag(marca); t.setOnClickListener(v -> { a.bump(); r.run(); });
         poner(t);
         return t;
@@ -409,17 +409,17 @@ final class PanelCapitulos {
         boolean medias = f.pos > 0 && f.dur > 0, sePuede = f.motivo == null;
         LinearLayout r = new LinearLayout(a);
         r.setGravity(Gravity.CENTER_VERTICAL); r.setPadding(a.dp(7), a.dp(7), a.dp(10), a.dp(7));
-        final int fondo = f.actual ? Ui.SECONDARY_CONTAINER : Ui.FILA;
-        GradientDrawable bg = Ui.box(fondo, 18); r.setBackground(bg);
+        final int fondo = f.actual ? Ui.ELEGIDO : Ui.FILA;
+        GradientDrawable bg = Ui.box(fondo, Ui.R_L); r.setBackground(bg);
 
-        FrameLayout pic = new FrameLayout(a); pic.setBackground(Ui.box(Ui.FILA, Ui.R_M)); pic.setClipToOutline(true);
-        TextView num = a.label(f.numero, 20, PlayerActivity.SUB); num.setTypeface(a.monoB); num.setGravity(Gravity.CENTER);
+        FrameLayout pic = new FrameLayout(a); pic.setBackground(Ui.box(PlayerActivity.SURFACE, Ui.R_M)); pic.setClipToOutline(true);
+        TextView num = a.label(f.numero, Ui.TITLE_L, PlayerActivity.SUB); num.setTypeface(a.monoB); num.setGravity(Gravity.CENTER);
         ImageView iv = new ImageView(a); iv.setScaleType(ImageView.ScaleType.CENTER_CROP); iv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         if (!sePuede || f.actual) pic.addView(num, new FrameLayout.LayoutParams(-1, -1));   // con ▶ encima no se leería: el número va al lado
         pic.addView(iv, new FrameLayout.LayoutParams(-1, -1));
         if (f.visto && !f.actual) { View s = new View(a); s.setBackgroundColor(0x66000000); pic.addView(s, new FrameLayout.LayoutParams(-1, -1)); }
         if (sePuede && !f.actual) {
-            View p = Ui.icon(a, Ui.Icon.PLAY, PlayerActivity.TEXT, 16); p.setBackground(Ui.box(Ui.GLASS, Ui.R_FULL));
+            View p = Ui.icon(a, Ui.Icon.PLAY, PlayerActivity.TEXT, 16); p.setBackground(Ui.box(Ui.SOBRE_IMAGEN, Ui.R_FULL));
             pic.addView(p, new FrameLayout.LayoutParams(a.dp(34), a.dp(34), Gravity.CENTER));
         }
         if (medias) {
@@ -434,15 +434,15 @@ final class PanelCapitulos {
         String cap = "Capítulo " + f.numero, estado = f.actual ? "viendo ahora" : medias ? "vas en " + PlayerActivity.time(f.pos) : f.visto ? "visto" : "";
         String arriba = unir(sinNombre ? "" : cap, f.actual || f.minutos == null ? "" : f.minutos + " min", estado);
         int c1 = f.actual || medias || f.visto ? PlayerActivity.ACCENT : PlayerActivity.SUB, c2 = sePuede ? PlayerActivity.TEXT : PlayerActivity.SUB;
-        TextView t1 = a.label(arriba, 12, c1); t1.setTypeface(a.monoB); t1.setSingleLine(true); t1.setEllipsize(TextUtils.TruncateAt.END);
+        TextView t1 = a.label(arriba, Ui.CAPTION, c1); t1.setTypeface(a.monoB); t1.setSingleLine(true); t1.setEllipsize(TextUtils.TruncateAt.END);
         TextView t2 = a.label(sinNombre ? cap : f.nombre.trim(), Ui.BODY, c2); t2.setTypeface(a.monoB); t2.setMaxLines(2); t2.setEllipsize(TextUtils.TruncateAt.END);
         if (!arriba.isEmpty()) col.addView(t1);
         col.addView(t2);
-        TextView t3 = a.label(sePuede ? "" : f.motivo, 12, PlayerActivity.SUB);
+        TextView t3 = a.label(sePuede ? "" : f.motivo, Ui.CAPTION, PlayerActivity.SUB);
         if (!sePuede) col.addView(t3);
         r.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
 
-        Ui.focus(r, bg, fondo, 18, 12, Ui.SCALE_ROW, new TextView[] { t1, t2, t3 }, new int[] { c1, c2, PlayerActivity.SUB });
+        Ui.focus(r, bg, fondo, Ui.R_L, Ui.R_L, Ui.SCALE_ROW, new TextView[] { t1, t2, t3 }, new int[] { c1, c2, PlayerActivity.SUB });
         r.setTag("c" + f.orden);
         r.setContentDescription(unir(cap, sinNombre ? "" : f.nombre, estado, f.motivo));
         r.setOnClickListener(v -> { a.bump(); tocar(f); });

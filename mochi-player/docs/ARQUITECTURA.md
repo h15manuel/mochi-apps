@@ -90,6 +90,7 @@ Todo sale de `app/.../ui/Theme.kt`; `motor/Ui.java` usa los mismos valores y `Di
 | Avisos cortos | `toast()` → `Aviso.kt` | propio si la app está a la vista; si no, el de Android |
 | Botones | `PrimaryButton`, `GhostButton`, `BotonTexto`, `RoundIconButton` | uno blanco por pantalla; `peligro = true` para lo que borra, que siempre pregunta |
 | Filtros | `Pill` | elegido = `elegidoFondo()` / `elegidoTexto()` |
+| Reproductor | `Ui.java`, `PlayerActivity.opcion` y `showPanel` | sin cajas sobre el video; panel del alto de sus opciones; lo que el video no trae no se ofrece |
 | Cargando | `Siluetas` | con la forma de lo que viene |
 
 La base para otras apps es el módulo `diseno/`: `arma.py` la saca de aquí y deja la carpeta y el zip. No se corrige a mano ni la usa Mochi Play; aquí solo se comprueba que compile.

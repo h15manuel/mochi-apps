@@ -107,7 +107,7 @@ final class AiriSabe {
                     ? con("Vas al día con ", s.titulo, " ✨") + "\nCuando salga otro, te cuento aquí."
                     : con("Llegaste al final de ", s.titulo, " 🎉") + "\n¿Buscamos otra?"));
             else if (faltan > 0) f.add(new Frase("toca:" + k, 5, 12 * HORA, 3, con("", s.titulo, " tiene más capítulos") + "\nTe " + (faltan == 1 ? "falta 1" : "faltan " + faltan) + " para ponerte al día."));
-            if (s.doblada && !prefiereDoblado) f.add(new Frase("dob:" + s.clave, 3, DIA, 1, con("", s.titulo, " también está doblada") + "\nCon el video puesto, en «Idioma» 🎙"));
+            if (s.doblada && !prefiereDoblado) f.add(new Frase("dob:" + s.clave, 3, DIA, 1, con("", s.titulo, " también está doblada") + "\nCon el video puesto, en «Subtitulado» 🎙"));
         }
         return f;
     }

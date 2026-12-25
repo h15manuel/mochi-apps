@@ -122,7 +122,7 @@ public final class EmbedActivity extends Activity {
     TextView button(String s, Runnable r) { return button(null, s, r, Ui.SECONDARY_CONTAINER, Ui.ON_SECONDARY_CONTAINER); }
 
     TextView button(String icon, String s, final Runnable r, int bgc, int fg) {
-        final TextView t = label(s, Ui.BODY + 1, fg);
+        final TextView t = label(s, Ui.BODY, fg);
         t.setTypeface(Ui.medium); t.setIncludeFontPadding(false);
         t.setGravity(Gravity.CENTER_VERTICAL);
         t.setPadding(dp(icon != null ? 18 : 22), dp(12), dp(22), dp(12));
@@ -176,14 +176,14 @@ public final class EmbedActivity extends Activity {
         ProgressBar pb = new ProgressBar(this);
         pb.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Ui.PRIMARY));
         loadingBox.addView(pb, new LinearLayout.LayoutParams(dp(26), dp(26)));
-        loadingText = label("Cargando…", 14, PlayerActivity.TEXT);
+        loadingText = label("Cargando…", Ui.BODY, PlayerActivity.TEXT);
         loadingText.setPadding(dp(12), 0, 0, 0);
         loadingBox.addView(loadingText);
         FrameLayout.LayoutParams llp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
         llp.setMargins(0, dp(22), dp(28), 0);
         root.addView(loadingBox, llp);
 
-        titleChip = label(title == null ? "" : title, 14, PlayerActivity.TEXT);
+        titleChip = label(title == null ? "" : title, Ui.BODY, PlayerActivity.TEXT);
         titleChip.setPadding(dp(16), dp(8), dp(16), dp(8));
         GradientDrawable tb = Ui.panel(20);
         titleChip.setBackground(tb);
@@ -201,13 +201,13 @@ public final class EmbedActivity extends Activity {
         errorBox.setBackground(eb);
         TextView et = Ui.title(this, "No se pudo abrir", Ui.TITLE_L);
         errorBox.addView(et);
-        errorText = label("", 14, PlayerActivity.SUB);
+        errorText = label("", Ui.BODY, PlayerActivity.SUB);
         errorText.setGravity(Gravity.CENTER);
         errorText.setPadding(0, dp(8), 0, dp(16));
         errorText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         errorBox.addView(errorText);
         LinearLayout er = new LinearLayout(this);
-        er.addView(button(Ui.Icon.REFRESH, "Reintentar", () -> { errorBox.setVisibility(View.GONE); loadHost(); }, Ui.BRIGHT, Ui.ON_SURFACE));
+        er.addView(button(Ui.Icon.REFRESH, "Reintentar", () -> { errorBox.setVisibility(View.GONE); loadHost(); }, Ui.PRIMARY, Ui.ON_PRIMARY));
         er.addView(button(null, "Otro servidor", this::otroServidor, Ui.FILA, Ui.ON_SURFACE), conMargen());
         er.addView(button(null, "Ver la página", () -> { if (!playerReady) avisa(false); errorBox.setVisibility(View.GONE); web.requestFocus(); }, Ui.FILA, Ui.ON_SURFACE), conMargen());
         TextView back = button(Ui.Icon.BACK, "Volver", this::finish, Ui.SECONDARY_CONTAINER, Ui.ON_SECONDARY_CONTAINER);
@@ -218,7 +218,7 @@ public final class EmbedActivity extends Activity {
         root.addView(errorBox, new FrameLayout.LayoutParams(dp(720), -2, Gravity.CENTER));
 
         // ayuda breve y puntero
-        hint = label("Cruceta: mover el puntero · OK: clic · mantén OK: modo control (↓ opciones) · Atrás: volver", 12, PlayerActivity.SUB);
+        hint = label("Cruceta: mover el puntero · OK: clic · mantén OK: modo control (↓ opciones) · Atrás: volver", Ui.CAPTION, PlayerActivity.SUB);
         hint.setPadding(dp(16), dp(8), dp(16), dp(8));
         GradientDrawable hb = Ui.panel(18);
         hint.setBackground(hb);
@@ -377,7 +377,7 @@ public final class EmbedActivity extends Activity {
         optsBox.setPadding(dp(14), dp(16), dp(14), dp(14));
         GradientDrawable ob = Ui.panel(Ui.R_XL);
         optsBox.setBackground(ob);
-        TextView t = Ui.title(this, "Opciones", Ui.TITLE_L - 2);
+        TextView t = Ui.title(this, "Opciones", Ui.TITLE);
         t.setPadding(dp(10), 0, 0, dp(10));
         optsBox.addView(t);
         android.widget.ScrollView sv = new android.widget.ScrollView(this);
@@ -387,7 +387,7 @@ public final class EmbedActivity extends Activity {
         sv.addView(optsList);
         optsBox.addView(sv, new LinearLayout.LayoutParams(-1, -2));
         optsBox.setVisibility(View.GONE);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(400), -2, Gravity.END | Gravity.CENTER_VERTICAL);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(360), -2, Gravity.END | Gravity.CENTER_VERTICAL);
         lp.setMargins(0, dp(30), dp(28), dp(30));
         root.addView(optsBox, lp);
     }
@@ -472,13 +472,13 @@ public final class EmbedActivity extends Activity {
     void addOpt(String text, final Runnable r) {
         boolean on = text.startsWith("✓ ");
         TextView b = button(on ? Ui.Icon.CHECK : null, on ? text.substring(2) : text, () -> { closeOptions(); r.run(); },
-                Ui.FILA, on ? Ui.ACCENT : Ui.ON_SURFACE);
+                on ? Ui.ELEGIDO : Ui.FILA, Ui.ON_SURFACE);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.setMargins(0, dp(3), 0, dp(3));
         optsList.addView(b, lp);
     }
 
-    void optMonitor() { addOpt((monitor ? "✓ " : "") + "Monitor de FPS y cortes: " + (monitor ? "activado" : "apagado"), () -> { if (Preferencias.ponerMonitor(this, !monitor)) monitor = Preferencias.monitor(this); }); }
+    void optMonitor() { addOpt((monitor ? "✓ " : "") + "Ver datos sobre el video", () -> { if (Preferencias.ponerMonitor(this, !monitor)) monitor = Preferencias.monitor(this); }); }
 
     /** Las opciones se abrieron desde el aviso de error: si se cierran sin recargar, el aviso vuelve. */
     boolean desdeError;

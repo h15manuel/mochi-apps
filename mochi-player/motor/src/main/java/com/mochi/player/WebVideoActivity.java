@@ -249,27 +249,27 @@ public class WebVideoActivity extends Activity {
         opciones.setOrientation(android.widget.LinearLayout.VERTICAL);
         opciones.setPadding(dp(14), dp(16), dp(14), dp(14));
         opciones.setBackground(Ui.panel(Ui.R_XL));
-        android.widget.TextView t = Ui.title(this, "Opciones", Ui.TITLE_L - 2);
+        android.widget.TextView t = Ui.title(this, "Opciones", Ui.TITLE);
         t.setPadding(dp(10), 0, 0, dp(10));
         opciones.addView(t);
         for (final String a : audios.keySet()) opcion((a.equals(audio) ? "✓  " : "") + nombreAudio(a), () -> cambiarAudio(a));
-        opcion("Monitor de FPS y cortes: " + (monitor ? "activado" : "apagado"), () -> { if (Preferencias.ponerMonitor(this, !monitor)) monitor = Preferencias.monitor(this); });
-        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(dp(400), -2, android.view.Gravity.END | android.view.Gravity.CENTER_VERTICAL);
+        opcion((monitor ? "✓  " : "") + "Ver datos sobre el video", () -> { if (Preferencias.ponerMonitor(this, !monitor)) monitor = Preferencias.monitor(this); });
+        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(dp(360), -2, android.view.Gravity.END | android.view.Gravity.CENTER_VERTICAL);
         lp.rightMargin = dp(28);
         raiz.addView(opciones, lp);
         opciones.getChildAt(1).requestFocus();
     }
     private void opcion(String s, final Runnable r) {
         final boolean on = s.startsWith("✓  ");
-        final int color = on ? Ui.ACCENT : Ui.ON_SURFACE;
+        final int color = Ui.ON_SURFACE, fondo = on ? Ui.ELEGIDO : Ui.FILA;
         final android.widget.TextView b = Ui.label(this, on ? s.substring(3) : s, Ui.BODY, color);
         b.setTypeface(Ui.medium); b.setIncludeFontPadding(false);
         b.setGravity(android.view.Gravity.CENTER_VERTICAL);
         b.setPadding(dp(16), dp(13), dp(16), dp(13));
         if (on) Ui.lead(b, Ui.Icon.CHECK, 18);
-        final android.graphics.drawable.GradientDrawable g = Ui.box(Ui.FILA, 18);
+        final android.graphics.drawable.GradientDrawable g = Ui.box(fondo, Ui.R_L);
         b.setBackground(g);
-        Ui.focus(b, g, Ui.FILA, 18, 12, Ui.SCALE_ROW, new android.widget.TextView[] { b }, new int[] { color });
+        Ui.focus(b, g, fondo, Ui.R_L, Ui.R_L, Ui.SCALE_ROW, new android.widget.TextView[] { b }, new int[] { color });
         b.setOnClickListener(v -> { cerrarOpciones(); r.run(); });
         android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(-1, -2);
         lp.setMargins(0, dp(3), 0, dp(3));

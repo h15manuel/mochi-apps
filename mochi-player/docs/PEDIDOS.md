@@ -15,7 +15,7 @@ comprobar en un aparato), **a medias**, **falta**.
 | Capítulos del reproductor con imagen y nombre, en un panel al costado | visto en el celular (b130); falta la tele |
 | Cambiar de temporada sin salir del video | visto en el celular (b130); falta la tele |
 | Arriba: serie, temporada, número y nombre | visto en el celular (b130); falta la tele |
-| Abajo: Capítulos · Idioma · Velocidad · Imagen · Más | visto en el celular (b130); falta la tele |
+| Abajo: Capítulos · Audio (si hay algo que elegir) · Velocidad · Imagen · Más | con el diseño nuevo (25/12); falta verlo en sus aparatos |
 | Al salir del video, volver a la ficha ya actualizada | vuelve a la ficha: visto en el celular; que el avance nuevo aparezca: escrito |
 | Atrás vuelve al lugar exacto | visto en el celular del video a la ficha; escrito en Inicio, Explorar y Biblioteca; en el Calendario vuelve la posición, no el foco. hasta la etapa 4 |
 | Que la tele tenga sonido en el reproductor | permiso corregido; falta que Nacho confirme que suena |
@@ -58,3 +58,4 @@ comprobar en un aparato), **a medias**, **falta**.
 | Actualizador dentro de la app | visto en el celular (24/12): de la 185 a la 186 desde la app |
 | Barra translúcida con una imagen detrás | visto en la tele (24/12) |
 | Compartir desde Telegram el archivo de TMPlayer y sumar lo visto con su fecha | visto en el celular (b186): fechas exactas, nada perdido. Falta compartirlo desde Telegram mismo |
+| Reproductor con Mochi Diseño, menús compactos, sin opciones vacías y una sola Información | hecho (25/12); falta verlo en sus aparatos |

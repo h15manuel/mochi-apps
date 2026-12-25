@@ -482,3 +482,17 @@ Pedido de Nacho: compartir desde Telegram el archivo de TMPlayer y que Mochi Pla
 405. Solo anime: las series y películas que AniList no conoce se nombran en el resumen. Lo que quedó a medias no se trae, porque el video vive en Telegram.
 406. **El actualizador ya no depende del límite de GitHub.** En la tele fallaba con «¿Hay internet?»: GitHub deja 60 consultas por hora a toda una casa. Ahora cada compilación deja una ficha fija (`mochi-play-versiones`) y la app lee esa.
 407. TMPlayer: un especial entre dos temporadas ya no corre la cuenta, «S02E40» se entiende como el 16 si la primera tuvo 24, y una serie que se trajo y no calzó no queda en el catálogo.
+
+## El reproductor, con Mochi Diseño
+
+Pedido de Nacho (25/12): el reproductor seguía con el diseño antiguo, los menús ocupaban mucho y mostraban opciones que no servían.
+
+408. **Controles directo sobre el video**, sin cajas ni bordes, en la tele y el celular: título, barra rosada con lo que va y lo que falta, y botones grises. En el celular, Pausar es el único botón blanco.
+409. **Paneles del tamaño de lo que traen.** Velocidad, imagen, audio y minutos para dormir van de a dos o tres por fila. Mientras hay un panel, los controles se esconden. Capítulos, canales y la lista siguen usando todo el alto.
+410. **«Idioma» pasa a ser el audio que suena** («Subtitulado», «Doblado» o «Audio») y solo está si hay algo que elegir. Los subtítulos aparecen solo si el video los trae aparte; si es lo único que hay, el botón dice «Subtítulos».
+411. **Calidad** solo aparece si hay más de una, y dice cuál está puesta.
+412. **Un solo «Información»**: todos los datos en un panel, al día cada segundo, y un interruptor para verlos sobre el video. Antes eran «Datos del video» y «Monitor de FPS y cortes». La tecla INFO abre ese panel.
+413. **Más** muestra cada opción con su ícono y cómo está (Dormir: apagado). En vivo no ofrece Descarga.
+414. En el celular, Velocidad, Imagen y Más son solo íconos, para que quepan todos sin deslizar.
+415. La página de un sitio, BingeAPI y los videos de redes usan las mismas piezas y colores.
+416. `DisenoTest` falla si el reproductor inventa un tamaño o una esquina, o si vuelve a mostrar una opción vacía.

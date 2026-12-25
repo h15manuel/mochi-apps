@@ -78,7 +78,7 @@ import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Mochi Player: reproductor de streams web para la tele (HLS, HTTP, DASH, RTSP). */
+/** El reproductor de Mochi Play, en la tele y en el celular (HLS, HTTP, DASH, RTSP). */
 public class PlayerActivity extends Activity implements Player.Listener {
     static final String TAG = "MochiPlayer";
     static final int PROG = 0, HLS = 1, DASH = 2, RTSP = 3, IPTV = 4, PAGINA = 5;
@@ -159,13 +159,12 @@ public class PlayerActivity extends Activity implements Player.Listener {
     TextView detalleView;                      // «Temporada · Capítulo 5 · Nombre», bajo el título
     View panelSombra;                          // oscurece un poco el video detrás del panel: se lee también en escenas claras
     final PanelCapitulos panelCaps = new PanelCapitulos(this);
-    TextView titleView, timeView, infoView, panelTitle, toast;
+    TextView titleView, timeView, quedaView, panelTitle, toast;
     Bar bar;
-    TextView bFirst, bLive, bSpeed, lastBtn, mState, mRes, mBuf, mDl, mClock;
+    TextView bFirst, bLive, bSpeed, bAudio, lastBtn, mState, mClock;
     EditText urlBox;
     int vw, vh; float par = 1f;
     int fit;
-    boolean infoOn;
     long hideAt;
 
     // 5.0: el mismo APK en el celular. movil = se maneja con el dedo; en la tele nada de esto se crea
@@ -266,7 +265,6 @@ public class PlayerActivity extends Activity implements Player.Listener {
     private void limpiar() {
         hideOverlay();
         panel.setVisibility(View.GONE);
-        infoView.setVisibility(View.GONE); infoOn = false;
         status(null, false);
         if (movil) Movil.modoVideo(this, false);
         airiBusy = false; airiHold = 0;
@@ -766,8 +764,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (o == null) o = saltos.deshacer(android.os.SystemClock.uptimeMillis());   // se usa con ↑: OK siempre pausa
         }
         if (o != null && proximoTele == null) {
-            proximoTele = label("", 16, Ui.INVERSE_ON); proximoTele.setTypeface(monoB); proximoTele.setIncludeFontPadding(false);
-            proximoTele.setPadding(dp(22), dp(14), dp(22), dp(14)); proximoTele.setBackground(box(Ui.INVERSE_SURFACE, 24));
+            proximoTele = label("", Ui.BODY, Ui.INVERSE_ON); proximoTele.setTypeface(monoB); proximoTele.setIncludeFontPadding(false);
+            proximoTele.setPadding(dp(22), dp(14), dp(22), dp(14)); proximoTele.setBackground(box(Ui.INVERSE_SURFACE, Ui.R_FULL));
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END); lp.setMargins(0, 0, dp(Ui.SAFE_H), dp(Ui.SAFE_V + 12));
             root.addView(proximoTele, lp);
         }
@@ -873,10 +871,10 @@ public class PlayerActivity extends Activity implements Player.Listener {
     String textoDormir() { return dormirAlFinal ? "al terminar" : dormirA > 0 ? "en " + Math.max(1, Math.round((dormirA - System.currentTimeMillis()) / 60000.0)) + " min" : "apagado"; }
     void menuDormir() {
         List<Item> it = new ArrayList<>();
-        for (final int m : new int[] { 15, 30, 45, 60, 90 }) it.add(new Item("En " + m + " minutos", false, () -> { closePanel(); ponerDormir(m); }));
-        if (!live) it.add(new Item("Al terminar " + (webVideo != null ? "el capítulo" : "el video"), dormirAlFinal, () -> { closePanel(); ponerDormir(-1); }));
-        if (dormirAlFinal || dormirA > 0) it.add(new Item("Apagar el temporizador (" + textoDormir() + ")", false, () -> { closePanel(); ponerDormir(0); }));
-        showPanel("Temporizador para dormir", it);
+        for (final int m : new int[] { 15, 30, 45, 60, 90 }) it.add(new Item(m + " min", false, () -> { closePanel(); ponerDormir(m); }).de(3));
+        if (!live) it.add(new Item("Al terminar", dormirAlFinal, () -> { closePanel(); ponerDormir(-1); }).de(3));
+        if (dormirAlFinal || dormirA > 0) it.add(new Item("Apagar el temporizador", false, () -> { closePanel(); ponerDormir(0); }).con(null, textoDormir()));
+        showPanel("Dormir: se pausa solo", it);
     }
 
     /** «Mi.video_01.mp4» → «Mi video 01». */
@@ -1257,7 +1255,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         catch (Exception e) { return true; }
     }
 
-    // ---- 4.5: monitor de FPS (Películas y series → Ajustes; en el navegador también con MENÚ)
+    // ---- datos sobre el video: se encienden en Más › Información
     private TextView fpsView;
     private long fpsAntes, fpsHora;
     private androidx.media3.exoplayer.DecoderCounters fpsDe;
@@ -1267,7 +1265,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         boolean on = prefs.getBoolean("monitor", false);
         androidx.media3.exoplayer.DecoderCounters c = on && player != null && url != null ? player.getVideoDecoderCounters() : null;
         Format v = c == null ? null : player.getVideoFormat();
-        if (v == null) { if (fpsView != null) fpsView.setVisibility(View.GONE); fpsDe = null; }
+        if (v == null || movil && Movil.enVentana(PlayerActivity.this)) { if (fpsView != null) fpsView.setVisibility(View.GONE); fpsDe = null; }
         else {
             c.ensureUpdated();
             long t = android.os.SystemClock.uptimeMillis();
@@ -1282,14 +1280,14 @@ public class PlayerActivity extends Activity implements Player.Listener {
     } };
 
     static TextView vistaMonitor(android.content.Context c) {
-        float d = c.getResources().getDisplayMetrics().density;
-        TextView t = new TextView(c);
-        t.setTextColor(0xFFFFFFFF); t.setTextSize(13); t.setTypeface(android.graphics.Typeface.MONOSPACE);
-        t.setBackgroundColor(0xB0000000);
-        t.setPadding(Math.round(8 * d), Math.round(5 * d), Math.round(8 * d), Math.round(5 * d));
+        Ui.init(c);
+        TextView t = Ui.label(c, "", Ui.LABEL, Ui.ON_SURFACE);
+        t.setFontFeatureSettings("tnum");
+        t.setBackground(Ui.box(Ui.SOBRE_IMAGEN, Ui.R_M));
+        t.setPadding(Ui.dp(12), Ui.dp(8), Ui.dp(12), Ui.dp(8));
         t.setFocusable(false);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP | android.view.Gravity.START);
-        lp.setMargins(Math.round(24 * d), Math.round(16 * d), 0, 0);
+        lp.setMargins(Ui.dp(28), Ui.dp(92), 0, 0);
         t.setLayoutParams(lp);
         return t;
     }
@@ -1475,7 +1473,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 refreshProgress();
                 if (System.currentTimeMillis() > hideAt && panel.getVisibility() != View.VISIBLE && player.isPlaying()) hideOverlay();
             }
-            if (infoOn) infoView.setText(infoText());
+            if (datosVista != null) pintarDatos();
             if (pf != null && pf.complete && !dlCheered) { dlCheered = true; if (pf.fullActive) airiCharla(Airi.JUMP, "¡Ya lo tengo guardado entero!\nAhora no se corta aunque falle el internet.", 4000); }
             if (!airiBusy && airi.getVisibility() == View.VISIBLE && System.currentTimeMillis() > airiHold && overlay.getVisibility() != View.VISIBLE) updateAiri();
         }
@@ -1602,20 +1600,57 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     static final class Item {
         final String label; final boolean on; final Runnable run;
+        String icono, valor;   // ícono a la izquierda y cómo está ahora, a la derecha
+        int columnas = 1;      // opciones cortas seguidas: de a varias por fila, para que el panel ocupe poco
         Item(String l, boolean on, Runnable r) { label = l; this.on = on; run = r; }
+        Item con(String icono, String valor) { this.icono = icono; this.valor = valor; return this; }
+        Item de(int columnas) { this.columnas = columnas; return this; }
+    }
+
+    /** Las calidades que trae el video, de mayor a menor: { grupo, índice, formato }. */
+    private List<Object[]> calidades() {
+        final List<Object[]> rows = new ArrayList<>();
+        if (player == null) return rows;
+        for (final Tracks.Group g : player.getCurrentTracks().getGroups()) {
+            if (g.getType() != C.TRACK_TYPE_VIDEO) continue;
+            for (int i = 0; i < g.length; i++) if (g.isTrackSupported(i)) rows.add(new Object[] { g, i, g.getTrackFormat(i) });
+        }
+        rows.sort((a, b) -> ((Format) b[2]).height * 10000 + ((Format) b[2]).bitrate / 1000 - ((Format) a[2]).height * 10000 - ((Format) a[2]).bitrate / 1000);
+        return rows;
+    }
+    private boolean calidadFija() {
+        for (Tracks.Group g : player.getCurrentTracks().getGroups())
+            if (g.getType() == C.TRACK_TYPE_VIDEO && player.getTrackSelectionParameters().overrides.containsKey(g.getMediaTrackGroup())) return true;
+        return false;
+    }
+
+    /** ¿Cuántos audios se pueden elegir? Los de la página (subtitulado, doblado) o las pistas del archivo. */
+    private int audios() {
+        if (webVideo != null && webVideo.audios.size() > 1) return webVideo.audios.size();
+        int n = 0;
+        if (player != null) for (Tracks.Group g : player.getCurrentTracks().getGroups())
+            if (g.getType() == C.TRACK_TYPE_AUDIO) for (int i = 0; i < g.length; i++) if (g.isTrackSupported(i)) n++;
+        return n;
+    }
+    /** ¿Trae subtítulos aparte? En los sitios de anime van en la imagen, y HLS agrega una pista «608» vacía aunque nadie la declare. */
+    private boolean conSubtitulos() {
+        if (player != null) for (Tracks.Group g : player.getCurrentTracks().getGroups())
+            if (g.getType() == C.TRACK_TYPE_TEXT) for (int i = 0; i < g.length; i++) if (esSubtitulo(g.getTrackFormat(i))) return true;
+        return false;
+    }
+    private boolean esSubtitulo(Format f) { return webVideo == null || f.language != null || f.label != null || !(MimeTypes.APPLICATION_CEA608.equals(f.sampleMimeType) || MimeTypes.APPLICATION_CEA708.equals(f.sampleMimeType)); }
+
+    /** El botón de audio: null si no hay nada que elegir (entonces no se muestra). */
+    String nombreAudio() {
+        if (audios() < 2) return conSubtitulos() ? "Subtítulos" : null;
+        if (webVideo != null && webVideo.audios.size() > 1) return "DUB".equals(webAudio) ? "Doblado" : "Subtitulado";
+        return "Audio";
     }
 
     void menuQuality() {
         List<Item> it = new ArrayList<>();
-        boolean auto = true;
-        final List<Object[]> rows = new ArrayList<>();
-        for (final Tracks.Group g : player.getCurrentTracks().getGroups()) {
-            if (g.getType() != C.TRACK_TYPE_VIDEO) continue;
-            if (player.getTrackSelectionParameters().overrides.containsKey(g.getMediaTrackGroup())) auto = false;
-            for (int i = 0; i < g.length; i++) if (g.isTrackSupported(i)) rows.add(new Object[] { g, i, g.getTrackFormat(i) });
-        }
-        rows.sort((a, b) -> ((Format) b[2]).height * 10000 + ((Format) b[2]).bitrate / 1000 - ((Format) a[2]).height * 10000 - ((Format) a[2]).bitrate / 1000);
-        final boolean isAuto = auto;
+        final List<Object[]> rows = calidades();
+        final boolean isAuto = !calidadFija();
         it.add(new Item("Automática", isAuto, () -> {
             userQuality = true;
             player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).build());
@@ -1632,24 +1667,25 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 closePanel();
             }));
         }
-        if (rows.size() <= 1) it.add(new Item("Este video trae una sola calidad", false, null));
         showPanel("Calidad", it);
     }
 
-    /** Audio y subtítulos en un solo panel. */
+    void iconoAudio(TextView t) {
+        for (android.graphics.drawable.Drawable d : t.getCompoundDrawables()) if (d instanceof Ui.Icon) ((Ui.Icon) d).setName(audios() > 1 ? Ui.Icon.VOLUME : Ui.Icon.SUBS);
+    }
+
+    /** Audio y subtítulos en un solo panel: solo lo que este video deja elegir. */
     void menuLang() {
         List<Item> it = new ArrayList<>();
-        it.add(new Item("AUDIO", false, null));
-        int n0 = it.size();
-        if (webVideo != null) for (final String k : webVideo.audios.keySet())
-            it.add(new Item(fuente.nombreAudio(k), k.equals(webAudio), () -> { closePanel(); cambiarAudioWeb(k, true); }));
-        if (webVideo == null || webVideo.audios.size() < 2) addTracks(it, C.TRACK_TYPE_AUDIO);
-        if (it.size() == n0) it.add(new Item("  una sola pista", false, null));
-        it.add(new Item("SUBTÍTULOS", false, null));
-        int n1 = it.size();
-        addTracks(it, C.TRACK_TYPE_TEXT);
-        if (it.size() == n1 + 1) { it.remove(n1); it.add(new Item(webVideo != null && "SUB".equals(webAudio) ? "  vienen dentro de la imagen" : "  este video no trae", false, null)); }
-        showPanel("Idioma", it);
+        boolean audio = audios() > 1, texto = conSubtitulos();
+        if (audio && texto) it.add(new Item("Audio", false, null));
+        if (webVideo != null && webVideo.audios.size() > 1) for (final String k : webVideo.audios.keySet())
+            it.add(new Item(fuente.nombreAudio(k), k.equals(webAudio), () -> { closePanel(); cambiarAudioWeb(k, true); }).de(2));
+        else if (audio) addTracks(it, C.TRACK_TYPE_AUDIO);
+        if (audio && texto) it.add(new Item("Subtítulos", false, null));
+        if (texto) addTracks(it, C.TRACK_TYPE_TEXT);
+        if (it.isEmpty()) { closePanel(); return; }   // cambió el video con el panel abierto
+        showPanel(audio && texto ? "Audio y subtítulos" : audio ? "Audio" : "Subtítulos", it);
     }
 
     void addTracks(List<Item> it, final int type) {
@@ -1659,7 +1695,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         for (final Tracks.Group g : player.getCurrentTracks().getGroups()) {
             if (g.getType() != type) continue;
             for (int i = 0; i < g.length; i++) {
-                if (!g.isTrackSupported(i) && !text) continue;
+                if (text ? !esSubtitulo(g.getTrackFormat(i)) : !g.isTrackSupported(i)) continue;
                 final int ix = i; Format f = g.getTrackFormat(i);
                 String l = f.label != null ? f.label : "";
                 if (f.language != null && !"und".equals(f.language)) {
@@ -1692,9 +1728,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
         List<Item> it = new ArrayList<>();
         float cur = player.getPlaybackParameters().speed;
         for (final float s : new float[] { 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f })
-            it.add(new Item(s == 1f ? "Normal" : (s + "x").replace(".0x", "x"), Math.abs(cur - s) < 0.01f, () -> {
+            it.add(new Item(s == 1f ? "Normal" : (s + "×").replace(".0×", "×"), Math.abs(cur - s) < 0.01f, () -> {
                 player.setPlaybackParameters(new PlaybackParameters(s)); recordarVelocidad(s); refreshButtons(); closePanel();
-            }));
+            }).de(3));
         showPanel("Velocidad", it);
     }
 
@@ -1702,7 +1738,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         List<Item> it = new ArrayList<>();
         for (int i = 0; i < 3; i++) {
             final int m = i;
-            it.add(new Item(FIT_NAMES[i], fit == i, () -> { fijarImagen(m); closePanel(); }));
+            it.add(new Item(FIT_NAMES[i], fit == i, () -> { fijarImagen(m); closePanel(); }).de(3));
         }
         showPanel("Imagen", it);
     }
@@ -1712,8 +1748,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
         final boolean vod = pf != null || (!live && player != null && (kind == PROG || kind == HLS));
         final boolean full = prefs.getBoolean("full", true), keep = prefs.getBoolean("keep", false);
         if (vod) {
-            String st = pf == null ? "" : pf.complete ? " · listo" : pf.percent >= 0 ? " · " + pf.percent + " %" : "";
-            it.add(new Item("Descargar completo" + st, full, () -> {
+            String st = pf == null ? "" : pf.complete ? "lista" : pf.percent >= 0 ? pf.percent + " %" : "";
+            it.add(new Item("Descargar completo", full, () -> {
                 prefs.edit().putBoolean("full", !full).apply();
                 if (pf != null) pf.wantFull = !full;
                 if (full && qualityLocked && !userQuality) {
@@ -1721,58 +1757,81 @@ public class PlayerActivity extends Activity implements Player.Listener {
                     player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).build());
                 }
                 menuCache();
-            }));
-        } else it.add(new Item(live ? "En vivo: no se descarga" : "Descargar completo: no disponible", false, null));
+            }).con(null, st));
+        }
         it.add(new Item("Conservar lo descargado al salir", keep, () -> { prefs.edit().putBoolean("keep", !keep).apply(); menuCache(); }));
         long cap = Media.evictor.cap;
         int ci = 0;
         for (int i = 0; i < CAPS.length; i++) if (CAPS[i] == cap) ci = i;
         final int next = (ci + 1) % CAPS.length;
-        it.add(new Item("Tope de caché: " + size(cap), false, () -> {
+        it.add(new Item("Espacio máximo", false, () -> {
             Media.evictor.cap = CAPS[next]; prefs.edit().putLong("cap", CAPS[next]).apply(); menuCache();
-        }));
+        }).con(null, size(cap)));
         // 6.0: «Borrar caché ahora» se va de aquí: se borra en un solo lugar, Ajustes › Respaldo › Liberar espacio
-        it.add(new Item(cacheLine(), false, null));
-        showPanel("Caché y descarga", it);
+        it.add(new Item("Usado: " + size(Media.used()) + " de " + size(Media.evictor.max()) + " · Libre: " + size(Media.free()), false, null));
+        showPanel("Descarga", it);
     }
 
-    String cacheLine() {
-        long max = Media.evictor.max();
-        return "Caché: " + size(Media.used()) + " de " + size(max) + " · Libre en la tele: " + size(Media.free());
+    // ---- Más › Información: todo en un panel, al día cada segundo
+    private LinearLayout datosVista;
+    private boolean datosEnVideo() { return prefs.getBoolean("monitor", false); }
+
+    void menuInfo() {
+        if (player == null) return;
+        List<Item> it = new ArrayList<>();
+        final boolean on = Preferencias.monitor(this);   // lo guardado de verdad, no lo que se tocó antes
+        it.add(new Item("Ver datos sobre el video", on, () -> {
+            if (!Preferencias.ponerMonitor(this, !on)) toast("No pude guardarlo");
+            h.post(fpsTick);
+            menuInfo();
+        }));
+        showPanel("Información", it);
+        datosVista = new LinearLayout(this); datosVista.setOrientation(LinearLayout.VERTICAL); datosVista.setPadding(dp(12), dp(8), dp(12), dp(4));
+        panelList.addView(datosVista, new LinearLayout.LayoutParams(-1, -2));
+        pintarDatos();
     }
 
-    String infoText() {
-        if (player == null) return "";
-        StringBuilder s = new StringBuilder();
+    private void pintarDatos() {
+        if (player == null || panel.getVisibility() != View.VISIBLE) return;
+        List<String[]> d = datos();
+        for (int i = 0; i < d.size(); i++) {
+            LinearLayout f = (LinearLayout) datosVista.getChildAt(i);
+            if (f == null) {
+                f = new LinearLayout(this); f.setPadding(0, dp(4), 0, dp(4));
+                f.addView(label("", Ui.LABEL, SUB), new LinearLayout.LayoutParams(dp(108), -2));
+                TextView v = label("", Ui.LABEL, TEXT); v.setTypeface(monoB); v.setFontFeatureSettings("tnum");
+                f.addView(v, new LinearLayout.LayoutParams(0, -2, 1));
+                datosVista.addView(f, new LinearLayout.LayoutParams(-1, -2));
+            }
+            ((TextView) f.getChildAt(0)).setText(d.get(i)[0]); ((TextView) f.getChildAt(1)).setText(d.get(i)[1]);
+        }
+        while (datosVista.getChildCount() > d.size()) datosVista.removeViewAt(datosVista.getChildCount() - 1);
+    }
+
+    /** Los datos técnicos: { nombre, valor }. */
+    private List<String[]> datos() {
+        List<String[]> l = new ArrayList<>();
         Format v = player.getVideoFormat(), a = player.getAudioFormat();
-        String[] kinds = { url != null && url.toLowerCase().startsWith("ftp") ? "Archivo FTP" : "Archivo HTTP", "HLS", "DASH", "RTSP" + (rtspTcp ? " (TCP)" : ""), "Lista" };
-        s.append(kinds[kind]).append(live ? " · en vivo" : " · bajo demanda").append('\n');
+        String[] kinds = { url != null && url.toLowerCase().startsWith("ftp") ? "Archivo FTP" : "Archivo", "HLS", "DASH", "RTSP" + (rtspTcp ? " (TCP)" : ""), "Lista" };
         if (v != null) {
-            s.append(v.width).append('×').append(v.height);
-            if (v.frameRate > 0) s.append(String.format(Locale.US, " · %.0f fps", v.frameRate));
-            if (v.bitrate > 0) s.append(String.format(Locale.US, " · %.1f Mbps", v.bitrate / 1e6));
-            s.append(" · ").append(codec(v)).append('\n');
+            l.add(new String[] { "Imagen", v.width + "×" + v.height + (v.frameRate > 0 ? String.format(Locale.US, " · %.0f cuadros/s", v.frameRate) : "") });
+            l.add(new String[] { "Video", codec(v) + (v.bitrate > 0 ? String.format(Locale.US, " · %.1f Mbps", v.bitrate / 1e6) : "") });
         }
-        if (a != null) {
-            s.append("Audio ").append(codec(a));
-            if (a.channelCount > 0) s.append(" · ").append(a.channelCount).append(" canales");
-            if (a.bitrate > 0) s.append(" · ").append(a.bitrate / 1000).append(" kbps");
-            s.append('\n');
+        if (a != null) l.add(new String[] { "Audio", codec(a) + (a.channelCount == 2 ? " · estéreo" : a.channelCount >= 6 ? " · 5.1" : a.channelCount == 1 ? " · mono" : "") + (a.bitrate > 0 ? " · " + a.bitrate / 1000 + " kbps" : "") });
+        l.add(new String[] { "Origen", (kind >= 0 && kind < kinds.length ? kinds[kind] : "Video") + (live ? " · en vivo" : "") });
+        androidx.media3.exoplayer.DecoderCounters c = player.getVideoDecoderCounters();
+        if (c != null) {
+            c.ensureUpdated();
+            long total = (long) c.renderedOutputBufferCount + c.droppedBufferCount;
+            l.add(new String[] { "Fluidez", c.droppedBufferCount == 0 ? "sin cuadros perdidos" : String.format(Locale.US, "%d cuadros perdidos (%.1f%%)", c.droppedBufferCount, total == 0 ? 0 : c.droppedBufferCount * 100.0 / total) });
         }
-        s.append("En buffer: ").append(player.getTotalBufferedDuration() / 1000).append(" s\n");
-        if (live) {
-            long off = player.getCurrentLiveOffset();
-            if (off != C.TIME_UNSET) s.append("Retraso del directo: ").append(off / 1000).append(" s\n");
-        }
-        if (pf != null) {
-            s.append(pf.fullActive ? "Descarga completa: " : "Precarga por delante: ");
-            s.append(pf.complete ? "lista" : pf.percent >= 0 ? pf.percent + " %" : "esperando");
-            if (pf.error != null) s.append(" (reintentando)");
-            s.append('\n');
-        }
-        s.append(cacheLine().replace(" · ", "\n"));
-        if (attempts > 0) s.append("\nReconexiones: ").append(attempts);
-        return s.toString();
+        l.add(new String[] { "Cortes", cortes.texto().replace("Cortes: ", "") + (attempts > 0 ? " · " + attempts + (attempts == 1 ? " reconexión" : " reconexiones") : "") });
+        l.add(new String[] { "Por delante", player.getTotalBufferedDuration() / 1000 + " s" });
+        long off = live ? player.getCurrentLiveOffset() : C.TIME_UNSET;
+        if (off != C.TIME_UNSET) l.add(new String[] { "Retraso", off / 1000 + " s" });
+        if (pf != null) l.add(new String[] { "Descarga", (pf.complete ? "lista" : pf.percent >= 0 ? pf.percent + " %" : "esperando") + (pf.error != null ? " (reintentando)" : "") });
+        l.add(new String[] { "Espacio", size(Media.used()) + " de " + size(Media.evictor.max()) });
+        return l;
     }
 
     static String codec(Format f) {
@@ -2003,7 +2062,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     void menuQueue() {
         List<Item> it = new ArrayList<>();
-        it.add(new Item("+ añadir enlace", false, this::openAdd));
+        it.add(new Item("Añadir enlace", false, this::openAdd).con(Ui.Icon.ENLACE, null));
         it.add(new Item("OK: ver  ·  mantener OK: quitar", false, null));
         boolean fresh = panel.getVisibility() != View.VISIBLE || !"Lista".contentEquals(panelTitle.getText());
         int keepIx = fresh ? -1 : panelList.indexOfChild(panelList.getFocusedChild());
@@ -2015,7 +2074,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             final LinearLayout r = new LinearLayout(this);
             r.setGravity(Gravity.CENTER_VERTICAL);
             r.setPadding(dp(8), dp(8), dp(8), dp(8));
-            final GradientDrawable rbg = box(CARD, 18);
+            final GradientDrawable rbg = box(i == qi && url != null ? Ui.ELEGIDO : CARD, Ui.R_L);
             r.setBackground(rbg);
             ImageView iv = new ImageView(this);
             iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -2027,15 +2086,15 @@ public class PlayerActivity extends Activity implements Player.Listener {
             col.setOrientation(LinearLayout.VERTICAL);
             col.setPadding(dp(12), 0, 0, 0);
             final boolean now = i == qi && url != null;
-            final TextView t1 = label((now ? "▶ " : "") + entryTitle(i), 14, now ? ACCENT : TEXT);
+            final TextView t1 = label(entryTitle(i), Ui.BODY, TEXT);
             t1.setTypeface(monoB); t1.setSingleLine(true); t1.setEllipsize(TextUtils.TruncateAt.END);
             long d = e.optLong("d", 0);
             int th = e.optInt("th", 0);
-            final TextView t2 = label((d > 0 ? time(d) + " · " : "") + (now ? "viendo ahora" : th == 0 && !tf.exists() ? "preparando miniatura…" : niceName(e.optString("u"))), 12, SUB);
+            final TextView t2 = label((d > 0 ? time(d) + " · " : "") + (now ? "viendo ahora" : th == 0 && !tf.exists() ? "preparando miniatura…" : niceName(e.optString("u"))), Ui.CAPTION, SUB);
             t2.setSingleLine(true); t2.setEllipsize(TextUtils.TruncateAt.END);
             col.addView(t1); col.addView(t2);
             r.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
-            expressive(r, rbg, CARD, 18, 12, Ui.SCALE_ROW, new TextView[] { t1, t2 }, new int[] { now ? ACCENT : TEXT, SUB });
+            expressive(r, rbg, now ? Ui.ELEGIDO : CARD, Ui.R_L, Ui.R_L, Ui.SCALE_ROW, new TextView[] { t1, t2 }, new int[] { TEXT, SUB });
             r.setOnClickListener(v -> { bump(); if (ix == qi && url != null) closePanel(); else playIndex(ix); });
             r.setOnLongClickListener(v -> { bump(); removeIndex(ix); return true; });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
@@ -2194,7 +2253,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             case KeyEvent.KEYCODE_MEDIA_REWIND: if (down) { seekBy(-30000); peek(); } return true;
             case KeyEvent.KEYCODE_MEDIA_NEXT: if (down) { if (chPlaying != null) zap(1); else if (qi + 1 < queue.size()) playIndex(qi + 1); else if (webVideo != null && webVideo.siguiente != null) otroCapitulo(1); else if (live) goLive(); else seekBy(60000); peek(); } return true;
             case KeyEvent.KEYCODE_MEDIA_PREVIOUS: if (down) { if (chPlaying != null) zap(-1); else if (qi > 0 && player.getCurrentPosition() < 5000) playIndex(qi - 1); else if (webVideo != null && webVideo.anterior != null && player.getCurrentPosition() < 5000) otroCapitulo(-1); else seekBy(-60000); peek(); } return true;
-            case KeyEvent.KEYCODE_INFO: if (down) toggleInfo(); return true;
+            case KeyEvent.KEYCODE_INFO: if (down && e.getRepeatCount() == 0) { if (datosVista != null) closePanel(); else menuInfo(); } return true;
             case KeyEvent.KEYCODE_CHANNEL_UP: case KeyEvent.KEYCODE_PAGE_UP: if (chPlaying != null) { if (down) zap(1); return true; } break;
             case KeyEvent.KEYCODE_CHANNEL_DOWN: case KeyEvent.KEYCODE_PAGE_DOWN: if (chPlaying != null) { if (down) zap(-1); return true; } break;
             default: break;
@@ -2270,7 +2329,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     @Override public void onPictureInPictureModeChanged(boolean en, android.content.res.Configuration c) {
         super.onPictureInPictureModeChanged(en, c);
         applyFit();   // la ampliación no vale en la ventana flotante
-        if (en) { savePosition(); hideOverlay(); infoView.setVisibility(View.GONE); infoOn = false; }
+        if (en) { savePosition(); hideOverlay(); h.post(fpsTick); }
     }
     @Override protected void onUserLeaveHint() {
         super.onUserLeaveHint();
@@ -2368,34 +2427,24 @@ public class PlayerActivity extends Activity implements Player.Listener {
         it.add(new Item(cleanName(c.name), url != null && url.equals(c.url), () -> { closePanel(); playSet(set, c); }));
     }
 
-    /** Lo que se usa menos. La barra es la misma en los dos: Capítulos · Idioma · Velocidad · Imagen · Más. */
+    /** Lo que se usa menos, cada cosa con cómo está. Lo que este video no permite no aparece. */
     void menuMas() {
         List<Item> it = new ArrayList<>();
-        it.add(new Item("Temporizador para dormir: " + textoDormir(), dormirAlFinal || dormirA > 0, this::menuDormir));
-        if (webVideo != null) it.add(new Item("Opening y ending: " + ("auto".equals(modoSaltar()) ? "saltar solo" : "no".equals(modoSaltar()) ? "no ofrecer" : "mostrar botón"), false, this::menuSaltar));
-        it.add(new Item("Calidad", false, this::menuQuality));
-        it.add(new Item("Caché y descarga", false, this::menuCache));
-        it.add(new Item("Lista de enlaces", false, this::menuQueue));
-        if (!movil) it.add(new Item("Buscar en Explorar", false, () -> { closePanel(); Motor.abrirExplorar(this); }));
-        if (ultimaMarca != null && System.currentTimeMillis() < ultimaMarcaHasta) it.add(new Item("Deshacer: " + ultimaMarcaTexto, false, () -> { closePanel(); deshacerMarca(); }));
-        if (porMarcar != null && System.currentTimeMillis() < porMarcarHasta) it.add(new Item("Marcar hasta el " + porMarcar.getEpisodio() + " en tu biblioteca", false, () -> { closePanel(); marcarPendiente(); }));
-        it.add(new Item("Información", infoOn || prefs.getBoolean("monitor", false), this::menuInfo));
-        if (webVideo != null) it.add(new Item("Ver en el navegador de Mochi", false, this::alNavegador));
+        if (ultimaMarca != null && System.currentTimeMillis() < ultimaMarcaHasta) it.add(new Item("Deshacer: " + ultimaMarcaTexto, false, () -> { closePanel(); deshacerMarca(); }).con(Ui.Icon.BACK, null));
+        if (porMarcar != null && System.currentTimeMillis() < porMarcarHasta) it.add(new Item("Marcar hasta el " + porMarcar.getEpisodio() + " en tu biblioteca", false, () -> { closePanel(); marcarPendiente(); }).con(Ui.Icon.CHECK, null));
+        if (calidades().size() > 1) {
+            Format v = player.getVideoFormat();
+            it.add(new Item("Calidad", false, this::menuQuality).con(Ui.Icon.CALIDAD, !calidadFija() ? "automática" : v == null ? "" : v.height + "p"));
+        }
+        it.add(new Item("Dormir", false, this::menuDormir).con(Ui.Icon.LUNA, textoDormir()));
+        if (webVideo != null) it.add(new Item("Opening y ending", false, this::menuSaltar).con(Ui.Icon.NEXT, "auto".equals(modoSaltar()) ? "saltar solo" : "no".equals(modoSaltar()) ? "no ofrecer" : "con botón"));
+        if (!live) it.add(new Item("Descarga", false, this::menuCache).con(Ui.Icon.BAJAR, pf == null ? "" : pf.complete ? "lista" : pf.percent >= 0 ? pf.percent + " %" : ""));
+        it.add(new Item("Lista de enlaces", false, this::menuQueue).con(Ui.Icon.ENLACE, queue.isEmpty() ? "" : String.valueOf(queue.size())));
+        if (!movil) it.add(new Item("Buscar en Explorar", false, () -> { closePanel(); Motor.abrirExplorar(this); }).con(Ui.Icon.BUSCAR, null));
+        if (webVideo != null) it.add(new Item("Abrir en el navegador", false, this::alNavegador).con(Ui.Icon.WEB, null));
+        it.add(new Item("Información", false, this::menuInfo).con(Ui.Icon.INFO, datosEnVideo() ? "a la vista" : ""));
         // 6.0: cuánto habla Airi y su look se eligen en un solo lugar: Ajustes › Airi
         showPanel("Más", it);
-    }
-
-    /** 6.0: «Información» reúne los datos del video y el monitor de FPS y cortes, que es su único control en el reproductor. */
-    void menuInfo() {
-        List<Item> it = new ArrayList<>();
-        it.add(new Item("Datos del video: " + (infoOn ? "a la vista" : "ocultos"), infoOn, () -> { closePanel(); toggleInfo(); }));
-        final boolean mon = Preferencias.monitor(this);   // lo guardado de verdad, no lo que se tocó antes
-        it.add(new Item("Monitor de FPS y cortes: " + (mon ? "activado" : "apagado"), mon, () -> {
-            if (!Preferencias.ponerMonitor(this, !mon)) toast("No pude cambiar el monitor");
-            h.post(fpsTick);
-            menuInfo();
-        }));
-        showPanel("Información", it);
     }
 
     /** Mientras más tiempo se mantiene la tecla, más grande el salto. */
@@ -2410,25 +2459,13 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     GradientDrawable box(int color, float radius) { return Ui.box(color, radius); }
 
-    /** Superficie de paneles y ventanas: contenedor tonal elevado con borde sutil (Ui.panel). */
+    /** Superficie de paneles y ventanas (Ui.panel). */
     GradientDrawable surface(float radius) { return Ui.panel(radius); }
 
     /** Foco expresivo del sistema de diseño (Ui.focus): rebote, vidrio claro con aro y forma que se cierra. */
     void expressive(final View v, final GradientDrawable bg, final int normal, final float r1, final float r2, final float scale,
                     final TextView[] texts, final int[] colors) {
         Ui.focus(v, bg, normal, r1, r2, scale, texts, colors);
-    }
-
-    /** Chip de estado de la barra superior. */
-    TextView module(int color) {
-        TextView t = label("", 13, CRUST);
-        t.setTypeface(monoB); t.setSingleLine(true); t.setIncludeFontPadding(false);
-        t.setPadding(dp(12), dp(7), dp(12), dp(7));
-        t.setBackground(box(color, 14));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-        lp.setMargins(dp(4), 0, dp(4), 0);
-        t.setLayoutParams(lp);
-        return t;
     }
 
     /** Los textos hablan del control remoto y de la tele; en el celular, del dedo y del celular. */
@@ -2445,17 +2482,17 @@ public class PlayerActivity extends Activity implements Player.Listener {
         return t;
     }
 
-    /** Botón píldora: blanco translúcido (vidrio) y, al enfocarlo, más claro y con aro. */
+    /** Botón píldora: gris liso y, al enfocarlo, más claro y con aro. */
     TextView button(String s, final Runnable r) { return button(null, s, r, false); }
 
     TextView button(String icon, String s, final Runnable r) { return button(icon, s, r, false); }
 
     /**
      * Botón grande para la cruceta. icon: ícono vectorial a la izquierda (Ui.Icon) o null; filled: acción principal
-     * (blanco al 30 %) o tonal (blanco al 14 %). La forma sigue siendo píldora con foco.
+     * (blanco, uno por ventana) o secundaria (gris liso).
      */
     TextView button(String icon, String s, final Runnable r, boolean filled) {
-        int fg = Ui.ON_SECONDARY_CONTAINER, bgc = filled ? Ui.BRIGHT : Ui.SECONDARY_CONTAINER;
+        int fg = filled ? Ui.ON_PRIMARY : Ui.ON_SECONDARY_CONTAINER, bgc = filled ? Ui.PRIMARY : Ui.SECONDARY_CONTAINER;
         final TextView t = label(s, Ui.BODY, fg);
         t.setTypeface(monoB); t.setIncludeFontPadding(false);
         t.setGravity(Gravity.CENTER_VERTICAL);
@@ -2486,65 +2523,55 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
         // Controles
         FrameLayout ov = new FrameLayout(this);
-        GradientDrawable shade = new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[] { 0xB3000000, 0x00000000 });
+        GradientDrawable shade = new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[] { 0xE6000000, 0x99000000, 0 });
         View sh = new View(this); sh.setBackground(shade);
-        ov.addView(sh, new FrameLayout.LayoutParams(-1, dp(260), Gravity.BOTTOM));
-        GradientDrawable shadeTop = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] { 0x8C000000, 0x00000000 });
+        ov.addView(sh, new FrameLayout.LayoutParams(-1, dp(240), Gravity.BOTTOM));
+        GradientDrawable shadeTop = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] { 0xCC000000, 0x80000000, 0 });
         View st = new View(this); st.setBackground(shadeTop);
-        ov.addView(st, new FrameLayout.LayoutParams(-1, dp(110), Gravity.TOP));
+        ov.addView(st, new FrameLayout.LayoutParams(-1, dp(150), Gravity.TOP));
 
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout tcard = new LinearLayout(this);
-        tcard.setGravity(Gravity.CENTER_VERTICAL);
-        tcard.setPadding(dp(8), dp(8), dp(18), dp(8));
-        tcard.setBackground(surface(26));
-        mState = module(GREEN); tcard.addView(mState);
-        LinearLayout tt = new LinearLayout(this); tt.setOrientation(LinearLayout.VERTICAL); tt.setPadding(dp(8), 0, 0, 0);
-        titleView = label("", 16, TEXT);
+        LinearLayout tt = new LinearLayout(this); tt.setOrientation(LinearLayout.VERTICAL);
+        titleView = label("", Ui.TITLE_L, TEXT);
         titleView.setTypeface(monoB); titleView.setIncludeFontPadding(false);
-        titleView.setSingleLine(true); titleView.setEllipsize(TextUtils.TruncateAt.END); titleView.setMaxWidth(dp(520));
-        detalleView = label("", Ui.LABEL, SUB); detalleView.setIncludeFontPadding(false); detalleView.setPadding(0, dp(4), 0, 0);
-        detalleView.setSingleLine(true); detalleView.setEllipsize(TextUtils.TruncateAt.END); detalleView.setMaxWidth(dp(520));
+        titleView.setSingleLine(true); titleView.setEllipsize(TextUtils.TruncateAt.END);
+        detalleView = label("", Ui.LABEL, Ui.ON_IMAGE); detalleView.setIncludeFontPadding(false); detalleView.setPadding(0, dp(6), 0, 0);
+        detalleView.setSingleLine(true); detalleView.setEllipsize(TextUtils.TruncateAt.END);
         tt.addView(titleView); tt.addView(detalleView);
-        tcard.addView(tt);
-        top.addView(tcard);
-        top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
-        LinearLayout chips = new LinearLayout(this);
-        chips.setGravity(Gravity.CENTER_VERTICAL);
-        chips.setPadding(dp(6), dp(8), dp(6), dp(8));
-        chips.setBackground(surface(26));
-        mRes = module(BLUE); chips.addView(mRes);
-        mBuf = module(PEACH); chips.addView(mBuf);
-        mDl = module(PINK); chips.addView(mDl);
-        mClock = module(0x00000000); mClock.setTextColor(TEXT); chips.addView(mClock);
-        top.addView(chips);
+        top.addView(tt, new LinearLayout.LayoutParams(0, -2, 1));
+        // solo cuando dice algo que no se ve: en pausa, en vivo o con error
+        mState = label("", Ui.LABEL, TEXT); mState.setTypeface(monoB); mState.setIncludeFontPadding(false);
+        mState.setPadding(dp(12), dp(8), dp(12), dp(8)); mState.setBackground(box(Ui.SOBRE_IMAGEN, Ui.R_FULL));
+        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(-2, -2); ml.leftMargin = dp(20);
+        top.addView(mState, ml);
+        mClock = label("", Ui.TITLE, TEXT); mClock.setTypeface(monoB); mClock.setIncludeFontPadding(false); mClock.setPadding(dp(16), 0, 0, 0); mClock.setFontFeatureSettings("tnum");
+        top.addView(mClock);
         FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
-        tlp.setMargins(dp(28), dp(22), dp(28), 0);
+        tlp.setMargins(dp(Ui.SAFE_H), dp(Ui.SAFE_V), dp(Ui.SAFE_H), 0);
         ov.addView(top, tlp);
 
         LinearLayout bottom = new LinearLayout(this);
         bottom.setOrientation(LinearLayout.VERTICAL);
-        bottom.setPadding(dp(22), dp(12), dp(22), dp(12));
-        bottom.setBackground(surface(Ui.R_XL));
         bottom.setClipChildren(false); bottom.setClipToPadding(false);
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         bar = new Bar(this);
-        row.addView(bar, new LinearLayout.LayoutParams(0, dp(34), 1));
-        timeView = label("", 14, TEXT);
-        timeView.setPadding(dp(16), 0, 0, 0);
+        timeView = tiempo(); quedaView = tiempo(); quedaView.setGravity(Gravity.END);
         row.addView(timeView);
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(0, dp(34), 1); rl.setMargins(dp(4), 0, dp(4), 0);
+        row.addView(bar, rl);
+        row.addView(quedaView);
         bottom.addView(row);
 
         buttons = new LinearLayout(this);
         buttons.setGravity(Gravity.CENTER_VERTICAL);
-        buttons.setPadding(dp(6), dp(10), dp(6), dp(8));
+        buttons.setPadding(dp(5), dp(8), dp(5), dp(6));
         bFirst = button(Ui.Icon.LIST, "Capítulos", () -> { if (chPlaying != null) panelCanales(); else menuCapitulos(); }); addBtn(bFirst);
-        addBtn(button(Ui.Icon.SUBS, "Idioma", this::menuLang));
+        bAudio = button(Ui.Icon.SUBS, "Audio", this::menuLang); addBtn(bAudio);
         bSpeed = button(Ui.Icon.SPEED, "Velocidad", this::menuSpeed); addBtn(bSpeed);
         addBtn(button(Ui.Icon.FIT, "Imagen", this::menuFit));
-        addBtn(button(Ui.Icon.MORE, "Más", this::menuMas));   // lo demás: opening, calidad, dormir, caché, enlaces, buscar e información
+        addBtn(button(Ui.Icon.MORE, "Más", this::menuMas));   // lo demás: calidad, dormir, opening, descarga, enlaces, buscar e información
         bLive = button(Ui.Icon.LIVE, "Ir al directo", this::goLive); addBtn(bLive);
         // 6.0: sin el segundo «Canales» (siempre oculto): con un canal puesto, el primer botón ya dice «Canales»
         HorizontalScrollView hs = new HorizontalScrollView(this);
@@ -2552,33 +2579,23 @@ public class PlayerActivity extends Activity implements Player.Listener {
         hs.addView(buttons);
         bottom.addView(hs);
         FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-        blp.setMargins(dp(28), 0, dp(28), dp(24));
+        blp.setMargins(dp(Ui.SAFE_H), 0, dp(Ui.SAFE_H), dp(Ui.SAFE_V));
         ov.addView(bottom, blp);
         overlay = ov;
         ov.setVisibility(View.GONE);
         if (movil) { tactil = new Tactil(this); tactil.poner(root); overlay = tactil.controles; }
         else root.addView(ov, new FrameLayout.LayoutParams(-1, -1));
 
-        // Información
-        infoView = label("", 13, TEXT);
-        infoView.setBackground(surface(Ui.R_XL));
-        infoView.setPadding(dp(20), dp(16), dp(20), dp(16));
-        infoView.setLineSpacing(dp(3), 1f);
-        infoView.setVisibility(View.GONE);
-        FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
-        ip.setMargins(0, dp(96), dp(28), 0);
-        root.addView(infoView, ip);
-
         // Panel lateral de opciones
         LinearLayout pn = new LinearLayout(this) {
-            @Override public void setVisibility(int v) { super.setVisibility(v); panelSombra.setVisibility(v); if (v != View.VISIBLE) taparBarra(false); }
+            @Override public void setVisibility(int v) { super.setVisibility(v); panelSombra.setVisibility(v); if (v != View.VISIBLE) { datosVista = null; taparBarra(false); } }
         };
         pn.setOrientation(LinearLayout.VERTICAL);
         pn.setBackground(surface(Ui.R_XL));
-        pn.setPadding(dp(14), dp(16), dp(14), dp(12));
-        panelTitle = label("", Ui.TITLE_L, TEXT);
-        panelTitle.setTypeface(monoB);
-        panelTitle.setPadding(dp(10), 0, 0, dp(14));
+        pn.setPadding(dp(12), dp(16), dp(12), dp(12));
+        panelTitle = label("", Ui.TITLE, TEXT);
+        panelTitle.setTypeface(monoB); panelTitle.setIncludeFontPadding(false);
+        panelTitle.setPadding(dp(12), 0, dp(12), dp(10));
         pn.addView(panelTitle);
         panelCabeza = new LinearLayout(this); panelCabeza.setOrientation(LinearLayout.VERTICAL); panelCabeza.setPadding(0, 0, 0, dp(8)); panelCabeza.setVisibility(View.GONE);
         pn.addView(panelCabeza, new LinearLayout.LayoutParams(-1, -2));
@@ -2586,18 +2603,17 @@ public class PlayerActivity extends Activity implements Player.Listener {
         panelList = new LinearLayout(this);
         Ui.opciones(sv, panelList);
         sv.addView(panelList);
-        pn.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+        pn.addView(sv, new LinearLayout.LayoutParams(-1, -2, 1));   // del alto de sus opciones; si no caben, se desliza
         panel = pn;
         pn.setVisibility(View.GONE);
-        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(dp(430), -1, Gravity.END);
-        plp.setMargins(0, dp(96), dp(28), dp(168));
+        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(dp(360), -2, Gravity.END | Gravity.BOTTOM);
+        plp.setMargins(0, dp(20), dp(28), dp(20));
         root.addView(pn, plp);
 
         // Aviso breve
-        // aviso breve (snackbar M3: superficie inversa, texto oscuro)
-        toast = label("", Ui.BODY, Ui.INVERSE_ON);
+        toast = label("", Ui.BODY, TEXT);
         toast.setTypeface(monoB);
-        toast.setBackground(box(FOCUS, Ui.R_M));
+        toast.setBackground(box(SURFACE, Ui.R_L));
         toast.setPadding(dp(Ui.L + 4), dp(Ui.M), dp(Ui.L + 4), dp(Ui.M));
         toast.setMaxWidth(dp(560));
         toast.setVisibility(View.GONE);
@@ -2627,7 +2643,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         ab.setPadding(dp(22), dp(18), dp(22), dp(18));
         TextView at = label("Añadir a la lista", Ui.TITLE_L, TEXT); at.setTypeface(monoB);
         ab.addView(at);
-        ab.addView(label("Pega uno o varios enlaces y pulsa Enter.", 13, SUB));
+        ab.addView(label("Pega uno o varios enlaces y pulsa Enter.", Ui.LABEL, SUB));
         addInput = new EditText(this);
         Ui.campo(addInput, movil); addInput.setHint("https://…");
         addInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
@@ -2657,7 +2673,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     void addBtn(View v) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-        lp.setMargins(dp(3), 0, dp(3), 0);
+        lp.setMargins(0, 0, dp(8), 0);
         buttons.addView(v, lp);
     }
 
@@ -2685,7 +2701,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         ub.setPadding(dp(22), dp(18), dp(22), dp(18));
         askTitle = label("", Ui.TITLE_L, TEXT); askTitle.setTypeface(monoB);
         ub.addView(askTitle);
-        askSub = label("", 13, SUB);
+        askSub = label("", Ui.LABEL, SUB);
         ub.addView(askSub);
         urlBox = new EditText(this);
         Ui.campo(urlBox, movil);
@@ -2784,15 +2800,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         sheetList.removeAllViews();
         View first = null;
         for (final Item it : items) {
-            final TextView r = label(it.label, 14, it.on ? ACCENT : TEXT);
-            r.setIncludeFontPadding(false); r.setSingleLine(true); r.setEllipsize(TextUtils.TruncateAt.END);
-            r.setPadding(dp(16), dp(12), dp(16), dp(12));
-            r.setGravity(Gravity.CENTER_VERTICAL); if (movil) r.setMinHeight(dp(Ui.TOQUE));
-            r.setTypeface(monoB);
-            GradientDrawable bg = box(CARD, 18);
-            r.setBackground(bg);
-            if (it.on) Ui.lead(r, Ui.Icon.CHECK, 18);
-            expressive(r, bg, CARD, 18, 12, Ui.SCALE_ROW, new TextView[] { r }, new int[] { it.on ? ACCENT : TEXT });
+            final View r = opcion(it);
             r.setOnClickListener(v -> { closeSheet(); if (it.run != null) it.run.run(); });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
             lp.setMargins(0, dp(3), 0, dp(3));
@@ -2991,44 +2999,43 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     void hideOverlay() { if (movil && url != null) Movil.barras(this, false); overlay.setVisibility(View.GONE); if (subs != null) subs.animate().translationY(0).setDuration(150).start(); panel.setVisibility(View.GONE); updateAiri(); }
 
-    void toggleInfo() {
-        infoOn = !infoOn;
-        infoView.setText(infoText());
-        infoView.setVisibility(infoOn ? View.VISIBLE : View.GONE);
-    }
-
     void refreshButtons() {
         if (player == null || bFirst == null) return;
         if (tactil != null) tactil.refrescar();
         boolean playing = player.getPlayWhenReady() && player.getPlaybackState() != Player.STATE_ENDED;
-        mState.setText(failed ? "Error" : !playing ? "En pausa" : live ? "En vivo" : "Reproduciendo");
-        mState.setBackground(box(failed || (live && playing) ? RED : playing ? GREEN : PEACH, 14));
+        mState.setText(failed ? "Error" : !playing ? "En pausa" : live ? "En vivo" : "");
+        mState.setTextColor(failed || live && playing ? RED : TEXT);
+        mState.setVisibility(mState.length() == 0 ? View.GONE : View.VISIBLE);
+        String au = nombreAudio();
+        if (au == null && lastBtn == bAudio) lastBtn = null;
+        if (au != null) { bAudio.setText(au); iconoAudio(bAudio); }
+        bAudio.setVisibility(au == null ? View.GONE : View.VISIBLE);
         bLive.setVisibility(live ? View.VISIBLE : View.GONE);
         bSpeed.setVisibility(live ? View.GONE : View.VISIBLE);
         bFirst.setText(chPlaying != null ? "Canales" : webVideo != null ? "Capítulos" : "Lista");
         bar.setVisibility(player.isCurrentMediaItemSeekable() || !live ? View.VISIBLE : View.INVISIBLE);
         float sp = player.getPlaybackParameters().speed;
-        bSpeed.setText(Math.abs(sp - 1f) < 0.01f ? "Velocidad" : ("Velocidad " + sp + "x").replace(".0x", "x"));
+        bSpeed.setText(Math.abs(sp - 1f) < 0.01f ? "Velocidad" : ("Velocidad " + sp + "×").replace(".0×", "×"));
+    }
+
+    private TextView tiempo() {
+        TextView t = label("", Ui.LABEL, TEXT); t.setTypeface(monoB); t.setIncludeFontPadding(false); t.setMinWidth(dp(48)); t.setFontFeatureSettings("tnum");
+        return t;
     }
 
     void refreshProgress() {
         if (player == null) return;
         if (tactil != null) { tactil.avance(); return; }
-        Format vf = player.getVideoFormat();
-        mRes.setText(vf == null ? "audio" : vf.height + "p");
-        mBuf.setText("Buffer " + player.getTotalBufferedDuration() / 1000 + " s");
-        mBuf.setVisibility(View.GONE); mDl.setVisibility(View.GONE);   // lo técnico va en Más › Información
-        if (pf != null) mDl.setText(pf.complete ? "Descargado" : "Descarga " + pf.percent + " %");
         mClock.setText(new java.text.SimpleDateFormat("HH:mm", Locale.US).format(new java.util.Date()));
         long dur = player.getDuration(), pos = player.getCurrentPosition(), buf = player.getBufferedPosition();
-        if (dur == C.TIME_UNSET || dur <= 0) { bar.set(0, 0, 0, -1); timeView.setText(live ? "En vivo" : time(pos)); return; }
+        if (dur == C.TIME_UNSET || dur <= 0) { bar.set(0, 0, 0, -1); timeView.setText(live ? "En vivo" : time(pos)); quedaView.setText(""); return; }
         float cached = pf != null && pf.percent >= 0 ? pf.percent / 100f : -1;
         bar.set(pos / (float) dur, buf / (float) dur, 1, cached);
         if (live) {
             long off = player.getCurrentLiveOffset();
-            timeView.setText(off == C.TIME_UNSET ? "En vivo" : off < 30000 ? "En vivo" : "−" + time(off));
+            timeView.setText(off == C.TIME_UNSET || off < 30000 ? "En vivo" : "−" + time(off)); quedaView.setText("");
         } else {
-            timeView.setText(time(pos) + " / " + time(dur));
+            timeView.setText(time(pos)); quedaView.setText("−" + time(dur - pos));
         }
     }
 
@@ -3054,47 +3061,86 @@ public class PlayerActivity extends Activity implements Player.Listener {
         boolean visible = panel.getVisibility() == View.VISIBLE, eraMas = visible && "Más".contentEquals(panelTitle.getText());
         if ("Más".equals(t) || !visible) panelDesdeMas = false;   // oculto sin closePanel (controles escondidos): se parte de cero
         if (eraMas && !"Más".equals(t)) panelDesdeMas = true;
+        datosVista = null;
         panelTitle.setText(t);
         panelCabeza.removeAllViews(); panelCabeza.setVisibility(View.GONE);
         ((ScrollView) panelList.getParent()).setOnScrollChangeListener(null);
         panelList.removeAllViews();
     }
 
+    /** Una opción: ícono, nombre y cómo está. La elegida va en gris claro, con su marca. Sola en su fila o de a varias, centrada. */
+    private View opcion(Item it) {
+        boolean corta = it.columnas > 1;
+        int fondo = it.on ? Ui.ELEGIDO : CARD;
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(corta ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
+        r.setPadding(dp(corta ? 6 : 14), dp(8), dp(corta ? 6 : 14), dp(8));
+        r.setMinimumHeight(dp(movil ? Ui.TOQUE : 42));
+        TextView n = label(it.label, Ui.BODY, TEXT), v = label(it.valor == null ? "" : it.valor, Ui.LABEL, SUB);
+        n.setTypeface(monoB); n.setIncludeFontPadding(false); n.setMaxLines(corta ? 1 : 2); n.setEllipsize(TextUtils.TruncateAt.END);
+        v.setIncludeFontPadding(false); v.setSingleLine(true); v.setPadding(dp(10), 0, 0, 0);
+        if (it.icono != null) { Ui.lead(n, it.icono, 20); n.setCompoundDrawablePadding(dp(12)); }
+        r.addView(n, corta ? new LinearLayout.LayoutParams(-2, -2) : new LinearLayout.LayoutParams(0, -2, 1));
+        if (!corta && it.valor != null && !it.valor.isEmpty()) r.addView(v);
+        if (!corta && it.on) { LinearLayout.LayoutParams c = new LinearLayout.LayoutParams(dp(20), dp(20)); c.leftMargin = dp(10); r.addView(Ui.icon(this, Ui.Icon.CHECK, TEXT, 20), c); }
+        GradientDrawable bg = box(fondo, corta ? Ui.R_FULL : Ui.R_L);
+        r.setBackground(bg);
+        expressive(r, bg, fondo, corta ? Ui.R_FULL : Ui.R_L, corta ? Ui.R_FULL : Ui.R_L, Ui.SCALE_ROW, new TextView[] { n, v }, new int[] { TEXT, SUB });
+        r.setSelected(it.on);
+        r.setContentDescription(it.label + (it.valor == null || it.valor.isEmpty() ? "" : ": " + it.valor) + (it.on ? ", elegido" : ""));
+        return r;
+    }
+
     void showPanel(String t, List<Item> items) {
-        int keep = -1;
+        Object keep = null;
         if (panel.getVisibility() == View.VISIBLE && t.contentEquals(panelTitle.getText())) {
-            View f = panelList.getFocusedChild();
-            if (f != null) keep = panelList.indexOfChild(f);
+            View f = panelList.findFocus();
+            if (f != null) keep = f.getTag();
         }
         vaciarPanel(t);
         View first = null, sel = null;
+        LinearLayout fila = null;
         int n = 0;
         for (final Item it : items) {
-            final TextView r = label((it.on && it.run == null ? "●  " : "") + it.label, it.run == null ? 12 : 14, it.run == null ? SUB : it.on ? ACCENT : TEXT);
-            r.setIncludeFontPadding(false);
-            r.setPadding(dp(16), dp(it.run == null ? 10 : 13), dp(16), dp(it.run == null ? 4 : 13));
-            if (it.run != null) {
-                r.setGravity(Gravity.CENTER_VERTICAL); if (movil) r.setMinHeight(dp(Ui.TOQUE));
-                r.setTypeface(monoB);
-                GradientDrawable bg = box(CARD, 18);
-                r.setBackground(bg);
-                if (it.on) Ui.lead(r, Ui.Icon.CHECK, 18);
-                expressive(r, bg, CARD, 18, 12, Ui.SCALE_ROW, new TextView[] { r }, new int[] { it.on ? ACCENT : TEXT });
+            View r;
+            if (it.run == null) {
+                TextView x = label(it.label, Ui.LABEL, SUB); x.setIncludeFontPadding(false);
+                x.setPadding(dp(12), dp(n == 0 ? 2 : 10), dp(12), dp(6)); r = x;
+            } else {
+                r = opcion(it);
                 r.setOnClickListener(v -> { bump(); it.run.run(); });
+                r.setTag(n);
                 if (first == null) first = r;
-                if (it.on && sel == null) sel = r;
-                if (n == keep) sel = r;
+                if (keep != null ? keep.equals(n) : it.on && sel == null) sel = r;
             }
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            lp.setMargins(0, dp(3), 0, dp(3));
-            panelList.addView(r, lp);
             n++;
+            if (it.columnas > 1) {   // opciones cortas: varias por fila
+                if (fila == null || fila.getChildCount() == it.columnas) {
+                    fila = new LinearLayout(this); fila.setWeightSum(it.columnas); fila.setClipChildren(false);
+                    panelList.addView(fila, new LinearLayout.LayoutParams(-1, -2));
+                }
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1); lp.setMargins(dp(3), dp(3), dp(3), dp(3));
+                fila.addView(r, lp);
+            } else {
+                fila = null;
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.setMargins(dp(3), dp(3), dp(3), dp(3));
+                panelList.addView(r, lp);
+            }
         }
         verPanel(sel != null ? sel : first);
-        if (movil && sel != null) { final View s0 = sel; panelList.post(() -> ((ScrollView) panelList.getParent()).scrollTo(0, Math.max(0, s0.getTop() - dp(90)))); }
+        if (movil && sel != null) { final View s0 = sel.getParent() == panelList ? sel : (View) sel.getParent(); panelList.post(() -> ((ScrollView) panelList.getParent()).scrollTo(0, Math.max(0, s0.getTop() - dp(90)))); }
     }
 
-    /** Tele: Capítulos usa todo el alto (si no, cabrían menos de dos filas); la barra queda debajo, sin verse ni recibir el foco. */
+    boolean panelAlto;
+    /** El tamaño del panel, según lo que trae y cómo está la pantalla. */
+    void medirPanel() {
+        if (movil) { Movil.medidas(this); return; }
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) panel.getLayoutParams();
+        lp.width = dp(panelAlto ? 430 : 360); lp.height = panelAlto ? -1 : -2;
+        panel.setLayoutParams(lp);
+    }
+
+    /** Con un panel abierto, los controles no se ven ni reciben el foco: en pantalla queda una sola cosa. */
     private void taparBarra(boolean si) {
         if (movil || overlay == null) return;
         overlay.animate().cancel(); overlay.setAlpha(si ? 0f : 1f);
@@ -3102,16 +3148,13 @@ public class PlayerActivity extends Activity implements Player.Listener {
     }
 
     void verPanel(View foco) {
-        boolean alto = !movil && PanelCapitulos.TITULO.contentEquals(panelTitle.getText());
-        if (!movil) {
-            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) panel.getLayoutParams();
-            int arriba = dp(alto ? 20 : 96), abajo = dp(alto ? 20 : 168);
-            if (lp.topMargin != arriba || lp.bottomMargin != abajo) { lp.topMargin = arriba; lp.bottomMargin = abajo; panel.setLayoutParams(lp); }
-        }
+        // las listas largas usan todo el alto; las opciones, solo lo que ocupan
+        boolean alto = PanelCapitulos.TITULO.contentEquals(panelTitle.getText()) || "Canales".contentEquals(panelTitle.getText()) || "Lista".contentEquals(panelTitle.getText());
+        if (panelAlto != alto) { panelAlto = alto; medirPanel(); }
         panel.setVisibility(View.VISIBLE); panel.bringToFront();
         if (movil) overlay.setAlpha(0f);   // nada se transparenta detrás del panel
         if (foco != null) foco.requestFocus();
-        taparBarra(alto);
+        taparBarra(true);
         bump();
     }
 
