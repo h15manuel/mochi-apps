@@ -508,3 +508,4 @@ Pedido de Nacho (25/12): mantener apretado algo y que aparezcan sus opciones. An
 421. `OpcionesTest` falla si una tarjeta nueva queda sin opciones.
 422. **Tele, capítulos de una ficha:** ↑ y ↓ devolvían siempre al capítulo que te tocaba, y a veces el foco quedaba encerrado en «Volver». Ahora se recorren de a uno.
 423. Tele: los menús son más bajos, así caben enteros. «Averiguar qué anime es» solo sale en enlaces sueltos.
+424. **Tele, ficha de una serie:** al bajar a las temporadas, la pantalla sube sola y las muestra desde arriba; al volver, la cabecera entera. La portada ya no se borra a medio camino: antes quedaba media pantalla negra y las temporadas cortadas (lo mostró Nacho, 25/12).

@@ -31,6 +31,11 @@ class OpcionesTest {
         assertNull(principal(emptyList()))
     }
 
+    /** Con media cabecera todavía en pantalla, se tiene que ver: antes quedaba un hueco negro. */
+    @Test fun laCabeceraNoDejaMediaPantallaVacia() {
+        assertEquals(1f, cabeceraVisible(0f), 0.001f); assertEquals(1f, cabeceraVisible(0.5f), 0.001f); assertEquals(0f, cabeceraVisible(0.95f), 0.001f)
+    }
+
     /** Todas las tarjetas que abren algo tienen sus opciones: así mantener apretado funciona igual en toda la app. */
     @Test fun todasLasTarjetasTienenOpciones() {
         val ui = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "app/src/main/java/com/mochi/guide/ui") }.first { it.isDirectory }
