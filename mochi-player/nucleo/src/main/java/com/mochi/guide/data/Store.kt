@@ -476,7 +476,7 @@ class UiState {
 
     /** Tele: sube cada vez que se entra a la barra de arriba estando en Inicio (Inicio vuelve al principio). */
     var subirInicio by mutableStateOf(0)
-    /** Tele: al abrir una ficha desde la portada de una temporada, la ficha se abre directo en esa temporada. */
+    /** Al abrir una ficha desde una temporada, queda elegida su pestaña. La ficha abre siempre en la portada. */
     var produccionPedida by mutableStateOf<Long?>(null)
     /** Tele: ↓ u OK desde la barra en Inicio piden el foco en «Ficha» del carrusel. */
     var bajarInicio by mutableStateOf(0)

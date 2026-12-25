@@ -265,8 +265,7 @@ fun AnimeApp(graph: AppGraph) {
         }
     }
 
-    // Tele: si no se pidió una temporada en particular, la ficha se abre en la que estás viendo de esa serie (desde
-    // Explorar, el Calendario o Tu Recap también: menos flechas para llegar al «+»).
+    // Tele: si no se pidió una temporada en particular, en la ficha queda elegida la pestaña de la que estás viendo.
     val teleAbrir = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
     val open: (Long) -> Unit = { fid ->
         if (teleAbrir && graph.ui.produccionPedida == null) {

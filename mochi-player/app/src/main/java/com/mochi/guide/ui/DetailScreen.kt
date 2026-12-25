@@ -245,24 +245,13 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
     }
     // Tele: al abrir la ficha el foco arranca en el botón principal (si no, en la flecha de volver de arriba).
     val primerFoco = remember { androidx.compose.ui.focus.FocusRequester() }
-    // Si viene directo a una temporada, el foco no pasa por la cabecera: el ajuste de arriba la traía de vuelta y ganaba a veces.
-    val directo = remember(franchiseId) { wideCols && g.ui.produccionPedida?.let { id -> prods.any { it.id == id } } == true }
-    LaunchedEffect(franchiseId) { if (wideCols && !directo) { kotlinx.coroutines.delay(400); runCatching { primerFoco.requestFocus() } } }
-    // Tele: si se abrió desde la portada de una temporada (Inicio, Biblioteca), va directo a esa temporada: la despliega,
-    // baja hasta ella y le deja el foco (antes había que bajar a buscarla con las flechas).
+    LaunchedEffect(franchiseId) { if (wideCols) { kotlinx.coroutines.delay(400); runCatching { primerFoco.requestFocus() } } }
+    // La ficha abre SIEMPRE en su portada (pedido de Nacho, 25/12): también entra más liviana, porque los capítulos se arman
+    // recién al abrir una temporada. Si se tocó una en particular, solo queda elegida su pestaña; OK en «Viendo» va a ella.
     LaunchedEffect(franchiseId) {
         val pid = g.ui.produccionPedida ?: return@LaunchedEffect
         g.ui.produccionPedida = null
-        if (!wideCols) return@LaunchedEffect
-        val p = prods.firstOrNull { it.id == pid } ?: return@LaunchedEffect
-        kotlinx.coroutines.delay(450)
-        tabChoice = p.kind
-        expandedId = p.id
-        kotlinx.coroutines.delay(60)
-        val filas = filasDe(prods.filter { it.kind == p.kind }, p.id, true)
-        val fila = filas.indexOfFirst { row -> row.any { it.id == p.id } }
-        if (fila >= 0) irAFila(fila)
-        focoPendiente = p.id
+        prods.firstOrNull { it.id == pid }?.let { tabChoice = it.kind }
     }
     val heroPx = with(LocalDensity.current) { heroDp().dp.toPx() }
     // 0 = arriba de todo, 1 = la portada ya pasó.
