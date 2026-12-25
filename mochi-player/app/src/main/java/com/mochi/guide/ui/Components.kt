@@ -267,9 +267,14 @@ fun Modifier.volverAlElegido(elegido: androidx.compose.ui.focus.FocusRequester):
     // diferencia, en los capítulos de una ficha ↑ y ↓ devolvían siempre al que te tocaba.
     var teniaFoco by remember { androidx.compose.runtime.mutableStateOf(false) }
     var solto by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    val alcance = androidx.compose.runtime.rememberCoroutineScope()
     return this.onFocusChanged {
         val ahora = android.os.SystemClock.uptimeMillis()
-        if (it.hasFocus && !teniaFoco && ahora - solto > 60 && TeclaTele.vertical()) runCatching { elegido.requestFocus() }
+        if (it.hasFocus && !teniaFoco && ahora - solto > 60 && TeclaTele.vertical()) {
+            runCatching { elegido.requestFocus() }
+            // Pedido a mitad del cambio de foco, a veces lo pisa el que venía entrando: se repite apenas termina.
+            alcance.launch { runCatching { elegido.requestFocus() } }
+        }
         if (!it.hasFocus && teniaFoco) solto = ahora
         teniaFoco = it.hasFocus
     }
