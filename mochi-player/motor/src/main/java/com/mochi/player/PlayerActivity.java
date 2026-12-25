@@ -2573,7 +2573,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
         buttons = new LinearLayout(this);
         buttons.setGravity(Gravity.CENTER_VERTICAL);
-        buttons.setPadding(0, dp(8), 0, dp(6));
+        buttons.setPadding(dp(10), dp(8), dp(10), dp(6));
         buttons.setClipChildren(false); buttons.setClipToPadding(false);   // el aro del foco no se corta
         bFirst = button(Ui.Icon.LIST, "Capítulos", () -> { if (chPlaying != null) panelCanales(); else menuCapitulos(); }); addBtn(bFirst);
         bAudio = button(Ui.Icon.SUBS, "Audio", this::menuLang); addBtn(bAudio);
@@ -2585,7 +2585,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
         HorizontalScrollView hs = new HorizontalScrollView(this);
         hs.setHorizontalScrollBarEnabled(false); hs.setClipChildren(false); hs.setClipToPadding(false);
         hs.addView(buttons);
-        bottom.addView(hs);
+        // la fila corta lo que sale de sus bordes: con este margen cabe el aro del primer botón, y el botón sigue alineado al título
+        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(-1, -2); hl.setMargins(-dp(10), 0, -dp(10), 0);
+        bottom.addView(hs, hl);
         FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
         blp.setMargins(dp(Ui.SAFE_H), 0, dp(Ui.SAFE_H), dp(Ui.SAFE_V));
         ov.addView(bottom, blp);
