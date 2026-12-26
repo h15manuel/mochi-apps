@@ -55,4 +55,22 @@ class NombresTest {
         assertEquals("JoJo's Bizarre Adventure", serie)
         assertEquals(mapOf(1L to "JoJo's Bizarre Adventure"), cambios)
     }
+
+    /** El «½» se agregaba de nuevo en cada pasada: en la tele se leía «Ranma ½ ½ ½» (26/12/2026). */
+    @Test fun elMedioNoSeRepite() {
+        val serie = Nombres.nombreSerie(listOf("Ranma ½", "Ranma 1/2"))!!
+        assertEquals("Ranma ½", serie)
+        assertEquals("Ranma ½", Nombres.unificar("Ranma ½", serie))
+        assertEquals("Ranma ½ (1989)", Nombres.unificar("Ranma ½ (1989)", serie))
+        assertEquals("Ranma ½: Nettou-hen", Nombres.unificar("Ranma 1/2: Nettou-hen", serie))
+        assertEquals("Ranma ½ (2024) Season 2", Nombres.unificar("Ranma1/2 (2024) Season 2", serie))
+        assertEquals("Lucky ☆ Movie", Nombres.unificar("Lucky ☆ Movie", "Lucky ☆"))
+    }
+
+    @Test fun reparaElMedioRepetido() {
+        val (serie, c) = Nombres.unificarGuardado("Ranma ½", mapOf(1L to "Ranma ½ ½ ½", 2L to "Ranma ½ ½ ½ (1989)", 3L to "Ranma ½ ½ 1/2: Akumu! Shunmin Kou"))
+        assertEquals("Ranma ½", serie)
+        assertEquals(mapOf(1L to "Ranma ½", 2L to "Ranma ½ (1989)", 3L to "Ranma ½: Akumu! Shunmin Kou"), c)
+        assertEquals(emptyMap<Long, String>(), Nombres.unificarGuardado(serie, c).second)
+    }
 }

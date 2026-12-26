@@ -1,1 +1,2 @@
 - Más series se encuentran en AnimeAV1: por ejemplo, Ranma ½ de 1989 decía que no estaba y sí se puede ver
+- Los nombres con ½ ya no se repiten: donde decía «Ranma ½ ½ ½» ahora dice «Ranma ½», y lo ya guardado se corrige solo
