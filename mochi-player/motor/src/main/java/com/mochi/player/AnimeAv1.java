@@ -28,7 +28,7 @@ import java.util.regex.Pattern;
  */
 final class AnimeAv1 {
     static final String WEB = "https://animeav1.com";
-    private static final int MAX_VUELTAS = 6, MAX_PAGINAS = 6;
+    private static final int MAX_VUELTAS = 6, MAX_PAGINAS = 12;
 
     private AnimeAv1() { }
 
@@ -294,13 +294,37 @@ final class AnimeAv1 {
         }
         String[] r = verificar(posibles, f.mal, sigue);
         if (r != null) return r;
-        Set<String> lista = new LinkedHashSet<>();
         String html = bajar("/catalogo?search=" + enc(f.romaji));
         Matcher m = EN_LISTA.matcher(html == null ? "" : html);
-        while (m.find() && lista.size() < MAX_PAGINAS) if (!posibles.contains(m.group(1))) lista.add(m.group(1));
-        r = verificar(lista, f.mal, sigue);
+        List<String> lista = new ArrayList<>();
+        while (m.find()) if (!posibles.contains(m.group(1)) && !lista.contains(m.group(1))) lista.add(m.group(1));
+        r = verificar(new LinkedHashSet<>(cercanas(lista, slug(f.romaji))), f.mal, sigue);
         if (r != null) return r;
         throw new NoEsta("No encontré «" + f.romaji + "» en AnimeAV1. Prueba con otra fuente.");
+    }
+
+    /**
+     * Las páginas que vale la pena mirar, de la más parecida a la menos. El buscador del sitio las da en cualquier orden: con
+     * una franquicia grande, la serie quedaba después del corte y se decía que no estaba (Ranma ½, que ahí se llama «ranma»).
+     */
+    static List<String> cercanas(List<String> claves, String buscada) {
+        List<String> l = new ArrayList<>(claves);
+        java.util.Collections.sort(l, (a, b) -> Integer.compare(distancia(a, buscada), distancia(b, buscada)));   // a igualdad, el orden del sitio
+        return l.size() > MAX_PAGINAS ? new ArrayList<>(l.subList(0, MAX_PAGINAS)) : l;
+    }
+    /** Cuántas letras hay que cambiar, poner o sacar para pasar de una clave a la otra. */
+    private static int distancia(String a, String b) {
+        int[] d = new int[b.length() + 1];
+        for (int j = 0; j <= b.length(); j++) d[j] = j;
+        for (int i = 1; i <= a.length(); i++) {
+            int antes = d[0]; d[0] = i;
+            for (int j = 1; j <= b.length(); j++) {
+                int t = d[j];
+                d[j] = Math.min(Math.min(d[j], d[j - 1]) + 1, antes + (a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1));
+                antes = t;
+            }
+        }
+        return d[b.length()];
     }
 
     /** La primera página que publica ese número de MyAnimeList; null si ninguna. */

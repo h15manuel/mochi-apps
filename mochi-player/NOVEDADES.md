@@ -1,5 +1,1 @@
-- El reproductor estrena el diseño de Mochi Play, en la tele y el celular
-- Los menús ocupan menos y solo muestran lo que el video trae: sin «Calidad» si hay una sola, ni «Subtítulos» si no tiene
-- «Más › Información» reúne todos los datos en un solo lugar
-- Mantén apretada una tarjeta (u OK en la tele) para ver sus opciones, en toda la app
-- La ficha abre siempre en la portada y entra al tiro, también en series largas
+- Más series se encuentran en AnimeAV1: por ejemplo, Ranma ½ de 1989 decía que no estaba y sí se puede ver
