@@ -181,8 +181,8 @@ class Biblioteca internal constructor(private val context: Context, private val 
      * ([com.mochi.guide.domain.Visto.terminado]). Si la serie no está en el catálogo, la trae [AlDia].
      */
     internal suspend fun alTerminar(mal: Int, numero: Double, serie: String?, cuando: Long? = null, soloSi: (Tracking?) -> Boolean = { true }): AlTerminar {
-        val vinculos = store.read { it.vinculosMal(mal) }
-        val donde = com.mochi.guide.domain.Visto.ubicar(store.productions, vinculos, mal, numero) ?: return AlTerminar.NoSeSabe
+        val donde = store.read { db -> com.mochi.guide.domain.Visto.ubicar(store.productions, db.vinculosMal(mal), mal, numero, vinculosDe = db::vinculosDe) }
+            ?: return AlTerminar.NoSeSabe
         val p = store.production(donde.productionId) ?: return AlTerminar.NoSeSabe
         if (!soloSi(p.tracking)) return AlTerminar.YaEstaba
         // Lo viste, pero después la quitaste de tu biblioteca (aquí o en otro aparato): no vuelve sola.
@@ -213,8 +213,9 @@ class Biblioteca internal constructor(private val context: Context, private val 
      */
     suspend fun dondeVer(productionId: Long, episodio: Int): com.mochi.guide.domain.Visto.EnSitio? {
         val p = store.production(productionId) ?: return null
-        val v = store.read { it.vinculosDe(productionId) }
-        return com.mochi.guide.domain.Visto.enSitio(p, v, episodio)
+        return store.read { db ->
+            com.mochi.guide.domain.Visto.enSitio(p, db.vinculosDe(p.id), episodio, com.mochi.guide.domain.Visto.continua(p, store.productions, db::vinculosDe))
+        }
     }
 
     private val alcance = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)

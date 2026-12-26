@@ -18,27 +18,42 @@ class Capitulos internal constructor(private val store: Store, private val sync:
 
     data class Temporada(val productionId: Long, val titulo: String, val actual: Boolean)
 
-    /** [episodio]: el que se está viendo, contado desde el inicio de su temporada. */
-    data class Serie(val franchiseId: Long, val titulo: String, val episodio: Int, val temporadas: List<Temporada>)
+    /**
+     * [episodio]: el que se está viendo, contado desde el inicio de su temporada. [desde] y [hasta]: si el sitio junta varias
+     * temporadas, el primer número de esta y el primero de la que sigue (0 = no hay otra).
+     */
+    data class Serie(val franchiseId: Long, val titulo: String, val episodio: Int, val temporadas: List<Temporada>, val desde: Int = 1, val hasta: Int = 0)
 
-    /** La serie de tu catálogo a la que pertenece el capítulo [numero] de [mal]. null si no está o no hay certeza. */
-    suspend fun serie(mal: Int, numero: Double): Serie? {
+    /** El sitio de un episodio, sabiendo si su temporada va a continuación de la anterior ([Visto.continua]). */
+    private fun lugar(db: Db, p: Production): (Int) -> Visto.EnSitio? {
+        val v = db.vinculosDe(p.id)
+        val sigue = Visto.continua(p, store.productions, db::vinculosDe)
+        return { n -> Visto.enSitio(p, v, n, sigue) }
+    }
+
+    /**
+     * La serie de tu catálogo a la que pertenece el capítulo [numero] de [mal]. null si no está o no hay certeza.
+     * [ultimo]: el último capítulo que publica el sitio (0 = no se sabe).
+     */
+    suspend fun serie(mal: Int, numero: Double, ultimo: Int = 0): Serie? {
         if (mal <= 0) return null
         if (!store.loaded) store.refresh()
-        val donde = Visto.ubicar(store.productions, store.read { it.vinculosMal(mal) }, mal, numero) ?: return null
+        val donde = store.read { db -> Visto.ubicar(store.productions, db.vinculosMal(mal), mal, numero, ultimo, db::vinculosDe) } ?: return null
         val p = store.production(donde.productionId) ?: return null
         val f = store.franchise(p.franchiseId) ?: return null
         // Solo las que se pueden ver: con número de MyAnimeList y ya estrenadas.
         val otras = store.productionsOf(f.id).filter { q ->
-            q.id == p.id || (q.airingStatus != "NOT_YET_RELEASED" && Visto.enSitio(q, store.read { it.vinculosDe(q.id) }, 1) != null)
+            q.id == p.id || (q.airingStatus != "NOT_YET_RELEASED" && store.read { db -> lugar(db, q)(1) } != null)
         }
-        return Serie(f.id, f.title, donde.episodio, otras.map { Temporada(it.id, it.title, it.id == p.id) })
+        val propia = store.read { Visto.continua(p, store.productions, it::vinculosDe) }
+        val sigue = store.read { Visto.siguiente(p, store.productions, it::vinculosDe) }?.second?.takeIf { ultimo <= 0 || ultimo == it.total }
+        return Serie(f.id, f.title, donde.episodio, otras.map { Temporada(it.id, it.title, it.id == p.id) }, (propia?.antes ?: 0) + 1, sigue?.let { it.antes + 1 } ?: 0)
     }
 
     /** Capítulos de una temporada. Sin [red], solo lo guardado (al instante). Con red, completa lo que falte. */
     suspend fun de(productionId: Long, red: Boolean): List<Capitulo> {
         val p = store.production(productionId) ?: return emptyList()
-        val sitios = store.read { it.vinculosDe(productionId) }
+        val lugar = store.read { lugar(it, p) }
         val guardados = sync.cachedEpisodes(p)
         val eps = when {
             // Una película es un solo capítulo: se llama como ella.
@@ -48,7 +63,7 @@ class Capitulos internal constructor(private val store: Store, private val sync:
         }
         val visto = store.production(productionId)?.tracking?.episode ?: 0
         return eps.map { e ->
-            val s = Visto.enSitio(p, sitios, e.number)
+            val s = lugar(e.number)
             Capitulo(e.number, e.title, e.imageUrl, e.minutes, e.airDate, e.number <= visto, s?.mal ?: 0, s?.numero ?: 0)
         }
     }
@@ -73,8 +88,8 @@ class Capitulos internal constructor(private val store: Store, private val sync:
     /** Dónde está cada episodio en AnimeAV1. Los que no se saben con certeza no vienen. */
     suspend fun enSitio(productionId: Long, episodios: List<Int>): Map<Int, Visto.EnSitio> {
         val p = store.production(productionId) ?: return emptyMap()
-        val v = store.read { it.vinculosDe(productionId) }
-        return episodios.mapNotNull { n -> Visto.enSitio(p, v, n)?.let { n to it } }.toMap()
+        val lugar = store.read { lugar(it, p) }
+        return episodios.mapNotNull { n -> lugar(n)?.let { n to it } }.toMap()
     }
 
     private val sinDuracion = java.util.Collections.synchronizedSet(HashSet<Long>())
@@ -105,8 +120,8 @@ class Capitulos internal constructor(private val store: Store, private val sync:
     private val alcance = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
 
     /** [serie] null = no está en tu catálogo. */
-    fun serieLuego(mal: Int, numero: Double, listo: java.util.function.Consumer<Serie?>) {
-        alcance.launch { listo.accept(intentar { serie(mal, numero) }.getOrNull()) }
+    fun serieLuego(mal: Int, numero: Double, ultimo: Int, listo: java.util.function.Consumer<Serie?>) {
+        alcance.launch { listo.accept(intentar { serie(mal, numero, ultimo) }.getOrNull()) }
     }
 
     /** Llama primero con lo guardado y, si faltaba algo, otra vez con lo completo. */

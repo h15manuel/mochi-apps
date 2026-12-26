@@ -87,8 +87,12 @@ final class AnimeAv1 {
             if (x != null) return capitulo(x, numero, sabido.replace('-', ' '));
         }
         Ficha f = fichaPorMal(mal);
-        if (f.capitulos > 0 && numero > f.capitulos) throw error("Esta temporada tiene " + f.capitulos + " capítulos en AnimeAV1.");
-        return pagina(f, numero, sigue);
+        // El sitio puede juntar dos temporadas en una página (Ranma ½: 18 + 143): manda lo que la página publica.
+        try { return pagina(f, numero, sigue); }
+        catch (Todavia e) {
+            if (f.capitulos > 0 && numero > f.capitulos) throw error("Esta temporada tiene " + f.capitulos + " capítulos en AnimeAV1.");
+            throw e;
+        }
     }
 
     /**

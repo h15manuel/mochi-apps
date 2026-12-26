@@ -37,6 +37,9 @@ sealed interface SePuedeVer {
          *   tocar se comprueba y se dice el motivo)
          */
         fun de(p: Production, e: Episode, sitio: Visto.EnSitio?, publicados: Set<Int>?, hoy: String, ahoraMs: Long): SePuedeVer {
+            // Va después de la temporada anterior ([Visto.continua]): la suma de las dos tiene que ser justo lo que hay en el sitio.
+            val antes = if (sitio == null) 0 else sitio.numero - e.number
+            if (antes > 0 && !publicados.isNullOrEmpty() && publicados.max() != antes + (p.totalEpisodes ?: 0)) return SinDato
             // Si AnimeAV1 ya lo publicó, manda eso: las fechas de Japón pueden venir un día corridas.
             if (sitio != null && publicados != null && sitio.numero in publicados) return Si
             val fecha = e.airDate?.take(10)

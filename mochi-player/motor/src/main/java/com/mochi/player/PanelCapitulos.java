@@ -79,7 +79,9 @@ final class PanelCapitulos {
             long m = v.mal;
             if (m <= 0) try { m = AppGraph.Companion.get(a).getBiblioteca().malDeSitio(v.id); } catch (Exception ignored) { }
             final long fm = m;
-            datos().serieLuego((int) m, v.numero, s -> a.h.post(() -> {
+            double ultimo = 0;
+            for (double d : v.capitulos) ultimo = Math.max(ultimo, d);
+            datos().serieLuego((int) m, v.numero, (int) ultimo, s -> a.h.post(() -> {
                 if (yo != vuelta) return;
                 mal = fm;
                 Set<Integer> aqui = new HashSet<>();
@@ -226,6 +228,7 @@ final class PanelCapitulos {
             // Lo que AnimeAV1 tiene y tu catálogo no numera (especiales como el 6.5): también se puede ver
             if (esta) for (final double n : v.capitulos) {
                 double orden = serie.getEpisodio() + n - v.numero;
+                if (n < serie.getDesde() && serie.getDesde() > 1 || serie.getHasta() > 0 && n >= serie.getHasta()) continue;   // es de otra temporada: sale en la suya
                 if (enSitio.contains(n) || !puestos.add(orden)) continue;
                 Fila f = delSitio(v.id, n, captura(v, n), vistos, recientes); f.orden = orden; f.numero = FuenteWeb.numero(orden); f.actual = n == v.numero;
                 marcable(f, v.id, n);

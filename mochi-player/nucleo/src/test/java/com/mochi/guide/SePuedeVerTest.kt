@@ -34,6 +34,14 @@ class SePuedeVerTest {
         assertEquals(SePuedeVer.NoLlega, de(15, "2026-10-20", Visto.EnSitio(9, 3), setOf(1, 2), p.copy(totalEpisodes = 24)))
     }
 
+    /** Continúa la numeración de la anterior: solo vale si la suma es justo lo que publica el sitio. */
+    @Test fun laSumaTieneQueCalzar() {
+        val t2 = p.copy(totalEpisodes = 143)
+        assertEquals(SePuedeVer.Si, de(1, "1989-10-20", Visto.EnSitio(210, 19), (1..161).toSet(), t2))
+        assertEquals(SePuedeVer.SinDato, de(1, "1989-10-20", Visto.EnSitio(210, 19), (1..19).toSet(), t2))
+        assertEquals(SePuedeVer.SinDato, de(1, "1989-10-20", Visto.EnSitio(210, 19), (1..18).toSet(), t2))
+    }
+
     @Test fun elNombreDeLaTemporadaNoRepiteElDeLaSerie() {
         val corta = com.mochi.guide.data.Capitulos.Companion::corta
         org.junit.Assert.assertEquals("2nd Season", corta("Jujutsu Kaisen", "Jujutsu Kaisen 2nd Season"))
