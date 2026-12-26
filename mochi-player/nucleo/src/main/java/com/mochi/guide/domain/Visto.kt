@@ -1,6 +1,8 @@
 package com.mochi.guide.domain
 
+import com.mochi.guide.data.Kind
 import com.mochi.guide.data.Production
+import com.mochi.guide.data.Relation
 import com.mochi.guide.data.Tracking
 
 /**
@@ -34,6 +36,34 @@ object Visto {
     data class Donde(val productionId: Long, val episodio: Int)
 
     /**
+     * Una temporada que el sitio no separa: sus capítulos siguen después de los [antes] de la anterior, en la serie [mal], que
+     * entonces tiene [total] (Ranma ½ de 1989: 18 + 143 = 161; idea de Nacho, 26/12).
+     */
+    data class Continua(val mal: Int, val antes: Int, val total: Int)
+
+    /** Capítulos de una temporada terminada y de una sola parte: solo así la suma es segura. */
+    private fun cerrada(p: Production): Int? =
+        p.totalEpisodes?.takeIf { it > 0 && p.kind == Kind.SEASON && p.airingStatus == "FINISHED" && p.parts.size <= 1 }
+
+    /**
+     * ¿Va [p] a continuación de su anterior? Solo si no tiene número de MyAnimeList, es la secuela directa de una temporada
+     * que sí lo tiene y las dos terminaron. Que la suma sea la del sitio lo comprueba [SePuedeVer].
+     */
+    fun continua(p: Production, producciones: List<Production>, vinculosDe: (Long) -> List<Vinculo>): Continua? {
+        val propios = cerrada(p) ?: return null
+        if (p.relation != Relation.SEQUEL || p.relatedTo == null) return null
+        val a = producciones.firstOrNull { it.id == p.relatedTo && it.franchiseId == p.franchiseId } ?: return null
+        val antes = cerrada(a) ?: return null
+        if (vinculosDe(p.id).any { it.mal > 0 }) return null
+        val mal = vinculosDe(a.id).map { it.mal }.filter { it > 0 }.distinct().singleOrNull() ?: return null
+        return Continua(mal, antes, antes + propios)
+    }
+
+    /** La temporada que sigue a [a] dentro de la misma serie del sitio, o null (también si hay más de una posible). */
+    fun siguiente(a: Production, producciones: List<Production>, vinculosDe: (Long) -> List<Vinculo>): Pair<Production, Continua>? =
+        producciones.filter { it.relatedTo == a.id }.mapNotNull { q -> continua(q, producciones, vinculosDe)?.let { q to it } }.singleOrNull()
+
+    /**
      * @param endingMs inicio del ending (AniSkip), o null. Uno antes del 75 % del video es un dato malo y se ignora.
      * @param reproducidoMs contenido reproducido de verdad (ver [Reproducido])
      */
@@ -47,8 +77,13 @@ object Visto {
     /**
      * Temporada y episodio de tu biblioteca para el capítulo [numero] de la serie [mal]. En una temporada partida suma
      * las partes anteriores. null si no está, si es un capítulo «12.5», o si falta un dato para estar seguro.
+     * Con [vinculosDe], un número que pasa del total puede ser de la temporada que sigue ([continua]). [ultimo]: el último
+     * capítulo que publica el sitio; si se sabe (mayor que 0), tiene que ser justo la suma de las dos.
      */
-    fun ubicar(producciones: List<Production>, vinculos: List<Vinculo>, mal: Int, numero: Double): Donde? {
+    fun ubicar(
+        producciones: List<Production>, vinculos: List<Vinculo>, mal: Int, numero: Double, ultimo: Int = 0,
+        vinculosDe: ((Long) -> List<Vinculo>)? = null,
+    ): Donde? {
         val n = numero.toInt()
         if (mal <= 0 || n < 1 || n.toDouble() != numero) return null
         val v = vinculos.filter { it.mal == mal }.distinct().singleOrNull() ?: return null
@@ -65,7 +100,10 @@ object Visto {
             antes = p.parts.take(i).sumOf { it.episodes ?: return null }
             deLaParte = p.parts[i].episodes
         }
-        if (deLaParte != null && deLaParte > 0 && n > deLaParte) return null
+        if (deLaParte != null && deLaParte > 0 && n > deLaParte) {
+            val (q, c) = vinculosDe?.let { siguiente(p, producciones, it) } ?: return null
+            return if (n <= c.total && (ultimo <= 0 || ultimo == c.total)) Donde(q.id, n - c.antes) else null
+        }
         val episodio = antes + n
         if (p.totalEpisodes != null && p.totalEpisodes > 0 && episodio > p.totalEpisodes) return null
         return Donde(p.id, episodio)
@@ -77,10 +115,14 @@ object Visto {
     /**
      * Lo inverso de [ubicar]: el [episodio] de tu biblioteca (contado desde el inicio de la temporada) en el sitio.
      * null si falta un dato para estar seguro (el total de una parte anterior o el número de MyAnimeList de la parte).
+     * [sigue]: si la temporada va a continuación de la anterior ([continua]).
      */
-    fun enSitio(p: Production, vinculos: List<Vinculo>, episodio: Int): EnSitio? {
+    fun enSitio(p: Production, vinculos: List<Vinculo>, episodio: Int, sigue: Continua? = null): EnSitio? {
         if (episodio < 1) return null
         val propios = vinculos.filter { it.productionId == p.id && it.mal > 0 }
+        if (propios.isEmpty() && sigue != null) {
+            return if (episodio <= sigue.total - sigue.antes) EnSitio(sigue.mal, sigue.antes + episodio) else null
+        }
         if (p.parts.size <= 1) {
             val v = propios.filter { it.parteAnilist == 0 }.distinctBy { it.mal }.singleOrNull()
                 ?: propios.distinctBy { it.mal }.singleOrNull() ?: return null

@@ -22,11 +22,9 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Sistema de diseño de Mochi Player (Google TV, tema oscuro), con el lenguaje visual de Mochy Music para la tele
- * (github.com/realidkroo/mochy-music, GPL-3.0; solo la idea visual, el código es propio): fondo negro, tarjetas casi
- * negras, grises para lo secundario, foco blanco (anillo con separación en carátulas, inversión en botones), fondo
- * grande que se funde y desenfoque barato (imagen achicada y difuminada, sin RenderEffect: la TCL es Android 11).
- * Todo color, tamaño de letra, espacio, radio, foco y animación sale de aquí; las pantallas no inventan los suyos.
+ * Mochi Diseño en el reproductor (tele y celular): los mismos colores, letra y esquinas de Theme.kt, en Java. Sobre el video
+ * no hay cajas ni bordes: solo sombra arriba y abajo, y botones oscuros. Los paneles son hojas negras del tamaño de lo que
+ * traen. Todo color, tamaño, espacio, esquina, foco y animación sale de aquí; las pantallas no inventan los suyos.
  */
 final class Ui {
     private Ui() { }
@@ -36,38 +34,38 @@ final class Ui {
     /** Principal: blanco lechoso (acciones, puntos). ACCENT: el sakura de «lo actual» (progreso, horarios, elegido): Pal.Sakura. */
     static final int PRIMARY = 0xFFF5F5F7, ON_PRIMARY = 0xFF000000, ACCENT = 0xFFF7CFE0;
     static final int PRIMARY_CONTAINER = 0xFF2C2C31, ON_PRIMARY_CONTAINER = 0xFFFFFFFF;
-    /** Píldora tonal: blanco al 14 % (sobre el fondo o una imagen se ve como vidrio). */
-    static final int SECONDARY_CONTAINER = 0x24FFFFFF, ON_SECONDARY_CONTAINER = 0xFFFFFFFF;
-    /** Botón principal en reposo: blanco al 30 %; con foco pasa a blanco lleno. */
-    static final int BRIGHT = 0x4DFFFFFF;
+    /** Botón secundario: gris liso (Pal.Alta). */
+    static final int SECONDARY_CONTAINER = 0xFF2C2C31, ON_SECONDARY_CONTAINER = 0xFFFFFFFF;
     static final int TERTIARY = 0xFFEFB8C8;
     /** Superficies opacas de menor a mayor elevación (Pal.Bg y las de AppTheme). */
     static final int BG = 0xFF000000, SURFACE_LOW = 0xFF111113, SURFACE = 0xFF141416, SURFACE_HIGH = 0xFF1F1F23, SURFACE_HIGHEST = 0xFF2C2C31;
-    /** Fila de un panel o una ventana: blanco al 9 %, para que el vidrio de atrás se siga notando (Pal.CardStrong). */
-    static final int FILA = 0x17FFFFFF;
+    /** Fila u opción de un panel (Pal.CardStrong), y la elegida (Pal.Elegido, con letra blanca). */
+    static final int FILA = 0xFF1F1F23, ELEGIDO = 0xFF4A4A52;
     static final int ON_SURFACE = 0xFFF5F5F7, ON_SURFACE_VARIANT = 0xFFA6A6AE, OUTLINE = 0xFF77777F, OUTLINE_VARIANT = 0xFF2C2C31;
     /** Texto secundario sobre una imagen de fondo (destacado, fichas) y títulos de fila: más claro, para que se lea. */
     static final int ON_IMAGE = 0xFFE4E4EA;
-    /** Vidrio de la barra y los paneles: gris oscuro, como las barras de la app. Se nota el video y el texto se lee; sin desenfoque en vivo. */
-    static final int GLASS = 0xE0141416, GLASS_EDGE = 0x14FFFFFF;
+    /** Hojas y paneles (Pal.HojaFondo), casi opacos: se leen sobre cualquier escena. Botones sobre el video (Pal.SobreImagen). */
+    static final int GLASS = 0xF2111113, SOBRE_IMAGEN = 0x8C000000;
     /** Foco: vidrio claro con aro (elegidoFondo y focusRing de la app); se ve desde el sillón. */
     static final int FOCO = 0x4DFFFFFF;
     /** Avisos breves y la oferta de saltar: claros con letra oscura, para que se vean sobre cualquier escena. */
     static final int INVERSE_SURFACE = 0xFFF5F5F7, INVERSE_ON = 0xFF000000;
     static final int SCRIM = 0xB3000000;
     /** Estados (en vivo, aviso, error, información, preventa). */
-    static final int GREEN = 0xFFB7E4C0, PEACH = 0xFFFFD9B8, RED = 0xFFF2B8B5, BLUE = 0xFFB4CCFA, PINK = TERTIARY;
+    static final int GREEN = 0xFF9FE3B8, PEACH = 0xFFF7CFE0, RED = 0xFFFF8A80, BLUE = 0xFFB4CCFA, PINK = TERTIARY;
 
     static int alpha(int color, int a) { return (color & 0x00FFFFFF) | (a << 24); }
 
     // ---------------------------------------------------------------- tipografía (sp)
 
-    static final float DISPLAY = 36, HEADLINE = 26, TITLE_L = 20, TITLE = 16, BODY = 14, LABEL = 13, CAPTION = 12;
+    /** Los tamaños de Letra: 20 sección, 17 título, 15 texto, 13 detalle y 12 mínimo. En la tele nada baja de 14 (ver init). */
+    static final float TITLE_L = 20, TITLE = 17, BODY = 15;
+    static float LABEL = 13, CAPTION = 12;
 
     /** Campo para escribir: píldora con el mismo alto que los botones y borde blanco con el foco. */
     static void campo(final TextView e, boolean movil) {
         e.setSingleLine(true); e.setTextColor(ON_SURFACE); e.setHintTextColor(ON_SURFACE_VARIANT); e.setTypeface(regular);
-        e.setTextSize(TypedValue.COMPLEX_UNIT_SP, BODY + 1);
+        e.setTextSize(TypedValue.COMPLEX_UNIT_SP, BODY);
         e.setGravity(android.view.Gravity.CENTER_VERTICAL);
         e.setMinHeight(dp(movil ? TOQUE : BOTON)); e.setPadding(dp(L), dp(S), dp(L), dp(S));
         final GradientDrawable bg = box(SURFACE_HIGH, R_FULL);
@@ -80,7 +78,7 @@ final class Ui {
     static final int XS = 4, S = 8, M = 12, L = 16, XL = 24, XXL = 32;
     /** Área segura de la tele: 5 % del ancho (≈48 dp) y del alto (≈27 dp) en 16:9. */
     static final int SAFE_H = 48, SAFE_V = 27;
-    static final int R_S = 8, R_M = 12, R_L = 16, R_XL = 28, R_FULL = 100;
+    static final int R_M = 12, R_L = 20, R_XL = 28, R_FULL = 100;
     /** Alto de botones y campos: 44 en la tele; en el celular, 48 (lo mínimo cómodo para el dedo). */
     static final int BOTON = 44, TOQUE = 48;
 
@@ -105,6 +103,7 @@ final class Ui {
         density = c.getResources().getDisplayMetrics().density;
         if (ready) return;
         ready = true;
+        if (!PlayerActivity.esMovil(c)) { LABEL = 14; CAPTION = 14; }
         regular = redonda(c, 500, Typeface.DEFAULT);
         medium = redonda(c, 700, Typeface.DEFAULT_BOLD);
     }
@@ -127,12 +126,8 @@ final class Ui {
         return g;
     }
 
-    /** Contenedor flotante (paneles, ventanas, barra): el vidrio de Guide con borde fino. */
-    static GradientDrawable panel(float radius) {
-        GradientDrawable g = box(GLASS, radius);
-        g.setStroke(dp(1), GLASS_EDGE);
-        return g;
-    }
+    /** Hoja o panel: negro casi opaco, sin borde. */
+    static GradientDrawable panel(float radius) { return box(GLASS, radius); }
 
     static TextView label(Context c, String s, float sp, int color) {
         TextView t = new TextView(c);
@@ -161,8 +156,10 @@ final class Ui {
             view.animate().scaleX(has ? scale : 1f).scaleY(has ? scale : 1f)
                     .setDuration(has ? LONG : MEDIUM).setInterpolator(has ? SPRING : EASE).start();
             if (an[0] != null) an[0].cancel();
-            bg.setStroke(has ? dp(2.5f) : 0, ON_SURFACE);
-            final int from = cur[0], to = has ? FOCO : normal;
+            // el botón blanco no puede llevar un aro blanco: el suyo es rosado
+            boolean blanco = normal == PRIMARY;
+            bg.setStroke(has ? dp(3) : 0, blanco ? ACCENT : ON_SURFACE);
+            final int from = cur[0], to = !has || blanco ? normal : FOCO;
             final float fr = curR[0], tr = has ? dp(r2) : dp(r1);
             an[0] = ValueAnimator.ofFloat(0, 1);
             an[0].setDuration(MEDIUM - 20); an[0].setInterpolator(EMPHASIZED);
@@ -172,7 +169,7 @@ final class Ui {
                 curR[0] = fr + (tr - fr) * f;
                 bg.setColor(cur[0]); bg.setCornerRadius(curR[0]);
                 if (texts != null) for (int i = 0; i < texts.length; i++) {
-                    int c = (int) ev.evaluate(f, has ? colors[i] : ON_SURFACE, has ? ON_SURFACE : colors[i]);
+                    int c = blanco ? colors[i] : (int) ev.evaluate(f, has ? colors[i] : ON_SURFACE, has ? ON_SURFACE : colors[i]);
                     texts[i].setTextColor(c);
                     for (Drawable d : texts[i].getCompoundDrawables()) if (d instanceof Icon) ((Icon) d).setColor(c);
                 }
@@ -210,7 +207,7 @@ final class Ui {
         static final String TV = "tv", LIST = "list", REFRESH = "refresh", PLAY = "play", INFO = "info", BACK = "back",
                 SUBS = "subs", SPEED = "speed", FIT = "fit", LIVE = "live", CHECK = "check", PAUSE = "pause", NEXT = "next",
                 PREV = "prev", REW = "rew10", FWD = "fwd10", PIP = "pip", LOCK = "lock", ROTATE = "rotate", MORE = "more",
-                VOLUME = "volume", SUN = "sun", CLOSE = "close";
+                VOLUME = "volume", SUN = "sun", CLOSE = "close", LUNA = "luna", BAJAR = "bajar", BUSCAR = "buscar", WEB = "web", ENLACE = "enlace", CALIDAD = "calidad";
         private static final Map<String, Path[]> CACHE = new HashMap<>();
         static boolean has(String name) { return name != null && build(name) != null; }
 
@@ -327,6 +324,24 @@ final class Ui {
                 case SUN:
                     s.addCircle(12, 12, 4, Path.Direction.CW);
                     for (int i = 0; i < 8; i++) { double g = Math.toRadians(i * 45); line(s, 12 + (float) Math.cos(g) * 7, 12 + (float) Math.sin(g) * 7, 12 + (float) Math.cos(g) * 9.5f, 12 + (float) Math.sin(g) * 9.5f); }
+                    break;
+                case LUNA:
+                    s.moveTo(19.5f, 14.5f); s.cubicTo(13, 17, 7.5f, 11, 10, 4.5f); s.cubicTo(1.5f, 7.5f, 3, 20, 12, 20); s.cubicTo(15.5f, 20, 18.3f, 17.8f, 19.5f, 14.5f); s.close();
+                    break;
+                case BAJAR:
+                    line(s, 12, 4, 12, 15); poly(s, false, 7, 10.5f, 12, 15.5f, 17, 10.5f); line(s, 5, 20, 19, 20);
+                    break;
+                case BUSCAR:
+                    s.addCircle(11, 11, 7, Path.Direction.CW); line(s, 16.2f, 16.2f, 20, 20);
+                    break;
+                case WEB:
+                    s.addCircle(12, 12, 9, Path.Direction.CW); s.addOval(new RectF(8, 3, 16, 21), Path.Direction.CW); line(s, 3, 12, 21, 12);
+                    break;
+                case ENLACE:
+                    rr(s, 2.5f, 8, 12.5f, 16, 4); rr(s, 11.5f, 8, 21.5f, 16, 4);
+                    break;
+                case CALIDAD:
+                    line(s, 5, 19, 5, 15); line(s, 12, 19, 12, 10); line(s, 19, 19, 19, 5);
                     break;
                 case CLOSE:
                     line(s, 6, 6, 18, 18); line(s, 18, 6, 6, 18);

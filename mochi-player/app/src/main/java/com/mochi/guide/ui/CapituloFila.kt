@@ -152,7 +152,9 @@ internal fun minutos(ms: Long): String {
 @Composable
 fun CapituloFila(
     e: Episode, watched: Boolean, accent: Color, ver: SePuedeVer, avance: Motor.Avance?, abriendo: Boolean,
-    modifier: Modifier = Modifier, callarMotivo: Boolean = false, numero: String = e.number.toString(), onVer: () -> Unit, onToggleWatched: () -> Unit,
+    modifier: Modifier = Modifier, callarMotivo: Boolean = false, numero: String = e.number.toString(),
+    /** Cómo se llama marcarlo en el menú: en un anime se marcan también los anteriores. */
+    marcar: String = "Marcar como visto", onVer: () -> Unit, onToggleWatched: () -> Unit,
 ) {
     val covers = LocalGraph.current.covers
     val context = LocalContext.current
@@ -165,6 +167,13 @@ fun CapituloFila(
     val motivo = ver.motivo
     val nombre = "Capítulo $numero" + if (e.title.isNotBlank()) ", ${e.title}" else ""
 
+    val largo = {
+        Opciones.abrir(Sobre.Otro("Capítulo $numero" + if (e.title.isNotBlank()) " · ${e.title}" else "", buildList {
+            if (sePuede) add(Accion(if (aMedias) "Seguir viendo" else "Reproducir", AppIcons.Play, hacer = onVer))
+            if (watched || ver !is SePuedeVer.NoSale) add(Accion(if (watched) "Quitar la marca de visto" else marcar, if (watched) AppIcons.Minus else AppIcons.Check, hacer = onToggleWatched))
+            if (!tele && e.synopsis.isNotBlank()) add(Accion(if (open) "Cerrar la sinopsis" else "Leer la sinopsis", AppIcons.Nota) { open = !open })
+        }))
+    }
     val imagen: @Composable (Modifier) -> Unit = { m ->
         Box(
             m.width(136.dp).height(77.dp).esImagen().clip(Forma.Chica).background(Pal.CardStrong),
@@ -215,17 +224,17 @@ fun CapituloFila(
         if (tele) {
             Row(
                 Modifier.weight(1f).onFocusChanged { open = it.hasFocus }
-                    .clickFoco(Forma.Portada) { if (sePuede) onVer() else motivo?.let { toast(context, it) } }
+                    .clickFoco(Forma.Portada, onLargo = largo) { if (sePuede) onVer() else motivo?.let { toast(context, it) } }
                     .semantics { contentDescription = if (sePuede) "Reproducir $nombre" else "$nombre. $motivo" }
                     .padding(6.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) { imagen(Modifier); texto(Modifier.weight(1f)) }
         } else {
             imagen(
-                if (sePuede) Modifier.clickFoco(Forma.Chica, onClick = onVer).semantics { contentDescription = "Reproducir $nombre" }
+                if (sePuede) Modifier.clickFoco(Forma.Chica, onLargo = largo, onClick = onVer).semantics { contentDescription = "Reproducir $nombre" }
                 else Modifier,
             )
-            texto(Modifier.weight(1f).clickFoco(Forma.Chica) { open = !open }.padding(4.dp))
+            texto(Modifier.weight(1f).clickFoco(Forma.Chica, onLargo = largo) { open = !open }.padding(4.dp))
         }
         FocoSurface(
             onClick = onToggleWatched,

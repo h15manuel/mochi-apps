@@ -482,3 +482,36 @@ Pedido de Nacho: compartir desde Telegram el archivo de TMPlayer y que Mochi Pla
 405. Solo anime: las series y películas que AniList no conoce se nombran en el resumen. Lo que quedó a medias no se trae, porque el video vive en Telegram.
 406. **El actualizador ya no depende del límite de GitHub.** En la tele fallaba con «¿Hay internet?»: GitHub deja 60 consultas por hora a toda una casa. Ahora cada compilación deja una ficha fija (`mochi-play-versiones`) y la app lee esa.
 407. TMPlayer: un especial entre dos temporadas ya no corre la cuenta, «S02E40» se entiende como el 16 si la primera tuvo 24, y una serie que se trajo y no calzó no queda en el catálogo.
+
+## El reproductor, con Mochi Diseño
+
+Pedido de Nacho (25/12): el reproductor seguía con el diseño antiguo, los menús ocupaban mucho y mostraban opciones que no servían.
+
+408. **Controles directo sobre el video**, sin cajas ni bordes, en la tele y el celular: título, barra rosada con lo que va y lo que falta, y botones grises. En el celular, Pausar es el único botón blanco.
+409. **Paneles del tamaño de lo que traen.** Velocidad, imagen, audio y minutos para dormir van de a dos o tres por fila. Mientras hay un panel, los controles se esconden. Capítulos, canales y la lista siguen usando todo el alto.
+410. **«Idioma» pasa a ser el audio que suena** («Subtitulado», «Doblado» o «Audio») y solo está si hay algo que elegir. Los subtítulos aparecen solo si el video los trae aparte; si es lo único que hay, el botón dice «Subtítulos».
+411. **Calidad** solo aparece si hay más de una, y dice cuál está puesta.
+412. **Un solo «Información»**: todos los datos en un panel, al día cada segundo, y un interruptor para verlos sobre el video. Antes eran «Datos del video» y «Monitor de FPS y cortes». La tecla INFO abre ese panel.
+413. **Más** muestra cada opción con su ícono y cómo está (Dormir: apagado). En vivo no ofrece Descarga.
+414. En el celular, Velocidad, Imagen y Más son solo íconos, para que quepan todos sin deslizar.
+415. La página de un sitio, BingeAPI y los videos de redes usan las mismas piezas y colores.
+416. `DisenoTest` falla si el reproductor inventa un tamaño o una esquina, o si vuelve a mostrar una opción vacía.
+
+## Mantener apretado, en toda la app
+
+Pedido de Nacho (25/12): mantener apretado algo y que aparezcan sus opciones. Antes solo estaba en «En vivo y videos».
+
+417. **Un solo menú** (`Opciones.kt`, en la raíz): mantener apretado una tarjeta, u OK en la tele, abre sus opciones en Inicio, Explorar, Calendario, Biblioteca, las fichas y «Capítulos nuevos». Usa las mismas acciones que ya había: nada tiene dos caminos.
+418. **Una serie tuya:** marcar el capítulo que sigue, ficha, estado, favoritos, opinión y quitar (pregunta). **Una que no tienes:** ficha, «Viendo» o «Pendiente». **«Seguir viendo»:** seguir, desde el principio, capítulos, nombre y quitar del historial. **Un canal:** favoritos y grupos. **Un capítulo:** reproducir, marcar y sinopsis. **Películas y series:** reproducir (películas) y ficha.
+419. **En el reproductor:** mantener apretado un capítulo del panel permite verlo o marcarlo; en la lista de enlaces, verlo o quitarlo (antes se quitaba sin preguntar qué hacer).
+420. La tecla OK que abrió un menú no elige nada hasta soltarla y apretar de nuevo.
+421. `OpcionesTest` falla si una tarjeta nueva queda sin opciones.
+422. **Tele, capítulos de una ficha:** ↑ y ↓ devolvían siempre al capítulo que te tocaba, y a veces el foco quedaba encerrado en «Volver». Ahora se recorren de a uno.
+423. Tele: los menús son más bajos, así caben enteros. «Averiguar qué anime es» solo sale en enlaces sueltos.
+424. **Tele, ficha de una serie:** al bajar a las temporadas, la pantalla sube sola y las muestra desde arriba; al volver, la cabecera entera. La portada ya no se borra a medio camino: antes quedaba media pantalla negra y las temporadas cortadas (lo mostró Nacho, 25/12).
+425. **Fichas largas sin congelarse:** al abrir InuYasha se armaban sus 167 capítulos de una vez y la tele quedaba unos 9 segundos vacía (visto en video, 25/12). Ahora se arman los de alrededor del que te toca, con «Ver los anteriores» y «Ver los que siguen».
+426. **Tele, ficha:** los botones ya no se aplastan ni quedan con la letra diminuta cuando la serie se está actualizando: si falta alto, se acorta la sinopsis (visto en el video de Nacho, 25/12).
+427. **La ficha abre siempre en la portada**, venga de donde venga (pedido de Nacho, 25/12). Antes, en la tele, algunas saltaban a la temporada. Así entra más liviana: los capítulos se arman recién al abrir una temporada. OK en «Viendo» va directo a la que estás viendo.
+428. **Ranma ½ (1989) sí se puede ver.** La ficha decía «AnimeAV1 no tiene esta temporada»: el buscador del sitio la daba octava y solo se miraban seis. Ahora se miran hasta doce, de la más parecida a la menos, siempre comprobando el número de MyAnimeList (lo mostró Nacho, 26/12).
+429. **El «½» no se repite en los nombres.** Al unificar los nombres de una serie, el «½» no contaba como parte del nombre y se agregaba otro en cada pasada («Ranma ½ ½ ½»). Ahora vale lo mismo que «1/2» y lo ya guardado se repara solo (visto en la tele al probar la b204, 26/12).
+430. **Dos temporadas que AnimeAV1 junta en una.** Una temporada sin número de MyAnimeList que es secuela directa de otra que sí lo tiene se ubica a continuación de ella, solo si las dos terminaron y la suma es justo el último capítulo del sitio (Ranma ½ de 1989: 18 + 143 = 161). Vale para la ficha, el panel «Capítulos» y lo que se marca como visto (idea de Nacho, 26/12).

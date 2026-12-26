@@ -132,11 +132,10 @@ final class Movil {
         // panel de opciones del video: al costado si está acostado, desde abajo si está de pie
         FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) a.panel.getLayoutParams();
         int alto = a.getResources().getDisplayMetrics().heightPixels;
-        p.width = ancho ? a.dp(380) : -1; p.height = ancho ? -1 : Math.round(alto * 0.58f);
-        p.gravity = ancho ? Gravity.END : Gravity.BOTTOM; a.sombraDelPanel(ancho);
-        p.setMargins(a.dp(10), a.dp(12), a.dp(10) + (ancho ? a.bR : 0), ancho ? a.dp(12) : abajo + a.dp(6)); a.panel.setLayoutParams(p);
-        FrameLayout.LayoutParams in = (FrameLayout.LayoutParams) a.infoView.getLayoutParams();
-        in.gravity = Gravity.TOP | Gravity.START; in.setMargins(a.bL + a.dp(20), a.bT + a.dp(72), a.dp(20), 0); a.infoView.setLayoutParams(in);
+        p.width = ancho ? a.dp(a.panelAlto ? 380 : 340) : -1;
+        p.height = !a.panelAlto ? -2 : ancho ? -1 : Math.round(alto * 0.58f);   // las opciones ocupan lo suyo; las listas, más
+        p.gravity = ancho ? Gravity.END | Gravity.BOTTOM : Gravity.BOTTOM; a.sombraDelPanel(ancho);
+        p.setMargins(a.dp(10), ancho || a.panelAlto ? a.dp(12) : Math.round(alto * 0.38f), a.dp(10) + (ancho ? a.bR : 0), ancho ? a.dp(12) : abajo + a.dp(6)); a.panel.setLayoutParams(p);
         // ventanas: opciones desde abajo; escribir, arriba del teclado
         FrameLayout.LayoutParams s = (FrameLayout.LayoutParams) a.sheetBox.getLayoutParams();
         s.width = ancho ? a.dp(460) : -1; s.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;

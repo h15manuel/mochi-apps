@@ -450,11 +450,12 @@ public class VideoRed extends Activity {
         f.getChildAt(0).requestFocus();
     }
     private void boton(LinearLayout f, String s, boolean principal, Runnable r) {
-        TextView b = Ui.label(this, s, Ui.BODY, Ui.ON_SURFACE);
+        final int letra = principal ? Ui.ON_PRIMARY : Ui.ON_SURFACE;
+        TextView b = Ui.label(this, s, Ui.BODY, letra);
         b.setTypeface(Ui.medium); b.setGravity(Gravity.CENTER); b.setPadding(Ui.dp(22), 0, Ui.dp(22), 0);
-        int color = principal ? Ui.BRIGHT : Ui.SECONDARY_CONTAINER;
+        int color = principal ? Ui.PRIMARY : Ui.SECONDARY_CONTAINER;
         if (movil) Ui.presion(b, color, Ui.R_FULL);
-        else { GradientDrawable g = Ui.box(color, Ui.R_FULL); b.setBackground(g); Ui.focus(b, g, color, Ui.R_FULL, Ui.R_FULL, Ui.SCALE_BUTTON, new TextView[] { b }, new int[] { Ui.ON_SURFACE }); }
+        else { GradientDrawable g = Ui.box(color, Ui.R_FULL); b.setBackground(g); Ui.focus(b, g, color, Ui.R_FULL, Ui.R_FULL, Ui.SCALE_BUTTON, new TextView[] { b }, new int[] { letra }); }
         b.setOnClickListener(v -> r.run());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, Ui.dp(movil ? Ui.TOQUE : Ui.BOTON));
         lp.setMargins(Ui.dp(4), Ui.dp(4), Ui.dp(4), Ui.dp(4));

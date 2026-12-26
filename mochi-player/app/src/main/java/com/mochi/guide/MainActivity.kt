@@ -265,8 +265,7 @@ fun AnimeApp(graph: AppGraph) {
         }
     }
 
-    // Tele: si no se pidió una temporada en particular, la ficha se abre en la que estás viendo de esa serie (desde
-    // Explorar, el Calendario o Tu Recap también: menos flechas para llegar al «+»).
+    // Tele: si no se pidió una temporada en particular, en la ficha queda elegida la pestaña de la que estás viendo.
     val teleAbrir = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
     val open: (Long) -> Unit = { fid ->
         if (teleAbrir && graph.ui.produccionPedida == null) {
@@ -441,6 +440,8 @@ fun AnimeApp(graph: AppGraph) {
             }
         }
         AvisoCorto(Modifier.align(Alignment.TopCenter).zIndex(2f))
+        // Mantener apretado una tarjeta, en cualquier pantalla.
+        com.mochi.guide.ui.OpcionesMantener(onFicha = { abrirDestino(Destinos.ficha(it)) })
         // Lo que compartiste desde Telegram: se pregunta antes de sumarlo.
         if (compartido) com.mochi.guide.ui.HojaCompartido { compartido = false }
         // Cápsula «Armando la franquicia»: no bloquea, va sobre la barra de abajo.

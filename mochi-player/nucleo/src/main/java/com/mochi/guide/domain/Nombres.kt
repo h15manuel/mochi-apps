@@ -37,15 +37,19 @@ object Nombres {
         return if (Regex("(?i)ZQX\\d").containsMatchIn(out)) null else out
     }
 
-    private fun clave(c: Char): Char? = when {
-        c == '×' -> 'x'
-        c.isLetterOrDigit() -> c.lowercaseChar()
-        else -> null
+    /** Cómo cuenta cada carácter al comparar; vacío si no cuenta. «½» vale lo mismo que «1/2» («Ranma ½», «Ranma 1/2»). */
+    private fun clave(c: Char): String = when {
+        c == '×' -> "x"
+        c == '½' -> "12"
+        c.isLetterOrDigit() -> c.lowercase()
+        else -> ""
     }
-    private fun clave(s: String) = s.mapNotNull(::clave).joinToString("")
+    private fun clave(s: String) = s.map(::clave).joinToString("")
 
-    /** Signos al final del nombre (el «!» de «Bocchi the Rock!»). */
-    private fun cola(s: String) = s.takeLastWhile { !it.isLetterOrDigit() && !it.isWhitespace() }
+    private val MEDIO_REPETIDO = Regex("^(\\s*(½|1/2)(?![\\p{L}\\p{N}]))+")
+
+    /** Signos al final del nombre, con el espacio que los separe (el «!» de «Bocchi the Rock!», el « ☆» de «Lucky ☆»). */
+    private fun cola(s: String) = s.trimEnd().takeLastWhile { clave(it).isEmpty() }
 
     /** ¿Es el mismo nombre escrito distinto (solo cambian «x»/«×», espacios, signos o mayúsculas)? */
     fun mismoNombre(a: String, b: String): Boolean = clave(a).isNotEmpty() && clave(a) == clave(b)
@@ -69,10 +73,10 @@ object Nombres {
         if (k.length < 3) return null
         val acc = StringBuilder()
         for ((i, c) in titulo.withIndex()) {
-            clave(c)?.let { acc.append(it) }
+            acc.append(clave(c))
             if (acc.length > k.length || !k.startsWith(acc)) return null
             if (acc.length == k.length) {
-                if (titulo.getOrNull(i + 1)?.isLetterOrDigit() == true) return null
+                if (titulo.getOrNull(i + 1)?.let { clave(it).isNotEmpty() } == true) return null
                 val cola = cola(serie)
                 val resto = titulo.substring(i + 1)
                 return titulo.substring(0, i + 1) + (if (cola.isNotEmpty() && resto.startsWith(cola)) cola else "")
@@ -99,15 +103,17 @@ object Nombres {
         if (k.length < 3) return titulo
         val acc = StringBuilder()
         for ((i, c) in titulo.withIndex()) {
-            clave(c)?.let { acc.append(it) }
+            acc.append(clave(c))
             if (acc.length > k.length || !k.startsWith(acc)) return titulo
             if (acc.length == k.length) {
                 var resto = titulo.substring(i + 1)
-                if (resto.firstOrNull()?.isLetterOrDigit() == true) return titulo
+                if (resto.firstOrNull()?.let { clave(it).isNotEmpty() } == true) return titulo
                 // Los signos del final del nombre («!» de «Bocchi the Rock!») ya van en [serie]: no se repiten.
                 val cola = cola(serie)
                 // También repara lo que la 0.16–0.22 haya guardado con el signo repetido («Bocchi the Rock!!»).
                 if (cola.isNotEmpty()) while (resto.startsWith(cola)) resto = resto.removePrefix(cola)
+                // Hasta la b204 el «½» se agregaba otra vez en cada pasada («Ranma ½ ½ ½»): se quitan los que sobran.
+                if (serie.trimEnd().endsWith('½')) resto = resto.replace(MEDIO_REPETIDO, "")
                 return serie + resto
             }
         }

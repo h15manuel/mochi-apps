@@ -188,7 +188,7 @@ private fun LibraryCard(p: Production, onOpen: (Long) -> Unit) {
     val f = g.store.franchise(p.franchiseId) ?: return
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
-        Modifier.tarjetaClic(source, Forma.Portada) { g.ui.produccionPedida = p.id; onOpen(f.id) },
+        Modifier.tarjetaClic(source, Forma.Portada, onLargo = { Opciones.abrir(Sobre.Obra(p.id)) }) { g.ui.produccionPedida = p.id; onOpen(f.id) },
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Cover(p.coverPath ?: f.coverPath, p.tint ?: f.tint, f.title, Modifier.fillMaxWidth().aspectRatio(0.78f).anilloPortada(source, Forma.Portada).clip(Forma.Portada), initialsSize = 40)

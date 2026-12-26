@@ -67,8 +67,24 @@ class DisenoTest {
         val motor = File(raiz, "motor/src/main/java/com/mochi/player/Ui.java").readText()
         fun pal(n: String) = Regex("val $n = Color\\(0x([0-9A-F]{8})\\)").find(tema)!!.groupValues[1]
         fun java(n: String) = Regex("\\b$n = 0x([0-9A-F]{8})").find(motor)!!.groupValues[1]
-        mapOf("Bg" to "BG", "Text" to "ON_SURFACE", "Muted" to "ON_SURFACE_VARIANT", "Sakura" to "ACCENT", "Card" to "SURFACE", "CardStrong" to "SURFACE_HIGH", "Alta" to "SURFACE_HIGHEST")
+        mapOf("Bg" to "BG", "Text" to "ON_SURFACE", "Muted" to "ON_SURFACE_VARIANT", "Sakura" to "ACCENT", "Card" to "SURFACE", "CardStrong" to "SURFACE_HIGH", "Alta" to "SURFACE_HIGHEST", "Elegido" to "ELEGIDO")
             .forEach { (k, j) -> assertEquals("$k y $j", pal(k), java(j)) }
+    }
+
+    @Test fun elReproductorNoInventaTamanosNiEsquinas() {
+        val motor = File(raiz, "motor/src/main/java/com/mochi/player").listFiles()!!.filter { it.name in setOf("PlayerActivity.java", "Tactil.java", "PanelCapitulos.java", "EmbedActivity.java", "WebVideoActivity.java", "VideoRed.java") }
+        // Lo permitido: el «10» dentro del ícono de saltar.
+        val letra = faltas(motor, mapOf("Tactil.java" to 1), Regex("""\b(label|title)\((this|a), [^;]*?, \d+, |[= (]label\([^;]*?, \d+, [A-Z]"""))
+        assertTrue("Tamaños sueltos (usa Ui):\n" + letra.joinToString("\n"), letra.isEmpty())
+        val esquina = faltas(motor, emptyMap(), Regex("""Ui\.focus\([^;]*, 1[0-9], 1[0-9],|expressive\([^;]*, 1[0-9], 1[0-9],"""))
+        assertTrue("Esquinas sueltas (usa Ui.R_):\n" + esquina.joinToString("\n"), esquina.isEmpty())
+    }
+
+    /** Lo que un video no trae no se ofrece: ni calidad única, ni «este video no trae» subtítulos. */
+    @Test fun elReproductorNoMuestraOpcionesVacias() {
+        val t = File(raiz, "motor/src/main/java/com/mochi/player/PlayerActivity.java").readText()
+        listOf("una sola calidad", "una sola pista", "este video no trae", "Datos del video", "\"Idioma\"").forEach { assertTrue(it, it !in t) }
+        assertTrue("if (calidades().size() > 1)" in t)
     }
 
     @Test fun elColorDeLaPortadaNuncaQuedaCafe() {

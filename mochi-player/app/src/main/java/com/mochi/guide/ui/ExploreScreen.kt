@@ -157,7 +157,7 @@ fun ExploreScreen(onOpen: (Long) -> Unit, onTitulo: (String) -> Unit) {
     }
     // 6.0: tus canales favoritos, para tenerlos a mano sin escribir (los mismos que ve la IA). Sin red.
     var favoritos by remember { mutableStateOf(emptyList<com.mochi.player.Motor.Canal>()) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(Opciones.cambios) {
         favoritos = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.mochi.player.Motor.canalesFavoritos(context) }
     }
 
@@ -390,20 +390,24 @@ fun ExploreScreen(onOpen: (Long) -> Unit, onTitulo: (String) -> Unit) {
 
 /** Cuadrícula: la portada manda, con su nombre y un dato debajo. Todas las de Explorar se ven igual. */
 @Composable
-private fun PortadaCard(nombre: String, detalle: String, onClick: () -> Unit, propio: Boolean = false, portada: @Composable (Modifier) -> Unit) {
+private fun PortadaCard(nombre: String, detalle: String, onClick: () -> Unit, propio: Boolean = false, onLargo: (() -> Unit)? = null, portada: @Composable (Modifier) -> Unit) {
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val forma = Forma.Portada
-    Column(Modifier.fillMaxWidth().tarjetaClic(source, forma, onClick), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth().tarjetaClic(source, forma, onLargo, onClick), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         portada(Modifier.fillMaxWidth().aspectRatio(2f / 3f).anilloPortada(source, forma).clip(forma))
         Text(nombre, fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (detalle.isNotEmpty()) Text(detalle, fontSize = Letra.Minimo, color = if (propio) Pal.Ok else Pal.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
+/** Las opciones de una franquicia son las de la temporada que sigues. null si no tiene ninguna. */
+private fun opcionesDe(l: List<com.mochi.guide.data.Production>): (() -> Unit)? = principal(l)?.let { p -> { Opciones.abrir(Sobre.Obra(p.id)) } }
+
 @Composable
 private fun LocalPortada(f: Franchise, onOpen: (Long) -> Unit) {
-    val s = Progress.summary(LocalGraph.current.store.productionsOf(f.id))
-    PortadaCard(f.title, if (s.inLibrary > 0) "En tu biblioteca" else "En tu catálogo", { onOpen(f.id) }, propio = true) { Cover(f.coverPath, f.tint, f.title, it) }
+    val prods = LocalGraph.current.store.productionsOf(f.id)
+    val s = Progress.summary(prods)
+    PortadaCard(f.title, if (s.inLibrary > 0) "En tu biblioteca" else "En tu catálogo", { onOpen(f.id) }, propio = true, onLargo = opcionesDe(prods)) { Cover(f.coverPath, f.tint, f.title, it) }
 }
 
 /** Un resultado de la fuente: un grupo de obras de la misma franquicia, mostrado por su obra principal. */
@@ -411,12 +415,13 @@ private fun LocalPortada(f: Franchise, onOpen: (Long) -> Unit) {
 private fun SourceCard(group: List<SourceMedia>, enCuadricula: Boolean, inCatalog: Boolean = false, onClick: () -> Unit) {
     val root = Franchising.pickRoot(group)
     val tint = Franchising.parseColor(root.coverColor)
+    val largo = { Opciones.abrir(Sobre.Fuente(root, onClick)) }
     if (enCuadricula) {
         val detalle = if (inCatalog) "En tu catálogo" else listOfNotNull(Franchising.kindOf(root.format).label, root.startYear?.toString()).joinToString(" · ")
-        PortadaCard(root.displayTitle, detalle, onClick, propio = inCatalog) { RemoteCover(root.coverUrl, tint, root.displayTitle, it) }
+        PortadaCard(root.displayTitle, detalle, onClick, propio = inCatalog, onLargo = largo) { RemoteCover(root.coverUrl, tint, root.displayTitle, it) }
         return
     }
-    GlassCard(Modifier.fillMaxWidth(), radius = 24.dp, onClick = onClick) {
+    GlassCard(Modifier.fillMaxWidth(), radius = 24.dp, onLargo = largo, onClick = onClick) {
         Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             RemoteCover(root.coverUrl, tint, root.displayTitle, Modifier.width(72.dp).height(102.dp).clip(Forma.Portada))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -441,11 +446,12 @@ private fun SourceCard(group: List<SourceMedia>, enCuadricula: Boolean, inCatalo
 /** Una película o serie: la misma tarjeta que un anime. */
 @Composable
 private fun TituloCard(t: Titulos.Titulo, enCuadricula: Boolean, onClick: () -> Unit) {
+    val largo = { Opciones.abrir(Sobre.Titulo(t, onClick)) }
     if (enCuadricula) {
-        PortadaCard(t.nombre, listOfNotNull(if (t.serie) "Serie" else "Película", t.anio.takeIf { it > 0 }?.toString()).joinToString(" · "), onClick) { RemoteCover(t.imagen, null, t.nombre, it) }
+        PortadaCard(t.nombre, listOfNotNull(if (t.serie) "Serie" else "Película", t.anio.takeIf { it > 0 }?.toString()).joinToString(" · "), onClick, onLargo = largo) { RemoteCover(t.imagen, null, t.nombre, it) }
         return
     }
-    GlassCard(Modifier.fillMaxWidth(), radius = 24.dp, onClick = onClick) {
+    GlassCard(Modifier.fillMaxWidth(), radius = 24.dp, onLargo = largo, onClick = onClick) {
         Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             RemoteCover(t.imagen, null, t.nombre, Modifier.width(72.dp).height(102.dp).clip(Forma.Portada))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -479,7 +485,7 @@ private fun LocalCard(f: Franchise, onOpen: (Long) -> Unit) {
     val store = LocalGraph.current.store
     val prods = store.productionsOf(f.id)
     val summary = Progress.summary(prods)
-    GlassCard(Modifier.fillMaxWidth(), radius = 24.dp, onClick = { onOpen(f.id) }) {
+    GlassCard(Modifier.fillMaxWidth(), radius = 24.dp, onLargo = opcionesDe(prods), onClick = { onOpen(f.id) }) {
         Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Cover(f.coverPath, f.tint, f.title, Modifier.width(72.dp).height(102.dp).clip(Forma.Portada))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -504,7 +510,7 @@ private fun LocalCard(f: Franchise, onOpen: (Long) -> Unit) {
 /** Un canal de tus listas: tocar lo pone en el reproductor. */
 @Composable
 internal fun CanalFila(ch: com.mochi.player.Motor.Canal, onClick: () -> Unit) {
-    GlassCard(Modifier.fillMaxWidth(), onClick = onClick) {
+    GlassCard(Modifier.fillMaxWidth(), onLargo = { Opciones.abrir(Sobre.Canal(ch.id)) }, onClick = onClick) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(ch.nombre, style = androidx.compose.material3.MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

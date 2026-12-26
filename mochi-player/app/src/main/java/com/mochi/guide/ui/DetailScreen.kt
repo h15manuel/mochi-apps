@@ -44,6 +44,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -57,6 +58,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -89,6 +91,8 @@ import com.mochi.guide.data.Tracking
 import com.mochi.guide.domain.Progress
 import com.mochi.guide.domain.intentar
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -98,6 +102,12 @@ private sealed interface PickTarget {
     data object Logo : PickTarget
     data class ProductionCover(val id: Long) : PickTarget
 }
+
+/**
+ * Tele: cuánto se ve la cabecera según lo que bajó (0 = arriba, 1 = ya salió). La cabecera sube junto con la lista y se
+ * apaga recién al irse: antes se borraba al principio y quedaba media pantalla vacía.
+ */
+internal fun cabeceraVisible(p: Float): Float = 1f - ((p - 0.55f) / 0.35f).coerceIn(0f, 1f)
 
 /** Alto de la portada de la ficha: 380 dp en el teléfono; en la tele (pantalla baja) como mucho media pantalla. */
 @Composable
@@ -143,7 +153,11 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
     LaunchedEffect(expandedId, focoPendiente) {
         val id = focoPendiente ?: return@LaunchedEffect
         kotlinx.coroutines.delay(150)
-        runCatching { cabeceras[id]?.requestFocus() }
+        // La fila puede tardar en armarse: se insiste un poco antes de soltar.
+        for (i in 0 until 12) {
+            if (runCatching { cabeceras.getValue(id).requestFocus(androidx.compose.ui.focus.FocusDirection.Enter) }.getOrDefault(false)) break
+            kotlinx.coroutines.delay(100)
+        }
         focoPendiente = null
     }
     var target by remember { mutableStateOf<PickTarget>(PickTarget.FranchiseCover) }
@@ -209,24 +223,35 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
     LaunchedEffect(franchiseId) { intentar { g.sync.enrichFromMal(franchiseId) } }
     val collapsed by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
     val wideCols = anchoTele()
+    // Tele: la ficha tiene dos posiciones, la cabecera entera o las temporadas desde arriba. El control pasa de una a otra y
+    // la pantalla se acomoda sola: antes quedaba a medio camino, con las temporadas cortadas abajo.
+    var enCabecera by remember(franchiseId) { mutableStateOf(false) }
+    var partio by remember(franchiseId) { mutableStateOf(false) }   // hasta que el control entra a la ficha no se mueve nada
+    val bajoLaBarra = with(LocalDensity.current) { 80.dp.roundToPx() }
+    // Directo a una fila de temporadas, ya debajo de la barra y sin recorrer la ficha: así no se ve cortada ni se vuelve a mover.
+    val irAFila: suspend (Int) -> Unit = { fila -> list.scrollToItem(if (fila == 0) PESTANAS else PESTANAS + 1 + fila, -bajoLaBarra) }
+    // Mira dónde quedó el control, no cada paso: al cambiar de fila el foco va y vuelve, y el último aviso se podía perder.
+    LaunchedEffect(enCabecera) {
+        if (!wideCols || !partio) return@LaunchedEffect
+        val arriba = enCabecera
+        repeat(6) {
+            kotlinx.coroutines.delay(90)
+            // Primero que termine el movimiento en curso: si no, gana ese y se queda a medio camino.
+            kotlinx.coroutines.withTimeoutOrNull(900) { snapshotFlow { list.isScrollInProgress }.first { !it } }
+            if (if (arriba) list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 else list.firstVisibleItemIndex > 0) return@LaunchedEffect
+            try { if (arriba) list.animateScrollToItem(0) else list.animateScrollToItem(PESTANAS, -bajoLaBarra) }
+            catch (e: CancellationException) { if (!isActive) throw e }
+        }
+    }
     // Tele: al abrir la ficha el foco arranca en el botón principal (si no, en la flecha de volver de arriba).
     val primerFoco = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(franchiseId) { if (wideCols) { kotlinx.coroutines.delay(400); runCatching { primerFoco.requestFocus() } } }
-    // Tele: si se abrió desde la portada de una temporada (Inicio, Biblioteca), va directo a esa temporada: la despliega,
-    // baja hasta ella y le deja el foco (antes había que bajar a buscarla con las flechas).
+    // La ficha abre SIEMPRE en su portada (pedido de Nacho, 25/12): también entra más liviana, porque los capítulos se arman
+    // recién al abrir una temporada. Si se tocó una en particular, solo queda elegida su pestaña; OK en «Viendo» va a ella.
     LaunchedEffect(franchiseId) {
         val pid = g.ui.produccionPedida ?: return@LaunchedEffect
         g.ui.produccionPedida = null
-        if (!wideCols) return@LaunchedEffect
-        val p = prods.firstOrNull { it.id == pid } ?: return@LaunchedEffect
-        kotlinx.coroutines.delay(450)
-        tabChoice = p.kind
-        expandedId = p.id
-        kotlinx.coroutines.delay(60)
-        val filas = filasDe(prods.filter { it.kind == p.kind }, p.id, true)
-        val fila = filas.indexOfFirst { row -> row.any { it.id == p.id } }
-        if (fila >= 0) list.animateScrollToItem(3 + fila)
-        focoPendiente = p.id
+        prods.firstOrNull { it.id == pid }?.let { tabChoice = it.kind }
     }
     val heroPx = with(LocalDensity.current) { heroDp().dp.toPx() }
     // 0 = arriba de todo, 1 = la portada ya pasó.
@@ -246,7 +271,7 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
                                 kotlinx.coroutines.delay(60)
                                 val filas = filasDe(prods.filter { it.kind == cur.kind }, cur.id, true)
                                 val fila = filas.indexOfFirst { row -> row.any { it.id == cur.id } }
-                                if (fila >= 0) list.animateScrollToItem(3 + fila)
+                                if (fila >= 0) irAFila(fila)
                                 focoPendiente = cur.id
                             }
                         }
@@ -267,7 +292,8 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
                                 color = Pal.Muted, fontSize = Letra.Detalle,
                             )
                             ProgressLine(if (summary.total == 0) 0f else summary.completed.toFloat() / summary.total, color = accent)
-                            g.sync.progress?.let { Text(it, color = Pal.Muted, fontSize = Letra.Detalle) }
+                            // Tele: ya lo dice la cápsula «Armando la franquicia»; aquí la línea de más aplastaba los botones.
+                            if (!anchoTele()) g.sync.progress?.let { Text(it, color = Pal.Muted, fontSize = Letra.Detalle) }
                         }
                     }
                     // En la tele los botones no se estiran a todo el ancho.
@@ -332,7 +358,7 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item(key = "hero") {
-                Hero(
+                Box(Modifier.onFocusChanged { enCabecera = it.hasFocus; if (it.hasFocus) partio = true }) { Hero(
                     f, accent, onBack,
                     progress = progress,
                     extra = if (wideCols) resumen else null,
@@ -347,7 +373,7 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
                             if (old != null) File(old).delete()
                         }
                     },
-                )
+                ) }
             }
             item(key = "summary") {
                 Column(Modifier.padding(horizontal = margenFicha()).appear(1), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -424,7 +450,8 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    RoundIconButton(AppIcons.Back, "Volver", onBack, background = Pal.CardStrong)
+                    // Tele: sin este botón (el control tiene Atrás): al subir por los capítulos, el foco se iba ahí y no salía.
+                    if (!anchoTele()) RoundIconButton(AppIcons.Back, "Volver", onBack, background = Pal.CardStrong)
                     Box(Modifier.weight(1f)) { TitleLogo(f, maxHeight = 44.dp, fontSize = 18, maxLines = 1) }
                 }
             }
@@ -536,6 +563,7 @@ private fun Backdrop(f: Franchise, progress: () -> Float) {
             .maxByOrNull { it.tracking!!.updatedAt } ?: prods.firstOrNull())?.anilistId
     }
     val altoFondo = heroDp() * 0.85f
+    val altoCabecera = with(LocalDensity.current) { heroDp().dp.toPx() }
     val fondo = rememberFondoTele(fondoId, androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / altoFondo)
     Box(
         Modifier
@@ -543,12 +571,12 @@ private fun Backdrop(f: Franchise, progress: () -> Float) {
             .height((heroDp() + 160).dp)
             .graphicsLayer {
                 val p = progress()
-                // Tele: el ambiente baja rápido a un rastro suave; si no, la portada queda de fantasma detrás de las temporadas.
-                alpha = if (wide) (1f - (p * 2.5f).coerceIn(0f, 1f) * 0.8f) * (1f - fondo.visible) else 1f - p * 0.7f
+                // Tele: sube con la lista y se va con ella; así nunca queda de fantasma detrás de las temporadas.
+                alpha = if (wide) cabeceraVisible(p) * (1f - fondo.visible) else 1f - p * 0.7f
                 val sc = 1.02f + p * 0.1f
                 scaleX = sc
                 scaleY = sc
-                translationY = -p * size.height * 0.15f
+                translationY = if (wide) -p * altoCabecera else -p * size.height * 0.15f
                 compositingStrategy = CompositingStrategy.Offscreen
             }
             .blur(blurDp.dp, BlurredEdgeTreatment.Unbounded)
@@ -586,8 +614,8 @@ private fun Backdrop(f: Franchise, progress: () -> Float) {
             fondo,
             Modifier.fillMaxWidth().height(altoFondo.dp).graphicsLayer {
                 val p = progress()
-                alpha = 1f - (p * 4f).coerceIn(0f, 1f)
-                translationY = -p * size.height * 0.15f
+                alpha = cabeceraVisible(p)
+                translationY = -p * altoCabecera
             },
         )
     }
@@ -643,7 +671,7 @@ private fun Hero(
                     .padding(end = 56.dp, top = 80.dp, bottom = 24.dp)
                     .fillMaxHeight()
                     .aspectRatio(2f / 3f)
-                    .graphicsLayer { alpha = 1f - (progress() * 4f).coerceIn(0f, 1f) }
+                    .graphicsLayer { alpha = cabeceraVisible(progress()) }
                     .clip(Forma.Portada)
                     .border(1.dp, Pal.Linea, Forma.Portada),
                 initialsSize = 48,
@@ -657,7 +685,7 @@ private fun Hero(
                 // botones: si bajara más lento quedarían encima de «Datos: AniList» y de las pestañas.
                 val p = progress()
                 translationY = if (teleHero) 0f else p * size.height * 0.35f
-                alpha = 1f - (p * if (teleHero) 2.5f else 1.6f).coerceIn(0f, 1f)
+                alpha = if (teleHero) cabeceraVisible(p) else 1f - (p * 1.6f).coerceIn(0f, 1f)
             },
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -675,13 +703,16 @@ private fun Hero(
             if (extra != null) {
                 // Tele: la cabecera aprovecha la pantalla: sinopsis, lo que estás viendo y los botones, al lado de la portada.
                 if (f.synopsis.isNotBlank()) {
-                    ExpandableText(f.synopsis, collapsedLines = 3, modifier = Modifier.padding(top = 6.dp).widthIn(max = 900.dp))
+                    ExpandableText(f.synopsis, collapsedLines = 3, modifier = Modifier.weight(1f, fill = false).padding(top = 6.dp).widthIn(max = 900.dp))   // si falta alto, cede la sinopsis y no los botones
                 }
                 Box(Modifier.padding(top = 8.dp).widthIn(max = 760.dp)) { extra() }
             }
         }
     }
 }
+
+/** Lugar de las pestañas (Temporadas, Películas…) en la lista de la ficha: después de la cabecera y del resumen. */
+private const val PESTANAS = 2
 
 /** Filas de temporadas: en la tele de a dos, y la abierta (con episodios) sola a todo el ancho. */
 private fun filasDe(shown: List<Production>, expandedId: Long?, dos: Boolean): List<List<Production>> =
@@ -782,12 +813,12 @@ private fun ProductionCard(
 
     // Tele: no es la tarjeta entera la que toma el foco sino su cabecera (portada y título): así ↓ llega al estado,
     // al − / + y a los episodios de adentro. En el teléfono se toca la tarjeta, como siempre.
-    GlassCard(modifier.fillMaxWidth(), radius = 22.dp, onClick = if (tele) null else onToggle) {
+    GlassCard(modifier.fillMaxWidth(), radius = 22.dp, onLargo = { menu = true }, onClick = if (tele) null else onToggle) {
         Row(
             (if (tele) Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp)
                 .let { m -> cabecera?.let { m.focusRequester(it) } ?: m }
                 .focusProperties { down = if (masOk) masFoco else estadoFoco }
-                .clickFoco(Forma.Portada, onClick = onToggle).padding(6.dp)
+                .clickFoco(Forma.Portada, onLargo = { menu = true }, onClick = onToggle).padding(6.dp)
             else Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -891,6 +922,16 @@ private fun ProductionCard(
     }
 }
 
+/**
+ * Qué capítulos se arman al abrir una temporada larga: [paso] de ellos, desde un poco antes del que te toca ([toca], o -1 si
+ * ya los viste todos: los últimos). Las que casi caben van enteras.
+ */
+internal fun ventanaDeCapitulos(total: Int, toca: Int, paso: Int): IntRange {
+    if (total <= paso + paso / 2) return 0 until total
+    val desde = ((if (toca < 0) total - paso else toca - 4).coerceIn(0, total - paso)) / 2 * 2   // par: en la tele van de a dos
+    return desde until if (total - desde - paso <= 1) total else desde + paso   // uno solo al final no queda afuera
+}
+
 /** Lo que se ve al expandir una producción: su sinopsis y sus episodios. */
 @Composable
 private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
@@ -901,6 +942,9 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
     var loading by remember(p.id) { mutableStateOf(false) }
     var refreshing by remember(p.id) { mutableStateOf(false) }
     var error by remember(p.id) { mutableStateOf<String?>(null) }
+    // Qué capítulos están a la vista (null: los de alrededor del que toca) y a cuál va el foco al abrir más.
+    var abiertos by remember(p.id) { mutableStateOf<IntRange?>(null) }
+    var alAbrirMas by remember(p.id) { mutableStateOf<Int?>(null) }
     // Sin estrenar: no hay episodios que mostrar (ni «por confirmar»); se ofrece avisar cuando salga.
     val unreleased = p.airingStatus == "NOT_YET_RELEASED" && p.parts.size <= 1
     val wantsEpisodes = p.kind != Kind.MOVIE && !unreleased
@@ -994,6 +1038,21 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
                     color = Pal.Muted, fontSize = Letra.Detalle,
                 )
                 else -> {
+                    // Solo los de alrededor del que te toca: con los 167 de InuYasha la tele se quedaba varios segundos vacía.
+                    val paso = if (anchoTele()) 16 else 30
+                    val inicial = remember(p.id, list.size) { ventanaDeCapitulos(list.size, list.indexOfFirst { it.number > (p.tracking?.episode ?: 0) }, paso) }
+                    val rango = (abiertos ?: inicial).let { it.first.coerceIn(0, list.lastIndex)..it.last.coerceIn(0, list.lastIndex) }
+                    val visibles = list.subList(rango.first, rango.last + 1)
+                    val nuevoFoco = remember { androidx.compose.ui.focus.FocusRequester() }
+                    LaunchedEffect(alAbrirMas) { if (alAbrirMas != null) { kotlinx.coroutines.delay(80); runCatching { nuevoFoco.requestFocus() }; alAbrirMas = null } }
+                    val antes = rango.first
+                    val despues = list.lastIndex - rango.last
+                    val anteriores: @Composable () -> Unit = {
+                        if (antes > 0) GhostButton("Ver los anteriores ($antes)", AppIcons.Subir, onClick = { alAbrirMas = list[rango.first - 1].number; abiertos = maxOf(0, rango.first - paso)..rango.last })
+                    }
+                    val siguientes: @Composable () -> Unit = {
+                        if (despues > 0) GhostButton("Ver los que siguen ($despues)", AppIcons.Chevron, onClick = { alAbrirMas = list[rango.last + 1].number; abiertos = rango.first..minOf(list.lastIndex, rango.last + paso) })
+                    }
                     // Si ningún capítulo se puede ver por la misma razón, se dice una vez y no en cada fila.
                     ver.motivoGeneral?.let { Text(it, color = Pal.Muted, fontSize = Letra.Detalle) }
                     val alternar: (Episode) -> Unit = { e ->
@@ -1012,7 +1071,7 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
                         CapituloFila(
                             e, watched = (p.tracking?.episode ?: 0) >= e.number, accent = accent,
                             ver = ver.de(p, e), callarMotivo = ver.motivoGeneral != null, avance = ver.avance(e.number),
-                            abriendo = sitio != null && abrir.abriendo == sitio, modifier = m,
+                            abriendo = sitio != null && abrir.abriendo == sitio, modifier = m, marcar = "Marcar vistos hasta aquí",
                             onVer = { sitio?.let(abrir::ver) }, onToggleWatched = { alternar(e) },
                         )
                     }
@@ -1029,30 +1088,36 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
                         // Tele: dos columnas de episodios (una sola fila larga desperdiciaba media pantalla). Cada parte
                         // de una temporada dividida arranca su propia fila, con su título.
                         val grupos = mutableListOf<MutableList<Episode>>()
-                        list.forEach { e -> if (grupos.isEmpty() || partStart(p, e.number) != null) grupos += mutableListOf(e) else grupos.last() += e }
+                        visibles.forEach { e -> if (grupos.isEmpty() || partStart(p, e.number) != null) grupos += mutableListOf(e) else grupos.last() += e }
                         var i = 0
                         // Al bajar a los episodios el foco cae en el próximo que te toca ver (antes, en el ep. 1: con 24
                         // episodios eran 12 flechas). Si ya viste todo, en el primero.
                         val proximo = remember(p.id) { androidx.compose.ui.focus.FocusRequester() }
                         val siguiente = (p.tracking?.episode ?: 0) + 1
-                        val objetivo = list.firstOrNull { it.number == siguiente }?.number ?: list.first().number
+                        val objetivo = visibles.firstOrNull { it.number == siguiente }?.number ?: visibles.first().number
                         Column(Modifier.volverAlElegido(proximo), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        anteriores()
                         grupos.forEach { grupo ->
                             parteTitulo(grupo.first())
                             grupo.chunked(2).forEach { fila ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     fila.forEach { e ->
                                         val m = Modifier.weight(1f).appear(i++)
-                                        fila(e, if (e.number == objetivo) m.focusRequester(proximo) else m)
+                                        fila(e, (if (e.number == objetivo) m.focusRequester(proximo) else m).let { x -> if (e.number == alAbrirMas) x.focusRequester(nuevoFoco) else x })
                                     }
                                     if (fila.size == 1) Box(Modifier.weight(1f))
                                 }
                             }
                         }
+                        siguientes()
                         }
-                    } else list.forEachIndexed { i, e ->
-                        parteTitulo(e)
-                        fila(e, Modifier.appear(i))
+                    } else {
+                        anteriores()
+                        visibles.forEachIndexed { i, e ->
+                            parteTitulo(e)
+                            fila(e, Modifier.appear(i))
+                        }
+                        siguientes()
                     }
                 }
             }
@@ -1338,7 +1403,7 @@ private fun Recommendations(f: Franchise, onOpenOther: (Long) -> Unit) {
 
 /** Tu opinión de una producción: nota del 1 al 10 (o sin nota), favorito y notas. No cambia el progreso. */
 @Composable
-private fun OpinionDialog(title: String, t: Tracking, onDismiss: () -> Unit, onSave: (Tracking) -> Unit) {
+internal fun OpinionDialog(title: String, t: Tracking, onDismiss: () -> Unit, onSave: (Tracking) -> Unit) {
     var score by remember { mutableStateOf(t.score) }
     var fav by remember { mutableStateOf(t.favorite) }
     var notes by remember { mutableStateOf(t.notes) }

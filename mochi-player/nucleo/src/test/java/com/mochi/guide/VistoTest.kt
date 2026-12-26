@@ -184,4 +184,36 @@ class VistoTest {
             assertEquals(Visto.Donde(1, ep), Visto.ubicar(listOf(p), v, s.mal, s.numero.toDouble()))
         }
     }
+
+    // ── continua: el sitio junta dos temporadas (Ranma ½ de 1989: 18 + 143 = 161) ──
+    private val t1 = serie(1, 18).copy(airingStatus = "FINISHED")
+    private val t2 = serie(2, 143).copy(airingStatus = "FINISHED", relation = Relation.SEQUEL, relatedTo = 1)
+    private val ranma = listOf(t1, t2)
+    private fun nums(vararg v: Visto.Vinculo): (Long) -> List<Visto.Vinculo> = { id -> v.filter { it.productionId == id } }
+    private val solo1 = nums(Visto.Vinculo(1, 0, 210))
+
+    @Test fun laSegundaSigueDespuesDeLaPrimera() {
+        val c = Visto.continua(t2, ranma, solo1)
+        assertEquals(Visto.Continua(210, 18, 161), c)
+        assertEquals(Visto.EnSitio(210, 19), Visto.enSitio(t2, emptyList(), 1, c))
+        assertEquals(Visto.EnSitio(210, 161), Visto.enSitio(t2, emptyList(), 143, c))
+        assertNull(Visto.enSitio(t2, emptyList(), 144, c))
+        assertNull(Visto.continua(t1, ranma, solo1))
+    }
+    @Test fun continuaDeVuelta() {
+        val v = listOf(Visto.Vinculo(1, 0, 210))
+        assertEquals(Visto.Donde(1, 18), Visto.ubicar(ranma, v, 210, 18.0, 161, solo1))
+        assertEquals(Visto.Donde(2, 1), Visto.ubicar(ranma, v, 210, 19.0, 161, solo1))
+        assertEquals(Visto.Donde(2, 143), Visto.ubicar(ranma, v, 210, 161.0, 0, solo1))
+        assertNull(Visto.ubicar(ranma, v, 210, 162.0, 0, solo1))
+        assertNull(Visto.ubicar(ranma, v, 210, 19.0, 19, solo1))   // el sitio no tiene la suma: ese 19 es otra cosa
+    }
+    @Test fun sinCertezaNoContinua() {
+        assertNull(Visto.continua(t2, ranma, nums(Visto.Vinculo(1, 0, 210), Visto.Vinculo(2, 0, 300))))   // tiene su propio número
+        assertNull(Visto.continua(t2, ranma, nums()))                                                     // la anterior tampoco lo tiene
+        assertNull(Visto.continua(t2.copy(airingStatus = "RELEASING"), listOf(t1, t2), solo1))
+        assertNull(Visto.continua(t2, listOf(t1.copy(totalEpisodes = null), t2), solo1))
+        assertNull(Visto.continua(t2.copy(relation = Relation.ORIGINAL), ranma, solo1))
+        assertNull(Visto.continua(t2.copy(kind = Kind.MOVIE), ranma, solo1))
+    }
 }
