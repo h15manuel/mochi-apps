@@ -20,7 +20,7 @@ export const herramientas = [
       accion: { type: "string", enum: ["pausa", "seguir", "siguiente", "adelantar", "ir"] },
       segundos: { type: "integer", minimum: -3600, maximum: 86400, description: "Para adelantar o ir." } } } },
   { name: "tube_cola", title: "Cola de Mochi Tube",
-    description: "Sin video: muestra la cola. Con video (id de buscar_videos): lo agrega al final. Si la tele está tomada, va a la cola de la tele.",
+    description: "Sin video: muestra lo que agregaste a la cola del celular (no la de la tele). Con video (id de buscar_videos): lo agrega al final. Si la tele está tomada, va a la cola de la tele.",
     inputSchema: { type: "object", properties: { video: { type: "string", description: "Id de 11 caracteres o enlace." }, titulo: { type: "string" }, canal: { type: "string" } } } },
   { name: "tube_a_la_tele", title: "Mochi Tube en la tele",
     description: "Con las teles conectadas a Mochi Tube (no usa Mochi TV). enviar: manda el video que suena en el celular, o el que se indique; traer: lo devuelve al celular; soltar: deja la tele como está. Contesta al tiro: comprueba con tube_estado unos segundos después. Si no hay teles conectadas a Mochi Tube, usa youtube_tele.",

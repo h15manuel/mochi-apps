@@ -85,6 +85,11 @@ async function usarHerramienta(env, nombre, args, ec, quien) {
   const ctx = {
     pedir: async (op, a = {}) => {
       if ((op === "tele" || op === "teles") && !teles) throw sinTeles(quien);
+      // Mochi Tube tiene su propia conexión con las teles: el mismo interruptor vale ahí (y la app lo vuelve a revisar)
+      if (op === "app" && a.app === "tube" && !teles) {
+        if (a.metodo === "tele") throw sinTeles(quien);
+        a = { ...a, args: { ...(a.args || {}), sinTele: true } };
+      }
       const r = op === "tele" ? await medir("celular", a.cmd, () => tel.ejecutar(op, a)) : await tel.ejecutar(op, a);
       if (!r.ok) throw new Error(r.error || "Mochi Puente no respondió");
       return r.data || {};

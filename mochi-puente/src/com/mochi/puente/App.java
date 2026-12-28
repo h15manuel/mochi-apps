@@ -48,6 +48,11 @@ final class App {
         try { r = c.getContentResolver().call(d.uri, metodo, null, extras); }
         catch (SecurityException e) { throw new IllegalStateException(d.nombre + " no le da permiso a Mochi Puente (¿las dos con la llave mochi?)"); }
         catch (IllegalArgumentException e) { r = null; }
+        // Mandar un video a la tele sigue un rato después de contestar: se sostiene a Mochi Tube para que Android no la congele.
+        if (TUBE.equals(d.paquete) && "tele".equals(metodo) && r != null && r.getString("error") == null) {
+            android.content.ContentProviderClient vivo = c.getContentResolver().acquireContentProviderClient(d.uri);
+            if (vivo != null) new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(vivo::close, 70_000);
+        }
         if (r == null) throw new IllegalStateException("Falta " + d.nombre + " (versión con IA) en el celular");
         if (r.getString("error") != null) throw new IllegalStateException(r.getString("error"));
         JSONObject json = new JSONObject(r.getString("json", "{}"));
