@@ -19,7 +19,7 @@ final class App {
         }
     }
 
-    static final String PAVLOK = "com.mochi.pavlok", PLAYER = "com.mochi.player";
+    static final String PAVLOK = "com.mochi.pavlok", PLAYER = "com.mochi.player", TUBE = "com.mochi.tube";
     private static final Map<String, Destino> APPS = Map.of(
         "pavlok", new Destino("Mochi Pavlok", PAVLOK, "content://com.mochi.pavlok.puente",
             "estado", "alarmas", "reglas", "avisar", "detener", "pausar"),
@@ -27,7 +27,9 @@ final class App {
         "player", new Destino("Mochi Play", PLAYER, "content://com.mochi.player.ia",
             "estado", "buscar_anime", "ver_anime", "anime_nuevo", "canales", "recientes", "ver", "control", "cartelera", "avisarme",
             "guia_viendo", "guia_proximos", "guia_marcar",   // Mochi Play 6.0: tu biblioteca
-            "gustos", "descargas", "descargar", "descargas_pausar"));
+            "gustos", "descargas", "descargar", "descargas_pausar"),
+        // Mochi Tube 3.0: qué suena, controles, la cola y «Ver en la tele» (por su propia conexión, sin Mochi TV). De la cuenta, solo lo oculto y los grupos
+        "tube", new Destino("Mochi Tube", TUBE, "content://com.mochi.tube.ia", "estado", "control", "cola", "tele", "gustos", "ocultos", "grupos"));
     /** Solo miran: no se anotan en el registro. */
     private static final java.util.Set<String> LECTURA = java.util.Set.of("estado", "alarmas", "reglas", "buscar_anime", "anime_nuevo", "canales", "recientes", "cartelera",
         "guia_viendo", "guia_proximos", "descargas");
