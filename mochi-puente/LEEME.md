@@ -12,6 +12,11 @@ de Hola Soy Germán») y Claude maneje las apps del celular, sin ADB ni depuraci
 > `/casa/v1`, protocolo 24 de Mochi Twitch). Reemplaza a los bots de Telegram. Es aparte de lo que usa la IA: otro Durable Object, otra
 > firma, y ninguna herramienta nueva. Todo pasa cifrado con claves que Cloudflare no tiene.
 
+> **En la rama `claude/mochi-tube-ia` (28/12/2026): Mochi Tube 3.0 se maneja por IA.** `tube_estado` (qué suena y dónde),
+> `tube_control` (pausa, seguir, siguiente, adelantar, ir), `tube_cola` y `tube_a_la_tele` (enviar, traer, soltar; usa la conexión
+> propia de Mochi Tube, sin Mochi TV). Parte apagado: se activa en Mochi Tube › Configuración › Dispositivos. Nunca toca la cuenta de
+> YouTube, ni conecta aparatos, instala o cambia ajustes. Falta probarlo en el celular.
+
 > **Conector 1.14.0 (24/12/2026): Mochi Player ya no existe, es Mochi Play.** Las IA ven ese nombre en todo (las herramientas siguen
 > llamándose `player_*` para no romper conexiones). Si Mochi Play está cerrada en la tele, el conector la abre y repite la orden solo
 > (la TCL no la deja partir sola: `OP_AUTO_START`); si solo es una pregunta, no la abre para no tapar lo que se está viendo.

@@ -19,14 +19,16 @@ final class App {
         }
     }
 
-    static final String PAVLOK = "com.mochi.pavlok", PLAYER = "com.mochi.player";
+    static final String PAVLOK = "com.mochi.pavlok", PLAYER = "com.mochi.player", TUBE = "com.mochi.tube";
     private static final Map<String, Destino> APPS = Map.of(
         "pavlok", new Destino("Mochi Pavlok", PAVLOK, "content://com.mochi.pavlok.puente",
             "estado", "alarmas", "reglas", "avisar", "detener", "pausar"),
         // 1.10: Mochi Play en el celular. «abrir» en su respuesta es un id de la propia app, nunca un enlace
         "player", new Destino("Mochi Play", PLAYER, "content://com.mochi.player.ia",
             "estado", "buscar_anime", "ver_anime", "anime_nuevo", "canales", "recientes", "ver", "control", "cartelera", "avisarme",
-            "guia_viendo", "guia_proximos", "guia_marcar"));   // Mochi Play 6.0: tu biblioteca
+            "guia_viendo", "guia_proximos", "guia_marcar"),
+        // Mochi Tube 3.0: qué suena, controles, la cola y «Ver en la tele» (por su propia conexión, sin Mochi TV). Nada de la cuenta
+        "tube", new Destino("Mochi Tube", TUBE, "content://com.mochi.tube.ia", "estado", "control", "cola", "tele"));   // Mochi Play 6.0: tu biblioteca
     /** Solo miran: no se anotan en el registro. */
     private static final java.util.Set<String> LECTURA = java.util.Set.of("estado", "alarmas", "reglas", "buscar_anime", "anime_nuevo", "canales", "recientes", "cartelera",
         "guia_viendo", "guia_proximos");
@@ -45,6 +47,11 @@ final class App {
         try { r = c.getContentResolver().call(d.uri, metodo, null, extras); }
         catch (SecurityException e) { throw new IllegalStateException(d.nombre + " no le da permiso a Mochi Puente (¿las dos con la llave mochi?)"); }
         catch (IllegalArgumentException e) { r = null; }
+        // Mandar un video a la tele sigue un rato después de contestar: se sostiene a Mochi Tube para que Android no la congele.
+        if (TUBE.equals(d.paquete) && "tele".equals(metodo) && r != null && r.getString("error") == null) {
+            android.content.ContentProviderClient vivo = c.getContentResolver().acquireContentProviderClient(d.uri);
+            if (vivo != null) new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(vivo::close, 70_000);
+        }
         if (r == null) throw new IllegalStateException("Falta " + d.nombre + " (versión con IA) en el celular");
         if (r.getString("error") != null) throw new IllegalStateException(r.getString("error"));
         JSONObject json = new JSONObject(r.getString("json", "{}"));

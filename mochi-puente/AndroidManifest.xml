@@ -8,6 +8,8 @@
     <uses-permission android:name="com.mochi.pavlok.permission.PUENTE"/>
     <queries><provider android:authorities="com.mochi.pavlok.puente"/></queries>
     <uses-permission android:name="com.mochi.player.permission.PUENTE"/>
+    <uses-permission android:name="com.mochi.tube.permission.PUENTE"/>
+    <queries><provider android:authorities="com.mochi.tube.ia"/></queries>
     <queries><provider android:authorities="com.mochi.player.ia"/><package android:name="com.mochi.player"/></queries>
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- 1.7: buscar el parlante en el Wi-Fi por su nombre (mDNS) -->
