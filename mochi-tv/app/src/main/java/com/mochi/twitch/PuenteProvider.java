@@ -56,7 +56,9 @@ public class PuenteProvider extends ContentProvider {
                     throw new IllegalArgumentException("Solo enlaces https normales");
                 pkg = appDeEnlace(uri.getHost().toLowerCase(java.util.Locale.ROOT));
                 if (pkg == null) throw new SecurityException("Claude no puede abrir enlaces de " + uri.getHost() + " en la tele");
-                if (pkg.equals("*mochy")) pkg = apps.contains("com.mochy.mochymusic") ? "com.mochy.mochymusic" : "org.smarttube.stable";
+                // 5.18: la música la suena Mochi Tube; Mochy Music sirve si es la permitida. Sin ninguna, no se manda.
+                if (pkg.equals("*mochy")) pkg = !apps.contains("com.mochi.tube") && apps.contains("com.mochy.mochymusic") ? "com.mochy.mochymusic" : "com.mochi.tube";
+                a.put("apps_ok", new org.json.JSONArray(apps));   // la Hija elige solo entre estas; pisa lo que haya venido de afuera
                 break;
             }
             default: return;

@@ -1,5 +1,10 @@
 # Mochi Hija — una sola app para todas las teles
 
+> **3.16.0 (versionCode 63, proto 25), 29/12/2026: la música va a Mochi Tube** (`com.mochi.tube`), con su letra. Los enlaces
+> `music.youtube.com/watch?v=<id>` prueban en este orden: Mochi Tube, Mochy Music, YouTube Music. El protocolo no cambia.
+> - **Control por IA (MCP):** `musica_tele` abre la primera app instalada **y permitida** (por el celular, Mochi TV 5.18 manda `apps_ok` con
+>   el enlace). La app que se autoriza es la misma que se abre.
+
 > **3.15.0 (versionCode 62, proto 25), 24/12/2026: sin Telegram** (pedido de Nacho).
 > - Se fueron los bots (`Telegram.java`, `Bot.java`), sus tarjetas y sus ajustes. Al abrirse por primera vez, la tele borra el token, el canal
 >   y el chat que tenía guardados. Lo que más abajo hable del bot es historia.

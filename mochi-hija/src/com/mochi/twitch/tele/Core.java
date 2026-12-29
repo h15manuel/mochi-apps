@@ -1201,6 +1201,18 @@ final class Core {
         return j;
     }
 
+    /**
+     * 3.16: para la música hay tres apps posibles y cada una tiene su permiso. Si la pide la IA, solo valen las permitidas: por el camino directo,
+     * las del permiso guardado; por el celular, las que manda Mochi TV 5.18 (si es más vieja, también las guardadas). null = la pide Nacho.
+     */
+    private java.util.function.Predicate<String> musicaPermitida(JSONObject a) {
+        if (a.optBoolean("_ia")) return puente::appPermitida;
+        if (!"puente".equals(a.optString("_via"))) return null;
+        final JSONArray ok = a.optJSONArray("apps_ok");
+        if (ok == null) return puente::appPermitida;
+        return p -> { for (int i = 0; i < ok.length(); i++) if (p.equals(ok.optString(i))) return true; return false; };
+    }
+
     JSONObject actionDirecto(String name, JSONObject a) throws Exception {
         if (!store.cfg.optBoolean("claude", true)) throw new SecurityException("Mochi TV no deja que Claude maneje esta tele");
         if (!puente.permitido()) throw new SecurityException("Sin permiso vigente de Mochi TV");
@@ -1232,7 +1244,10 @@ final class Core {
             String pkg = Device.KICK_CANAL.matcher(url).matches() ? device.kickPkg()
                     : Device.TWITCH.equals(Device.appFor(url)) ? Device.TWITCH
                     : Device.appFor(url) == null && Device.red(url) ? PLAYER_PKG   // 3.11: solo redes conocidas, nunca un enlace cualquiera
+                    : Device.YT_MUSIC.equals(Device.appFor(url)) ? device.target(url, puente::appPermitida)   // 3.16: la primera instalada que esté permitida
                     : device.target(url);
+            if (pkg == null && Device.YT_MUSIC.equals(Device.appFor(url)))
+                throw new SecurityException("Para poner música, permite Mochi Tube en «Control por IA» (Mochi TV) y revisa que esté en la tele");
             if (pkg == null) throw new IllegalArgumentException("Ninguna app de la tele abre ese enlace");
             if (!puente.appPermitida(pkg)) throw new SecurityException("Ese enlace se abre en " + pkg + ", que no está permitida para Claude (se cambia en Mochi TV)");
         }
@@ -1242,7 +1257,8 @@ final class Core {
         }
         if (!name.equals("state")) Log.i("PUENTE", "Orden de Claude por el Puente directo: " + name);
         JSONObject limpio = new JSONObject(a.toString());
-        limpio.remove("_via");
+        limpio.remove("_via"); limpio.remove("apps_ok");
+        limpio.put("_ia", true);   // 3.16: solo restringe; al abrir se vuelve a mirar la lista de Mochi TV
         return run(name, limpio);
     }
 
@@ -1548,7 +1564,9 @@ final class Core {
                     String bad = Device.linkProblem(url);
                     if (bad != null) throw new IllegalArgumentException(bad);
                 }
-                final String target = app.equals(Device.TWITCH) ? Device.TWITCH : device.target(url);
+                final java.util.function.Predicate<String> deIa = app.equals(Device.YT_MUSIC) ? musicaPermitida(a) : null;
+                final String target = app.equals(Device.TWITCH) ? Device.TWITCH : device.target(url, deIa);
+                if (target == null && deIa != null) throw new SecurityException("Para poner música, permite Mochi Tube en «Control por IA» (Mochi TV) y revisa que esté en la tele");
                 if (target == null) {
                     StringBuilder faltan = new StringBuilder();
                     for (String c : Device.candidates(app)) faltan.append(faltan.length() == 0 ? "" : " ni ").append(Device.appName(c));
@@ -1564,7 +1582,7 @@ final class Core {
                 peers.clearMine();
                 pool.execute(() -> {
                     String err;
-                    synchronized (device.lock) { err = device.openAndPlay(url); }
+                    synchronized (device.lock) { err = device.openAndPlay(url, target); }
                     result(err == null ? "▶️ Enlace abierto en " + Device.appName(target) : "⚠️ " + err);
                 });
                 return new JSONObject().put("message", "▶️ Abriendo en " + Device.appName(target) + "…").put("app", target);

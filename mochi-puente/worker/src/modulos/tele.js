@@ -11,7 +11,7 @@ const TECLAS = ["home", "back", "up", "down", "left", "right", "select", "volume
 const tele = { tele: { type: "string", description: "Nombre de la tele (de la herramienta teles). Si no se da, se usa la tele por defecto." } };
 // lo que se puede pedir por el camino directo (la Hija lo vuelve a filtrar con PUENTE_DIRECTO_OK)
 const APP_NOMBRE = { "tv.twitch.android.app": "Twitch", "tv.pluto.android": "Pluto TV", "org.smarttube.stable": "SmartTube",
-  "com.mochy.mochymusic": "Mochy Music", "com.tmplayer": "TMPlayer", "com.casita.player": "Mochi Play", "com.mochi.player": "Mochi Play",
+  "com.mochi.tube": "Mochi Tube", "com.mochy.mochymusic": "Mochy Music", "com.tmplayer": "TMPlayer", "com.casita.player": "Mochi Play", "com.mochi.player": "Mochi Play",
   "com.kick.mobile": "Kick", "com.mochi.twitch.tele.twitch": "Twitch (navegador de Mochi)", "com.klevico.monet": "inicio (Monet)",
   "com.google.android.youtube.tv": "YouTube", "com.google.android.youtube.tvmusic": "YouTube Music" };
 const ID_PLAYER = /^[cr][0-9a-f]{16}$/;
@@ -52,8 +52,8 @@ export const herramientas = [
       video: { type: "string", description: "Id de 11 caracteres o enlace de YouTube." },
       buscar: { type: "string", description: "Texto a buscar en YouTube (si no hay video)." },
       primero: { type: "boolean", default: false, description: "Con buscar: reproduce al tiro el primer resultado en vez de mostrar la lista." } } } },
-  { name: "musica_tele", title: "Música en la tele (Mochy Music)",
-    description: "Reproduce una canción en la tele con Mochy Music (enlace music.youtube.com/watch?v=<id>). Pasa cancion (un id de buscar_canciones, canciones_top_artista, mis_favoritas, etc.) o buscar (texto: se pone la primera canción que encuentre). Es para la tele; para el celular usa reproducir.",
+  { name: "musica_tele", title: "Música en la tele (Mochi Tube)",
+    description: "Reproduce una canción en la tele con Mochi Tube, con su letra en pantalla, y después siguen parecidas (enlace music.youtube.com/watch?v=<id>). Pasa cancion (un id de buscar_canciones, canciones_top_artista, mis_favoritas, etc.) o buscar (texto: se pone la primera canción que encuentre). Es para la tele; para el celular usa reproducir.",
     inputSchema: { type: "object", properties: { ...tele,
       cancion: { type: "string", description: "Id de 11 caracteres de la canción." },
       buscar: { type: "string", description: "Título y/o artista, si no hay id." } } } },
@@ -104,7 +104,7 @@ export const herramientas = [
       id: { type: "string", description: "Id de un video de la lista (de solo_lista)." },
       solo_lista: { type: "boolean", description: "true = solo listar, sin poner nada." } } } },
   { name: "abrir_en_tele", title: "Abrir un enlace en la tele",
-    description: "Forma general: abre en la tele un enlace https de YouTube (SmartTube), YouTube Music (Mochy Music), Twitch, Kick, Pluto TV (con id), un post de Telegram (TMPlayer) o un video público de Facebook, TikTok, Instagram, X, Vimeo o Dailymotion (Mochi Play). La tele elige la app instalada que lo acepta y, si ninguna, responde error. Acepta también canal (Twitch), kick o paquete. Mejor usa la herramienta específica de cada app.",
+    description: "Forma general: abre en la tele un enlace https de YouTube (SmartTube), YouTube Music (Mochi Tube), Twitch, Kick, Pluto TV (con id), un post de Telegram (TMPlayer) o un video público de Facebook, TikTok, Instagram, X, Vimeo o Dailymotion (Mochi Play). La tele elige la app instalada que lo acepta y, si ninguna, responde error. Acepta también canal (Twitch), kick o paquete. Mejor usa la herramienta específica de cada app.",
     inputSchema: { type: "object", properties: { ...tele, enlace: { type: "string" }, canal: { type: "string" }, kick: { type: "string" }, paquete: { type: "string" } } } },
   { name: "tiempos_tele", title: "Tiempos de las órdenes a las teles",
     description: "Cuánto tardaron las últimas órdenes a las teles y en qué tramo: total, camino (directo o celular), Mamá → tele (Wi-Fi o Telegram) y la tele misma. Úsala si Nacho dice que algo se demora.",
@@ -136,7 +136,7 @@ export const herramientas = [
 
 export const instrucciones = "Teles (Mochi TV y Mochi Hija): si Nacho no dice qué tele, usa la por defecto sin preguntar. " +
   "Todo va por comandos, sin mirar ni navegar la pantalla: para cada app hay una herramienta (youtube_tele con SmartTube, " +
-  "musica_tele con Mochy Music, twitch_tele, kick_tele, pluto_tele, telegram_tele con TMPlayer, abrir_app_tele). " +
+  "musica_tele con Mochi Tube, twitch_tele, kick_tele, pluto_tele, telegram_tele con TMPlayer, abrir_app_tele). " +
   "YouTube: para un video concreto busca con buscar_videos y pasa el id; para 'pon algo de X' usa youtube_tele con buscar y primero=true. " +
   "Música en la tele: musica_tele (el id sale de buscar_canciones u otras herramientas de música). " +
   "Pluto TV: siempre por id; si solo tienes el nombre, buscar_pluto y elige. " +
@@ -234,7 +234,7 @@ async function pedirPlay(ctx, a, args, abrir) {
 }
 const playerIA = (ctx, a, accion, args = {}) => pedirPlay(ctx, a, { ...args, accion }, accion === "ver_anime");
 
-// abre un enlace con open_url: la tele elige la app (SmartTube, Mochy Music, TMPlayer…) y responde error si ninguna lo acepta
+// abre un enlace con open_url: la tele elige la app (SmartTube, Mochi Tube, TMPlayer…) y responde error si ninguna lo acepta
 async function abrirEnlace(ctx, a, url) {
   if (!/^https:\/\//.test(url) || url.length > 2048) throw new Error("Solo enlaces https");
   return msg(await orden(ctx, a, "open_url", { url }), "Abriendo el enlace en la tele");

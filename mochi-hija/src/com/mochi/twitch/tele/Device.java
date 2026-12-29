@@ -436,6 +436,8 @@ final class Device {
     static final String PLUTO = "tv.pluto.android";
     /** 3.6: SmartTube (código abierto). En la TCL no hay YouTube oficial: los enlaces de YouTube van aquí primero. */
     static final String SMARTTUBE = "org.smarttube.stable";
+    /** 3.16: Mochi Tube suena la música en la tele, con su letra (mismos enlaces). Va primero; Mochy Music queda por si está. */
+    static final String MOCHI_TUBE = "com.mochi.tube";
     /** 3.6: Mochy Music en la tele (enlaces music.youtube.com/watch?v=…). */
     static final String MOCHY = "com.mochy.mochymusic";
     /** 3.6: TMPlayer, reproduce los videos de posts de Telegram (t.me/<canal>/<n>). */
@@ -516,7 +518,7 @@ final class Device {
     /** Apps que pueden abrir cada familia, en orden de preferencia. */
     static String[] candidates(String family) {
         if (YOUTUBE.equals(family)) return new String[]{SMARTTUBE, YOUTUBE};
-        if (YT_MUSIC.equals(family)) return new String[]{MOCHY, YT_MUSIC};
+        if (YT_MUSIC.equals(family)) return new String[]{MOCHI_TUBE, MOCHY, YT_MUSIC};
         if (family == null) return new String[0];
         return new String[]{family};
     }
@@ -525,6 +527,7 @@ final class Device {
     static String appName(String pkg) {
         if (SMARTTUBE.equals(pkg)) return "SmartTube";
         if (YOUTUBE.equals(pkg)) return "YouTube";
+        if (MOCHI_TUBE.equals(pkg)) return "Mochi Tube";
         if (MOCHY.equals(pkg)) return "Mochy Music";
         if (YT_MUSIC.equals(pkg)) return "YouTube Music";
         if (PLUTO.equals(pkg)) return "Pluto TV";
@@ -546,8 +549,11 @@ final class Device {
      * La app de esta tele que abre el enlace (3.6): la primera de {@link #candidates} que esté instalada y lo acepte.
      * null si ninguna (así se avisa el error en vez de decir «Abriendo…»).
      */
-    String target(String url) {
-        for (String p : candidates(appFor(url))) if (accepts(p, url)) return p;
+    String target(String url) { return target(url, null); }
+
+    /** Lo mismo, pero solo entre las que [ok] deja (lo que pide la IA). null = todas. */
+    String target(String url, java.util.function.Predicate<String> ok) {
+        for (String p : candidates(appFor(url))) if ((ok == null || ok.test(p)) && accepts(p, url)) return p;
         return null;
     }
 
@@ -579,12 +585,14 @@ final class Device {
     /**
      * Abre un enlace y se asegura de que arranque: si YouTube muestra «¿Quién está mirando?»
      * (o cualquier pantalla que frene la reproducción), elige la cuenta marcada y vuelve a pedir el enlace.
-     * 3.6: la app la elige {@link #target} (SmartTube antes que YouTube, Mochy antes que YouTube Music, TMPlayer para t.me).
+     * 3.6: la app la elige {@link #target} (SmartTube antes que YouTube, Mochi Tube y Mochy antes que YouTube Music, TMPlayer para t.me).
      */
-    String openAndPlay(String url) {
+    String openAndPlay(String url) { return openAndPlay(url, target(url)); }
+
+    /** Con la app ya elegida: la que se autorizó es la que se abre. */
+    String openAndPlay(String url, String pkg) {
         String bad = linkProblem(url);
         if (bad != null) return bad;
-        String pkg = target(url);
         if (pkg == null) return "Ninguna app de la tele abre ese enlace";
         if (pkg.equals(PLUTO)) return openPluto(url);
         if (!openUrl(url, pkg)) return "Android no aceptó abrir el enlace en " + appName(pkg);

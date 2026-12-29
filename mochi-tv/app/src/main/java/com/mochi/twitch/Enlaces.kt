@@ -12,7 +12,7 @@ const val TWITCH_SIN_CANAL = "Enlace de Twitch"
 
 /** De dónde es un enlace y con qué app lo abre la tele (las mismas reglas que Device.appFor en Mochi Hija). */
 enum class Familia(val sitio: String, val app: String, vararg val dominios: String) {
-    YT_MUSIC("YouTube Music", "Mochy Music", "music.youtube.com"),   // antes que YouTube: es un subdominio suyo
+    YT_MUSIC("YouTube Music", "Mochi Tube", "music.youtube.com"),   // antes que YouTube: es un subdominio suyo
     YOUTUBE("YouTube", "SmartTube", "youtube.com", "youtu.be"),
     TWITCH("Twitch", "Twitch", "twitch.tv"),
     KICK("Kick", "Kick", "kick.com"),

@@ -32,10 +32,10 @@ final class PuenteMama {
     private static final long DURA = 48 * 3600, RENOVAR_SI_QUEDA = 36 * 3600;
     /** Apps que Claude puede abrir si Nacho no eligió otras (las que pidió el 20/12). */
     static final String[] APPS_BASE = {"tv.twitch.android.app", "tv.pluto.android", "org.smarttube.stable",
-            "com.mochi.player", "com.mochy.mochymusic", "com.casita.box"};
+            "com.mochi.player", "com.mochi.tube", "com.mochy.mochymusic", "com.casita.box"};
     /** Las apps que el conector sabe manejar: solo su ficha muestra «Control por IA» (TMPlayer parte apagado). */
     static final java.util.List<String> APPS_IA = java.util.Arrays.asList("tv.twitch.android.app", "tv.pluto.android", "org.smarttube.stable",
-            "com.mochi.player", "com.mochy.mochymusic", "com.tmplayer", "com.casita.box");
+            "com.mochi.player", "com.mochi.tube", "com.mochy.mochymusic", "com.tmplayer", "com.casita.box");
     /** Mochi Player viejo: ya no existe; si quedó en una lista guardada, no cuenta. */
     private static final String APP_MUERTA = "com.casita.player";
 

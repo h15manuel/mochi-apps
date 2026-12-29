@@ -1,5 +1,11 @@
 # Cambios de Mochi TV
 
+## 5.18
+
+- **Música en la tele con Mochi Tube:** los enlaces de YouTube Music se abren ahí, con su letra. «Control por IA» aparece en la ficha de Mochi
+  Tube. En las teles que ya tenían su lista de apps guardada no se agrega solo: se activa en esa ficha. Mochy Music sigue sirviendo si está.
+- **Control por IA (MCP):** `musica_tele` pide el permiso de Mochi Tube (o el de Mochy Music, si es el único activado).
+
 ## 5.16
 
 - **Sin Telegram:** fuera de casa todo va por Cloudflare (`Casa.java`). Se fueron «Bot de Telegram» de Ajustes y el camino por los bots. Al

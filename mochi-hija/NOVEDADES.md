@@ -1,4 +1,5 @@
-3.15.0
+3.16.0
+- La música que mandas a la tele se abre en Mochi Tube, con su letra
 - Sin bots de Telegram: todo va por el Wi‑Fi o por Cloudflare
 - Los avisos ya no se pierden si se corta la conexión
 - Pantalla nueva: se ve de una mirada si la tele está bien

@@ -1,4 +1,6 @@
-5.16
+5.18
+- La música en la tele suena en Mochi Tube, con su letra
+- «Control por IA» en la ficha de Mochi Tube
 - Fuera de casa funciona por Cloudflare: se fueron los bots de Telegram
 - Vincular una tele: el mismo número en los dos, «Sí» y listo
 - El aviso de directo muestra la foto real de tu tele
