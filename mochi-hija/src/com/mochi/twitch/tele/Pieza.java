@@ -30,6 +30,7 @@ import java.util.regex.Pattern;
 final class Pieza {
     private static final Pattern MSG = Pattern.compile(
             "\\[([RS])\\] time=(\\S+ \\S+) message=<([^>]*)> ([0-9A-F])([0-9A-F]):([0-9A-F]{2})((?::[0-9A-F]{2})*)");
+    private static final Pattern TV_PS = Pattern.compile("(?i)logical_address: *0x0+ .*?power_status: *(-?\\d)");
     private static final Pattern PA = Pattern.compile("(?i)physical_?address[:=]\\s*0x([0-9a-f]{4})");
 
     private final Core core;
@@ -44,6 +45,8 @@ final class Pieza {
     private int myLa = -1;        // dirección lógica CEC
     private String lastWake = "";
     private boolean lastActive;
+    /** Lo que Android sabía de la tele en la vuelta anterior: 0 prendida, 1 en espera, 2 prendiéndose, -1 no se sabe. */
+    private int lastTv = -1;
     /** Android alguna vez dijo «somos la fuente activa» en este aparato (si nunca lo dice, no se usa esa pista). */
     private boolean activeSeen;
     private long inactiveSince;
@@ -97,11 +100,13 @@ final class Pieza {
         if (!enabled()) {
             if (busy) setBusy(false, "Tele compartida desactivada", false);
             primed = false;
+            devolverOneTouchPlay();
             return;
         }
         if (!Shell.ready()) return;
         guardOneTouchPlay();
         String out = Shell.run("d=$(dumpsys hdmi_control 2>/dev/null); "
+                + "echo \"$d\" | grep -m1 -iE 'logical_address: *0x0+ .*power_status'; "   // la tele; aparte, para que el historial no la deje fuera del head
                 + "echo \"$d\" | grep -iE 'activesource|mDeviceInfo|physical_?address|hdmi_cec_enabled|mHdmiControlEnabled' | head -12; echo '@@MOCHI@@'; "
                 + "echo \"$d\" | grep -E '\\[[RS]\\] time=' | tail -n 40; echo '@@MOCHI@@'; dumpsys power | grep -E 'mWakefulness=|mLast(Global)?(Wake|Sleep)Reason' | head -6", 15).text();
         String[] parts = out.split("@@MOCHI@@", -1);
@@ -129,6 +134,8 @@ final class Pieza {
             for (String l : head.split("\n")) if (l.contains("mDeviceInfo")) { Matcher m = PA.matcher(l); if (m.find()) myPa = m.group(1).toUpperCase(); }
         }
         if (myLa < 0) for (String[] x : msgs) if (x[1].equals("S") && !x[3].equals("F") && !x[3].equals("0")) myLa = Integer.parseInt(x[3], 16);
+        Matcher tm = TV_PS.matcher(head);
+        int tvPs = tm.find() ? Integer.parseInt(tm.group(1)) : -1;
         boolean active = head.matches("(?is).*isactivesource(\\(\\))?[:=]\\s*true.*")
                 || (myPa != null && head.matches("(?is).*mActiveSource[:=][^\\n]*0x0*" + myPa + "\\b.*"));
 
@@ -166,8 +173,14 @@ final class Pieza {
             Log.i("COMPARTIDA", "El aparato se durmió · motivo de Android: " + r + (pwr ? " · botón de encendido" : ""));
             // Aparato despierto con la tele apagada: el botón de encendido lo duerme en vez de prender la tele; se corrige.
             // Si la tele está prendida (en esta entrada o en otra), apretarlo fue para apagar: no se toca nada.
-            if (pwr && !oursSleep && !busy && !lastActive && !tv.equals("on")) {
+            // 3.18.1: «fuente activa» no significa tele prendida (al despertar, Android lo sigue diciendo con la tele en espera).
+            // Se mira lo de la vuelta ANTERIOR: al dormirse, el aparato ya le mandó «Standby» y ahora la tele siempre sale apagada.
+            // Si la tele contesta con su propio «Standby», estaba prendida: el toque era para apagar.
+            boolean recienApagada = false;
+            for (int i = from; i < msgs.size(); i++) if (msgs.get(i)[1].equals("R") && msgs.get(i)[3].equals("0") && msgs.get(i)[5].equals("36")) recienApagada = true;
+            if (pwr && !oursSleep && !busy && !recienApagada && (!lastActive || lastTv == 1) && !tv.equals("on")) {
                 lastWake = wake;
+                lastTv = tvPs;
                 powerOn("apretaste el botón de encendido con la tele apagada");
                 return;
             }
@@ -229,6 +242,7 @@ final class Pieza {
         // ¿Android dice que somos la fuente activa? (solo el cambio de no → sí cuenta)
         if (active && !lastActive && verdict == null && lastWake.length() > 0) { verdict = true; reason = "la TV-Box pasó a ser la fuente activa"; }
         lastActive = active;
+        lastTv = tvPs;
         if (active) { activeSeen = true; inactiveSince = 0; }
         else if (inactiveSince == 0) inactiveSince = System.currentTimeMillis();
         // Respaldo por si la tele se apaga sin avisar por CEC: 3 minutos sin ser la fuente activa = tele libre
@@ -368,10 +382,22 @@ final class Pieza {
     }
 
     /** One Touch Play prende la tele al despertar el aparato: con «Tele compartida» tiene que quedar apagado. */
+    /** 3.18.1: sin Tele compartida nadie escucha el botón: si One Touch Play siguiera en 0, la tele no volvería a prenderse con el control. */
+    private void devolverOneTouchPlay() {
+        if (!core.store.st.optBoolean(OTP_APAGADO) || core.turningOn()) return;
+        String k = "hdmi_control_one_touch_play_enabled";
+        if (!(core.llave.canWrite() && core.llave.put(k, 1)) && !(Shell.ready() && Shell.run("settings put global " + k + " 1", 6).ok())) return;   // se intenta en la próxima vuelta
+        core.store.setState(OTP_APAGADO, false);
+        otpCheckedAt = 0;
+        Log.i("COMPARTIDA", "Tele compartida desactivada: el control vuelve a prender la tele como de fábrica");
+    }
+    private static final String OTP_APAGADO = "otp_apagado";
+
     void guardOneTouchPlay() {
         if (core.turningOn()) return;   // durante un encendido a pedido el ajuste está en 1 a propósito
         if (System.currentTimeMillis() - otpCheckedAt < 10 * 60_000) return;
         otpCheckedAt = System.currentTimeMillis();
+        if (!core.store.st.optBoolean(OTP_APAGADO)) core.store.setState(OTP_APAGADO, true);   // está en 0 por Tele compartida: al desactivarla hay que devolverlo
         String v = Shell.run("settings get global hdmi_control_one_touch_play_enabled", 6).text().trim();
         if (v.equals("1")) {
             Shell.run("settings put global hdmi_control_one_touch_play_enabled 0", 6);

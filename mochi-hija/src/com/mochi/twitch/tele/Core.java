@@ -14,7 +14,7 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "3.18.0";
+    static final String VERSION = "3.18.1";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
     static final int PROTO = 25;
     final Store store;
@@ -311,7 +311,9 @@ final class Core {
     private void alarmLoop() {
         while (running) {
             try {
-                // Tele compartida: nunca tocar CEC (el despertador suena «callado», sin prender la tele)
+                // Tele compartida: nunca tocar CEC (el despertador suena «callado», sin prender la tele). Lo pendiente de antes tampoco
+                // vale: si quedara anotado, al desactivarla se apagaría un HDMI‑CEC que hace falta.
+                if (pieza.enabled() && !tvOnBusy && store.st.optBoolean("cec_cleanup_pending")) store.setState("cec_cleanup_pending", false);
                 if (!pieza.enabled() && store.st.optBoolean("cec_cleanup_pending") && !alarmBusy
                         && android.os.SystemClock.elapsedRealtime() > cecHoldUntil && Shell.ready()) setCec(false);
                 Calendar c = Calendar.getInstance();
@@ -416,12 +418,17 @@ final class Core {
 
     private void tvVolumeNow(int level) {
         if (soyLaTele()) { result(volumenEnLaTele(level)); return; }
-        boolean wasOff = !Shell.run("cmd hdmi_control cec_setting get hdmi_cec_enabled", 8).text().replace(" ", "").contains("=1");
+        boolean wasOff = cecApagado();
         if (wasOff && !setCec(true)) { Log.w("VOLUMEN", "Android no activó HDMI-CEC"); return; }
-        store.setState("cec_cleanup_pending", true);
+        if (wasOff) store.setState("cec_cleanup_pending", true);   // 3.18.1: si ya estaba prendido no hay nada que apagar después
         sleep(2000);
         setTvVolume(level);
         if (wasOff && !alarmBusy) setCec(false);
+    }
+
+    /** ¿Android dice que HDMI‑CEC está apagado? Si no contesta, no se supone: apagarlo después podría quitarle algo que estaba prendido. */
+    private boolean cecApagado() {
+        return Shell.run("cmd hdmi_control cec_setting get hdmi_cec_enabled", 8).text().replace(" ", "").contains("hdmi_cec_enabled=0");
     }
 
     private boolean setCec(boolean on) {
@@ -509,7 +516,7 @@ final class Core {
                     sent = oneTouchPlay(true);
                 } else sent = false;
                 if (!pieza.enabled()) device.wake();
-                if (!pieza.enabled() && !Shell.run("cmd hdmi_control cec_setting get hdmi_cec_enabled", 8).text().replace(" ", "").contains("=1")) {
+                if (!pieza.enabled() && cecApagado()) {
                     store.setState("cec_cleanup_pending", true);
                     if (!setCec(true)) { result("❌ No pude prender la tele: Android no activó HDMI-CEC"); return; }
                     sleep(3000);                    // el servicio HDMI tarda en tomar su dirección en el bus
@@ -569,7 +576,7 @@ final class Core {
         tvOnBusy = true;
         try {
             synchronized (device.lock) {
-                boolean cecWasOff = !Shell.run("cmd hdmi_control cec_setting get hdmi_cec_enabled", 8).text().replace(" ", "").contains("=1");
+                boolean cecWasOff = cecApagado();
                 if (cecWasOff) {
                     store.setState("cec_cleanup_pending", true);
                     if (!setCec(true)) { result("❌ No pude apagar la tele: Android no activó HDMI-CEC"); return; }
@@ -926,7 +933,7 @@ final class Core {
             boolean cecOk;
             long t0;
             synchronized (device.lock) {
-                store.setState("cec_cleanup_pending", true);
+                if (cecApagado()) store.setState("cec_cleanup_pending", true);
                 device.wake();                      // el Chromecast despierto antes de hablar por CEC
                 if (!setCec(true)) { result = "Android no activó HDMI-CEC: no pude prender la tele"; Log.w("ALARMA", result); store.setState("last_result", "⏰ " + result); avisoAlarma(result); return; }
                 sleep(3000);                        // el servicio HDMI tarda en tomar su dirección en el bus

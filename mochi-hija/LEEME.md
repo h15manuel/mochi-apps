@@ -1,5 +1,12 @@
 # Mochi Hija — una sola app para todas las teles
 
+> **3.18.1 (versionCode 68, proto 25), 30/12/2026: apagar y prender la tele con el control** (reportado por Nacho en una tele compartida).
+> - Con la tele en espera y el aparato despierto, el botón de encendido prende la tele al primer toque. Android sigue diciendo que el
+>   aparato es la «fuente activa» aunque la tele esté apagada: ahora se mira el estado que informó la tele antes del toque.
+> - Al desactivar «Tele compartida» se devuelve One Touch Play a 1 (`otp_apagado`). Si quedaba en 0, el control no volvía a prender la tele.
+> - `tv_volume` y el despertador ya no dejan apagado un HDMI‑CEC que estaba prendido, y si Android no contesta no se supone que está apagado.
+> - **Control por IA (MCP):** sin cambios.
+>
 > **3.18.0 (versionCode 67, proto 25), 30/12/2026: botón «Actualizar» en la tele, como el de Mochi Play** (pedido de Nacho).
 > `Actualizar` y `Versiones`: lee la ficha `mochi-hija-versiones/estable.json` que deja cada compilación oficial (respaldo: la lista de
 > GitHub), muestra qué traen la versión nueva y las saltadas, baja el APK y comprueba tamaño, SHA‑256, paquete, versión y firma antes de
