@@ -1,5 +1,23 @@
 # Mochi Hija — una sola app para todas las teles
 
+> **3.18.0 (versionCode 67, proto 25), 30/12/2026: botón «Actualizar» en la tele, como el de Mochi Play** (pedido de Nacho).
+> `Actualizar` y `Versiones`: lee la ficha `mochi-hija-versiones/estable.json` que deja cada compilación oficial (respaldo: la lista de
+> GitHub), muestra qué traen la versión nueva y las saltadas, baja el APK y comprueba tamaño, SHA‑256, paquete, versión y firma antes de
+> instalarlo por el mismo camino que Mochi TV. Pruebas: `sh pruebas/versiones/correr.sh`. **No hay orden remota ni herramienta MCP para
+> esto:** instalar sigue fuera del alcance de la IA; con la pantalla de la Hija a la vista, `tecla_tele` no puede mover el foco ni
+> apretar OK. Además, cuando vuelve la red o el internet (`Core.vigilarRed`) la tele se reconecta al tiro y manda
+> su dirección nueva al celular; antes podía esperar 6 minutos.
+>
+> **3.17.2 (versionCode 66, proto 25), 29/12/2026: el Chromecast vuelve solo tras un corte de luz, sin Shizuku** (pedido de Nacho).
+> - En teles sin ADB de puerto fijo, la Hija prende la depuración inalámbrica un momento, entra cifrada (`AdbTls`), lanza el núcleo y la
+>   apaga (`Inalambrica`). Las teles con puerto ADB fijo lo siguen usando.
+> - **Una sola vez por tele:** con un computador conectado, `adb tcpip 5555`, y en la tele «Permitir siempre» a `mochi-hija@tele`.
+> - En esas teles pone `adb_allowed_connection_time=0` (las autorizaciones no vencen). Para volver atrás: `settings put global
+>   adb_allowed_connection_time 604800000`.
+> - Android pregunta una vez por cada red y por cada banda del router (2,4 y 5 GHz). Si nadie contesta, Mochi TV avisa.
+> - Si alguien apaga la depuración USB, se respeta: la Hija no la vuelve a prender para esto.
+> - **Control por IA (MCP):** sin cambios.
+
 > **3.15.0 (versionCode 62, proto 25), 24/12/2026: sin Telegram** (pedido de Nacho).
 > - Se fueron los bots (`Telegram.java`, `Bot.java`), sus tarjetas y sus ajustes. Al abrirse por primera vez, la tele borra el token, el canal
 >   y el chat que tenía guardados. Lo que más abajo hable del bot es historia.

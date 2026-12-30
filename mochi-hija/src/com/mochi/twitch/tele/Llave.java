@@ -99,6 +99,7 @@ final class Llave {
 
     /** Depuración encendida + orden de inicio a Shizuku. */
     private void revive() {
+        if (Inalambrica.autorizada(core.store)) return;   // 3.17: la Hija vuelve por su cuenta; Shizuku no abre nada
         // 3.4.3: sin Shizuku instalado no hay nada que revivir: no se abre la depuración inalámbrica (la llave es el núcleo
         // o el ADB fijo, que no la necesitan; abrirla solo deja un puerto más y un aviso en la tele).
         if (!shizukuInstalled()) {

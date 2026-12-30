@@ -50,7 +50,18 @@ final class Casa {
     }
 
     void despertar() { synchronized (wake) { wake.notifyAll(); } }
-    private void dormir(long ms) { synchronized (wake) { try { wake.wait(ms); } catch (InterruptedException ignored) { } } }
+    /** Volvió la red: no se espera lo que quedaba (hasta 6 minutos). Con otra dirección, la conexión de antes ya no sirve. */
+    void redNueva(boolean cambio) { synchronized (wake) { otraRed = true; } if (cambio) cortar(); despertar(); }
+    private boolean otraRed;   // con «wake»: si la red vuelve mientras se está conectando, la espera siguiente se salta
+    /** true = volvió la red. */
+    private boolean dormir(long ms) {
+        synchronized (wake) {
+            if (!otraRed) try { wake.wait(ms); } catch (InterruptedException ignored) { }
+            boolean si = otraRed;
+            otraRed = false;
+            return si;
+        }
+    }
     void cortar() { WsMin w = ws; ws = null; conectada = false; if (w != null) w.close(); }
 
     void loop() {
@@ -70,7 +81,7 @@ final class Casa {
             } finally { cortar(); }
             if (!core.running) break;
             long espera = ESPERAS[Math.min(fallos++, ESPERAS.length - 1)];
-            dormir(espera + (long) (Math.random() * espera / 4));
+            if (dormir(espera + (long) (Math.random() * espera / 4))) fallos = 0;
         }
     }
 

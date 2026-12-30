@@ -14,7 +14,7 @@ import java.util.concurrent.Executors;
 
 /** El «cerebro»: estado para la app del celular, órdenes, Twitch automático y temperatura. */
 final class Core {
-    static final String VERSION = "3.15.0";
+    static final String VERSION = "3.18.0";
     /** Versión del protocolo con Mochi TV (ver protocolo/PROTOCOLO.md). */
     static final int PROTO = 25;
     final Store store;
@@ -22,6 +22,7 @@ final class Core {
     final Kick kick;
     final Device device;
     final Apps apps;
+    final Actualizar actualizar;   // 3.18: buscar e instalar la versión nueva desde la tele
     final ExecutorService pool = Executors.newCachedThreadPool();
     private final Object wake = new Object();
     volatile boolean running = true;
@@ -49,7 +50,7 @@ final class Core {
         Log.init(ctx.getFilesDir());
         Log.i("ARRANQUE", "Mochi Hija " + VERSION + " · " + android.os.Build.MODEL + " · Android " + android.os.Build.VERSION.RELEASE);
         store = new Store(ctx);
-        AdbLocal.init(store);   // 3.2: llave sin Shizuku en teles con ADB de puerto fijo
+        AdbLocal.init(store, ctx);   // 3.2: llave sin Shizuku en teles con ADB de puerto fijo
         NucleoLauncher.init(ctx);   // 3.3: núcleo propio (reemplaza a Shizuku)
         twitch = new Twitch(store);
         device = new Device(ctx);
@@ -58,6 +59,7 @@ final class Core {
         device.setKick(kick);
         apps = new Apps(this, ctx);
         this.ctx = ctx.getApplicationContext();
+        actualizar = new Actualizar(this);
         buzon = new Buzon(this);
         casa = new Casa(this);
         eventsub = new EventSub(this);
@@ -99,6 +101,52 @@ final class Core {
         pool.execute(this::checkReboot);
         pool.execute(() -> { sleep(15_000); apps.reportSelfUpdate(); });
         eventsub.start();
+        vigilarRed();
+    }
+
+    // ── 3.18: la red volvió (se reinició el router) ──────────────────────────
+    private android.net.ConnectivityManager.NetworkCallback red;
+    private String ultimaLan = "";
+    private boolean redPendiente;   // volvió, pero todavía sin dirección
+
+    /** Sin esto, tras un corte del router la tele podía tardar 6 minutos en reconectarse y más en decirle al celular su dirección nueva. */
+    private void vigilarRed() {
+        try {
+            red = new android.net.ConnectivityManager.NetworkCallback() {
+                private boolean nueva, conInternet;
+                @Override public void onAvailable(android.net.Network n) { nueva = true; conInternet = false; }
+                @Override public void onCapabilitiesChanged(android.net.Network n, android.net.NetworkCapabilities c) {   // el Wi‑Fi suele volver minutos antes que el internet
+                    boolean si = c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED), llego = si && !conInternet;
+                    conInternet = si;
+                    if (llego) avisar(true);
+                }
+                @Override public void onLinkPropertiesChanged(android.net.Network n, android.net.LinkProperties p) {   // Android lo llama siempre después de onAvailable
+                    boolean volvio = nueva;
+                    nueva = false;
+                    avisar(volvio);
+                }
+                private void avisar(boolean volvio) {
+                    try { pool.execute(() -> redLista(volvio)); } catch (java.util.concurrent.RejectedExecutionException ignored) { }   // cerrándose
+                }
+            };
+            ((android.net.ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE)).registerDefaultNetworkCallback(red);
+        } catch (Exception e) { red = null; Log.w("RED", "No pude vigilar la red: " + e.getClass().getSimpleName()); }
+    }
+
+    private synchronized void redLista(boolean volvio) {
+        redPendiente |= volvio;
+        String lan = lanAddress();
+        if (lan == null) return;
+        boolean cambio = !ultimaLan.isEmpty() && !lan.equals(ultimaLan);
+        if (!redPendiente && !cambio) return;
+        redPendiente = false;
+        boolean primera = ultimaLan.isEmpty();
+        ultimaLan = lan;
+        casa.redNueva(cambio);
+        puente.redNueva(cambio);
+        if (primera) return;   // recién partiendo: el pulso ya va a salir
+        Log.i("RED", cambio ? "Volvió la red, con otra dirección" : "Volvió la red");
+        synchronized (pulso) { pulsoYa = true; pulso.notifyAll(); }   // lleva la dirección nueva al celular
     }
 
     // ── direcciones y textos ────────────────────────────────────────────────
@@ -144,7 +192,7 @@ final class Core {
 
     private void aliveLoop() {
         long downSince = 0;
-        boolean warned = false;
+        boolean warned = false, redAvisada = false;
         while (running) {
             store.setState("last_alive_at", System.currentTimeMillis() / 1000);
             boolean ok = Shell.ready();
@@ -153,12 +201,15 @@ final class Core {
                 if (!lastMode.isEmpty() || mode.equals("adb")) Log.i("LLAVE", "La llave ahora es " + Shell.modeText());
                 lastMode = mode;
             }
-            if (!ok && downSince == 0) downSince = System.currentTimeMillis();
+            if (!ok && downSince == 0) downSince = android.os.SystemClock.elapsedRealtime();   // no la hora: recién enchufada parte atrasada y al corregirse parecía un corte largo
             try { NucleoLauncher.tick(store); } catch (Exception e) { Log.w("NUCLEO", "tick: " + e.getClass().getSimpleName()); }
-            try { llave.tick(ok, ok ? 0 : System.currentTimeMillis() - downSince); } catch (Exception e) { Log.w("SHIZUKU", "llave: " + e); }
-            if (!ok && !warned && System.currentTimeMillis() - downSince > 90_000) {   // después de llave.tick: ya se sabe si quedó normal
+            try { Inalambrica.tick(this, ok); } catch (Exception e) { Log.w("LLAVE", "inalámbrica: " + e.getClass().getSimpleName()); }
+            try { llave.tick(ok, ok ? 0 : android.os.SystemClock.elapsedRealtime() - downSince); } catch (Exception e) { Log.w("SHIZUKU", "llave: " + e); }
+            boolean red = !ok && Inalambrica.preguntando() && !redAvisada;   // 3.17.2: alguien tiene que contestar en la tele
+            if (red || !ok && !warned && android.os.SystemClock.elapsedRealtime() - downSince > 90_000) {   // después de llave.tick: ya se sabe si quedó normal
                 warned = true;
-                try { buzon.event("shizuku", new JSONObject().put("ok", false).put("mode", lastMode).put("kind", AdbLocal.kind).put("normal", llave.normal())); } catch (Exception ignored) { }
+                redAvisada |= red;
+                try { buzon.event("shizuku", new JSONObject().put("ok", false).put("mode", lastMode).put("kind", red ? "red" : AdbLocal.kind).put("normal", llave.normal())); } catch (Exception ignored) { }
             }
             if (ok) {
                 if (warned) {
@@ -166,6 +217,7 @@ final class Core {
                 }
                 downSince = 0;
                 warned = false;
+                redAvisada = false;
             }
             napAlive(60_000);
         }
@@ -180,9 +232,9 @@ final class Core {
 
     private void napAlive(long ms) {
         synchronized (ALIVE_WAKE) {
-            long end = System.currentTimeMillis() + ms;
+            long end = android.os.SystemClock.elapsedRealtime() + ms;
             while (!aliveWakeFlag && running) {
-                long left = end - System.currentTimeMillis();
+                long left = end - android.os.SystemClock.elapsedRealtime();
                 if (left <= 0) break;
                 try { ALIVE_WAKE.wait(left); } catch (InterruptedException e) { break; }
             }
@@ -974,7 +1026,11 @@ final class Core {
         } catch (Exception ignored) { }
     }
 
-    void stop() { running = false; NucleoLauncher.stopping = true; wakeUp(); wakeAlive(); puente.cortar(); puente.despertar(); casa.cortar(); casa.despertar(); pool.shutdownNow(); }
+    void stop() {
+        running = false; NucleoLauncher.stopping = true; wakeUp(); wakeAlive(); puente.cortar(); puente.despertar(); casa.cortar(); casa.despertar();
+        if (red != null) try { ((android.net.ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE)).unregisterNetworkCallback(red); } catch (Exception ignored) { }
+        pool.shutdownNow();
+    }
 
     private void thread(String name, Runnable r) {
         Thread t = new Thread(() -> {
@@ -1366,6 +1422,8 @@ final class Core {
                 String k = a.optString("key");
                 int veces = a.optInt("veces", 1);
                 if (veces < 1 || veces > maxVeces(k)) throw new IllegalArgumentException("veces: de 1 a " + maxVeces(k) + " para «" + k + "»");
+                if (MainActivity.alFrente && "puente".equals(a.optString("_via")) && (k.equals("select") || k.equals("up") || k.equals("down") || k.equals("left") || k.equals("right")))
+                    throw new IllegalStateException("Está abierta la pantalla de Mochi Hija: vincular e instalar solo se hace con el control. Vuelve al inicio con «home»");
                 if (!device.key(k, veces)) throw new RuntimeException("Android no aceptó la tecla");
                 return new JSONObject().put("message", veces > 1 ? k + " ×" + veces : k).put("veces", veces);
             }
@@ -1472,7 +1530,7 @@ final class Core {
                 return new JSONObject().put("message", "▶️ Abriendo la app en la tele.");
             }
             case "shizuku":
-                if (!Shell.ready()) AdbLocal.retryNow();
+                if (!Shell.ready()) { AdbLocal.retryNow(); Inalambrica.retryNow(store); }
                 NucleoLauncher.retryNow();
                 return new JSONObject().put("message", Shell.ready() ? "La llave responde: " + Shell.modeText() + " (" + Shell.lastLatencyMs + " ms por orden)."
                         : "dinamico".equals(AdbLocal.kind) || AdbLocal.kind.isEmpty() || "cerrado".equals(AdbLocal.kind)
@@ -1732,6 +1790,8 @@ final class Core {
 
     // ── horarios de cada canal y «pulso» para la notificación fija del celular ──
     private long lastPulse;
+    private final Object pulso = new Object();
+    private boolean pulsoYa;
     private String lastLiveSet = "";
 
     synchronized void markChannel(String login, boolean live, long startedAt) {
@@ -1786,7 +1846,10 @@ final class Core {
             } catch (Exception e) {
                 Log.w("PULSO", e.getMessage());
             }
-            sleep(lastPulse == 0 ? 20_000 : 5 * 60_000);
+            synchronized (pulso) {
+                if (!pulsoYa) try { pulso.wait(lastPulse == 0 ? 20_000 : 5 * 60_000); } catch (InterruptedException ignored) { }
+                if (pulsoYa) { pulsoYa = false; lastPulse = 0; }
+            }
         }
     }
 
@@ -2269,13 +2332,14 @@ final class Core {
      * Con «adb_lock» en false vuelve el comportamiento de antes (siempre abierta).
      */
     private void keepWirelessDebugging() {
-        if (Shell.mode().equals("adb") || "fijo".equals(AdbLocal.kind)) return;   // 3.2/3.3: con ADB de puerto fijo no se toca nada: esa conexión es la llave
+        if (Inalambrica.ocupada()) return;   // la está usando un momento y la cierra ella
+        if (Shell.mode().equals("adb")) return;   // 3.2/3.3: esa conexión es la llave. Con el núcleo andando ya no hace falta dejar nada abierto (3.17)
         String[] v = Shell.run("settings get global adb_enabled; settings get global adb_wifi_enabled", 6).text().split("\\s+");
         if (v.length < 2) return;
         if (!v[0].equals("1")) Shell.run("settings put global adb_enabled 1", 6);
         boolean open = !store.cfg.optBoolean("adb_lock", true) || System.currentTimeMillis() < store.st.optLong("adb_open_until");
         if (open && !v[1].equals("1")) { Shell.run("settings put global adb_wifi_enabled 1", 6); Log.i("SHIZUKU", "Depuración inalámbrica abierta (mantenimiento)"); }
-        if (!open && v[1].equals("1")) { Shell.run("settings put global adb_wifi_enabled 0", 6); Log.i("SEGURIDAD", "Depuración inalámbrica cerrada: Shizuku ya funciona"); }
+        if (!open && v[1].equals("1")) { Shell.run("settings put global adb_wifi_enabled 0", 6); Log.i("SEGURIDAD", "Depuración inalámbrica cerrada: el motor de la tele ya funciona"); }
     }
 
     /** Abre la depuración inalámbrica unos minutos (0 = cerrarla ya). Máximo 4 horas. */

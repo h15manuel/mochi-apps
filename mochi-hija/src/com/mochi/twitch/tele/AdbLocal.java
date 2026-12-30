@@ -33,7 +33,7 @@ import javax.crypto.Cipher;
  * La Hija se conecta por ADB a su propia tele (127.0.0.1) con el mismo protocolo que «adb connect IP:5555» y así
  * tiene los mismos permisos que con Shizuku. Detecta sola qué tipo de ADB tiene la tele:
  *  - puerto fijo (la tele responde ADB normal)  → usa este camino, no hace falta Shizuku ni su código;
- *  - puerto dinámico (la tele pide TLS: depuración inalámbrica de Android 11+) o puerto cerrado → sigue con Shizuku.
+ *  - puerto dinámico (la tele pide TLS: depuración inalámbrica de Android 11+) o puerto cerrado → Inalambrica (3.17).
  *
  * La primera vez la tele muestra «¿Permitir la depuración?» con la huella de la llave de la Hija: hay que marcar
  * «Permitir siempre» con el control. La llave RSA se crea en la tele y se guarda cifrada (Vault, secrets.enc).
@@ -61,7 +61,9 @@ final class AdbLocal {
 
     private AdbLocal() { }
 
-    static void init(Store s) { store = s; }
+    private static android.content.Context app;
+
+    static void init(Store s, android.content.Context c) { store = s; app = c; }
 
     /** ¿Hay una conexión ADB local viva? No se conecta (barato, para llamar seguido). */
     static boolean alive() { Conn c = conn; return c != null && !c.closed; }
@@ -96,8 +98,10 @@ final class AdbLocal {
                     });
                     conn = c;
                     port = p;
+                    boolean conAviso = "sin_permiso".equals(kind);
                     kind = "fijo";
                     fails = 0;
+                    Inalambrica.entroPorFijo(store, app, conAviso);
                     Log.i("LLAVE", "ADB en puerto fijo (" + p + "): la Hija maneja la tele sin Shizuku");
                     Core.wakeAlive();   // que lance el núcleo ahora y no en la próxima vuelta (hasta 1 min después)
                     return;
@@ -113,11 +117,13 @@ final class AdbLocal {
             // cortado a propósito por «Pedir permiso»: lo que falta sigue siendo el permiso
             synchronized (LOCK) { if (otraVez && "sin_permiso".equals(kind)) seen = kind; }
             if (!seen.equals(kind)) {
-                if (seen.equals("dinamico")) Log.i("LLAVE", "ADB con puerto dinámico (pide TLS): la llave es Shizuku");
-                else if (seen.equals("cerrado")) Log.i("LLAVE", "Sin ADB por red en puerto fijo: la llave es Shizuku");
+                if (seen.equals("dinamico")) Log.i("LLAVE", "ADB con puerto dinámico (pide TLS)");
+                else if (seen.equals("cerrado")) Log.i("LLAVE", "Sin ADB por red en puerto fijo");
             }
+            boolean nuevo = !seen.equals(kind);
             kind = seen;
             fails++;
+            if (nuevo) Core.wakeAlive();   // ya se sabe que no hay puerto fijo: Inalambrica no espera la próxima vuelta
         } catch (Exception e) {
             StackTraceElement[] st = e.getStackTrace();
             Log.w("LLAVE", "ADB local: " + e.getClass().getSimpleName() + (st.length > 0 ? " (" + st[0].getFileName() + ":" + st[0].getLineNumber() + ")" : ""));
@@ -198,9 +204,13 @@ final class AdbLocal {
     // ── órdenes ──────────────────────────────────────────────────────────────
     private static final String RC = "\u001eMOCHIRC";
 
+    /** 3.17: conexión cifrada y corta con la depuración inalámbrica de esta tele (Inalambrica). No reemplaza a la de puerto fijo. */
+    static Conn cifrada(int puerto) throws Exception { return Conn.openTls(puerto, key()); }
+
     /** Corre una orden con sh y devuelve su código de salida (como Shell con Shizuku). */
-    static Shell.Result run(String command, int timeoutSec, java.io.File input, int sizeHint) {
-        Conn c = conn;
+    static Shell.Result run(String command, int timeoutSec, java.io.File input, int sizeHint) { return run(conn, command, timeoutSec, input, sizeHint); }
+
+    static Shell.Result run(Conn c, String command, int timeoutSec, java.io.File input, int sizeHint) {
         if (c == null || c.closed) return new Shell.Result(255, "ADB local sin conexión".getBytes());
         Stream st = null;
         try {
@@ -274,6 +284,7 @@ final class AdbLocal {
     // ── protocolo ADB (copiado de Mochi TV, Adb.java) ────────────────────────
     private static final int CNXN = 0x4e584e43, AUTH = 0x48545541, OPEN = 0x4e45504f, OKAY = 0x59414b4f,
             CLSE = 0x45534c43, WRTE = 0x45545257, STLS = 0x534c5453;
+    private static final int STLS_VERSION = 0x01000000;
     private static final int VERSION = 0x01000001, MAX_DATA = 256 * 1024;
     private static final int AUTH_TOKEN = 1, AUTH_SIGNATURE = 2, AUTH_RSAPUBLICKEY = 3;
     private static final byte[] SHA1_PREFIX = {0x30, 0x21, 0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e, 0x03, 0x02, 0x1a, 0x05, 0x00, 0x04, 0x14};
@@ -322,15 +333,18 @@ final class AdbLocal {
     interface AuthWait { void waiting(); }
 
     static final class Conn implements Closeable {
-        private final Socket sock;
-        private final DataInputStream in;
-        private final OutputStream out;
+        private Socket sock;
+        private DataInputStream in;
+        private OutputStream out;
+        private final Object salida = new Object();
         private final Map<Integer, Stream> streams = new HashMap<>();
         private int nextId = 1;
         private int maxData = 4096;
         volatile boolean closed;
 
-        private Conn(Socket s) throws IOException {
+        private Conn(Socket s) throws IOException { usar(s); }
+
+        private void usar(Socket s) throws IOException {
             sock = s;
             in = new DataInputStream(new java.io.BufferedInputStream(s.getInputStream(), 65536));
             out = s.getOutputStream();
@@ -348,11 +362,26 @@ final class AdbLocal {
                 c.close();
                 throw e;
             } finally { pendiente = null; }
-            s.setSoTimeout(0);
-            Thread t = new Thread(c::readLoop, "adb-local-read");
+            c.escuchar();
+            return c;
+        }
+
+        static Conn openTls(int port, KeyPair kp) throws Exception {
+            Socket s = new Socket();
+            s.connect(new InetSocketAddress(HOST, port), 3000);
+            s.setTcpNoDelay(true);
+            s.setSoTimeout(10_000);
+            Conn c = new Conn(s);
+            try { c.handshakeTls(kp); } catch (Exception e) { c.close(); throw e; }
+            c.escuchar();
+            return c;
+        }
+
+        private void escuchar() throws IOException {
+            sock.setSoTimeout(0);
+            Thread t = new Thread(this::readLoop, "adb-local-read");
             t.setDaemon(true);
             t.start();
-            return c;
         }
 
         private void handshake(KeyPair kp, String keyName, int authSeconds, AuthWait onWait) throws Exception {
@@ -384,13 +413,29 @@ final class AdbLocal {
             }
         }
 
+        /** Depuración inalámbrica: CNXN → STLS → cifrado → CNXN. La llave se comprueba dentro del cifrado; no aparece ningún aviso. */
+        private void handshakeTls(KeyPair kp) throws Exception {
+            send(CNXN, VERSION, MAX_DATA, "host::\0".getBytes("UTF-8"));
+            Msg m = read();
+            if (m.cmd != STLS) throw new IOException("la tele no pidió cifrado");
+            send(STLS, STLS_VERSION, 0, null);
+            try {
+                usar(AdbTls.cifrar(sock, kp));
+                m = read();   // con TLS 1.3, el rechazo de la llave recién se nota al leer
+            } catch (javax.net.ssl.SSLException | java.io.EOFException | java.net.SocketException e) {
+                throw new Rejected("la tele cortó al presentar la llave (" + e.getClass().getSimpleName() + ")");
+            }
+            if (m.cmd != CNXN) throw new IOException("respuesta inesperada");
+            maxData = Math.max(1024, Math.min(m.a1, MAX_DATA));
+        }
+
         private void send(int cmd, int a0, int a1, byte[] data) throws IOException {
             if (data == null) data = new byte[0];
             int sum = 0;
             for (byte b : data) sum += b & 0xff;
             ByteBuffer h = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN);
             h.putInt(cmd).putInt(a0).putInt(a1).putInt(data.length).putInt(sum).putInt(~cmd);
-            synchronized (out) {
+            synchronized (salida) {
                 out.write(h.array());
                 out.write(data);
                 out.flush();

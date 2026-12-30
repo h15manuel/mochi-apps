@@ -183,6 +183,12 @@ de Mochi Puente. La Hija acepta órdenes **solo** de dos emisores:
   - Si algún día hace falta una consulta a mano (`/estado`), se agrega aparte y de solo lectura.
 
 ### 3.8 Plan de la fase 1b (Chromecast: lanzador propio, TLS + SPAKE2)
+> **Hecho en la Hija 3.17 sin SPAKE2 ni librerías** (`AdbTls`, `Inalambrica`): la depuración inalámbrica acepta también las llaves de
+> «Permitir siempre», así que basta aceptar a la Hija una vez con `adb tcpip 5555` abierto desde un computador. Al volver la luz, la Hija
+> prende la inalámbrica, busca su puerto, entra con TLS 1.3, lanza el núcleo y la apaga. Como entrar así no renueva la llave, en esas
+> teles pone `adb_allowed_connection_time=0` (la opción «Inhabilitar tiempo de espera de autorización de ADB»). Lo de abajo es el plan
+> original; la vinculación con código queda pendiente por si se quiere hacer sin computador.
+
 Corrección: las librerías son `bctls` y `bcutil` 1.78.1 (fijadas por SHA-256); `bcprov` no trae TLS.
 
 Pasos:

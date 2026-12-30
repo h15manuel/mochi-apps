@@ -186,7 +186,7 @@ final class NucleoLauncher {
     private static volatile boolean launching;
     private static volatile long nextTry;
     private static int fails;
-    /** Con qué llave se lanzó: "adb", "shizuku" o "nucleo" (lo relanzó el anterior, p. ej. al actualizar). */
+    /** Con qué llave se lanzó: "adb", "shizuku", "inalambrica" o "nucleo" (lo relanzó el anterior, p. ej. al actualizar). */
     static volatile String via = "";
 
     private NucleoLauncher() { }
@@ -244,8 +244,11 @@ final class NucleoLauncher {
         boolean need = !NucleoClient.alive() || NucleoClient.version() != NucleoClient.myVersion;
         if (!need || launching || System.currentTimeMillis() < nextTry) return;
         if (!NucleoClient.alive() && !Shell.shizukuReady() && !AdbLocal.ready()) return;   // sin llave con qué lanzarlo
-        launching = true;
-        new Thread(NucleoLauncher::launch, "nucleo-lanzar").start();
+        synchronized (NucleoLauncher.class) {
+            if (launching) return;
+            launching = true;
+        }
+        new Thread(() -> launch(), "nucleo-lanzar").start();
     }
 
     /** Pide revisar ya (p. ej. desde /llave o al cambiar el ajuste). */
@@ -274,21 +277,33 @@ final class NucleoLauncher {
     static volatile boolean stopping;
     private static final java.util.concurrent.atomic.AtomicBoolean kicking = new java.util.concurrent.atomic.AtomicBoolean();
 
-    private static void launch() {
+    /** 3.17: lo lanza con una conexión prestada (Inalambrica). true = el núcleo ya se presentó. */
+    static boolean lanzarCon(AdbLocal.Conn c) {
+        synchronized (NucleoLauncher.class) {
+            if (launching) return false;
+            launching = true;
+        }
+        launch(c);
+        return NucleoClient.alive();
+    }
+
+    private static void launch() { launch(null); }
+
+    private static void launch(AdbLocal.Conn prestada) {
         try {
             // La ruta va en una orden de shell: solo caracteres seguros (las rutas de /data/app lo son).
             if (apk == null || !apk.matches("[A-Za-z0-9/._=~+-]+")) { Log.w("NUCLEO", "Ruta del APK inesperada: no lanzo el núcleo"); fails++; return; }
-            String by = Shell.mode();
+            String by = prestada != null ? "inalambrica" : Shell.mode();
             String cmd = "CLASSPATH=" + apk + " /system/bin/setsid /system/bin/app_process /system/bin --nice-name=mochi_nucleo "
                     + "com.mochi.twitch.tele.Nucleo --uid=" + uid + " --v=" + NucleoClient.myVersion + " --apk=" + apk
                     + " </dev/null >/dev/null 2>&1 &";
             int before = NucleoClient.generation();
-            Shell.Result r = Shell.run(cmd, 15);
+            Shell.Result r = prestada != null ? AdbLocal.run(prestada, cmd, 15, null, 0) : Shell.run(cmd, 15);
             for (int i = 0; i < 30 && NucleoClient.generation() == before; i++) Core.sleep(500);
             if (NucleoClient.generation() != before && NucleoClient.alive()) {
                 fails = 0;
                 via = by;
-                Log.i("NUCLEO", "Núcleo lanzado (con " + (by.equals("adb") ? "ADB fijo" : by.equals("shizuku") ? "Shizuku" : "el núcleo anterior") + ")");
+                Log.i("NUCLEO", "Núcleo lanzado (con " + (by.equals("adb") ? "ADB fijo" : by.equals("shizuku") ? "Shizuku" : by.equals("inalambrica") ? "la depuración inalámbrica" : "el núcleo anterior") + ")");
             } else {
                 fails++;
                 Log.w("NUCLEO", "El núcleo no respondió (código " + r.code + ")");

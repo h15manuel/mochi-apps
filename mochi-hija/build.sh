@@ -8,9 +8,10 @@ set -e
 cd "$(dirname "$0")"
 : "${SDK:?falta SDK=ruta a android.jar}"; : "${BT:?falta BT=carpeta de build-tools}"; : "${KS:?falta KS=keystore}"
 LIBS="libs/api.jar libs/provider.jar libs/aidl.jar libs/shared.jar"
-rm -rf out && mkdir -p out/gen out/classes out/flat out/dex
+rm -rf out && mkdir -p out/gen out/classes out/flat out/dex out/assets
+cp assets/* out/assets/ && cp NOVEDADES.md out/assets/novedades.md   # la app muestra qué trae la versión instalada
 "$BT/aapt2" compile --dir res -o out/flat/res.zip
-"$BT/aapt2" link -o out/res.apk -I "$SDK" --manifest AndroidManifest.xml -A assets --java out/gen out/flat/res.zip
+"$BT/aapt2" link -o out/res.apk -I "$SDK" --manifest AndroidManifest.xml -A out/assets --java out/gen out/flat/res.zip
 javac --release 8 -nowarn -encoding UTF-8 -cp "$SDK:$(echo $LIBS | tr ' ' ':')" -d out/classes $(find src out/gen -name '*.java')
 java -cp "$BT/lib/d8.jar" com.android.tools.r8.R8 --release --min-api 30 --lib "$SDK" --pg-conf proguard.pro \
   --output out/dex $(find out/classes -name '*.class') $LIBS

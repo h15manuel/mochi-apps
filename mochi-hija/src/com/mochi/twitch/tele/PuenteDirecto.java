@@ -183,8 +183,14 @@ final class PuenteDirecto {
     // ── conexión ────────────────────────────────────────────────────────────
     void despertar() { synchronized (wake) { wake.notifyAll(); } }
 
-    private void dormir(long ms) {
-        synchronized (wake) { try { wake.wait(ms); } catch (InterruptedException ignored) { } }
+    /** true = volvió la red. */
+    private boolean dormir(long ms) {
+        synchronized (wake) {
+            if (!otraRed) try { wake.wait(ms); } catch (InterruptedException ignored) { }
+            boolean si = otraRed;
+            otraRed = false;
+            return si;
+        }
     }
 
     void cortar() {
@@ -193,6 +199,10 @@ final class PuenteDirecto {
         conectada = false;
         if (w != null) w.close();
     }
+
+    /** Volvió la red (igual que en Casa). */
+    void redNueva(boolean cambio) { synchronized (wake) { otraRed = true; } if (cambio) cortar(); despertar(); }
+    private boolean otraRed;   // con «wake»
 
     /** Hilo principal: se conecta mientras haya permiso; se reconecta con espera creciente. */
     void loop() {
@@ -217,7 +227,7 @@ final class PuenteDirecto {
             }
             if (!core.running) break;
             long espera = ESPERAS[Math.min(fallos++, ESPERAS.length - 1)];
-            dormir(espera + RND.nextInt((int) (espera / 4) + 1));   // con variación: no todas las teles a la vez
+            if (dormir(espera + RND.nextInt((int) (espera / 4) + 1))) fallos = 0;   // con variación: no todas las teles a la vez
         }
     }
 

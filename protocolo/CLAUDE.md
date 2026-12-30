@@ -34,8 +34,8 @@ Nacho da solo la idea («quiero música en Spotify», «quiero apagar la tele»)
 sin que él tenga que explicarlo.
 
 ### Mochi Hija (Chromecast) = ejecutor liviano sin interfaz
-- **Una sola pantalla, liviana** (rediseñada por pedido de Nacho el 24/12/2026 con el Mochi Diseño): cómo está la tele, vincular un celular
-  y el registro. No agregarle más pantallas, menús, librerías ni dependencias. Java plano, sin Gradle, sin Kotlin ni AndroidX; vistas
+- **Una sola pantalla, liviana** (rediseñada por pedido de Nacho el 24/12/2026 con el Mochi Diseño): cómo está la tele, vincular un celular,
+  «Actualizar» (3.18, pedido de Nacho el 29/12/2026) y el registro. No agregarle más pantallas, menús, librerías ni dependencias. Java plano, sin Gradle, sin Kotlin ni AndroidX; vistas
   armadas en `MainActivity`, sin imágenes.
   `KickPuente` no es una pantalla: es una actividad invisible que abre Kick TV en un canal (Kick no acepta enlaces y
   `am start` no puede mandar el Bundle de su navegación). Solo el shell puede abrirla (permiso `DUMP`).

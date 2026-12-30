@@ -316,6 +316,8 @@ final class Device {
             if (pngIntact(png)) return png;
             Log.w("CAPTURA", "respaldo base64 tampoco sirvió (rc=" + r.code + ", " + b64.length() + " letras)");
             // el motivo va en el error para poder arreglarlo sin el registro (no lleva nada privado)
+            if (Shell.mode().isEmpty()) throw new Exception("La tele todavía no puede ejecutar órdenes. Recién encendida puede tardar unos minutos");
+            if (why.startsWith("rc=1, 0 bytes")) throw new Exception("La tele no deja capturar lo que muestra ahora (pasa con las entradas HDMI). Vuelve a su inicio y prueba de nuevo");
             throw new Exception("La captura llegó dañada (" + why + ", llave " + Shell.modeText() + ")");
         }
     }

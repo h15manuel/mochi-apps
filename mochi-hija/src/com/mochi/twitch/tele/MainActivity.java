@@ -24,7 +24,7 @@ import rikka.shizuku.Shizuku;
 
 /**
  * La única pantalla de Mochi Hija (3.14, Mochi Diseño: mochi-player/diseno/DISENO.md): cómo está la tele, vincular un
- * celular y el registro. Vistas de Android armadas aquí, sin librerías ni imágenes. Se maneja entera con el control.
+ * celular, actualizarla y el registro. Vistas de Android armadas aquí, sin librerías ni imágenes. Se maneja entera con el control.
  */
 public class MainActivity extends Activity {
     private static final int TARJETA = 0xFF141416, BOTON = 0xFF1F1F23, TEXTO = 0xFFF5F5F7, TENUE = 0xFFA6A6AE, DETALLE = 0xFFF7CFE0,
@@ -33,12 +33,16 @@ public class MainActivity extends Activity {
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private Typeface negrita, media;
-    private TextView titular, bajada, numero, pregunta, tiempo, log, vincular, permiso, verLog, si, no;
+    private TextView titular, bajada, numero, pregunta, tiempo, log, vincular, permiso, verLog, si, no, actualizar, instalar, nuevaTitulo, nuevaTexto, nuevaNotas;
     private final TextView[] valores = new TextView[FILAS.length];
     private final View[] puntos = new View[FILAS.length];
     private View estado, pareja, registro, respuestas;
     private String visto = "";      // el número que la persona tiene al frente
-    private boolean conRegistro;
+    /** 3.18: con esta pantalla a la vista la IA no puede mover el foco ni apretar: aquí se vincula y se instala. */
+    static volatile boolean alFrente;
+    private boolean conRegistro, conNueva;   // qué se ve en vez del estado: el registro o «Actualizar»
+    private View novedades;
+    private Object notasVistas;
     // ── guía de una tele nueva (o que perdió el permiso) ──
     private View guia;
     private TextView paso, pasoTitulo, pasoTexto, pasoNota, accion, saltar;
@@ -129,6 +133,24 @@ public class MainActivity extends Activity {
         pareja = par;
         raiz.addView(par, ancho(dp(18)));
 
+        // ── actualizar ──
+        ScrollView nv = new ScrollView(this);
+        nv.setBackground(forma(TARJETA, 28, 0));
+        nv.setPadding(dp(32), dp(22), dp(32), dp(22));
+        LinearLayout nc = columna();
+        nuevaTitulo = texto("", 24, TEXTO, negrita);
+        nuevaTexto = texto("", 15, TENUE, media);
+        nuevaNotas = texto("", 17, TEXTO, media);
+        nuevaNotas.setLineSpacing(dp(6), 1f);
+        nc.addView(nuevaTitulo);
+        nc.addView(nuevaTexto, margen(0, dp(4)));
+        nc.addView(nuevaNotas, margen(0, dp(16)));
+        nv.addView(nc);
+        novedades = nv;
+        LinearLayout.LayoutParams ln = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        ln.topMargin = dp(18);
+        raiz.addView(nv, ln);
+
         // ── registro ──
         ScrollView sc = new ScrollView(this);
         sc.setBackground(forma(TARJETA, 28, 0));
@@ -148,12 +170,32 @@ public class MainActivity extends Activity {
             if (c.pairing.screen() != null) c.pairing.cerrar(null); else c.pairing.abrir();
             pintar();
         });
-        verLog = boton("Ver registro", false, v -> { conRegistro = !conRegistro; pintar(); });
+        verLog = boton("Ver registro", false, v -> { if (conNueva) { volver(); return; } conRegistro = !conRegistro; pintar(); });
+        actualizar = boton("Actualizar", false, v -> {
+            Core c = HijaService.core;
+            if (c == null) return;
+            conNueva = true;
+            conRegistro = false;
+            if (c.actualizar.paso != Actualizar.Paso.HAY) c.actualizar.buscar(false);
+            pintar();
+            novedades.scrollTo(0, 0);
+            instalar.requestFocus();
+        });
+        // un solo botón, siempre en el mismo lugar: el foco del control no se pierde al cambiar de paso
+        instalar = boton("", true, v -> {
+            Core c = HijaService.core;
+            if (c == null) return;
+            Actualizar.Paso p = c.actualizar.paso;
+            if (p == Actualizar.Paso.HAY || p == Actualizar.Paso.FALLO && c.actualizar.nueva != null) c.actualizar.instalar(); else c.actualizar.buscar(false);
+            pintar();
+        });
         permiso = boton("Dar permiso", false, v -> { saltada = false; pedirPermiso(); });
         accion = boton("", true, v -> { if (esta == 1) abrirAjustes(); else pedirPermiso(); });
         saltar = boton("Seguir sin esto", false, v -> { saltada = true; pintar(); });
         bot.addView(accion);
         bot.addView(vincular);
+        bot.addView(instalar);
+        bot.addView(actualizar, margen(dp(12), 0));
         bot.addView(verLog, margen(dp(12), 0));
         bot.addView(permiso, margen(dp(12), 0));
         bot.addView(saltar, margen(dp(12), 0));
@@ -164,7 +206,9 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        alFrente = true;
         ofrecida = false;
+        if (!"sin_permiso".equals(AdbLocal.kind)) AdbLocal.retryNow();   // ni Inalambrica: cerrar un aviso vuelve a esta pantalla y saldría otro
         tick();
     }
 
@@ -183,7 +227,9 @@ public class MainActivity extends Activity {
         return "sin_permiso".equals(AdbLocal.kind) ? 2 : "cerrado".equals(AdbLocal.kind) || "dinamico".equals(AdbLocal.kind) ? 1 : 0;
     }
 
-    private boolean global(String clave) { return Settings.Global.getInt(getContentResolver(), clave, 0) == 1; }
+    private boolean global(String clave) {
+        try { return Settings.Global.getInt(getContentResolver(), clave, 0) == 1; } catch (Exception e) { return false; }   // hay teles que no dejan leer algunos
+    }
 
     /** Con las opciones de desarrollador ya activadas, derecho a ellas; si no, a «Información», donde se activan. */
     private void abrirAjustes() {
@@ -196,6 +242,7 @@ public class MainActivity extends Activity {
     /** ADB fijo: la tele vuelve a preguntar «¿Permitir la depuración?»; con Shizuku pregunta Shizuku. */
     private void pedirPermiso() {
         AdbLocal.preguntar();
+        if (HijaService.core != null) Inalambrica.retryNow(HijaService.core.store);
         NucleoLauncher.retryNow();
         if (!"sin_permiso".equals(AdbLocal.kind)) try { Shizuku.requestPermission(7); } catch (Throwable ignored) { }
     }
@@ -217,10 +264,17 @@ public class MainActivity extends Activity {
         String de = claves ? "FALTA UN PASO" : "PASO " + esta + " DE 3";
         paso.setText(de);
         boolean dev = global(Settings.Global.DEVELOPMENT_SETTINGS_ENABLED), adb = global(Settings.Global.ADB_ENABLED);
-        if (esta == 1 && adb && ("dinamico".equals(AdbLocal.kind) || yaReiniciada())) {
+        if (esta == 1 && adb && ("dinamico".equals(AdbLocal.kind) || global("adb_wifi_enabled") || yaReiniciada())) {
+            if (HijaService.core != null && Inalambrica.autorizada(HijaService.core.store)) {
+                pasoTitulo.setText("Espera un momento");
+                pasoTexto.setText("Mochi Hija está volviendo sola. Recién encendida puede tardar unos minutos.\nSi la tele pregunta por la depuración o por la red Wi-Fi, marca «Permitir siempre».");
+                pasoNota.setText("No tienes que hacer nada más.");
+                accion.setText("Abrir ajustes");
+                return;
+            }
             pasoTitulo.setText("Esta tele necesita otro camino");
-            pasoTexto.setText("La depuración está activada, pero la tele no la abre por la red. Reiniciarla otra vez no lo arregla.\n1.  En las opciones de desarrollador busca «Depuración por red» o «ADB por red» y actívala.\n2.  Si no aparece, instala la app Shizuku, iníciala con la depuración inalámbrica y vuelve aquí.");
-            pasoNota.setText("Puedes seguir y vincularla igual, pero no va a obedecer hasta completar este paso.");
+            pasoTexto.setText("La depuración está activada, pero la tele no la deja abierta. Reiniciarla no lo arregla.\n1.  Activa «Depuración inalámbrica» y conecta la tele a un computador o a Claude.\n2.  Desde ahí se abre una vez el puerto 5555 y la tele pregunta por Mochi Hija: marca «Permitir siempre».\nSi pregunta por la red Wi-Fi, marca también «Permitir siempre».");
+            pasoNota.setText("Se hace una sola vez: después vuelve sola, también tras un corte de luz. Puedes seguir y vincularla igual.");
         } else if (esta == 1) {
             pasoTitulo.setText(adb ? "Reinicia la tele" : "Activa la depuración");
             pasoTexto.setText(adb ? "La depuración ya está activada, pero la tele todavía no la abrió.\nApágala desde el enchufe, vuelve a prenderla y abre Mochi Hija. Con una vez basta."
@@ -238,9 +292,45 @@ public class MainActivity extends Activity {
     /** Vincular vale solo con esta pantalla al frente. */
     @Override protected void onPause() {
         super.onPause();
+        alFrente = false;
         h.removeCallbacksAndMessages(null);
         Core c = HijaService.core;
         if (c != null) c.pairing.cerrar(null);
+    }
+
+    private void volver() { conNueva = false; pintar(); actualizar.requestFocus(); }
+
+    @Override public void onBackPressed() { if (conNueva && novedades.isShown()) volver(); else super.onBackPressed(); }
+
+    /** «Actualizar», como en Mochi Play: qué versión hay, qué trae y cómo va. */
+    private void pintarNueva(Actualizar a) {
+        Actualizar.Paso p = a.paso;
+        Versiones.Publicada v = a.nueva;
+        boolean hay = v != null;
+        nuevaTitulo.setText(hay ? "Mochi Hija " + v.nombre() : "Tienes la " + Core.VERSION);
+        nuevaTexto.setText(p == Actualizar.Paso.BUSCANDO ? "Buscando una versión nueva…"
+                : p == Actualizar.Paso.BAJANDO ? "Bajando… " + a.parte + " %"
+                : p == Actualizar.Paso.INSTALANDO ? "Instalando. Mochi Hija se cierra y vuelve sola en un momento; si quieres verla, ábrela de nuevo."
+                : p == Actualizar.Paso.FALLO ? a.fallo
+                : hay ? "Tienes la " + Core.VERSION + " · " + String.format(java.util.Locale.GERMANY, "%.1f", v.peso / 1048576.0) + " MB"
+                : p == Actualizar.Paso.AL_DIA ? "Es la última versión." : "Toca «Buscar versión nueva».");
+        nuevaTexto.setTextColor(p == Actualizar.Paso.FALLO ? OJO : TENUE);
+        java.util.List<Versiones.Notas> notas = hay ? a.notas : null;
+        if (nuevaNotas.length() == 0 || notasVistas != notas) {
+            notasVistas = notas;
+            android.text.SpannableStringBuilder s = new android.text.SpannableStringBuilder();
+            for (Versiones.Notas n : hay ? notas : a.propias()) {
+                if (s.length() > 0) s.append("\n\n");
+                int de = s.length();
+                s.append("Versión ").append(n.version);
+                s.setSpan(new android.text.style.ForegroundColorSpan(DETALLE), de, s.length(), 0);
+                for (String x : n.cambios) s.append("\n•  ").append(x);
+                if (n.cambios.isEmpty()) s.append("\nSin detalles");
+            }
+            nuevaNotas.setText(s);
+        }
+        instalar.setText(p == Actualizar.Paso.BUSCANDO ? "Buscando…" : p == Actualizar.Paso.BAJANDO ? "Bajando…" : p == Actualizar.Paso.INSTALANDO ? "Instalando…"
+                : p == Actualizar.Paso.FALLO ? "Probar de nuevo" : hay ? "Actualizar" : "Buscar versión nueva");
     }
 
     private void tick() { pintar(); h.postDelayed(this::tick, 1000); }
@@ -257,7 +347,7 @@ public class MainActivity extends Activity {
         boolean vinc = p != null;
         int antes = esta;
         esta = c == null || vinc ? 0 : falta();
-        boolean conClaves = c != null && Pairing.hasKeys(c.store), conGuia = !conRegistro && (esta == 2 || esta == 1 && !conClaves);
+        boolean conClaves = c != null && Pairing.hasKeys(c.store), conGuia = !conRegistro && !conNueva && (esta == 2 || esta == 1 && !conClaves);
         // recién activada, no hacerla esperar: se prueba seguido. Si ya preguntó y nadie aceptó, solo vuelve a preguntar con el botón
         if (esta == 1 && System.currentTimeMillis() - revisado > 5000) { revisado = System.currentTimeMillis(); AdbLocal.retryNow(); AdbLocal.ready(); }
         if (!vinc && abrirSiFalta()) { pintar(); return; }
@@ -271,15 +361,23 @@ public class MainActivity extends Activity {
         }
         ver(pareja, vinc);
         ver(registro, !vinc && conRegistro);
-        ver(estado, !vinc && !conRegistro && !conGuia);
+        boolean nueva = !vinc && conNueva;
+        ver(novedades, nueva);
+        ver(instalar, nueva);
+        ver(actualizar, c != null && !vinc && !conGuia && !conNueva && !conRegistro);
+        ver(estado, !vinc && !conRegistro && !conNueva && !conGuia);
         ver(verLog, !vinc);
-        ver(permiso, !vinc && !conGuia && !Shell.ready());
+        ver(permiso, !vinc && !conGuia && !conNueva && !Shell.ready());
         String n = vinc ? p.optString("numero") : "";
         boolean hay = !n.isEmpty(), esperando = hay && !p.optBoolean("si");
         // después del «Sí» no queda nada que apretar: un OK de más caía en «Cancelar» y botaba la vinculación
-        ver(vincular, !hay && !conGuia);
+        ver(vincular, !hay && !conGuia && !nueva);
         vincular.setText(vinc ? "Cancelar" : "Vincular un celular");
-        verLog.setText(conRegistro ? "Volver" : "Ver registro");
+        verLog.setText(conRegistro || conNueva ? "Volver" : "Ver registro");
+        if (c != null) {
+            c.actualizar.alAbrir();
+            actualizar.setText(c.actualizar.paso == Actualizar.Paso.HAY ? "Actualizar a la " + c.actualizar.nueva.nombre() : "Actualizar");
+        }
         if (vinc) {
             boolean llego = !n.equals(visto);
             visto = n;
@@ -295,6 +393,7 @@ public class MainActivity extends Activity {
         }
         visto = "";
         if (conGuia) return;
+        if (nueva) { pintarNueva(c.actualizar); if (getCurrentFocus() == null) instalar.requestFocus(); return; }
         if (getCurrentFocus() == null) vincular.requestFocus();
         if (conRegistro) {
             String nuevo = Log.tail(80);
@@ -312,7 +411,8 @@ public class MainActivity extends Activity {
         String res = c == null ? null : c.pairing.resultado();
         titular.setText(c == null ? "Encendiendo…" : res != null ? res : !claves ? "Falta vincular esta tele" : listo ? "Todo bien en " + c.label() : "La tele todavía no obedece");
         bajada.setText(c == null ? "" : !claves ? "Toca «Vincular un celular» y sigue los pasos." : listo ? "Se maneja desde Mochi TV en tu celular."
-                : demora && global(Settings.Global.ADB_ENABLED) ? "La tele no abre la depuración por la red. Actívala en las opciones de desarrollador («Depuración por red») o reiníciala una vez. Si no tiene esa opción, necesita la app Shizuku."
+                : demora && global(Settings.Global.ADB_ENABLED) && Inalambrica.autorizada(c.store) ? "Estoy volviendo sola; puede tardar unos minutos. Si la tele pregunta por la red Wi-Fi, marca «Permitir siempre»."
+                : demora && global(Settings.Global.ADB_ENABLED) ? "La tele no deja abierta la depuración. Hay que aceptar a Mochi Hija una vez desde un computador o Claude; después vuelve sola."
                 : global(Settings.Global.ADB_ENABLED) ? "Lo intento sola cada poco. Recién encendida puede tardar un par de minutos." : "La depuración está apagada: actívala en Ajustes › Opciones de desarrollador.");
         if (c == null) return;
         JSONObject casa, puente;

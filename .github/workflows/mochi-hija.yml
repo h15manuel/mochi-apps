@@ -88,8 +88,20 @@ jobs:
           if [ "${{ github.ref }}" = "refs/heads/main" ]; then
             gh release create "mochi-hija-$V-b${{ github.run_number }}" "$RUNNER_TEMP/$N" \
               --title "Mochi Hija $V (compilación ${{ github.run_number }})" \
-              --notes "$(printf '%s\n\n%s' "$(cat mochi-hija/NOVEDADES.md)" "Commit ${{ github.sha }}. Instálala en la tele desde Mochi TV → Apps → Instalar APK.")" \
+              --notes "$(printf '%s\n\n%s' "$(cat mochi-hija/NOVEDADES.md)" "Commit ${{ github.sha }}. En la tele: Mochi Hija → Actualizar. En el celular: Mochi TV → Actualizar.")" \
               --latest=false
+            # Ficha fija: la lee «Actualizar» en la tele sin gastar la consulta limitada de GitHub. Primero la nueva; después, las
+            # notas de las anteriores, para contar también las versiones saltadas.
+            T="mochi-hija-$V-b${{ github.run_number }}"
+            gh api "repos/${{ github.repository }}/releases?per_page=100" --jq '[.[] | select((.draft or .prerelease) | not)
+              | select(.tag_name | test("^mochi-hija-[0-9.]+-b[0-9]+$")) | {tag_name, body}]' > "$RUNNER_TEMP/antes.json"
+            jq -n --arg t "$T" --rawfile n mochi-hija/NOVEDADES.md --argjson s "$(stat -c %s "$RUNNER_TEMP/$N")" \
+              --arg h "sha256:$(sha256sum "$RUNNER_TEMP/$N" | cut -d' ' -f1)" \
+              --arg u "https://github.com/${{ github.repository }}/releases/download/$T/$N" --slurpfile a "$RUNNER_TEMP/antes.json" \
+              '[{tag_name:$t, body:$n, assets:[{browser_download_url:$u, size:$s, digest:$h}]}] + ([$a[0][] | select(.tag_name != $t)] | .[0:9])' > "$RUNNER_TEMP/estable.json"
+            gh release view mochi-hija-versiones >/dev/null 2>&1 || gh release create mochi-hija-versiones \
+              --title "Mochi Hija: última versión" --notes "La lee la app de la tele para saber si hay una versión nueva. No borrar." --prerelease --target "${{ github.sha }}"
+            gh release upload mochi-hija-versiones "$RUNNER_TEMP/estable.json" --clobber
           else
             # Compilación a mano desde otra rama: APK firmada «casita» para probar, como prerelease
             # (Mochi TV ignora las prerelease y esta etiqueta: no se ofrece como actualización).
