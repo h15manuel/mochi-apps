@@ -47,6 +47,8 @@ final class Pieza {
     private boolean lastActive;
     /** Lo que Android sabía de la tele en la vuelta anterior: 0 prendida, 1 en espera, 2 prendiéndose, -1 no se sabe. */
     private int lastTv = -1;
+    /** Cuándo mandó la tele su último «Standby» (elapsedRealtime): se acababa de apagar. */
+    private long tvStandbyAt = -60_000;
     /** Android alguna vez dijo «somos la fuente activa» en este aparato (si nunca lo dice, no se usa esa pista). */
     private boolean activeSeen;
     private long inactiveSince;
@@ -176,11 +178,14 @@ final class Pieza {
             // 3.18.1: «fuente activa» no significa tele prendida (al despertar, Android lo sigue diciendo con la tele en espera).
             // Se mira lo de la vuelta ANTERIOR: al dormirse, el aparato ya le mandó «Standby» y ahora la tele siempre sale apagada.
             // Si la tele contesta con su propio «Standby», estaba prendida: el toque era para apagar.
-            boolean recienApagada = false;
+            // Puede haberlo leído la vuelta anterior, cuando el aparato todavía figuraba despierto.
+            boolean recienApagada = android.os.SystemClock.elapsedRealtime() - tvStandbyAt < 10_000;
             for (int i = from; i < msgs.size(); i++) if (msgs.get(i)[1].equals("R") && msgs.get(i)[3].equals("0") && msgs.get(i)[5].equals("36")) recienApagada = true;
             if (pwr && !oursSleep && !busy && !recienApagada && (!lastActive || lastTv == 1) && !tv.equals("on")) {
                 lastWake = wake;
                 lastTv = tvPs;
+                // Android dice a la vez «fuente activa» y «tele en espera»: puede ser un dato viejo (la prendieron con su propio control).
+                if (lastActive && tvContesto()) { Log.i("COMPARTIDA", "La tele estaba prendida: el toque era para apagar"); return; }
                 powerOn("apretaste el botón de encendido con la tele apagada");
                 return;
             }
@@ -205,7 +210,7 @@ final class Pieza {
             String addr = p.length() >= 4 ? p.substring(0, 4) : "";
             // ¿la tele está prendida? Lo dice ella: se apaga (36), informa su estado (90) o hace cosas de tele prendida
             if (src == 0) {
-                if (op.equals("36")) tv = "off";
+                if (op.equals("36")) { tv = "off"; tvStandbyAt = android.os.SystemClock.elapsedRealtime(); }
                 else if (op.equals("90") && p.length() >= 2) tv = p.startsWith("00") || p.startsWith("02") ? "on" : "off";
                 else if (op.equals("80") || op.equals("86") || op.equals("85") || op.equals("44")) tv = "on";
             } else if (op.equals("82")) tv = "on";   // otro aparato pasó a la pantalla: la tele está prendida
@@ -262,6 +267,20 @@ final class Pieza {
             verdict = null;
         }
         if (verdict != null && verdict != busy) setBusy(verdict, reason, true);
+    }
+
+    /** Una tele prendida contesta con su propio «Standby» cuando el aparato se duerme (hasta 1 s después); una que ya estaba apagada, no. */
+    private boolean tvContesto() {
+        Core.sleep(1500);
+        boolean nuevo = false, contesto = false;
+        String visto = lastLine;
+        for (String l : Shell.run("dumpsys hdmi_control 2>/dev/null | grep -E '\\[[RS]\\] time=' | tail -n 40", 10).text().split("\n")) {
+            Matcher m = MSG.matcher(l);
+            if (!m.find()) continue;
+            if (nuevo && m.group(1).equals("R") && m.group(4).equals("0") && m.group(6).equals("36")) contesto = true;
+            if (l.trim().equals(visto)) { nuevo = true; contesto = false; }
+        }
+        return contesto;
     }
 
     private static String str(Pattern p, String s) { Matcher m = p.matcher(s); return m.find() ? m.group(1) : "?"; }
@@ -381,10 +400,11 @@ final class Pieza {
         guardOneTouchPlay();
     }
 
-    /** One Touch Play prende la tele al despertar el aparato: con «Tele compartida» tiene que quedar apagado. */
     /** 3.18.1: sin Tele compartida nadie escucha el botón: si One Touch Play siguiera en 0, la tele no volvería a prenderse con el control. */
     private void devolverOneTouchPlay() {
-        if (!core.store.st.optBoolean(OTP_APAGADO) || core.turningOn()) return;
+        // una tele que usó Tele compartida antes de la 3.18.1 no tiene la marca, y pudo quedar en 0
+        boolean antigua = !core.store.st.has(OTP_APAGADO) && core.store.st.has("pieza_busy");
+        if (!antigua && !core.store.st.optBoolean(OTP_APAGADO) || core.turningOn()) return;
         String k = "hdmi_control_one_touch_play_enabled";
         if (!(core.llave.canWrite() && core.llave.put(k, 1)) && !(Shell.ready() && Shell.run("settings put global " + k + " 1", 6).ok())) return;   // se intenta en la próxima vuelta
         core.store.setState(OTP_APAGADO, false);
@@ -393,6 +413,7 @@ final class Pieza {
     }
     private static final String OTP_APAGADO = "otp_apagado";
 
+    /** One Touch Play prende la tele al despertar el aparato: con «Tele compartida» tiene que quedar apagado. */
     void guardOneTouchPlay() {
         if (core.turningOn()) return;   // durante un encendido a pedido el ajuste está en 1 a propósito
         if (System.currentTimeMillis() - otpCheckedAt < 10 * 60_000) return;
