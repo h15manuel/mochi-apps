@@ -69,6 +69,15 @@ jobs:
           [ -n "$KEY_PASS" ] && echo "MOCHI_KEY_PASS=$KEY_PASS" >> "$GITHUB_ENV"
           echo "MOCHI_BUILD=${{ github.run_number }}" >> "$GITHUB_ENV"
 
+      # 5.17: con qué proyecto de Firebase se registra la app (no es una clave para mandar avisos)
+      - name: Preparar Firebase
+        env:
+          FIREBASE: ${{ secrets.FIREBASE_ANDROID_CONFIG }}
+        run: |
+          if [ -n "$FIREBASE" ]; then printf '%s' "$FIREBASE" > app/google-services.json
+          elif [ "${{ github.event_name }}" = "pull_request" ]; then echo "::notice::Sin Firebase: usa la conexión fija"
+          else echo "::error::Falta el secreto FIREBASE_ANDROID_CONFIG"; exit 1; fi
+
       # Sin novedades no hay versión: Mochi TV se las muestra a Nacho antes de actualizar.
       - name: Revisar las novedades
         run: |

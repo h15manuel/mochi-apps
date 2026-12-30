@@ -31,7 +31,7 @@ import java.util.Locale
 
 /**
  * Ajustes: solo lo que no está en otra pantalla, en este orden: Apariencia · Esta tele · Control por IA · Dispositivos ·
- * Acerca de · Registro.
+ * Actualizar · Registro.
  */
 @Composable
 fun SettingsScreen(act: MainActivity, actions: Actions) {
@@ -257,13 +257,15 @@ private fun AcercaDe(act: MainActivity) {
     val app = act.app
     val tvNew = app.tvUpdate(); val hijaNew = app.hijaUpdate()
     Section(
-        Ic.info, "Acerca de",
+        Ic.refresh, "Actualizar",
         info = listOf(
             "Mochi TV" to "Mochi TV " + versionName(act) + (if (tvNew != null) " → ${tvNew.version}" else ""),
             "Mochi Hija" to "Hija " + (app.state?.optString("version", "—")?.removePrefix("hija ") ?: "—") + (if (hijaNew != null) " → ${hijaNew.version}" else ""),
         ),
         open = tvNew != null || hijaNew != null,
-        always = if (tvNew == null && hijaNew == null) null else { {
+        always = { if (tvNew == null && hijaNew == null) {
+            BigButton(if (app.updChecking) "Buscando…" else "Buscar versión nueva", Modifier.fillMaxWidth(), icon = Ic.refresh, tonal = true, enabled = !app.updChecking) { app.checkUpdates(force = true) }
+        } else {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (tvNew != null) BigButton(if (app.updBusy == "tv") "Descargando… ${app.updProgress} %" else "Actualizar Mochi TV", Modifier.weight(1f)) { app.openNews("tv") }
                 if (hijaNew != null) BigButton(if (app.updBusy == "hija") "Descargando… ${app.updProgress} %" else "Actualizar la tele", Modifier.weight(1f)) { app.openNews("hija") }
@@ -272,7 +274,7 @@ private fun AcercaDe(act: MainActivity) {
         more = {
             OptionRow("Qué trae esta versión", null, Ic.info, onClick = { app.sheet = Sheet.Novedades("hecha") })
             if (app.updError != null) Sub(app.updError!!, color = p.live, maxLines = 3)
-            BigButton(if (app.updChecking) "Buscando…" else "Buscar actualizaciones", Modifier.fillMaxWidth(), icon = Ic.refresh, tonal = true, enabled = !app.updChecking) { app.checkUpdates(force = true) }
+            if (tvNew != null || hijaNew != null) BigButton(if (app.updChecking) "Buscando…" else "Buscar otra vez", Modifier.fillMaxWidth(), icon = Ic.refresh, tonal = true, enabled = !app.updChecking) { app.checkUpdates(force = true) }
         },
     )
 }

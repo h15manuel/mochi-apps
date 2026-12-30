@@ -11,6 +11,6 @@ public class BootReceiver extends BroadcastReceiver {
         String a = intent == null ? null : intent.getAction();
         if (!Intent.ACTION_BOOT_COMPLETED.equals(a) && !Intent.ACTION_MY_PACKAGE_REPLACED.equals(a)) return;
         if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(a)) try { Avisos.actualizada(ctx); } catch (Exception ignored) { }
-        try { ctx.startForegroundService(new Intent(ctx, EscuchaService.class)); } catch (Exception ignored) { }
+        Empuje.preparar(ctx);
     }
 }

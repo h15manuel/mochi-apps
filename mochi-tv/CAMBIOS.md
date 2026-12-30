@@ -1,5 +1,16 @@
 # Cambios de Mochi TV
 
+## 5.17
+- Firebase (FCM): Cloudflare le pide a Google que despierte a Mochi TV cuando hay un aviso; ella lo recoge por Casa y se va. Sin
+  servicio fijo no sale en «aplicaciones activas» ni deja una notificación permanente.
+- La conexión fija (`EscuchaService`) queda de respaldo: se apaga recién cuando una prueba da la vuelta completa, se vuelve a probar
+  cada 3 h y regresa si fallan dos (o pide abrir la app). El acuse de cada aviso sale después de mostrarlo. `RecogerJob` recoge cada 3 h por si un aviso no llegó.
+- Necesita el conector 1.16.0. La Hija no cambia.
+- **Dirección tomada por otra tele** (tras reiniciar el router): si contesta 401, la orden va por Casa, cuya respuesta trae la dirección
+  nueva (`Transport.Ajena`). Antes de subir un APK por Wi‑Fi se comprueba que sea la tele elegida.
+- Ajustes: «Acerca de» pasa a llamarse «Actualizar», con el botón de buscar a la vista y las novedades antes de instalar.
+- **Control por IA (MCP):** sin cambios. Instalar sigue fuera del alcance de la IA.
+
 ## 5.16
 
 - **Sin Telegram:** fuera de casa todo va por Cloudflare (`Casa.java`). Se fueron «Bot de Telegram» de Ajustes y el camino por los bots. Al

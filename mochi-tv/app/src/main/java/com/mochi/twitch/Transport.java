@@ -69,7 +69,11 @@ public final class Transport {
     }
 
     /** slot: de qué tele vino el aviso (se sabe por la clave que lo firma). */
-    interface EventListener { void onEvent(String type, JSONObject data, long ts, String slot); }
+    interface EventListener {
+        void onEvent(String type, JSONObject data, long ts, String slot);
+        /** Ya llegó todo lo que esperaba en el conector. */
+        default void alDia() { }
+    }
     volatile EventListener events;
 
     /** Claves que se guardan cifradas (Vault): nunca en texto plano en el teléfono. */
@@ -377,12 +381,31 @@ public final class Transport {
             } catch (java.io.IOException e) {
                 Bitacora.w(TAG, "wifi no responde: " + e + " causa=" + e.getCause(), e);
                 lanDown.put(activeSlot(), System.currentTimeMillis() + 20_000);
+            } catch (Ajena e) {
+                // la orden no se hizo (la firma no era para esa tele): se puede mandar por Casa, y su respuesta trae la dirección nueva
+                Bitacora.w(TAG, deviceName(activeSlot()) + ": en " + lanAddress() + " contesta otra tele; voy por Casa");
+                if (!casaReady()) throw e;
+                try {
+                    Result r = porCasa(cmd, args, null, binary(cmd, args) ? 45 : 25, SOLO_PREGUNTAN.contains(cmd) ? newId() : id);
+                    lastRoute = "casa";
+                    return r;
+                } catch (NoLlego x) { throw e; }
             }
         }
         if (!casaReady()) throw new Exception(onWifi() ? "La tele no responde por Wi‑Fi" : "Abre Mochi TV una vez en casa, con la tele encendida, para poder usarla desde fuera");
         Result r = porCasa(cmd, args, null, binary(cmd, args) ? 45 : 25, SOLO_PREGUNTAN.contains(cmd) ? newId() : id);
         lastRoute = "casa";
         return r;
+    }
+
+    /** 5.17: en la dirección guardada contesta una tele que no reconoce la clave (tras reiniciar el router, las direcciones se reparten de nuevo). */
+    private static final class Ajena extends Exception { Ajena() { super(SIN_RASTRO); } }
+    private static final String SIN_RASTRO = "La tele no reconoció la orden. Si se reinició el router o la tele, espera unos minutos; si sigue igual, revisa la hora de la tele o vincúlala de nuevo";
+
+    /** ¿La que contesta en la dirección guardada es la tele elegida? Se pregunta antes de subirle un archivo entero. */
+    private boolean esElla() {
+        try { lan("state", new JSONObject()); return true; }
+        catch (Exception e) { return !(e instanceof Ajena); }
     }
 
     private static final java.util.Set<String> SOLO_PREGUNTAN = new java.util.HashSet<>(java.util.Arrays.asList("state", "shot", "log", "apps", "app_info", "cfg_export",
@@ -433,6 +456,7 @@ public final class Transport {
         InputStream in = code < 400 ? c.getInputStream() : c.getErrorStream();
         byte[] data = readAll(in);
         c.disconnect();
+        if (code == 401) throw new Ajena();
         if (code >= 400) {
             String msg = "Error " + code;
             try { msg = new JSONObject(new String(data, "UTF-8")).optString("error", msg); } catch (Exception ignored) { }
@@ -496,7 +520,7 @@ public final class Transport {
     Result install(java.io.File apk, Progress progress) throws Exception {
         if (pinned.get() == null) return on(activeSlot(), () -> install(apk, progress));
         if (!configured()) throw new Exception("Falta configurar la app");
-        if (onWifi() && lanReachable()) {
+        if (onWifi() && lanReachable() && esElla()) {
             Result r = lanInstall(apk, progress);
             lastRoute = "wifi";
             return r;
@@ -654,6 +678,7 @@ public final class Transport {
     }
 
     private Result porCasa(String cmd, JSONObject args, byte[] trozo, int seg, String id) throws Exception {
+        casa.mantener((seg + 20) * 1000L);   // también con la app cerrada (botones de los avisos, Mochi Puente)
         if (!casa.esperar(8000)) throw new NoLlego(casa.error().isEmpty() ? "Sin conexión con la tele" : casa.error());
         String key = pref("key");
         JSONObject inner = new JSONObject().put("id", id).put("cmd", cmd).put("a", args).put("ts", System.currentTimeMillis() / 1000.0);
@@ -713,7 +738,27 @@ public final class Transport {
     }
 
     private final java.util.concurrent.ExecutorService avisos = java.util.concurrent.Executors.newSingleThreadExecutor();
-    void avisoCasa(String texto) { avisos.execute(() -> handleEvent(texto)); }
+    /** 5.17: el acuse va después de mostrarlo. Si Android cierra la app a medio camino, el conector lo manda de nuevo. */
+    void avisoCasa(String texto, String n) { avisos.execute(() -> { handleEvent(texto); casa.acuse(n); }); }
+
+    /** 5.17: el conector ya mandó todo lo que esperaba. Va en la misma fila: corre cuando el último aviso ya se mostró. */
+    void finCasa(WsMin w) {
+        avisos.execute(() -> {
+            if (!casa.fin(w)) return;   // el de una conexión anterior no dice nada de esta
+            EventListener l = events;
+            if (l != null) try { l.alDia(); } catch (Exception e) { Bitacora.w("CASA", "al día: " + e.getClass().getSimpleName()); }
+        });
+    }
+
+    /** Espera a que se muestren los avisos que ya llegaron. */
+    boolean mostrados(long ms) {
+        try { avisos.submit(() -> { }).get(Math.max(1, ms), TimeUnit.MILLISECONDS); return true; }
+        catch (InterruptedException e) { Thread.currentThread().interrupt(); return false; }
+        catch (Exception e) { return false; }
+    }
+
+    /** ¿Hay alguna orden esperando respuesta? */
+    boolean ocupada() { synchronized (pending) { return !pending.isEmpty(); } }
 
     private final Map<String, Long> registroAt = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -726,7 +771,7 @@ public final class Transport {
         registroAt.clear();
         Thread h = new Thread(() -> {
             for (Dev d : devices()) try { on(d.slot, () -> lanAddress().isEmpty() ? null : lanOnly("state", new JSONObject())); }
-            catch (Exception ignored) { }   // apagada o fuera de casa: se intentará en la próxima conexión o al elegirla
+            catch (Exception e) { Bitacora.w("CASA", "sin estado de " + deviceName(d.slot) + ": " + e.getMessage()); }   // apagada o fuera de casa: se intentará en la próxima conexión o al elegirla
         }, "casa-pendientes");
         h.setDaemon(true);
         h.start();
@@ -752,6 +797,7 @@ public final class Transport {
                     if (!pub.matches("[A-Za-z0-9_-]{100,200}")) throw new Exception("la tele no dio su llave");
                     setPref("casa_pub", pub);
                     setPref("casa_host", host);
+                    casa.mantener(30_000);
                     if (!casa.esperar(12_000)) throw new Exception(casa.error().isEmpty() ? "sin conexión con el conector" : casa.error());
                     casa.avisarTeles();
                     Thread.sleep(1500);   // que el conector ya la conozca cuando la tele toque la puerta
@@ -795,7 +841,7 @@ public final class Transport {
             String id = ev.optString("id");
             long ts = ev.optLong("ts");
             if (System.currentTimeMillis() / 1000 - ts > 24 * 3600) return;
-            if (!firstTime(id)) return;
+            if (yaVisto(id)) return;
             if (!"watching".equals(ev.optString("ev"))) Bitacora.i("AVISO", "de " + deviceName(slot) + ": " + ev.optString("ev"));
             // 4.12: el pulso (cada 10 min, firmado) trae la dirección Wi‑Fi de la tele; si el router le dio otra, se aprende sola
             final JSONObject pd = ev.optJSONObject("d");
@@ -807,7 +853,8 @@ public final class Transport {
             JSONObject datos = ev.optJSONObject("d") == null ? new JSONObject() : ev.getJSONObject("d");
             if (ev.has("foto")) datos.put("foto", ev.optString("foto"));   // 5.15: lo que muestra la tele, en el aviso de directo
             if (l != null) l.onEvent(ev.optString("ev"), datos, ts, slot);
-        } catch (Exception e) {
+            anotarVisto(id);   // recién ahora: uno a medio mostrar tiene que poder repetirse
+        } catch (Throwable e) {   // también falta de memoria con una foto: un aviso malo no puede botar la app cada vez que llega
             Bitacora.w(TAG, "aviso: " + e);
         }
     }
@@ -817,9 +864,8 @@ public final class Transport {
     private final java.util.LinkedHashSet<String> seen = new java.util.LinkedHashSet<>();
     private boolean seenLoaded;
 
-    /** true la primera vez que llega este id de aviso; se recuerdan los últimos [SEEN_MAX] (también entre reinicios). */
-    private boolean firstTime(String id) {
-        if (id == null || id.isEmpty()) return true;
+    /** Los últimos [SEEN_MAX] avisos mostrados se recuerdan también entre reinicios. */
+    private boolean yaVisto(String id) {
         synchronized (seen) {
             if (!seenLoaded) {
                 seenLoaded = true;
@@ -827,15 +873,20 @@ public final class Transport {
                 String[] old = prefs.getString("seen_events", "").split("\\|");
                 for (int i = old.length - 1; i >= 0; i--) if (!old[i].isEmpty()) seen.add(old[i]);
             }
-            if (seen.contains(id)) return false;
+            return id != null && !id.isEmpty() && seen.contains(id);
+        }
+    }
+
+    private void anotarVisto(String id) {
+        if (id == null || id.isEmpty()) return;
+        synchronized (seen) {
             seen.add(id);
             java.util.Iterator<String> it = seen.iterator();
             while (seen.size() > SEEN_MAX && it.hasNext()) { it.next(); it.remove(); }
             StringBuilder sb = new StringBuilder("|");
             java.util.List<String> all = new java.util.ArrayList<>(seen);
             for (int i = all.size() - 1; i >= 0; i--) sb.append(all.get(i)).append('|');
-            prefs.edit().putString("seen_events", sb.toString()).apply();
-            return true;
+            prefs.edit().putString("seen_events", sb.toString()).commit();   // antes del acuse
         }
     }
 

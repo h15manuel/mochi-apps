@@ -59,6 +59,11 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/archivos"/>
         </provider>
         <service android:name=".EscuchaService" android:exported="false"/>
+        <!-- 5.17: Google (Firebase) la despierta cuando hay un aviso, así no se queda en segundo plano -->
+        <service android:name=".EmpujeService" android:exported="false">
+            <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter>
+        </service>
+        <service android:name=".RecogerJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
         <receiver android:name=".AccionReceiver" android:exported="false"/>
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>

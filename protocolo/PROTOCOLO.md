@@ -88,6 +88,16 @@ Dos caminos (Wi‑Fi y Casa) con **la misma clave secreta compartida** (`mailbox
 - **Acuse de los avisos (proto 25):** la tele guarda cada aviso (30 como máximo) hasta el `ok {i}` del conector y al reconectar lo manda de
   nuevo; Mochi TV descarta los repetidos por el `id` de adentro. Del pulso y de `watching` solo vale el último.
 
+- **Despertar a Mochi TV (Mochi TV 5.17, conector 1.16.0; no cambia el proto ni la Hija):** Mochi TV ya no vive conectada. Manda
+  `push {tok, p?}` (su token de Firebase); cuando llega un aviso y ella no está, el conector le pide a Google que la despierte con
+  `{t:"casa"}`, sin decir qué tele ni qué pasó. Ella se conecta, recibe los avisos guardados y después **`fin`** (ya llegó todo).
+  El pulso (`u`) y `watching` (`p`) no despiertan. Si una tele se calla 26 min, o vuelve, también despierta.
+  - **Prueba:** con `p`, el conector devuelve ese mismo texto por Google. La conexión fija se apaga recién cuando una prueba vuelve;
+    se repite cada 3 h (cuando recoge por su cuenta) y, si dos seguidas no vuelven en 10 min, regresa la conexión fija; si Android no
+    la deja partir con la app cerrada, una notificación pide abrirla.
+  - **Acuse:** `ok {n}` sale después de mostrar el aviso; si la app se cierra antes, el conector lo repite y se descarta por `id`.
+  - Sin el secreto `FIREBASE_SERVICE_ACCOUNT`, o en una compilación sin Firebase, todo sigue con la conexión fija.
+
 ## 4. Avisos (Hija → Mamá)
 La hija **no dibuja notificaciones**: manda por Casa datos cortos cifrados y firmados, `{"v": sobre, "s": hmac, "from", "ev"}`, y la mamá los convierte en notificaciones con tarjeta.
 

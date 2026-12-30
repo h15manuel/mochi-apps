@@ -62,28 +62,54 @@ final class Avisos implements Transport.EventListener {
         nm.createNotificationChannel(tw);
     }
 
+    /** 5.17: Google dejó de despertar a la app y Android no deja partir la conexión fija con la app cerrada. */
+    static void abrela(Context ctx, boolean mostrar) {
+        NotificationManager nm = ctx.getSystemService(NotificationManager.class);
+        if (!mostrar) { nm.cancel("abrela", 2); return; }
+        channels(ctx);
+        PendingIntent pi = PendingIntent.getActivity(ctx, 0, new Intent(ctx, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        nm.notify("abrela", 2, new Notification.Builder(ctx, CH_TV).setSmallIcon(R.drawable.ic_n_alerta).setColor(Color.parseColor(DETALLE))
+                .setContentTitle("Abre Mochi TV un momento").setContentText("Los avisos de la tele están llegando con atraso")
+                .setContentIntent(pi).setAutoCancel(true).setOnlyAlertOnce(true).build());
+    }
+
     private static String clock(long sec) {
         return sec <= 0 ? "—" : new SimpleDateFormat("HH:mm", Locale.US).format(new Date(sec * 1000));
     }
 
     // ── 5.6: tele que deja de dar señales (desenchufada o sin internet) ──────────────────
     // Cada tele manda un pulso cada 10 min. Si una pasa 25 min sin mandar nada mientras otra sí habla, se avisa una vez;
-    // cuando vuelve a hablar, se avisa que volvió.
+    // cuando vuelve a hablar, se avisa que volvió. 5.17: vale la hora en que la tele lo mandó (puede haber esperado en el conector),
+    // y se compara recién con todo recibido: con la app dormida, el pulso de una tele puede llegar después del aviso de la otra.
     private static final long SILENCIO_MS = 25 * 60_000L;
 
-    private void señales(String from) {
+    private void señales(String from, long ts) {
         android.content.SharedPreferences sp = ctx.getSharedPreferences("señales", Context.MODE_PRIVATE);
         long ahora = System.currentTimeMillis();
         String prev = slot;
         try {
-            if (sp.getBoolean("muda@" + from, false)) {
+            long antes = sp.getLong("visto@" + from, 0), dicho = Math.min(ts * 1000, ahora);
+            if (dicho > antes && sp.getBoolean("muda@" + from, false)) {
                 sp.edit().putBoolean("muda@" + from, false).apply();
                 slot = from;
                 tele("senal", R.drawable.ic_n_tele, false, t.deviceName(from) + " volvió", "La tele vuelve a dar señales");
             }
-            sp.edit().putLong("visto@" + from, ahora).apply();
+            if (dicho > antes) sp.edit().putLong("visto@" + from, dicho).apply();
+        } finally { slot = prev; }
+        if (t.casa.alDia()) alDia();
+    }
+
+    /** Revisa si alguna tele se quedó callada mientras otra sí habla. */
+    @Override
+    public synchronized void alDia() {
+        android.content.SharedPreferences sp = ctx.getSharedPreferences("señales", Context.MODE_PRIVATE);
+        long ahora = System.currentTimeMillis();
+        String prev = slot;
+        try {
+            boolean alguna = false;
+            for (Transport.Dev dv : t.devices()) alguna |= ahora - sp.getLong("visto@" + dv.slot, 0) < SILENCIO_MS;
+            if (!alguna) return;   // todas calladas: es la red de la casa o están apagadas, no una tele
             for (Transport.Dev dv : t.devices()) {
-                if (dv.slot.equals(from)) continue;
                 long visto = sp.getLong("visto@" + dv.slot, 0);
                 if (visto == 0 || ahora - visto < SILENCIO_MS || sp.getBoolean("muda@" + dv.slot, false)) continue;
                 sp.edit().putBoolean("muda@" + dv.slot, true).apply();
@@ -97,7 +123,7 @@ final class Avisos implements Transport.EventListener {
     @Override
     public synchronized void onEvent(String type, JSONObject d, long ts, String from) {
         slot = from == null ? Transport.MAIN : from;
-        try { señales(slot); } catch (Exception ignored) { }
+        try { señales(slot, ts); } catch (Exception ignored) { }
         boolean kick = "kick".equals(d.optString("pf"));
         try {
             switch (type) {
@@ -163,8 +189,9 @@ final class Avisos implements Transport.EventListener {
                 case "shizuku": {   // el motor de la tele, sea cual sea (el nombre del aviso es el de siempre)
                     boolean ok = d.optBoolean("ok");
                     tele("motor", ok ? R.drawable.ic_n_tele : R.drawable.ic_n_alerta, !ok,
-                            ok ? "La tele responde de nuevo" : "La tele no puede ejecutar órdenes",
-                            ok ? "Ya se puede controlar" : "sin_permiso".equals(d.optString("kind")) ? "En la tele marca «Permitir siempre» y toca Permitir" + (d.optBoolean("normal") ? ". Mientras tanto funciona normal" : "")
+                            ok ? "La tele responde de nuevo" : "red".equals(d.optString("kind")) ? "La tele espera tu respuesta" : "La tele no puede ejecutar órdenes",
+                            ok ? "Ya se puede controlar" : "red".equals(d.optString("kind")) ? "Pregunta por la red Wi‑Fi: marca «Permitir siempre» y acepta"
+                                    : "sin_permiso".equals(d.optString("kind")) ? "En la tele marca «Permitir siempre» y toca Permitir" + (d.optBoolean("normal") ? ". Mientras tanto funciona normal" : "")
                                     : d.optBoolean("normal") ? "Mientras tanto funciona normal: el control y Google Home la prenden como siempre" : "Mochi Hija lo reintenta sola; si se reinició, puede tardar un minuto");
                     break;
                 }
@@ -301,7 +328,7 @@ final class Avisos implements Transport.EventListener {
         }
         if (t.devices().size() > 1) title = t.deviceName(slot) + " · " + title;
         ctx.getSharedPreferences("tele", Context.MODE_PRIVATE).edit().putString("pulse_title", title).putString("pulse_text", text).apply();
-        EscuchaService.update(ctx, title, text);
+        if (EscuchaService.vivo) EscuchaService.update(ctx, title, text);   // sin la conexión fija no hay notificación fija
     }
 
     /** «Salí del directo y cerré 2 apps», «Cerré 1 app», «La pantalla ya estaba libre». */

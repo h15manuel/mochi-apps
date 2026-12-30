@@ -7,8 +7,10 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.os.IBinder;
 
-/** Mantiene a Mochi TV conectada (Casa) para recibir los avisos de la tele. */
+/** La conexión fija: Mochi TV siempre conectada a Casa. Desde la 5.17 es el respaldo, solo mientras Firebase no esté comprobado (Empuje). */
 public class EscuchaService extends Service {
+    static volatile boolean vivo;
+
     @Override
     public void onCreate() {
         super.onCreate();
@@ -17,8 +19,12 @@ public class EscuchaService extends Service {
         startForeground(1, build(this, p.getString("pulse_title", "Mochi TV conectada"), p.getString("pulse_text", "Escuchando a la tele")));
         Transport t = Transport.get(this);
         if (t.events == null) t.events = new Avisos(this, t);
-        if (t.configured()) { t.casa.iniciar(); }
+        vivo = true;
+        t.casa.siempre(true);
     }
+
+    @Override
+    public void onDestroy() { vivo = false; Transport.get(this).casa.siempre(false); super.onDestroy(); }
 
     static Notification build(android.content.Context ctx, String title, String text) {
         PendingIntent pi = PendingIntent.getActivity(ctx, 0, new Intent(ctx, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
