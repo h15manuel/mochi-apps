@@ -282,7 +282,7 @@ internal fun ActualizarPage() {
     LaunchedEffect(Unit) { a.buscar() }
     // Al volver de darle el permiso, sigue solo.
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
-        (a.paso as? Actualizador.Paso.FaltaPermiso)?.let { if (a.puedeInstalar()) a.actualizar(it.v) }
+        a.volvioDelPermiso()
         onPauseOrDispose { }
     }
     ColumnasAjustes {
@@ -299,7 +299,9 @@ internal fun ActualizarPage() {
                     Text("Bajando… ${(p.parte * 100).toInt()} %", color = Pal.Muted, fontSize = Letra.Detalle)
                 }
                 is Actualizador.Paso.Confirmando -> Text("Confírmalo en la pregunta de Android. La app se cierra al instalarse: ábrela de nuevo.", color = Pal.Muted, fontSize = Letra.Detalle)
-                is Actualizador.Paso.FaltaPermiso -> Text("Android necesita tu permiso, una sola vez, para que Mochi Play instale sus versiones nuevas. Actívalo en la pantalla que se abre y vuelve aquí.", color = Pal.Muted, fontSize = Letra.Detalle)
+                is Actualizador.Paso.FaltaPermiso -> Text(
+                    if (p.insiste) "Android todavía no lo anotó, aunque ahí diga «Permitida». Entra de nuevo, apaga Mochi Play, préndela otra vez y vuelve aquí."
+                    else "Android necesita tu permiso, una sola vez, para que Mochi Play instale sus versiones nuevas. Actívalo en la pantalla que se abre y vuelve aquí.", color = Pal.Muted, fontSize = Letra.Detalle)
                 is Actualizador.Paso.Fallo -> Text(p.porque, color = Pal.Peligro, fontSize = Letra.Detalle)
             }
             // Un solo botón, siempre en el mismo lugar: el foco del control no se pierde al cambiar de paso.

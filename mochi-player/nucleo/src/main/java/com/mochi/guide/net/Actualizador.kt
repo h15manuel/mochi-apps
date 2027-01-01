@@ -43,7 +43,7 @@ class Actualizador internal constructor(private val context: Context, private va
         /** [parte]: de 0 a 1. */
         data class Bajando(val v: Versiones.Version, val parte: Float) : Paso
         /** Android todavía no deja que Mochi Play instale: hay que darle permiso una vez. */
-        data class FaltaPermiso(val v: Versiones.Version) : Paso
+        data class FaltaPermiso(val v: Versiones.Version, /** Ya fue a esa pantalla y volvió, y Android sigue diciendo que no. */ val insiste: Boolean = false) : Paso
         /** Android está mostrando su pregunta. */
         data class Confirmando(val v: Versiones.Version) : Paso
         data class Fallo(val porque: String) : Paso
@@ -122,8 +122,19 @@ class Actualizador internal constructor(private val context: Context, private va
     /** ¿Android deja que Mochi Play instale? */
     fun puedeInstalar(): Boolean = context.packageManager.canRequestPackageInstalls()
 
+    /**
+     * Al volver de la pantalla del permiso: sigue si ya está. Si no, la app explica el truco: algunas teles (TCL) muestran
+     * «Permitida» sin que nadie lo haya activado, y Android solo lo anota al apagarlo y prenderlo (lo mostró Nacho, 1/1/2027).
+     */
+    fun volvioDelPermiso() {
+        val p = paso as? Paso.FaltaPermiso ?: return
+        if (puedeInstalar()) actualizar(p.v) else if (pidio) paso = p.copy(insiste = true)
+    }
+    private var pidio = false
+
     /** La pantalla de Android donde se da ese permiso. false = este aparato no la tiene. */
     fun pedirPermiso(desde: Context): Boolean {
+        pidio = true
         for (i in listOf(
             Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")),
             Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES), Intent(Settings.ACTION_SECURITY_SETTINGS),

@@ -471,13 +471,13 @@ fun AnimeApp(graph: AppGraph) {
     }
 }
 
+/** Las pantallas ya traen 20 de margen propio: lo que falta para llegar al de la tele. */
+private val ladoTele = com.mochi.guide.ui.MedidasTele.Margen - 20.dp
+
 /**
  * Barra de la tele, arriba como en las apps de tele: el nombre a la izquierda, las pestañas al centro y Ajustes a la
  * derecha. Todo se maneja con las flechas (foco visible) y deja libre el ancho de la pantalla para el contenido.
  */
-/** Las pantallas ya traen 20 de margen propio: lo que falta para llegar al de la tele. */
-private val ladoTele = com.mochi.guide.ui.MedidasTele.Margen - 20.dp
-
 @Composable
 private fun TvTopBar(current: Tab, conAiri: Boolean, solid: Boolean, onSelect: (Tab) -> Unit, onSettings: () -> Unit, onEntrar: () -> Unit, onBajarInicio: () -> Unit) {
     // Sobre la portada de Inicio la barra es un degradado; con contenido pasando por debajo, un vidrio oscuro parejo.
