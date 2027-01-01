@@ -51,6 +51,8 @@ public final class App extends Application implements Configuration.Provider {
             @Override public void onActivitySaveInstanceState(android.app.Activity a, android.os.Bundle b) { }
             @Override public void onActivityDestroyed(android.app.Activity a) { }
         });
+        // Videos que quedaron guardados porque la tele se apagó o Android cerró la app
+        new Thread(() -> { try { LimpiezaVideos.siToca(this); } catch (RuntimeException e) { Log.w(TAG, "Limpieza: " + e.getClass().getSimpleName()); } }, "limpiar-videos").start();
         // Si Android perdió la revisión de capítulos (al forzar la detención, por ejemplo), vuelve al abrir la app.
         try { Avisos.programar(this); } catch (RuntimeException e) { Log.w(TAG, "Avisos: " + e.getClass().getSimpleName()); }
     }

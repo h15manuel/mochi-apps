@@ -505,6 +505,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         }
         if (t == null || t.isEmpty()) title = entryTitle(qi);
         prefs.edit().putString("cached_url", privateNow ? "" : u).apply();
+        LimpiezaVideos.abrio(this);
         final int s = ++session;
         hideOverlay();
         greeted = false; dlCheered = false; airiHold = 0; sinRed = false;
@@ -1019,7 +1020,11 @@ public class PlayerActivity extends Activity implements Player.Listener {
             player.release();
             player = null;
         }
-        if (clear && url != null && !conservarCache && !prefs.getBoolean("keep", false)) Media.clear();
+        if (url != null) {
+            boolean borrar = clear && !conservarCache && !prefs.getBoolean("keep", false);
+            if (borrar) Media.clear();
+            LimpiezaVideos.cerro(this, borrar);   // salir con Inicio o apagar la tele: se borra después, si no vuelves
+        }
         url = null;
         if (tactil != null) tactil.fin();
         if (proximoTele != null) proximoTele.setVisibility(View.GONE);

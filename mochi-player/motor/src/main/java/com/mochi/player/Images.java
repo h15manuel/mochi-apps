@@ -63,12 +63,30 @@ final class Images {
         Bitmap b = mem.get(key);
         if (b != null) return b;
         File f = file(c, u, max);
-        if (!f.exists() && !fetch(u, max, f)) return null;
+        if (f.exists()) f.setLastModified(System.currentTimeMillis());
+        else if (!fetch(u, max, f)) return null;
+        else recortar(f.getParentFile(), TOPE);
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inPreferredConfig = Bitmap.Config.RGB_565;
         b = BitmapFactory.decodeFile(f.getPath(), o);
         if (b != null) mem.put(key, b);
         return b;
+    }
+
+    /** Tope de las carátulas en el disco. */
+    private static final long TOPE = 40L * 1024 * 1024;
+
+    /** Si pasan del tope, se van las que no se usan hace más tiempo, hasta quedar en tres cuartos. */
+    static synchronized void recortar(File dir, long tope) {
+        File[] l = dir.listFiles();
+        if (l == null) return;
+        long total = 0;
+        for (File f : l) total += f.length();
+        if (total <= tope) return;
+        java.util.Map<File, Long> usada = new java.util.HashMap<>();   // leída una vez: otro hilo puede cambiarla mientras se ordena
+        for (File f : l) usada.put(f, f.lastModified());
+        java.util.Arrays.sort(l, (a, b) -> Long.compare(usada.get(a), usada.get(b)));
+        for (File f : l) { if (total <= tope * 3 / 4) return; total -= f.length(); f.delete(); }
     }
 
     /** ¿Es puro ruido? Hay teles que entregan revuelto el cuadro que se les fotografía. */
