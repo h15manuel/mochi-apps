@@ -92,16 +92,19 @@ class Capitulos internal constructor(private val store: Store, private val sync:
         return episodios.mapNotNull { n -> lugar(n)?.let { n to it } }.toMap()
     }
 
+    private val conRepetidos = java.util.Collections.synchronizedSet(HashSet<Long>())
     private val sinDuracion = java.util.Collections.synchronizedSet(HashSet<Long>())
 
     /**
      * ¿Conviene volver a pedir los capítulos? Si no hay, si alguno ya emitido quedó sin nombre, o si no traen duración
-     * (guardados antes de la 6.0). Lo último se intenta una sola vez por sesión: hay series que ninguna fuente la da.
+     * (guardados antes de la 6.0). Tampoco sirven dos seguidos iguales (una fecha mala en TMDB repetía el anterior). Lo último
+     * se intenta una sola vez por sesión: hay series que ninguna fuente la da.
      */
     fun leFalta(p: Production, eps: List<Episode>): Boolean {
         val hoy = java.time.LocalDate.now().toString()
         if (eps.isEmpty() || eps.none { it.title.isNotBlank() }) return true
         if (eps.any { it.title.isBlank() && it.airDate?.let { d -> d <= hoy } == true }) return true
+        if (com.mochi.guide.domain.EpisodeComposer.repetidos(eps) > 0 && conRepetidos.add(p.id)) return true
         return eps.none { it.minutes != null } && sinDuracion.add(p.id)
     }
 

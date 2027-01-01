@@ -391,7 +391,7 @@ class Sync(
                     if (key == null || tv == null) return@async emptyList<EpSource>()
                     intentar {
                         val (_, all) = showCache[tv] ?: Tmdb.allEpisodes(key, tv).also { showCache[tv] = it }
-                        all.map { EpSource(it.number, it.title, it.overview, it.still, it.airDate, it.minutes) }
+                        all.map { EpSource(it.number, it.title, it.overview, it.still, it.airDate, it.minutes, com.mochi.guide.domain.Origen(it.season, it.number)) }
                     }.getOrElse { fallo.set(true); notes += "TMDB: ${why(it)}"; emptyList() }
                 }
                 parts.map { part -> async { partEpisodes(p, part, parts.size > 1, key, tv, tmdbAll, notes, fallo) } }.map { it.await() }
@@ -461,7 +461,7 @@ class Sync(
             if (key == null || tvId == null) return@async emptyList<EpSource>()
             tmdbAllD.await()
             intentar {
-                byAirDate(key, tvId, listOf(part), p).map { EpSource(it.number, it.title, it.synopsis, it.imageUrl, it.airDate, it.minutes) }
+                byAirDate(key, tvId, listOf(part), p)
             }.getOrElse { fallo.set(true); emptyList() }.also { took("TMDB", it.size) }
         }
 
@@ -546,11 +546,11 @@ class Sync(
         return id
     }
 
-    private suspend fun byAirDate(key: String, tvId: Int, parts: List<Part>, p: Production): List<Episode> {
+    private suspend fun byAirDate(key: String, tvId: Int, parts: List<Part>, p: Production): List<EpSource> {
         val (overviews, all) = showCache[tvId] ?: Tmdb.allEpisodes(key, tvId).also { showCache[tvId] = it }
         val dated = all.filter { it.airDate != null }.sortedWith(compareBy({ it.airDate }, { it.season }, { it.number }))
         if (dated.isEmpty()) return emptyList()
-        val out = ArrayList<Episode>()
+        val out = ArrayList<EpSource>()
         var firstSeason: Int? = null
         for (part in parts) {
             val start = part.startDate?.let { if (it.length == 7) "$it-01" else it } ?: return emptyList()
@@ -569,7 +569,9 @@ class Sync(
                 chosen += e
             }
             if (firstSeason == null) firstSeason = chosen.firstOrNull()?.season
-            chosen.forEach { e -> out += Episode(out.size + 1, e.title, e.overview, e.still, e.airDate, minutes = e.minutes) }
+            EpisodeComposer.enOrden(chosen) { com.mochi.guide.domain.Origen(it.season, it.number) }.forEach { e ->
+                out += EpSource(out.size + 1, e.title, e.overview, e.still, e.airDate, e.minutes, com.mochi.guide.domain.Origen(e.season, e.number))
+            }
         }
         // Sinopsis en español de la temporada de TMDB, si la de esta producción está en inglés.
         val ov = firstSeason?.let { overviews[it] }

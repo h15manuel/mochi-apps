@@ -4,6 +4,7 @@ import com.mochi.guide.domain.EpSource
 import com.mochi.guide.domain.EpisodeComposer
 import com.mochi.guide.domain.Layer
 import com.mochi.guide.domain.MatchBy
+import com.mochi.guide.domain.Origen
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -72,5 +73,41 @@ class ComposeTest {
         val base = listOf(EpSource(1, "A", "", null, "2026-01-01"), EpSource(2, "B", "", null, "2026-01-08"))
         val tmdb = listOf(EpSource(1, "Uno", "", null, "2026-01-01", 24), EpSource(2, "Dos", "", null, "2026-01-08"))
         assertEquals(listOf(24, null), EpisodeComposer.compose(base, "Kitsu", tmdb, "TMDB").map { it.minutes })
+    }
+
+    // ── Ranma ½ (1989): TMDB dice que el 15 salió el 15 de agosto; salió el 26. Se veía el 14 dos veces (1/1/2027). ──
+    private val ranmaKitsu = listOf("07-29", "08-19", "08-26", "09-02", "09-09").mapIndexed { i, d -> EpSource(13 + i, "K${13 + i}", "", null, "1989-$d") }
+    private val ranmaTmdb = listOf("07-28", "08-18", "08-15", "09-01", "09-08").mapIndexed { i, d ->
+        EpSource(13 + i, "T${13 + i}", "s", "t${13 + i}.jpg", "1989-$d", 24, Origen(1, 13 + i))
+    }
+    private fun porFecha(l: List<EpSource>) = l.sortedBy { it.airDate }
+    private fun conLasDos(tmdb: List<EpSource>) = EpisodeComposer.compose(
+        ranmaKitsu, "Kitsu", listOf(Layer("TMDB", tmdb, MatchBy.DATE), Layer("TMDB", porFecha(tmdb), MatchBy.ORDER)),
+    ).map { it.title }
+
+    @Test fun unaFechaMalaNoRepiteElAnterior() = assertEquals(listOf("T13", "T14", "T15", "T16", "T17"), conLasDos(ranmaTmdb))
+
+    /** Si falta el capítulo que iba en el hueco no se adivina: queda el de la base. */
+    @Test fun sinCertezaQuedaLaBase() = assertEquals(listOf("T13", "T14", "K15", "T16", "T17"), conLasDos(ranmaTmdb.filter { it.number != 15 }))
+
+    /** En la punta no hay vecino de los dos lados. */
+    @Test fun enLaPuntaNoSeRepite() {
+        val t = conLasDos(ranmaTmdb.map { if (it.number == 17) it.copy(airDate = "1989-08-20") else it })
+        assertEquals(t.size, t.distinct().size)
+        assertEquals(listOf("T13", "T14", "T15", "T16", "K17"), t)
+    }
+
+    @Test fun cadaTemporadaEnSuOrden() {
+        assertEquals((13..17).toList(), EpisodeComposer.enOrden(porFecha(ranmaTmdb)) { it.origen!! }.map { it.number })
+        // Un especial intercalado queda donde estaba.
+        val l = listOf(Origen(1, 1), Origen(0, 3), Origen(1, 3), Origen(1, 2))
+        assertEquals(listOf(Origen(1, 1), Origen(0, 3), Origen(1, 2), Origen(1, 3)), EpisodeComposer.enOrden(l) { it })
+    }
+
+    @Test fun cuentaLosRepetidos() {
+        fun e(n: Int, t: String, i: String?) = com.mochi.guide.data.Episode(n, t, "", i, null)
+        val f = EpisodeComposer::repetidos
+        assertEquals(1, f(listOf(e(1, "A", "a"), e(2, "B", "b"), e(3, "B", "b"))))
+        assertEquals(0, f(listOf(e(1, "", "a"), e(2, "", "a"), e(3, "B", null), e(4, "B", null), e(5, "B", "c"))))
     }
 }
