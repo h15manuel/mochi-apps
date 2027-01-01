@@ -38,7 +38,7 @@ comprobar en un aparato), **a medias**, **falta**.
 | Que la app vieja desaparezca del todo | visto en el celular (b162), con la limpieza de código hecha; falta la tele |
 | Pasar la biblioteca de Mochi Guide | parece hecho en el celular: falta que Nacho lo confirme |
 | Sincronizar con Google Drive | falta; necesita su proyecto de Google Cloud |
-| Un solo sistema de avisos, con silenciar por serie | escrito; falta verlo en los aparatos |
+| Un solo sistema de avisos, con silenciar por serie | silenciar, visto en el celular (b214); falta ver llegar un aviso |
 | Airi que no moleste, en el espacio vacío, con curiosidades e interactiva en la tele | hecho en código (CAMBIOS 369-377); falta verla en la TCL y en el celular |
 | El resto de las acciones por IA | falta |
 | Diseño más como Mochy Music, que no parezca de Nokia antiguo | visto en el celular; falta la tele y tu opinión |
@@ -61,8 +61,8 @@ comprobar en un aparato), **a medias**, **falta**.
 | Reproductor con Mochi Diseño, menús compactos, sin opciones vacías y una sola Información | visto en la tele (b191); falta el celular |
 | Mantener apretado algo y que aparezcan sus opciones, en toda la app | visto en la tele (b195); falta el celular |
 | La ficha abre primero en la portada, no en la temporada | visto en la tele (b202) |
-| Series derivadas con ficha propia, unidas por «Del mismo mundo» (Railgun e Index) | escrito; falta verlo en los aparatos |
-| Abrir en grande la imagen de una franquicia, temporada, película u OVA | escrito; falta verlo en los aparatos |
-| Ranma ½: el 15 repetía el 14 | escrito; falta verlo en los aparatos |
+| Series derivadas con ficha propia, unidas por «Del mismo mundo» (Railgun e Index) | visto en la tele y el celular (b214) |
+| Abrir en grande la imagen de una franquicia, temporada, película u OVA | visto en la tele y el celular (b214), con franquicia y temporada |
+| Ranma ½: el 15 repetía el 14 | visto en el celular (b214) |
 | Que Mochi Play no llene el almacenamiento | escrito; falta medirlo en la tele |
-| Ajustes más compacto, como el de Mochi Tube | escrito; falta verlo en los aparatos |
+| Ajustes más compacto, como el de Mochi Tube | visto en la tele y el celular (b215) |
