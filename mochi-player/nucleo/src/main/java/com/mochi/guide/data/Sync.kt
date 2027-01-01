@@ -100,7 +100,8 @@ class Sync(
         val duena = Franchising.duena(found.keys, ajenas.keys, index, store.franchises.associate { it.id to it.anilistId })
         // De dónde se muda: la ficha que la tenía guardada como un extra.
         val mudarDe = found.keys.mapNotNull { index[it] }.filter { f -> f != duena && ajenas.keys.any { index[it] == f } }.toSet()
-        return save(duena, Franchising.build(found), Franchising.mismoMundo(found, ajenas.values), mudarDe)
+        // Si todavía tenía adentro una derivada, también sale ahora: la ficha queda anotada como revisada.
+        return save(duena, Franchising.build(found), Franchising.mismoMundo(found, ajenas.values), mudarDe).also { separar(it, ajenas.keys) }
     }
 
     /**

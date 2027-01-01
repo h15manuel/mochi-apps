@@ -291,7 +291,9 @@ public class ProveedorIA extends ContentProvider {
         // Queda en «Viendo», que es de lo que se avisa. Sin su número no se puede ubicar: queda el aviso de antes.
         if (s.mal > 0) {
             try { com.mochi.guide.data.AppGraph.Companion.get(c).getAvisador().avisarmeYa((int) s.mal); }
-            catch (Exception e) { throw new IllegalStateException("No pude ponerla en «Viendo». Revisa la conexión y prueba otra vez"); }   // mensaje fijo: no se cuenta nada de la red
+            catch (Exception e) {   // solo las frases de la app, que dicen por qué; de la red no se cuenta nada
+                throw new IllegalStateException(e instanceof com.mochi.guide.net.SourceException ? e.getMessage() : "No pude ponerla en «Viendo». Revisa la conexión y prueba otra vez");
+            }
         }
         else Avisos.seguir(c, s.id, s.titulo, s.ultimo(), true);
         return new JSONObject().put("titulo", s.titulo).put("activo", true);
