@@ -79,14 +79,14 @@ private data class Grupo(
 )
 
 private val GRUPOS = listOf(
-    Grupo("personalizacion", "Apariencia", androidx.compose.material.icons.Icons.Rounded.Palette, Formas.Galleta, 0, "Personalización", "Apodo, Explorar en lista o cuadrícula, colores y animaciones",
-        "apodo nombre saludo color tono fondo dinamico fijo paleta sakura intensidad desenfoque blur vidrio animaciones velocidad movimiento explorar busqueda lista cuadricula columnas 2x2 3x3", ancha = true),
-    Grupo("botones", "Uso", androidx.compose.material.icons.Icons.Rounded.SmartDisplay, Formas.Trebol, 7, "Botones de la ficha", "TMPlayer y servicios como Crunchyroll o Netflix",
+    Grupo("personalizacion", "Tu app", androidx.compose.material.icons.Icons.Rounded.Palette, Formas.Galleta, 0, "Personalización", "Apodo, Explorar en lista o cuadrícula, colores y animaciones",
+        "apodo nombre saludo color tono fondo dinamico fijo paleta sakura intensidad desenfoque blur vidrio animaciones velocidad movimiento explorar busqueda lista cuadricula columnas 2x2 3x3"),
+    Grupo("botones", "Tu app", androidx.compose.material.icons.Icons.Rounded.SmartDisplay, Formas.Trebol, 7, "Botones de la ficha", "TMPlayer y servicios como Crunchyroll o Netflix",
         "tmplayer netflix crunchyroll disney prime video max hbo paramount apple pluto servicios botones streaming"),
-    Grupo("avisos", "Uso", androidx.compose.material.icons.Icons.Rounded.NotificationsActive, Formas.Sol, 6, "Avisos", "Episodios nuevos y estrenos de la semana",
+    Grupo("avisos", "Tu app", androidx.compose.material.icons.Icons.Rounded.NotificationsActive, Formas.Sol, 6, "Avisos", "Episodios nuevos y estrenos de la semana",
         "avisos notificaciones episodios nuevos estrenos semana probar"),
-    Grupo("airi", "Uso", androidx.compose.material.icons.Icons.Rounded.Face, Formas.Galleta, 0, "Airi", "Cuánto habla y su look",
-        "airi asistente habla callada look pelo color navidad halloween sakura consejos apagar", ancha = true),
+    Grupo("airi", "Tu app", androidx.compose.material.icons.Icons.Rounded.Face, Formas.Galleta, 0, "Airi", "Cuánto habla y su look",
+        "airi asistente habla callada look pelo color navidad halloween sakura consejos apagar"),
     Grupo("dispositivos", "Datos y conexiones", androidx.compose.material.icons.Icons.Rounded.Devices, Formas.Trebol, 2, "Dispositivos", "El celular y la tele con la misma biblioteca, por el Wi-Fi",
         "dispositivos sincronizar sincronizacion wifi vincular celular telefono tele television aparatos conectar"),
     Grupo("actualizar", "Datos y conexiones", androidx.compose.material.icons.Icons.Rounded.SystemUpdate, Formas.Sol, 1, "Actualizar", "Buscar e instalar la versión nueva",
@@ -138,15 +138,15 @@ private fun Portada(version: String, onBack: () -> Unit, onOpen: (String) -> Uni
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = if (tele) 28.dp else 8.dp, bottom = 48.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item { RoundIconButton(AppIcons.Back, "Volver", onBack, background = Pal.Alta) }
-        item { BigTitle("Ajustes") }
-        item { SearchPill(query) { query = it } }
+        // Tele: volver, título y buscador en una sola línea, para que las tarjetas quepan todas sin bajar.
+        item { Encabezado("Ajustes", onBack) { if (tele) Box(Modifier.widthIn(max = 360.dp)) { SearchPill(query) { query = it } } } }
+        if (!tele) item { SearchPill(query) { query = it } }
         if (q.isEmpty()) {
             shown.groupBy { it.seccion }.forEach { (seccion, suyos) ->
                 item(key = "s-$seccion") { Rotulo(seccion) }
-                filas(suyos).forEach { fila ->
+                filas(suyos, if (tele) 4 else 2).forEach { fila ->
                     item(key = fila.first().id) {
-                        Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.quedaEnLaFila().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             fila.forEach { g -> GroupCard(g, Modifier.weight(1f).fillMaxHeight()) { onOpen(g.id) } }
                         }
                     }
@@ -155,7 +155,7 @@ private fun Portada(version: String, onBack: () -> Unit, onOpen: (String) -> Uni
             item(key = "version") {
                 Text(
                     "Mochi Play $version · tu anime, tus canales y tus videos", color = Pal.Muted, fontSize = Letra.Detalle,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 26.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                 )
             }
         } else if (shown.isEmpty()) item {
@@ -172,12 +172,12 @@ private fun Portada(version: String, onBack: () -> Unit, onOpen: (String) -> Uni
     }
 }
 
-/** De a dos por fila; las anchas van solas. */
-private fun filas(grupos: List<Grupo>): List<List<Grupo>> {
+/** De a dos por fila en el celular y de a cuatro en la tele; las anchas van solas. */
+private fun filas(grupos: List<Grupo>, porFila: Int): List<List<Grupo>> {
     val r = mutableListOf<MutableList<Grupo>>()
     grupos.forEach { g ->
         val ultima = r.lastOrNull()
-        if (g.ancha || ultima == null || ultima.size == 2 || ultima[0].ancha) r.add(mutableListOf(g)) else ultima.add(g)
+        if (g.ancha || ultima == null || ultima.size == porFila || ultima[0].ancha) r.add(mutableListOf(g)) else ultima.add(g)
     }
     return r
 }
@@ -193,8 +193,7 @@ private fun Pagina(g: Grupo, onBack: () -> Unit) {
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = if (anchoTele()) 28.dp else 8.dp, bottom = 48.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { RoundIconButton(AppIcons.Back, "Volver", onBack, background = Pal.Alta) }
-        item { BigTitle(g.titulo) }
+        item { Encabezado(g.titulo, onBack) }
         when (g.id) {
             "personalizacion" -> item { PersonalizacionPage() }
             "botones" -> item { BotonesPage() }
@@ -244,12 +243,17 @@ private fun IaPage() {
     }
 }
 
+/** Volver y el título, en la misma línea. */
 @Composable
-private fun BigTitle(text: String) {
-    Text(
-        text, style = androidx.compose.material3.MaterialTheme.typography.headlineMedium,
-        modifier = Modifier.padding(top = 6.dp, bottom = 6.dp),
-    )
+private fun Encabezado(titulo: String, onBack: () -> Unit, alLado: @Composable () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        RoundIconButton(AppIcons.Back, "Volver", onBack, background = Pal.Alta)
+        Text(
+            titulo, style = androidx.compose.material3.MaterialTheme.typography.headlineMedium, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() },
+        )
+        alLado()
+    }
 }
 
 @Composable
@@ -282,11 +286,11 @@ private fun SearchPill(value: String, onChange: (String) -> Unit) = CampoTele(Fo
 @Composable
 private fun GroupCard(g: Grupo, modifier: Modifier, onClick: () -> Unit) {
     val tono = Color(tonoLimpio(TONOS_FIJOS[g.tono].first, elegido = true)).copy(alpha = 0.6f)
-    Box(modifier.heightIn(min = 108.dp).glass().clickFoco(CardShape, onClick = onClick)) {
+    Box(modifier.heightIn(min = if (anchoTele()) 124.dp else 92.dp).glass().clickFoco(CardShape, onClick = onClick)) {
         Box(Modifier.matchParentSize()) {
-            Box(Modifier.align(Alignment.TopEnd).offset(x = 26.dp, y = (-22).dp).size(if (g.ancha) 128.dp else 96.dp).clip(g.forma).background(tono))
+            Box(Modifier.align(Alignment.TopEnd).offset(x = 26.dp, y = (-22).dp).size(if (anchoTele()) 104.dp else 88.dp).clip(g.forma).background(tono))
         }
-        Column(Modifier.align(Alignment.BottomStart).padding(start = 18.dp, end = 14.dp, top = 40.dp, bottom = 16.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 18.dp, end = 14.dp, top = if (anchoTele()) 56.dp else 24.dp, bottom = 14.dp)) {
             Icon(g.icono, contentDescription = null, tint = Pal.Text, modifier = Modifier.size(20.dp))
             Text(g.titulo, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto, modifier = Modifier.padding(top = 8.dp))
         }
@@ -297,7 +301,7 @@ private fun GroupCard(g: Grupo, modifier: Modifier, onClick: () -> Unit) {
 @Composable
 internal fun Rotulo(texto: String) {
     Text(texto, color = Pal.Muted, fontWeight = FontWeight.SemiBold, fontSize = Letra.Detalle,
-        modifier = Modifier.padding(start = 4.dp, top = 12.dp).semantics { heading() })
+        modifier = Modifier.padding(start = 4.dp, top = 6.dp).semantics { heading() })
 }
 
 /** Fila que abre algo: nombre, detalle, el valor de ahora y una flecha. */
@@ -326,8 +330,8 @@ internal fun FilaValor(
 @Composable
 internal fun SettingBlock(content: @Composable () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().glass().padding(horizontal = 20.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.fillMaxWidth().glass().padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) { content() }
 }
 

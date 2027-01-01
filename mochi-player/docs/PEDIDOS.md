@@ -65,3 +65,4 @@ comprobar en un aparato), **a medias**, **falta**.
 | Abrir en grande la imagen de una franquicia, temporada, película u OVA | escrito; falta verlo en los aparatos |
 | Ranma ½: el 15 repetía el 14 | escrito; falta verlo en los aparatos |
 | Que Mochi Play no llene el almacenamiento | escrito; falta medirlo en la tele |
+| Ajustes más compacto, como el de Mochi Tube | escrito; falta verlo en los aparatos |
