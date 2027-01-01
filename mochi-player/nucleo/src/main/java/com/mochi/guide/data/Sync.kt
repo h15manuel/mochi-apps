@@ -35,7 +35,7 @@ class Sync(
     private val biblioteca: Biblioteca,
 ) {
     private val lock = Mutex()
-    private companion object { const val MUNDO = "mundo:"; const val DERIVADAS = "derivadas_aparte" }
+    private companion object { const val DERIVADAS = "derivadas_aparte" }
 
     /** Texto del avance de una importación en curso (null = nada en curso). */
     var progress by mutableStateOf<String?>(null)
@@ -116,7 +116,7 @@ class Sync(
 
     /** ¿Puede ser una serie derivada que todavía está guardada como extra de otra? El buscador la muestra igual, para poder abrirla sola. */
     fun porSeparar(m: SourceMedia): Boolean = Franchising.parecePorSeparar(m) &&
-        store.productions.any { it.anilistId == m.id && it.kind == Kind.OTHER && store.franchise(it.franchiseId)?.anilistId.let { r -> r != null && r != m.id } }
+        store.productions.any { it.anilistId == m.id && it.kind == Kind.OTHER && it.franchiseId !in store.revisadas && store.franchise(it.franchiseId)?.anilistId.let { r -> r != null && r != m.id } }
 
     /** Las derivadas que tienes en tu biblioteca dentro de otra serie, cada una a su ficha. Una vez; si falla la red, otro día. */
     suspend fun separarDerivadas() {

@@ -68,6 +68,16 @@ final class Media {
         }, "cache-clear").start();
     }
 
+    /** Borra todo, video por video, mientras [sigue]. false si se cortó antes o algo no se pudo borrar. */
+    static boolean borrarMientras(java.util.function.BooleanSupplier sigue) {
+        boolean todo = true;
+        for (String k : new ArrayList<>(cache.getKeys())) {
+            if (!sigue.getAsBoolean()) return false;
+            try { cache.removeResource(k); } catch (RuntimeException e) { todo = false; }
+        }
+        return todo;
+    }
+
     static DataSource.Factory http(Map<String, String> headers) {
         Map<String, String> h = new HashMap<>();
         String ua = UA;

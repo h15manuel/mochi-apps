@@ -281,6 +281,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             recovering = false;
             if (pf != null) { pf.shutdown(); pf = null; }
             if (nextPf != null) { nextPf.shutdown(); nextPf = null; }
+            LimpiezaVideos.enPausa(this);
             return;
         }
         if (url != null) {

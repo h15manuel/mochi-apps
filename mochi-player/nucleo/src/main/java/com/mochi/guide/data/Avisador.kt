@@ -27,6 +27,9 @@ class Avisador internal constructor(private val store: Store, private val sync: 
         val fid = sync.addWatchingMal(mal)
         val pid = store.read { it.vinculosMal(mal) }.firstOrNull { v -> store.production(v.productionId)?.franchiseId == fid }?.productionId
             ?: throw com.mochi.guide.net.SourceException("Quedó en tu catálogo, pero no pude ponerla en «Viendo»")
+        // Una terminada o en pausa no cambia sola de estado: se dice, en vez de prometer un aviso que no va a llegar.
+        val estado = store.production(pid)?.tracking?.status
+        if (!sigue(estado)) throw com.mochi.guide.net.SourceException("La tienes en «${estado?.label ?: "tu catálogo"}»: déjala en «Viendo» para que te avise")
         biblioteca.silenciar(pid, false)
         return fid to pid
     }
@@ -46,11 +49,20 @@ class Avisador internal constructor(private val store: Store, private val sync: 
         }
     }
 
+    /** La que sigues con ese número de MyAnimeList, o null si no la sigues. */
+    suspend fun deMal(mal: Int): Seguida? {
+        if (mal <= 0) return null
+        if (!store.loaded) store.refresh()
+        val ids = store.read { it.vinculosMal(mal) }.mapTo(HashSet()) { it.productionId }
+        return lista().firstOrNull { it.id in ids }
+    }
+
     // Para el reproductor y la IA (Java), siempre fuera del hilo principal.
     fun avisarmeYa(mal: Int): String = runBlocking {
         if (!store.loaded) store.refresh()
         store.production(avisarme(mal).second)?.title.orEmpty()
     }
+    fun deMalYa(mal: Int): Seguida? = runBlocking { deMal(mal) }
     fun listaYa(): List<Seguida> = runBlocking { if (!store.loaded) store.refresh(); lista() }
     fun silenciarYa(id: Long, si: Boolean): Unit = runBlocking<Unit> { silenciar(id, si) }
 

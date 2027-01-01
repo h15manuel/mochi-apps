@@ -76,6 +76,7 @@ class RespaldoIo(private val g: AppGraph) {
                     .putOpt("total", e.total).putOpt("nota", e.score).put("favorito", e.favorite).put("notas", e.notes)
                     .putOpt("empezado", e.startedAt).putOpt("terminado", e.finishedAt).put("actualizado", e.updatedAt)
             }))
+            .put("silenciadas", JSONArray(g.store.silenciadas.mapNotNull { keyById[it] }))
             .put("historial", JSONArray(history.mapNotNull { r ->
                 keyById[r.productionId]?.let { k -> JSONObject().put("clave", k).put("estado", r.status).put("episodio", r.episode).put("en", r.at) }
             }))
@@ -98,7 +99,7 @@ class RespaldoIo(private val g: AppGraph) {
         }
     }
 
-    private data class Parsed(val entries: List<Respaldo.Entry>, val history: List<Triple<String, Pair<String, Int>, Long>>, val imagenes: JSONObject? = null)
+    private data class Parsed(val entries: List<Respaldo.Entry>, val history: List<Triple<String, Pair<String, Int>, Long>>, val imagenes: JSONObject? = null, val silenciadas: List<String> = emptyList())
 
     private fun parseJson(text: String): Parsed {
         val o = JSONObject(text)
@@ -121,7 +122,8 @@ class RespaldoIo(private val g: AppGraph) {
             val r = h.optJSONObject(i) ?: return@mapNotNull null
             Triple(r.optString("clave"), r.optString("estado") to r.optInt("episodio"), r.optLong("en"))
         }
-        return Parsed(entries, history, o.optJSONObject("imagenes"))
+        val s = o.optJSONArray("silenciadas") ?: JSONArray()
+        return Parsed(entries, history, o.optJSONObject("imagenes"), (0 until s.length()).map { s.optString(it) })
     }
 
     private fun parse(bytes: ByteArray): Parsed {
@@ -211,6 +213,7 @@ class RespaldoIo(private val g: AppGraph) {
         g.biblioteca.restaurarHistorial(parsed.history.mapNotNull { (key, se, at) ->
             restoredKeys[key]?.let { pid -> com.mochi.guide.domain.Recap.Row(pid, se.first, se.second, at) }
         })
+        parsed.silenciadas.forEach { k -> restoredKeys[k]?.let { g.biblioteca.silenciar(it, true) } }
         g.store.refresh()
         val porClave = parsed.entries.associateBy { it.key }
         val puestas = parsed.imagenes?.let { mapa ->

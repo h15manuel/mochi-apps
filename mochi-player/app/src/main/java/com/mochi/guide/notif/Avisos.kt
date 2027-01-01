@@ -259,7 +259,8 @@ object Avisos {
         val g = AppGraph.get(context)
         g.store.refresh()
         val now = System.currentTimeMillis()
-        intentar { pasarViejos(context, g) }
+        // Con «Episodios nuevos» apagado no se pasan: dejarían de avisar.
+        if (g.prefs.notifyEpisodes) intentar { pasarViejos(context, g) }
         val watching = { g.store.productions.filter { p -> g.avisador.avisa(p) && p.nextAiringAt != null && p.nextEpisode != null } }
         val volver = if (g.prefs.notifyEpisodes) revisarEspera(context, g, now) else null
         intentar { g.sync.refreshAiring(force = true) }

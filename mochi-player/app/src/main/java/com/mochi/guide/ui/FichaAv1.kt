@@ -176,6 +176,10 @@ private fun Botones(s: Motor.SerieAv1, vistos: Set<String>, avances: Map<String,
     val tele = anchoTele()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var poniendo by remember(s) { mutableStateOf(false) }
+    // ¿Ya está en «Viendo»? Entonces el mismo botón silencia o vuelve a avisar.
+    val seguida by androidx.compose.runtime.produceState<com.mochi.guide.data.Avisador.Seguida?>(null, s, g.store.productions, g.store.silenciadas) {
+        value = intentar { g.avisador.deMal(s.mal.toInt()) }.getOrNull()
+    }
     // Una sola regla: te aviso de lo que está en «Viendo». Sin su número no se puede ubicar en tu biblioteca: queda el aviso de antes.
     fun avisar() {
         if (poniendo) return
@@ -200,7 +204,9 @@ private fun Botones(s: Motor.SerieAv1, vistos: Set<String>, avances: Map<String,
             PrimaryButton(texto, AppIcons.Play, onClick = { Motor.reproducirDe(context, s.clave, n) }, modifier = Modifier.focusRequester(foco))
         }
         GhostButton("Agregar a mi biblioteca", AppIcons.Plus, onClick = { onBuscar(s.titulo) })
-        if (s.emision || s.capitulos.isEmpty()) GhostButton(if (poniendo) "Un momento…" else "Avisarme", AppIcons.Campana, onClick = {
+        val ya = seguida
+        if (ya != null) GhostButton(if (ya.silenciada) "Volver a avisarme" else "Silenciar avisos", if (ya.silenciada) AppIcons.Campana else AppIcons.CampanaNo, onClick = { scope.launch { g.avisador.silenciar(ya.id, !ya.silenciada) } })
+        else if (s.emision || s.capitulos.isEmpty()) GhostButton(if (poniendo) "Un momento…" else "Avisarme", AppIcons.Campana, onClick = {
             val falta = android.os.Build.VERSION.SDK_INT >= 33 &&
                 context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
             if (falta) permiso.launch(android.Manifest.permission.POST_NOTIFICATIONS) else avisar()

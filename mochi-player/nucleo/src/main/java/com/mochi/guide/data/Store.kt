@@ -18,6 +18,9 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 
+/** Nota con las otras series del mismo mundo de una franquicia; estar ya dice que se revisó. */
+internal const val MUNDO = "mundo:"
+
 /** Estado en memoria de lo que hay en la base. Las pantallas leen de acá; nunca de la base directamente. */
 class Store(context: Context) {
     private val db = Db(context)
@@ -32,9 +35,14 @@ class Store(context: Context) {
     var silenciadas by mutableStateOf(emptySet<Long>())
         private set
 
+    /** Franquicias ya revisadas: lo que sigue adentro es suyo, no una serie derivada por separar. */
+    internal var revisadas by mutableStateOf(emptySet<Long>())
+        private set
+
     suspend fun refresh() {
         val (f, p) = withContext(Dispatchers.IO) { db.loadAll() }
         silenciadas = withContext(Dispatchers.IO) { db.silenciadas() }
+        revisadas = withContext(Dispatchers.IO) { db.notas(MUNDO).keys.mapNotNullTo(HashSet()) { it.removePrefix(MUNDO).toLongOrNull() } }
         franchises = f
         productions = p
         loaded = true

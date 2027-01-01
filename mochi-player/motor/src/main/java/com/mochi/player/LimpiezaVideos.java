@@ -31,31 +31,38 @@ final class LimpiezaVideos {
 
     private static SharedPreferences p(Context c) { return c.getSharedPreferences("p", 0); }
 
-    /** Se abrió un video: lo pendiente se olvida. */
+    /**
+     * Se abrió un video. Queda anotado desde ya: si la tele se apaga de golpe o Android cierra la app con el video en pausa,
+     * nadie alcanza a avisar, y al abrirla de nuevo se limpia. Mientras esté abierto no se borra nada.
+     */
     static synchronized void abrio(Context c) {
         abierto = true;
-        if (!p(c).contains(PENDIENTE)) return;
-        pendiente(c, 0);
+        pendiente(c, System.currentTimeMillis());
         WorkManager.getInstance(c).cancelUniqueWork(TRABAJO);
     }
+
+    /** Celular: quedó en pausa al salir de la app. La espera cuenta desde aquí. */
+    static synchronized void enPausa(Context c) { if (abierto) pendiente(c, System.currentTimeMillis()); }
 
     /** Se cerró el video. [borrado]: ya se borró lo guardado. */
     static synchronized void cerro(Context c, boolean borrado) {
         abierto = false;
-        if (borrado) { pendiente(c, 0); return; }
-        if (Media.used() == 0) return;
+        if (borrado || Media.used() == 0) { pendiente(c, 0); return; }
         pendiente(c, System.currentTimeMillis());
         WorkManager.getInstance(c).enqueueUniqueWork(TRABAJO, ExistingWorkPolicy.REPLACE,
                 new OneTimeWorkRequest.Builder(Trabajo.class).setInitialDelay(ESPERA + 60_000L, TimeUnit.MILLISECONDS).build());
     }
 
-    /** Borra si ya pasó la espera. Lee el disco: fuera del hilo principal. */
-    static synchronized void siToca(Context c) {
+    /**
+     * Borra si ya pasó la espera. Fuera del hilo principal. Borra aquí mismo y recién al final lo da por hecho: si se corta, se
+     * termina la próxima vez. Si abres un video entremedio, para.
+     */
+    static void siToca(Context c) {
         if (!toca(p(c).getLong(PENDIENTE, 0), System.currentTimeMillis(), p(c).getBoolean("keep", false), abierto)) return;
         Media.init(c);
-        Media.clear();
-        pendiente(c, 0);
+        if (Media.borrarMientras(() -> !abierto)) listo(c);
     }
+    private static synchronized void listo(Context c) { if (!abierto) pendiente(c, 0); }
 
     /** Anota cuándo se salió del video; 0 = nada pendiente. */
     private static void pendiente(Context c, long desde) {

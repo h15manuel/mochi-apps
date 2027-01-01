@@ -259,6 +259,13 @@ public class ProveedorIA extends ContentProvider {
                 if (!es || x.getSilenciada()) continue;
                 av.silenciarYa(x.getId(), true); t.append(t.length() > 0 ? ", " : "").append(x.getTitulo());
             }
+            if (!a.optString("serie").isEmpty()) {
+                String clave = a.optString("serie");
+                long mal = com.mochi.guide.data.AppGraph.Companion.get(c).getBiblioteca().malDeSitio(clave);
+                if (mal <= 0) try { FuenteWeb.Serie x = FuenteWeb.serie(clave); if (x != null) mal = x.mal; } catch (Exception ignored) { }   // sin red, quedan los avisos de antes
+                com.mochi.guide.data.Avisador.Seguida x = av.deMalYa((int) mal);
+                if (x != null && !x.getSilenciada()) { av.silenciarYa(x.getId(), true); t.append(x.getTitulo()); }
+            }
             List<Motor.AvisoAv1> con = new ArrayList<>();
             for (Motor.AvisoAv1 x : Avisos.lista(c)) {
                 boolean es = x.clave.equals(a.optString("serie"));
