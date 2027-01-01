@@ -90,8 +90,24 @@ fun Modifier.focusRing(
     color: Color = Pal.Text,
 ): Modifier {
     val focused by source.collectIsFocusedAsState()
-    return if (focused) this.border(3.dp, color, shape) else this
+    return if (focused) this.border(MedidasTele.Aro, color, shape) else this
 }
+
+/** Medidas de la tele que eligió Nacho en la muestra de diseño (1/1/2027). Se cambian aquí y valen en toda la app. */
+object MedidasTele {
+    /** Grosor del aro de lo elegido con el control. */
+    val Aro = 1.dp
+    /** De los costados de la pantalla al contenido, el mismo en todas las pantallas. */
+    val Margen = 21.dp
+    /** Entre las tarjetas de una fila que se desliza. */
+    val Entre = 18.dp
+    /** Ancho de un video («Seguir viendo»). */
+    val Video = 232.dp
+}
+
+/** Separación entre las tarjetas de una fila que se desliza. */
+@Composable
+fun entreTarjetas(): Dp = if (anchoTele()) MedidasTele.Entre else 12.dp
 
 /**
  * `clickable` con foco visible para el control remoto: recorta con [shape], muestra el borde al tener el foco y
@@ -685,7 +701,7 @@ fun Modifier.anilloPortada(
 ): Modifier {
     val focused by source.collectIsFocusedAsState()
     val escala by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.04f else 1f, label = "portada")
-    return this.graphicsLayer { scaleX = escala; scaleY = escala }.let { if (focused) it.border(3.dp, Pal.Text, shape) else it }
+    return this.graphicsLayer { scaleX = escala; scaleY = escala }.let { if (focused) it.border(MedidasTele.Aro, Pal.Text, shape) else it }
 }
 
 /**

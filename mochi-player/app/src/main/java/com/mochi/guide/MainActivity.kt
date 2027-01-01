@@ -383,8 +383,8 @@ fun AnimeApp(graph: AppGraph) {
             // y margen de seguridad a los costados (muchas teles recortan el borde de la imagen).
             modifier = Modifier.fillMaxSize().padding(
                 top = if (ancho && conMenu && tab != Tab.HOME) 84.dp else 0.dp,
-                start = if (ancho && conMenu && tab != Tab.HOME) 32.dp else 0.dp,
-                end = if (ancho && conMenu && tab != Tab.HOME) 32.dp else 0.dp,
+                start = if (ancho && conMenu && tab != Tab.HOME) ladoTele else 0.dp,
+                end = if (ancho && conMenu && tab != Tab.HOME) ladoTele else 0.dp,
             ).then(
                 // Tele: lo que sube por debajo de la barra se desvanece (sin corte duro ni franja). En Inicio, solo
                 // cuando bajaste: así las filas no se leen detrás de «Mochi Guide» y de las pestañas.
@@ -475,6 +475,9 @@ fun AnimeApp(graph: AppGraph) {
  * Barra de la tele, arriba como en las apps de tele: el nombre a la izquierda, las pestañas al centro y Ajustes a la
  * derecha. Todo se maneja con las flechas (foco visible) y deja libre el ancho de la pantalla para el contenido.
  */
+/** Las pantallas ya traen 20 de margen propio: lo que falta para llegar al de la tele. */
+private val ladoTele = com.mochi.guide.ui.MedidasTele.Margen - 20.dp
+
 @Composable
 private fun TvTopBar(current: Tab, conAiri: Boolean, solid: Boolean, onSelect: (Tab) -> Unit, onSettings: () -> Unit, onEntrar: () -> Unit, onBajarInicio: () -> Unit) {
     // Sobre la portada de Inicio la barra es un degradado; con contenido pasando por debajo, un vidrio oscuro parejo.
@@ -513,7 +516,7 @@ private fun TvTopBar(current: Tab, conAiri: Boolean, solid: Boolean, onSelect: (
                     salida = barraScope.launch { kotlinx.coroutines.delay(150); barraConFoco = false; salida = null }
                 }
             }
-            .padding(start = 40.dp, end = 40.dp, top = 16.dp, bottom = 22.dp),
+            .padding(start = com.mochi.guide.ui.MedidasTele.Margen, end = com.mochi.guide.ui.MedidasTele.Margen, top = 16.dp, bottom = 22.dp),
     ) {
         Text(
             "Mochi Play", fontWeight = FontWeight.Bold, fontSize = Letra.Seccion, color = Pal.Text,
@@ -561,7 +564,8 @@ private fun TvTopBar(current: Tab, conAiri: Boolean, solid: Boolean, onSelect: (
                 ) {
                     Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(t.icon, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Text(t.label, fontSize = Letra.Texto, fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+                        // Solo íconos; el nombre lo lleva la pestaña abierta.
+                        if (selected) Text(t.label, fontSize = Letra.Texto, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
                     }
                 }
             }

@@ -1,6 +1,1 @@
-- Las series derivadas tienen su propia ficha: Railgun ya no queda escondida dentro de Index. De una se pasa a la otra en «Del mismo mundo»
-- Toca la portada de una franquicia, temporada, película u OVA para verla en grande. En la tele, OK en la portada o mantener OK en una temporada
-- Los capítulos ya no salen repetidos cuando una fuente trae mal la fecha, como el 14 y el 15 de Ranma ½
-- Ocupa menos espacio: los videos guardados se borran media hora después de salir con Inicio o apagar la tele
-- Avisos en un solo lugar: te aviso de todo lo que tienes en «Viendo», y puedes silenciar una serie sin sacarla de tu biblioteca
-- Ajustes más compacto: en la tele caben todos los grupos sin bajar, y en el celular entran en una pantalla
+- Tele: la pantalla se aprovecha más, con menos borde a los costados, videos más grandes en «Seguir viendo», un aro más fino en lo elegido y el menú de arriba solo con íconos

@@ -278,7 +278,7 @@ fun RecapScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
             )
         }
         // Barritas de avance y cerrar.
-        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = if (anchoTele()) 40.dp else 12.dp, vertical = if (anchoTele()) 20.dp else 8.dp)) {
+        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = if (anchoTele()) MedidasTele.Margen else 12.dp, vertical = if (anchoTele()) 20.dp else 8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 pages.indices.forEach { i ->
                     val fill = when {

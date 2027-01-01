@@ -66,3 +66,4 @@ comprobar en un aparato), **a medias**, **falta**.
 | Ranma ½: el 15 repetía el 14 | visto en el celular (b214) |
 | Que Mochi Play no llene el almacenamiento | escrito; falta medirlo en la tele |
 | Ajustes más compacto, como el de Mochi Tube | visto en la tele y el celular (b215) |
+| Tele: videos 232, separación 18, margen 21, aro 1 y menú solo con íconos | escrito; falta verlo en la tele |

@@ -159,7 +159,7 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
     }
     // Margen a los costados: en la tele, el mismo de la barra de arriba (las teles recortan el borde).
     val tele = anchoTele()
-    val margen = if (tele) 40.dp else 20.dp
+    val margen = margenFicha()
     val lista = androidx.compose.foundation.lazy.rememberLazyListState()
     val arranque = remember { booleanArrayOf(true) }   // la portada pide el foco una sola vez
     LaunchedEffect(lista) {
@@ -240,7 +240,7 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
                 var antes by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(primera) }
                 val memoria = rememberMemoriaFila()
                 LaunchedEffect(primera) { if (antes != primera) { antes = primera; memoria.ultimo = null; fila.scrollToItem(0) } }
-                LazyRow(Modifier.entraDondeEstaba(memoria, primera).quedaEnLaFila(), state = fila, contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LazyRow(Modifier.entraDondeEstaba(memoria, primera).quedaEnLaFila(), state = fila, contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(entreTarjetas())) {
                     items(seguir, key = { it.id }) { r -> Box(Modifier.enFila(memoria, r.id).appear(seguir.indexOf(r))) { SeguirCard(r, if (primeroEn == "seguir" && seguir.indexOf(r) == 0) Modifier.focusRequester(primero) else Modifier) { com.mochi.player.Motor.abrirReciente(context, r.id) } } }
                 }
             }
@@ -260,7 +260,7 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
                 }
                 item(key = "cine-$titulo") {
                     val memoria = rememberMemoriaFila()
-                    LazyRow(Modifier.entraDondeEstaba(memoria, pelis.first().clave).quedaEnLaFila(), contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LazyRow(Modifier.entraDondeEstaba(memoria, pelis.first().clave).quedaEnLaFila(), contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(entreTarjetas())) {
                         items(pelis, key = { it.clave }) { m -> Box(Modifier.enFila(memoria, m.clave).recordarFoco("cine-${m.clave}").appear(pelis.indexOf(m))) { PeliculaCard(m, if (primeroEn == "cine" && pelis === cines.first && pelis.indexOf(m) == 0) Modifier.focusRequester(primero) else Modifier) { onPelicula(m.clave) } } }
                     }
                 }
@@ -277,7 +277,7 @@ fun HomeScreen(onOpen: (Long) -> Unit, onExplore: () -> Unit, onSettings: () -> 
                 }
                 item(key = "tend-$titulo") {
                     val memoria = rememberMemoriaFila()
-                    LazyRow(Modifier.entraDondeEstaba(memoria, lista.first().clave).quedaEnLaFila(), contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LazyRow(Modifier.entraDondeEstaba(memoria, lista.first().clave).quedaEnLaFila(), contentPadding = PaddingValues(horizontal = margen, vertical = if (tele) 10.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(entreTarjetas())) {
                         items(lista, key = { it.clave }) { x ->
                             Box(Modifier.enFila(memoria, x.clave).recordarFoco("t${x.clave}").appear(lista.indexOf(x))) {
                                 Caratula(x.imagen, x.nombre, listOfNotNull(x.anio.takeIf { it > 0 }?.toString(), x.nota.takeIf { it > 0 }?.let { "★ " + String.format(java.util.Locale.ROOT, "%.1f", it) }).joinToString(" · "), onLargo = { Opciones.abrir(Sobre.Titulo(x) { onTitulo(x.clave) }) }) { onTitulo(x.clave) }
@@ -396,7 +396,7 @@ private fun HeroCarousel(items: List<Production>, onOpen: (Long) -> Unit, onSett
             }
         }
         // En la tele el saludo va debajo de la barra de arriba.
-        Box(Modifier.statusBarsPadding().padding(start = if (anchoTele()) 40.dp else 20.dp, end = 20.dp, top = if (anchoTele()) 92.dp else 12.dp, bottom = 12.dp)) {
+        Box(Modifier.statusBarsPadding().padding(start = margenFicha(), end = 20.dp, top = if (anchoTele()) 92.dp else 12.dp, bottom = 12.dp)) {
             Greeting(onSettings, sobreOscuro())
         }
         if (items.size > 1) {
@@ -602,7 +602,7 @@ private fun HeroPage(
             Modifier
                 .align(Alignment.BottomStart)
                 // En la tele el texto no pasa por debajo de la portada de la derecha.
-                .padding(start = if (wide) 40.dp else 20.dp, end = if (wide) (anchoPantalla * 0.33f).dp else 20.dp, bottom = 30.dp)
+                .padding(start = margenFicha(), end = if (wide) (anchoPantalla * 0.33f).dp else 20.dp, bottom = 30.dp)
                 .graphicsLayer {
                     val off = pageOffset()
                     translationX = off * size.width * 0.25f
@@ -679,7 +679,7 @@ private val FOTOS = android.util.LruCache<String, androidx.compose.ui.graphics.I
 private fun SeguirCard(r: com.mochi.player.Motor.Reciente, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
-        modifier.width(220.dp).tarjetaClic(source, Forma.Portada, { Opciones.abrir(Sobre.Video(r.id)) }, onClick),
+        modifier.width(if (anchoTele()) MedidasTele.Video else 220.dp).tarjetaClic(source, Forma.Portada, { Opciones.abrir(Sobre.Video(r.id)) }, onClick),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(Modifier.anilloPortada(source, Forma.Portada).clip(Forma.Portada)) {
@@ -688,7 +688,7 @@ private fun SeguirCard(r: com.mochi.player.Motor.Reciente, modifier: Modifier = 
             val foto by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(FOTOS[r.id + r.posMs], r.id, r.posMs) {
                 if (r.imagen == null && value == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.mochi.player.Motor.fotoDe(context, r.id) }?.asImageBitmap()?.also { FOTOS.put(r.id + r.posMs, it) }
             }
-            RemoteCover(r.imagen, null, r.titulo, Modifier.fillMaxWidth().height(124.dp))
+            RemoteCover(r.imagen, null, r.titulo, Modifier.fillMaxWidth().height(if (anchoTele()) 131.dp else 124.dp))
             foto?.let { androidx.compose.foundation.Image(it, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.matchParentSize()) }
             if (r.durMs > 0 && r.posMs > 0) ProgressLine((r.posMs.toFloat() / r.durMs).coerceIn(0f, 1f), Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 10.dp), height = 4.dp)
         }

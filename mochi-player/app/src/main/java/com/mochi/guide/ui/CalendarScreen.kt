@@ -305,7 +305,7 @@ private fun WeekTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia) -
                 EmptyNote("Ningún estreno de cine este día", "Son los próximos estrenos de Muvix. La cartelera de hoy está en Inicio.")
             }
             cine -> item {
-                androidx.compose.foundation.lazy.LazyRow(Modifier.hastaElBorde(20.dp).quedaEnLaFila(), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                androidx.compose.foundation.lazy.LazyRow(Modifier.hastaElBorde(20.dp).quedaEnLaFila(), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(entreTarjetas())) {
                     items(pelisDelDia, key = { it.clave }) { m -> PeliculaCard(m, Modifier.recordarFoco("cine-${m.clave}")) { onPelicula(m.clave) } }
                 }
             }

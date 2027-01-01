@@ -676,7 +676,7 @@ private fun Hero(
                 f.coverPath, f.tint, f.title,
                 Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 56.dp, top = 80.dp, bottom = 24.dp)
+                    .padding(end = MedidasTele.Margen + 16.dp, top = 80.dp, bottom = 24.dp)
                     .fillMaxHeight()
                     .aspectRatio(2f / 3f)
                     .graphicsLayer { alpha = cabeceraVisible(progress()) }
@@ -740,7 +740,7 @@ private fun filasDe(shown: List<Production>, expandedId: Long?, dos: Boolean): L
 
 /** Margen a los costados de la ficha: en la tele, el mismo de la barra de arriba (las teles recortan el borde). */
 @Composable
-fun margenFicha(): androidx.compose.ui.unit.Dp = if (anchoTele()) 40.dp else 20.dp
+fun margenFicha(): androidx.compose.ui.unit.Dp = if (anchoTele()) MedidasTele.Margen else 20.dp
 
 /** Texto que se abre y cierra al tocarlo. */
 @Composable
@@ -1385,7 +1385,7 @@ private fun MismoMundo(f: Franchise, onOpenOther: (Long) -> Unit) {
     if (list.isEmpty()) return
     Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Del mismo mundo", style = androidx.compose.material3.MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = margenFicha()))
-        androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = margenFicha()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = margenFicha()), horizontalArrangement = Arrangement.spacedBy(entreTarjetas())) {
             items(list, key = { it.id }) { m ->
                 RecCard(m) {
                     scope.launch {
@@ -1429,7 +1429,7 @@ private fun Recommendations(f: Franchise, onOpenOther: (Long) -> Unit) {
         }
         androidx.compose.foundation.lazy.LazyRow(
             contentPadding = PaddingValues(horizontal = margenFicha()),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(entreTarjetas()),
         ) {
             items(list, key = { it.id }) { m ->
                 Box(Modifier.appear(list.indexOf(m))) {
