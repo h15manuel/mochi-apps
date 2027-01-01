@@ -130,6 +130,7 @@ private fun DeObra(g: AppGraph, scope: CoroutineScope, id: Long, onFicha: (Long)
         else -> HojaMenu(p.title, buildList {
             // Primero la que no cambia nada: en la tele el foco parte ahí.
             add(Accion("Ver ficha", AppIcons.Library) { cerrar(); g.ui.produccionPedida = p.id; onFicha(p.franchiseId) })
+            Visor.de(p, g.store.franchise(p.franchiseId))?.let { ver -> add(Accion("Ver imagen", AppIcons.Image) { cerrar(); ver() }) }
             porMarcar(p)?.let { n -> add(Accion("Marcar ep. $n visto", AppIcons.Check) { cerrar(); scope.conDeshacer(b, "Marcaste el ep. $n") { marcar(p.id, n) } }) }
             if (t == null) add(Accion("Agregar a tu biblioteca", AppIcons.Plus) { paso = 1 })
             else {

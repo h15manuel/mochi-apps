@@ -53,4 +53,13 @@ class OpcionesTest {
         }
         assertTrue(sin.joinToString("\n"), sin.isEmpty())
     }
+
+    /** Acercada, la imagen no se pierde de vista; sin portada propia se ve la de la franquicia, y sin ninguna no se ofrece. */
+    @Test fun laImagenEnGrande() {
+        assertEquals(0f, topeVisor(1000, 1f), 0f); assertEquals(750f, topeVisor(1000, 2.5f), 0.01f)
+        assertNull(Visor.de(obra(1), null))
+        Visor.de(obra(1).copy(coverPath = "/x.webp"), null)!!()
+        assertEquals("/x.webp", Visor.imagen!!.ruta); assertEquals("T1", Visor.imagen!!.nombre)
+        Visor.imagen = null
+    }
 }

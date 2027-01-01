@@ -21,6 +21,8 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -644,7 +646,11 @@ private fun Hero(
     extra: (@Composable () -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth().height(heroDp().dp)) {
+    val verPortada = Visor.de(f)
+    // Celular: la portada es el fondo de la cabecera; tocarla la abre en grande.
+    val tocar = if (anchoTele() || verPortada == null) Modifier
+        else Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClickLabel = "Ver la portada", onClick = verPortada)
+    Box(Modifier.fillMaxWidth().height(heroDp().dp).then(tocar)) {
         Row(
             Modifier.statusBarsPadding().padding(horizontal = margenFicha(), vertical = 8.dp).fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -655,6 +661,7 @@ private fun Hero(
             Box {
                 RoundIconButton(AppIcons.Image, "Imágenes", onClick = { menu = true })
                 if (menu) HojaMenu("Imágenes", buildList {
+                    verPortada?.let { ver -> add(Accion("Ver la portada", AppIcons.Image) { menu = false; ver() }) }
                     add(Accion(if (f.coverPath == null) "Poner portada" else "Cambiar portada", AppIcons.Image) { menu = false; onCover() })
                     add(Accion(if (f.logoPath == null) "Poner logo del título" else "Cambiar logo del título", AppIcons.Letras) { menu = false; onLogo() })
                     if (f.logoPath != null) add(Accion("Quitar logo (usar texto)", AppIcons.Cerrar) { menu = false; onRemoveLogo() })
@@ -672,7 +679,7 @@ private fun Hero(
                     .fillMaxHeight()
                     .aspectRatio(2f / 3f)
                     .graphicsLayer { alpha = cabeceraVisible(progress()) }
-                    .clip(Forma.Portada)
+                    .then(if (verPortada != null) Modifier.clickFoco(Forma.Portada, onClick = verPortada) else Modifier.clip(Forma.Portada))
                     .border(1.dp, Pal.Linea, Forma.Portada),
                 initialsSize = 48,
             )
@@ -806,6 +813,7 @@ private fun ProductionCard(
     val sinEstrenarMas = p.airingStatus == "NOT_YET_RELEASED" && p.parts.size <= 1
     val masOk = t != null && !sinEstrenarMas && (p.kind != Kind.MOVIE || (total ?: 1) > 1) && (total == null || t.episode < total) && (salido == null || t.episode < salido)
     val biblioteca = LocalGraph.current.biblioteca
+    val verImagen = Visor.de(p, f)
     var opinion by remember { mutableStateOf(false) }
     if (opinion && t != null) {
         OpinionDialog(p.title, t, onDismiss = { opinion = false }) { newT -> opinion = false; scope.launch { biblioteca.opinar(p.id, newT.score, newT.favorite, newT.notes) } }
@@ -824,7 +832,10 @@ private fun ProductionCard(
         ) {
             Cover(
                 p.coverPath ?: f.coverPath, p.tint ?: f.tint, p.title,
-                Modifier.width(58.dp).height(82.dp).clip(Forma.Chica), initialsSize = 16,
+                // Celular: tocar la portada la abre; el resto de la tarjeta abre los capítulos. En la tele va en el menú.
+                Modifier.width(58.dp).height(82.dp).clip(Forma.Chica)
+                    .then(if (!tele && verImagen != null) Modifier.combinedClickable(onClickLabel = "Ver la imagen", onLongClick = { menu = true }, onClick = verImagen) else Modifier),
+                initialsSize = 16,
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(p.title, fontWeight = FontWeight.Bold, fontSize = Letra.Texto, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -871,6 +882,7 @@ private fun ProductionCard(
                 var quitar by remember { mutableStateOf(false) }
                 if (menu) HojaMenu(p.title, buildList {
                     Status.entries.forEach { s -> add(Accion(s.label, elegida = s == t?.status) { menu = false; scope.conDeshacer(biblioteca, "${p.title}: ${s.label}") { cambiarEstado(p.id, s) } }) }
+                    verImagen?.let { ver -> add(Accion("Ver imagen", AppIcons.Image) { menu = false; ver() }) }
                     if (t != null) {
                         add(Accion("Tu opinión (nota, favorito, notas)", AppIcons.Nota) { menu = false; opinion = true })
                         add(Accion("Quitar de la biblioteca", AppIcons.Borrar, peligro = true) { menu = false; quitar = true })

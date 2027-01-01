@@ -65,7 +65,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.mochi.guide.R
 
-private fun esOk(k: Key) = k == Key.DirectionCenter || k == Key.Enter || k == Key.NumPadEnter
+internal fun esOk(k: Key) = k == Key.DirectionCenter || k == Key.Enter || k == Key.NumPadEnter
 
 /** Dentro de una hoja, el botón que confirma es el blanco (uno por hoja). */
 internal val LocalPrincipal = compositionLocalOf { false }
