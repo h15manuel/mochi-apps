@@ -251,18 +251,13 @@ fun ExploreScreen(onOpen: (Long) -> Unit, onTitulo: (String) -> Unit) {
     }
 
     val openGroup: (List<SourceMedia>) -> Unit = { group ->
-        val localId = group.firstNotNullOfOrNull { known[it.id] }
-        if (localId != null) {
-            onOpen(localId)
-        } else {
-            scope.launch {
-                try {
-                    onOpen(sync.importGroup(group))
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    toast(context, e.message ?: "No se pudo importar")
-                }
+        scope.launch {
+            try {
+                onOpen(sync.abrir(group))   // lo que ya tienes abre al instante
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast(context, e.message ?: "No se pudo importar")
             }
         }
     }

@@ -872,7 +872,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 11) {
      * Guarda una franquicia traída de una fuente. Si ya existe (por ID), actualiza los datos de catálogo y agrega
      * lo nuevo, sin tocar nunca el seguimiento personal ni las producciones creadas a mano.
      */
-    fun upsertRemote(existingId: Long?, r: RemoteFranchise): Long {
+    fun upsertRemote(existingId: Long?, r: RemoteFranchise, mudarDe: Set<Long> = emptySet()): Long {
         val w = writableDatabase
         val now = System.currentTimeMillis()
         w.beginTransaction()
@@ -904,6 +904,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 11) {
                 w.execSQL("UPDATE franchise SET synopsis = ? WHERE id = ? AND synopsis = ''", arrayOf<Any>(r.synopsis, existingId))
                 existingId
             }
+            r.productions.flatMap { p -> listOf(p.anilistId) + p.parts.map { it.anilistId } }.distinct().forEach { aid -> mudar(w, aid, mudarDe, fid) }
             val local = HashMap<Int, Long>()
             w.rawQuery("SELECT anilist_id, id FROM production WHERE franchise_id = ? AND anilist_id IS NOT NULL", arrayOf(fid.toString())).use { c ->
                 while (c.moveToNext()) local[c.getInt(0)] = c.getLong(1)
@@ -977,6 +978,49 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 11) {
         } finally {
             w.endTransaction()
         }
+    }
+
+    /**
+     * Una serie derivada que estaba guardada como extra de otra ([mudarDe]) pasa a su propia franquicia. Es la misma fila: su
+     * avance, historial, capítulos y números siguen intactos, y la sincronización no se entera (usa el ID de AniList).
+     */
+    private fun mudar(w: SQLiteDatabase, anilistId: Int, mudarDe: Set<Long>, fid: Long) {
+        val (id, de) = w.rawQuery("SELECT id, franchise_id FROM production WHERE anilist_id = ?", arrayOf(anilistId.toString()))
+            .use { c -> buildList { while (c.moveToNext()) add(c.getLong(0) to c.getLong(1)) } }
+            .let { l -> if (l.any { it.second == fid }) return else l.firstOrNull { it.second in mudarDe } ?: return }
+        w.execSQL("UPDATE production SET related_to = NULL WHERE related_to = ? AND franchise_id = ?", arrayOf<Any>(id, de))
+        w.execSQL("UPDATE production SET franchise_id = ?, related_to = NULL WHERE id = ?", arrayOf<Any>(fid, id))
+    }
+
+    /**
+     * Saca de [franchiseId] las obras [anilistIds] que ahora son de otra serie, solo si no tienen nada tuyo. Devuelve las que sí
+     * tienen (seguimiento, historial o una portada elegida a mano): esas se mudan, nunca se borran. No deja
+     * sello de «quitada»: en el otro aparato puede estar en tu biblioteca.
+     */
+    internal fun soltarAjenas(franchiseId: Long, anilistIds: Set<Int>): List<Int> = enTransaccion {
+        val w = writableDatabase
+        val filas = w.rawQuery(
+            """SELECT p.id, p.anilist_id, p.cover_path,
+                 EXISTS(SELECT 1 FROM tracking t WHERE t.production_id = p.id) OR EXISTS(SELECT 1 FROM history h WHERE h.production_id = p.id)
+               FROM production p WHERE p.franchise_id = ? AND p.anilist_id IS NOT NULL""", arrayOf(franchiseId.toString()),
+        ).use { c -> buildList { while (c.moveToNext()) if (c.getInt(1) in anilistIds) add(Fila(c.getLong(0), c.getInt(1), c.str(2), c.getInt(3) != 0)) } }
+        val (conAlgo, vacias) = filas.partition { f -> f.tuya || f.portada?.let { !java.io.File(it).name.startsWith("p${f.anilistId}-") } == true }
+        vacias.forEach { f ->
+            w.execSQL("UPDATE production SET related_to = NULL WHERE related_to = ?", arrayOf<Any>(f.id))
+            w.delete("production", "id = ?", arrayOf(f.id.toString()))
+            f.portada?.let { java.io.File(it).delete() }
+        }
+        conAlgo.map { it.anilistId }
+    }
+    private class Fila(val id: Long, val anilistId: Int, val portada: String?, val tuya: Boolean)
+
+    /** Una copia de la base tal como está, una sola vez, antes de separar la primera serie derivada. */
+    internal fun copiaAntesDeSeparar(a: java.io.File) {
+        if (a.exists()) return
+        writableDatabase.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
+        val tmp = java.io.File(a.path + ".tmp")
+        enTransaccion { java.io.File(writableDatabase.path).copyTo(tmp, overwrite = true) }   // en la transacción nadie más escribe
+        tmp.renameTo(a)
     }
 
     /** Portada y color de una producción por su ID de AniList (solo si no tiene una elegida a mano). */

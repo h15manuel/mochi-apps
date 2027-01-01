@@ -35,6 +35,7 @@ class Sync(
     private val biblioteca: Biblioteca,
 ) {
     private val lock = Mutex()
+    private companion object { const val MUNDO = "mundo:"; const val DERIVADAS = "derivadas61" }
 
     /** Texto del avance de una importación en curso (null = nada en curso). */
     var progress by mutableStateOf<String?>(null)
@@ -83,16 +84,66 @@ class Sync(
     suspend fun importGroup(group: List<SourceMedia>): Long = lock.withLock {
         try {
             progress = "Buscando temporadas, películas y OVAs…"
-            val index = store.read { it.anilistIndex() }
-            val found = crawlFull(group) { n -> progress = "Encontré $n obras de la franquicia…" }
-            val existing = found.keys.firstNotNullOfOrNull { index[it] }
-            save(existing, Franchising.build(found))
+            importar(group) { n -> progress = "Encontré $n obras de la franquicia…" }
         } catch (e: Exception) {
             throw report(e)
         } finally {
             progress = null
         }
     }
+
+    /** Va con [lock] tomado. */
+    private suspend fun importar(group: List<SourceMedia>, onProgress: (Int) -> Unit = {}): Long {
+        val index = store.read { it.anilistIndex() }
+        val ajenas = LinkedHashMap<Int, SourceMedia>()
+        val found = crawlFull(group, ajenas, onProgress)
+        val duena = Franchising.duena(found.keys, ajenas.keys, index, store.franchises.associate { it.id to it.anilistId })
+        // De dónde se muda: la ficha que la tenía guardada como un extra.
+        val mudarDe = found.keys.mapNotNull { index[it] }.filter { f -> f != duena && ajenas.keys.any { index[it] == f } }.toSet()
+        return save(duena, Franchising.build(found), Franchising.mismoMundo(found, ajenas.values), mudarDe)
+    }
+
+    /**
+     * Abre lo que se eligió en una búsqueda: lo guardado, o lo trae. Una derivada que todavía está guardada como extra de otra
+     * serie (Railgun dentro de Index) se separa ahora, con todo lo tuyo.
+     */
+    suspend fun abrir(group: List<SourceMedia>): Long {
+        val ids = group.mapTo(HashSet()) { it.id }
+        val local = store.productions.firstOrNull { it.anilistId in ids || it.parts.any { x -> x.anilistId in ids } } ?: return importGroup(group)
+        val porSeparar = local.kind == Kind.OTHER && group.any { m -> m.id == local.anilistId && m.edges.any { it.type == "PARENT" || it.type == "SPIN_OFF" } }
+        if (!porSeparar) return local.franchiseId
+        return intentar { importGroup(group) }.getOrDefault(local.franchiseId)   // sin red, la ficha de siempre
+    }
+
+    /** Las derivadas que tienes en tu biblioteca dentro de otra serie, cada una a su ficha. Una vez; si falla la red, otro día. */
+    suspend fun separarDerivadas() {
+        if (store.read { it.nota(DERIVADAS) } != null) return
+        if (!store.loaded) store.refresh()
+        var listo = true
+        store.productions.filter { it.kind == Kind.OTHER && it.tracking != null && it.anilistId != null }.map { it.franchiseId }.distinct().forEach { f ->
+            if (!intentar { refresh(f) }.getOrDefault(false)) listo = false
+            kotlinx.coroutines.delay(4000)   // AniList pide no ir de golpe
+        }
+        if (listo) store.read { it.ponerNota(DERIVADAS, "${System.currentTimeMillis()}") }
+    }
+
+    /** Las otras series del mismo mundo, guardadas al traer la ficha. null = todavía no se sabe. */
+    suspend fun mismoMundo(franchiseId: Long): List<SourceMedia>? = store.read { it.nota(MUNDO + franchiseId) }?.let { t ->
+        runCatching {
+            val a = org.json.JSONArray(t)
+            (0 until a.length()).map { i ->
+                val o = a.getJSONObject(i)
+                fun s(k: String) = if (o.isNull(k)) null else o.getString(k)
+                SourceMedia(o.getInt("id"), s("romaji"), s("ingles"), s("nativo"), format = s("formato"), startYear = if (o.isNull("anio")) null else o.getInt("anio"), coverUrl = s("portada"), coverColor = s("color"))
+            }
+        }.getOrNull()
+    }
+
+    private fun mundoJson(l: List<SourceMedia>): String = org.json.JSONArray(l.map { m ->
+        org.json.JSONObject().put("id", m.id).put("romaji", m.romaji ?: org.json.JSONObject.NULL).put("ingles", m.english ?: org.json.JSONObject.NULL)
+            .put("nativo", m.native ?: org.json.JSONObject.NULL).put("formato", m.format ?: org.json.JSONObject.NULL).put("anio", m.startYear ?: org.json.JSONObject.NULL)
+            .put("portada", m.coverUrl ?: org.json.JSONObject.NULL).put("color", m.coverColor ?: org.json.JSONObject.NULL)
+    }).toString()
 
     /** Vuelve a pedir una franquicia ya importada: agrega temporadas nuevas y actualiza episodios y emisiones. */
     suspend fun refresh(franchiseId: Long): Boolean = lock.withLock {
@@ -103,8 +154,12 @@ class Sync(
             progress = "Actualizando desde AniList…"
             val seeds = AniList.byIds(ids.take(50))
             if (seeds.isEmpty()) throw SourceException("AniList no devolvió datos")
-            val found = crawlFull(seeds) {}
-            save(franchiseId, Franchising.build(found))
+            // La raíz primero y lo demás por estreno: así lo que es de una serie derivada se reconoce y no vuelve a entrar.
+            val raiz = seeds.firstOrNull { it.id == f.anilistId } ?: Franchising.pickRoot(seeds)
+            val ajenas = LinkedHashMap<Int, SourceMedia>()
+            val found = crawlFull(listOf(raiz) + seeds.filter { it.id != raiz.id }.sortedBy { it.startKey }, ajenas) {}
+            save(franchiseId, Franchising.build(found), Franchising.mismoMundo(found, ajenas.values))
+            separar(franchiseId, ajenas.keys)
             true
         } catch (e: Exception) {
             throw report(e)
@@ -676,23 +731,36 @@ class Sync(
      * Recorre las relaciones y además busca por nombre: si la fuente no relacionó, por ejemplo, la temporada 1
      * con la 2, se encuentra igual porque comparten el nombre base.
      */
-    private suspend fun crawlFull(seeds: List<SourceMedia>, onProgress: (Int) -> Unit): Map<Int, Franchising.Found> {
-        val found = LinkedHashMap(Franchising.crawl(seeds, { AniList.byIds(it) }, onProgress))
+    private suspend fun crawlFull(seeds: List<SourceMedia>, ajenas: MutableMap<Int, SourceMedia>, onProgress: (Int) -> Unit): Map<Int, Franchising.Found> {
+        val found = LinkedHashMap(Franchising.crawl(seeds, { AniList.byIds(it) }, onProgress, ajenas))
         val root = Franchising.pickRootFull(found)
         val query = Franchising.baseTitle(root.romaji ?: root.displayTitle).takeIf { it.length >= 3 } ?: return found
         val extra = try { AniList.search(query) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; emptyList() }
-        val linked = Franchising.sameSeries(root, extra).filter { it.id !in found }
+        val linked = Franchising.sameSeries(root, extra).filter { it.id !in found && it.id !in ajenas }
         if (linked.isNotEmpty()) {
             val ids = linked.map { it.id }.toSet()
-            Franchising.crawl(linked, { AniList.byIds(it) }, onProgress).forEach { (id, f) ->
+            Franchising.crawl(linked, { AniList.byIds(it) }, onProgress, ajenas).forEach { (id, f) ->
                 if (id !in found) found[id] = if (id in ids) f.copy(edgeType = Franchising.TITLE) else f
             }
         }
         return found
     }
 
-    private suspend fun save(existing: Long?, remote: RemoteFranchise): Long {
-        val fid = store.write { it.upsertRemote(existing, remote) }
+    /** Lo que quedó guardado en [fid] y ahora es de otra serie: lo vacío se saca; lo que tiene algo tuyo se muda a su ficha. */
+    private suspend fun separar(fid: Long, ajenas: Set<Int>) {
+        if (store.productionsOf(fid).none { it.anilistId in ajenas }) return
+        copiaAntes()
+        store.write { it.soltarAjenas(fid, ajenas) }.forEach { aid ->
+            // La anterior pudo llevarse también a esta (Railgun trae Railgun S).
+            if (store.productionsOf(fid).any { it.anilistId == aid }) importar(AniList.byIds(listOf(aid)).ifEmpty { return@forEach })
+        }
+    }
+
+    private suspend fun copiaAntes() = store.read { it.copiaAntesDeSeparar(covers.archivo("antes-de-separar.db")) }
+
+    private suspend fun save(existing: Long?, remote: RemoteFranchise, mundo: List<SourceMedia>, mudarDe: Set<Long> = emptySet()): Long {
+        if (mudarDe.isNotEmpty()) copiaAntes()
+        val fid = store.write { it.upsertRemote(existing, remote, mudarDe).also { f -> it.ponerNota(MUNDO + f, mundoJson(mundo)) } }
         val f = store.franchise(fid)
 
         // Portada de la franquicia: solo si no tiene una (la que elegiste a mano se respeta).

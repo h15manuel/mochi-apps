@@ -152,7 +152,7 @@ class MainActivity : ComponentActivity() {
         val graph = AppGraph.get(this)
         com.mochi.guide.notif.Avisos.schedule(this)
         com.mochi.guide.data.CopiaNube.programar(this)
-        lifecycleScope.launch { intentar { graph.sync.unificarNombres() } }
+        lifecycleScope.launch { intentar { graph.sync.unificarNombres() }; intentar { graph.sync.separarDerivadas() } }
         // Logos de los títulos (tipografía de cada serie): si hay clave de TMDB (tuya o la que viene con la app) y alguna
         // ficha no tiene logo, se buscan solos una vez al día. Así la tele los tiene igual que el teléfono.
         lifecycleScope.launch {

@@ -431,6 +431,7 @@ fun DetailScreen(franchiseId: Long, onBack: () -> Unit, onOpenOther: (Long) -> U
                     }
                 }
             }
+            item(key = "mundo") { MismoMundo(f, onOpenOther) }
             item(key = "recs") { Recommendations(f, onOpenOther) }
         }
 
@@ -1362,6 +1363,41 @@ private fun WhereToWatchCard(at: Long, where: com.mochi.guide.net.Tmdb.WhereToWa
                     }
                 } else Modifier,
             )
+        }
+    }
+}
+
+/** Las otras series del mismo mundo (Index y Railgun): cada una tiene su ficha, y de una se pasa a la otra. */
+@Composable
+private fun MismoMundo(f: Franchise, onOpenOther: (Long) -> Unit) {
+    val g = LocalGraph.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var list by remember(f.id) { mutableStateOf<List<com.mochi.guide.domain.SourceMedia>>(emptyList()) }
+    LaunchedEffect(f.id, f.syncedAt) {
+        val guardado = intentar { g.sync.mismoMundo(f.id) }.getOrNull()
+        if (guardado != null) list = guardado
+        // Fichas traídas antes de que esto existiera: se preguntan una vez.
+        else if (f.anilistId != null) intentar { g.sync.refresh(f.id) }
+    }
+    if (list.isEmpty()) return
+    Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Del mismo mundo", style = androidx.compose.material3.MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = margenFicha()))
+        androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = margenFicha()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(list, key = { it.id }) { m ->
+                RecCard(m) {
+                    scope.launch {
+                        try {
+                            val suya = g.store.productions.firstOrNull { p -> p.franchiseId != f.id && (p.anilistId == m.id || p.parts.any { it.anilistId == m.id }) }?.franchiseId
+                            onOpenOther(suya ?: g.sync.importById(m.id))
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            toast(context, e.message ?: "No se pudo abrir")
+                        }
+                    }
+                }
+            }
         }
     }
 }

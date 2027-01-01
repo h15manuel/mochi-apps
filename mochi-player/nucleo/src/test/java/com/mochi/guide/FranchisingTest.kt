@@ -48,16 +48,16 @@ class FranchisingTest {
         assertEquals(listOf(1, 4, 2, 3), f.productions.map { it.anilistId }) // por fecha de estreno
     }
 
-    @Test fun spinOffSeIncluyePeroNoSeSigue() = runBlocking {
+    @Test fun laDerivadaNoEntra() = runBlocking {
         val a = m(10, "TV", 2010, Edge("SPIN_OFF", 11, true))
         val b = m(11, "TV", 2012, Edge("SEQUEL", 12, true))
         val c = m(12, "TV", 2014)
         val db = listOf(a, b, c).associateBy { it.id }
         val found = Franchising.crawl(listOf(a), { ids -> ids.mapNotNull { db[it] } })
-        assertEquals(setOf(10, 11), found.keys)
+        assertEquals(setOf(10), found.keys)
     }
 
-    @Test fun cortosYSpinOffsVanAOtros() = runBlocking {
+    @Test fun losCortosVanAOtrosYLaDerivadaAparte() = runBlocking {
         val main = SourceMedia(20, "Serie", null, null, format = "TV", duration = 24, startYear = 2020,
             edges = listOf(Edge("SIDE_STORY", 21, true), Edge("SEQUEL", 22, true), Edge("SPIN_OFF", 23, true)))
         val chibi = SourceMedia(21, "Chibi", null, null, format = "ONA", duration = 3, startYear = 2021, edges = listOf(Edge("PARENT", 20, true)))
@@ -72,7 +72,7 @@ class FranchisingTest {
         assertEquals(Relation.SEQUEL, byId[22]!!.relation)
         assertEquals(20, byId[22]!!.relatedAnilistId)
         assertEquals(Kind.OTHER, byId[21]!!.kind)
-        assertEquals(Kind.OTHER, byId[23]!!.kind)
+        assertNull(byId[23])
     }
 
     @Test fun unePartesDeUnaTemporadaDividida() {
@@ -138,5 +138,76 @@ class FranchisingTest {
         assertEquals("SPY×FAMILY", f.title)
         assertEquals(setOf("SPY×FAMILY", "SPY×FAMILY Season 3", "SPY×FAMILY Season 4"), f.productions.map { it.title }.toSet())
         assertTrue(f.altTitles.split(", ").none { it == "SPY x FAMILY" || it == "SPY×FAMILY" })
+    }
+
+    // ── Series derivadas: lo que dice AniList de Index y Railgun (1/1/2027) ──
+    private fun t(id: Int, titulo: String, formato: String, anio: Int?, vararg e: Pair<String, Int>) =
+        SourceMedia(id, titulo, titulo, null, format = formato, duration = if (formato == "TV") 24 else 5, startYear = anio, edges = e.map { Edge(it.first, it.second, true) })
+    private val toaru = listOf(
+        t(4654, "A Certain Magical Index", "TV", 2008, "SEQUEL" to 8937, "SIDE_STORY" to 5955, "SPIN_OFF" to 104463, "SPIN_OFF" to 6213),
+        t(8937, "A Certain Magical Index II", "TV", 2010, "PREQUEL" to 4654, "SIDE_STORY" to 11743, "SEQUEL" to 100185),
+        t(100185, "A Certain Magical Index III", "TV", 2018, "PREQUEL" to 8937),
+        t(5955, "A Certain Magical Index Specials", "SPECIAL", 2009, "PARENT" to 4654),
+        t(11743, "A Certain Magical Index: The Miracle of Endymion", "MOVIE", 2013, "PARENT" to 8937),
+        t(6213, "A Certain Scientific Railgun", "TV", 2009, "SEQUEL" to 16049, "SIDE_STORY" to 9047, "SPIN_OFF" to 8023, "PARENT" to 4654),
+        t(16049, "A Certain Scientific Railgun S", "TV", 2013, "PREQUEL" to 6213, "SIDE_STORY" to 19697, "SEQUEL" to 104462),
+        t(104462, "A Certain Scientific Railgun T", "TV", 2020, "PREQUEL" to 16049, "SEQUEL" to 186743),
+        t(186743, "Toaru Kagaku no Railgun F", "TV", null, "PREQUEL" to 104462),
+        t(8023, "Motto Marutto Railgun", "SPECIAL", 2010, "PARENT" to 6213, "SEQUEL" to 19697),
+        t(19697, "Railgun S Specials", "SPECIAL", 2013, "PARENT" to 16049, "PREQUEL" to 8023),
+        t(9047, "Railgun OVA", "OVA", 2010, "PARENT" to 6213),
+        t(104463, "A Certain Scientific Accelerator", "TV", 2019, "PARENT" to 4654),
+    ).associateBy { it.id }
+    private val index = setOf(4654, 8937, 100185, 5955, 11743)
+    private val railgun = setOf(6213, 16049, 104462, 186743, 8023, 19697, 9047)
+    private fun recorre(vararg ids: Int): Pair<Map<Int, Franchising.Found>, MutableMap<Int, SourceMedia>> = runBlocking {
+        val fuera = LinkedHashMap<Int, SourceMedia>()
+        Franchising.crawl(ids.map { toaru.getValue(it) }, { l -> l.mapNotNull { toaru[it] } }, ajenas = fuera) to fuera
+    }
+
+    @Test fun railgunEIndexSonDosResultados() {
+        val g = Franchising.group(toaru.values.toList()).map { l -> l.map { it.id }.toSet() }
+        assertTrue("$g", g.none { it.any(index::contains) && it.any(railgun::contains) })
+        assertEquals(index, g.first { 4654 in it }); assertEquals(railgun, g.first { 6213 in it })
+    }
+
+    @Test fun cadaUnaTraeSoloLoSuyo() {
+        for (desde in railgun) assertEquals("desde $desde", railgun, recorre(desde).first.keys)
+        for (desde in index) assertEquals("desde $desde", index, recorre(desde).first.keys)
+        val (found, _) = recorre(104462)
+        val f = Franchising.build(found)
+        assertEquals(6213, f.anilistId)
+        assertEquals(setOf(6213, 16049, 104462, 186743), f.productions.filter { it.kind == Kind.SEASON }.map { it.anilistId }.toSet())
+    }
+
+    @Test fun seConocenLasDelMismoMundo() {
+        recorre(4654).let { (f, a) -> assertEquals(listOf(6213, 104463), Franchising.mismoMundo(f, a.values).map { it.id }) }
+        recorre(6213).let { (f, a) -> assertEquals(listOf(4654), Franchising.mismoMundo(f, a.values).map { it.id }) }
+    }
+
+    /** Lo guardado antes de separar: Index con Railgun 1 y Accelerator adentro, como extras. */
+    @Test fun loGuardadoDentroDeIndexSeReconoce() {
+        val (found, fuera) = recorre(4654, 6213, 8937, 104463)
+        assertEquals(index, found.keys); assertTrue(6213 in fuera && 104463 in fuera)
+        val antes = mapOf(4654 to 1L, 8937 to 1L, 6213 to 1L, 104463 to 1L)
+        val raices = mapOf<Long, Int?>(1L to 4654, 2L to 6213)
+        assertEquals(1L, Franchising.duena(found.keys, fuera.keys, antes, raices))
+        recorre(6213).let { (f, a) ->
+            assertNull("Railgun no es de la ficha de Index", Franchising.duena(f.keys, a.keys, antes, raices))
+            assertEquals(2L, Franchising.duena(f.keys, a.keys, antes + (16049 to 2L) + (6213 to 2L), raices))
+        }
+        // Una ficha vieja cuya raíz cambió sigue siendo la misma.
+        assertEquals(7L, Franchising.duena(setOf(1, 2), emptySet(), mapOf(2 to 7L), mapOf(7L to 99)))
+    }
+
+    /** «My Hero Academia 5 (ONA)» apunta con PARENT a la temporada 5, pero es un extra; Vigilante es otra serie. */
+    @Test fun unExtraNoEsUnaDerivada() {
+        val m5 = t(1, "MHA 5", "TV", 2021, "SIDE_STORY" to 2); val ona = t(2, "MHA 5 (ONA)", "TV", 2022, "PARENT" to 1)
+        assertFalse(Franchising.derivada(m5, ona))
+        val m1 = t(3, "MHA", "TV", 2016, "SPIN_OFF" to 4); val vig = t(4, "Vigilante", "TV", 2025, "PARENT" to 3)
+        assertTrue(Franchising.derivada(m1, vig) && Franchising.derivada(vig, m1))
+        // Una versión nueva de la misma historia sigue junta (Ranma 2024), y un corto derivado también.
+        assertFalse(Franchising.derivada(t(5, "Ranma", "TV", 1989, "ALTERNATIVE" to 6), t(6, "Ranma 2024", "TV", 2024)))
+        assertFalse(Franchising.derivada(t(7, "A", "TV", 2000, "SPIN_OFF" to 8), t(8, "B", "ONA", 2001)))
     }
 }

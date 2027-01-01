@@ -412,6 +412,9 @@ class Covers(private val context: Context) {
         }.getOrNull()
     }
 
+    /** Un archivo privado de la app, fuera de las imágenes. */
+    internal fun archivo(nombre: String) = File(context.filesDir, nombre)
+
     private fun dir() = File(context.filesDir, "portadas").apply { mkdirs() }
 
     private fun peso(f: File): Long = if (f.isFile) f.length() else f.listFiles()?.sumOf { peso(it) } ?: 0L

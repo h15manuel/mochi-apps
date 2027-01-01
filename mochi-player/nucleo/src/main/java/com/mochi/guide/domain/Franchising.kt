@@ -111,6 +111,32 @@ object Franchising {
     /** Episodios de esta duración o menos son cortos (chibis, minis): van a «Otros de la franquicia». */
     const val SHORT_MINUTES = 12
 
+    /** Una serie de televisión o web con capítulos normales (no un corto, una película ni un extra). */
+    private fun seriePlena(m: SourceMedia) = m.isAnime && (m.format == "TV" || m.format == "ONA") && (m.duration == null || m.duration > SHORT_MINUTES)
+
+    private fun une(a: SourceMedia, b: SourceMedia, vararg tipos: String) =
+        a.edges.any { it.targetId == b.id && it.type in tipos } || b.edges.any { it.targetId == a.id && it.type in tipos }
+
+    /**
+     * ¿Es una la serie derivada de la otra? Railgun nació de Index, pero tiene sus propias temporadas: cada una va en su ficha
+     * (pedido de Nacho, 1/1/2027). Manda que AniList la llame derivada; «PARENT» solo no alcanza, también lo usan los extras.
+     */
+    fun derivada(a: SourceMedia, b: SourceMedia): Boolean =
+        a.id != b.id && seriePlena(a) && seriePlena(b) && une(a, b, "SPIN_OFF") && !une(a, b, "SEQUEL", "PREQUEL")
+
+    /** De las que quedaron fuera, las unidas directamente a esta franquicia, por estreno: la fila «Del mismo mundo». */
+    fun mismoMundo(found: Map<Int, Found>, ajenas: Collection<SourceMedia>): List<SourceMedia> =
+        ajenas.filter { a -> found.values.any { derivada(it.media, a) } }.distinctBy { it.id }.sortedBy { it.startKey }
+
+    /**
+     * En qué franquicia guardada va lo encontrado, o null si es nueva. Primero la que tiene su raíz aquí. Una que solo comparte
+     * una obra porque antes la derivada se guardaba como extra de ella ([ajenas]) no es la suya.
+     */
+    fun duena(found: Set<Int>, ajenas: Set<Int>, index: Map<Int, Long>, raices: Map<Long, Int?>): Long? {
+        val posibles = found.mapNotNull { index[it] }.distinct()
+        return posibles.firstOrNull { raices[it] in found } ?: posibles.firstOrNull { f -> ajenas.none { index[it] == f } }
+    }
+
     /** Línea principal: la raíz y todo lo que se une a ella por secuelas y precuelas. */
     fun mainLine(found: Map<Int, Found>, rootId: Int): Set<Int> {
         // También las series que se unieron por nombre (la fuente no las tenía relacionadas).
@@ -227,7 +253,7 @@ object Franchising {
         }
         results.forEach { parent[it.id] = it.id }
         results.forEach { m ->
-            m.edges.filter { it.targetIsAnime && (it.type in MAIN || it.type in LEAF) && byId.containsKey(it.targetId) }
+            m.edges.filter { it.targetIsAnime && (it.type in MAIN || it.type in LEAF) && byId[it.targetId]?.let { o -> !derivada(m, o) } == true }
                 .forEach { e ->
                     val a = find(m.id)
                     val b = find(e.targetId)
@@ -253,22 +279,29 @@ object Franchising {
 
     /**
      * Recorre las relaciones desde [seeds] por capas, pidiendo cada capa de una vez con [fetch].
-     * Cada obra recuerda quién la encontró y cómo («Secuela de …»).
+     * Cada obra recuerda quién la encontró y cómo («Secuela de …»). Las series derivadas y sus continuaciones no entran:
+     * quedan en [ajenas].
      */
     suspend fun crawl(
         seeds: List<SourceMedia>,
         fetch: suspend (List<Int>) -> List<SourceMedia>,
         onProgress: (Int) -> Unit = {},
+        ajenas: MutableMap<Int, SourceMedia> = LinkedHashMap(),
     ): Map<Int, Found> {
         val found = LinkedHashMap<Int, Found>()
-        seeds.forEach { found[it.id] = Found(it, null, null) }
-        var frontier: List<SourceMedia> = seeds
-        val expandable = HashSet<Int>(seeds.map { it.id })
+        fun esAjena(m: SourceMedia): Boolean {
+            if (m.id in ajenas || found.values.any { derivada(it.media, m) }) return true
+            val unidas = m.edges.filter { it.targetIsAnime && (it.type in MAIN || it.type in LEAF) }.map { it.targetId }
+            return unidas.any { it in ajenas } && unidas.none { it in found }
+        }
+        seeds.forEach { m -> if (esAjena(m)) ajenas[m.id] = m else found[m.id] = Found(m, null, null) }
+        var frontier: List<SourceMedia> = found.values.map { it.media }
+        val expandable = HashSet<Int>(found.keys)
         while (frontier.isNotEmpty() && found.size < MAX_SIZE) {
             val pending = LinkedHashMap<Int, Pair<Int, String>>() // id → (quién lo encontró, relación)
             frontier.filter { it.id in expandable }.forEach { m ->
                 m.edges.filter { it.targetIsAnime && (it.type in MAIN || it.type in LEAF) }.forEach { e ->
-                    if (!found.containsKey(e.targetId) && !pending.containsKey(e.targetId)) {
+                    if (!found.containsKey(e.targetId) && !pending.containsKey(e.targetId) && !ajenas.containsKey(e.targetId)) {
                         pending[e.targetId] = m.id to e.type
                     }
                 }
@@ -278,11 +311,12 @@ object Franchising {
             val fetched = fetch(ids).filter { it.isAnime }
             fetched.forEach { m ->
                 val (from, type) = pending[m.id] ?: return@forEach
+                if (esAjena(m)) { ajenas[m.id] = m; return@forEach }
                 found[m.id] = Found(m, from, type)
                 if (type in MAIN) expandable += m.id
             }
             onProgress(found.size)
-            frontier = fetched
+            frontier = fetched.filter { it.id in found }
         }
         return found
     }
