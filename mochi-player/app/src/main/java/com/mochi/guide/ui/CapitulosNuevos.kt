@@ -278,9 +278,9 @@ private fun FilaNuevo(n: Motor.NuevoAv1, estrenos: Map<Pair<Int, Int>, AniList.A
 
 @Composable
 private fun BotonFila(texto: String, icono: ImageVector?, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    FocoSurface(onClick = onClick, modifier = modifier, shape = Forma.Completa, color = Pal.Alta, contentColor = Pal.Text) {
+    FocoSurface(onClick = onClick, modifier = modifier, boton = true, shape = Forma.Completa, color = Pal.Alta, contentColor = Pal.Text) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (icono != null) Icon(icono, null, Modifier.size(16.dp), tint = Pal.Text)
+            if (icono != null) Icon(icono, null, Modifier.size(16.dp))
             Text(texto, fontSize = Letra.Detalle, fontWeight = FontWeight.Bold, maxLines = 1)
         }
     }

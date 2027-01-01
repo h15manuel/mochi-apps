@@ -456,7 +456,11 @@ private fun HeroPage(
 
     // Tele: la horizontal oficial de fondo. La vertical difuminada solo queda si la obra no tiene horizontal.
     val pantalla = androidx.compose.ui.platform.LocalConfiguration.current
-    val fondo = rememberFondoTele(p.anilistId, pantalla.screenWidthDp / (altoPortada(pantalla.screenHeightDp) * ALTO_FONDO))
+    // Ocupa desde donde eligió Nacho hasta la derecha y se funde hacia la izquierda, donde va el texto.
+    val fondo = rememberFondoTele(
+        p.anilistId, pantalla.screenWidthDp * (1f - MedidasTele.IMAGEN_DESDE) / (altoPortada(pantalla.screenHeightDp) * ALTO_FONDO),
+        suave = MedidasTele.IMAGEN_SUAVE / (1f - MedidasTele.IMAGEN_DESDE),
+    )
 
     // La portada «respira»: un acercamiento y desplazamiento muy lento, de ida y vuelta. En la tele NO: cada cuadro
     // volvía a desenfocar la imagen a pantalla completa y la TV-Box (2 GB) dibujaba a ~8 cuadros por segundo, con el
@@ -526,7 +530,7 @@ private fun HeroPage(
         if (wide) {
             FondoPanoramico(
                 fondo,
-                Modifier.fillMaxWidth().fillMaxHeight(ALTO_FONDO).graphicsLayer {
+                Modifier.align(Alignment.TopEnd).fillMaxWidth(1f - MedidasTele.IMAGEN_DESDE).fillMaxHeight(ALTO_FONDO).graphicsLayer {
                     val off = pageOffset()
                     val kk = if (motion.reduce) 0.5f else k
                     translationX = off * size.width * 0.45f

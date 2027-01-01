@@ -161,7 +161,7 @@ private fun Horarios(s: Cine.Sala, modifier: Modifier, onElegir: (Cine.Funcion) 
             Text(s.nombre, style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 s.funciones.forEach { fn ->
-                    FocoSurface(onClick = { onElegir(fn) }, shape = Forma.Completa, color = Pal.Alta, contentColor = if (fn.enlace == null) Pal.Muted else Pal.Text) {
+                    FocoSurface(onClick = { onElegir(fn) }, boton = true, shape = Forma.Completa, color = Pal.Alta, contentColor = if (fn.enlace == null) Pal.Muted else Pal.Text) {
                         Text(if (fn.madrugada) "${fn.hora} madrugada" else fn.hora, style = MaterialTheme.typography.titleMedium, modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 18.dp, vertical = 12.dp))
                     }
                 }

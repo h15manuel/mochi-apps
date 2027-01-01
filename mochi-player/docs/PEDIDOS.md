@@ -67,3 +67,4 @@ comprobar en un aparato), **a medias**, **falta**.
 | Que Mochi Play no llene el almacenamiento | escrito; falta medirlo en la tele |
 | Ajustes más compacto, como el de Mochi Tube | visto en la tele y el celular (b215) |
 | Tele: videos 232, separación 18, margen 21, aro 1 y menú solo con íconos | visto en la tele (b218); falta tu opinión del aro y del borde |
+| Tele: lo elegido brilla y crece a 116 %, en 400 ms, y la imagen de Inicio se funde a un lado | escrito; falta verlo en la tele |

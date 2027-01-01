@@ -589,7 +589,7 @@ internal fun NubeCard() {
 @Composable
 private fun NubeBoton(text: String, icono: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, onClick: () -> Unit) {
     Box(
-        modifier.heightIn(min = 56.dp).glass(Forma.Tarjeta).clickFoco(Forma.Tarjeta, onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier.heightIn(min = 56.dp).clickFoco(Forma.Tarjeta, onClick = onClick).background(Pal.Card).padding(horizontal = 16.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
         // Con letra grande se achica sola en vez de partirse en dos renglones.

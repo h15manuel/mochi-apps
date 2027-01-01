@@ -1,2 +1,4 @@
-- Tele: la pantalla se aprovecha más, con menos borde a los costados, videos más grandes en «Seguir viendo», un aro más fino en lo elegido y el menú de arriba solo con íconos
+- Tele: lo que eliges con el control ahora crece y brilla, sin aro, y los botones se ponen claros
+- Tele: la imagen de Inicio se funde hacia la izquierda, donde va el texto
+- Tele: menos borde a los costados, videos más grandes en «Seguir viendo» y el menú de arriba solo con íconos
 - Al actualizar, si la tele muestra el permiso encendido pero no lo anotó, la app explica cómo arreglarlo

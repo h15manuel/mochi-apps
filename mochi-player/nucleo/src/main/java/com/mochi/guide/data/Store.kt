@@ -239,10 +239,10 @@ class Covers(private val context: Context) {
     /** De dónde sale la horizontal oficial en 16:9 (la pone [AppGraph]). Sin ella queda el banner de AniList. */
     @Volatile var horizontal: (suspend (Int) -> String?)? = null
 
-    private fun claveFondo(path: String, forma: Float) = "fundido:%.2f:%s".format(java.util.Locale.ROOT, forma, path)
+    private fun claveFondo(path: String, forma: Float, suave: Float) = "fundido:%.2f:%.2f:%s".format(java.util.Locale.ROOT, forma, suave, path)
 
-    fun fondoEnCache(anilistId: Int, forma: Float): ImageBitmap? =
-        fondosVistos[anilistId]?.takeIf { it.isNotEmpty() }?.let { cache.get(claveFondo(it, forma)) }
+    fun fondoEnCache(anilistId: Int, forma: Float, suave: Float = 0f): ImageBitmap? =
+        fondosVistos[anilistId]?.takeIf { it.isNotEmpty() }?.let { cache.get(claveFondo(it, forma, suave)) }
 
     /**
      * Imagen horizontal oficial de una temporada, para el fondo de la tele: la de TMDB (16:9) y, si no hay una segura, el
@@ -250,8 +250,8 @@ class Covers(private val context: Context) {
      * respaldo); si la obra no tiene, se anota y se vuelve a probar a la semana. [forma]: ancho dividido por alto del lugar
      * donde va. null = no hay.
      */
-    suspend fun fondo(anilistId: Int, forma: Float): ImageBitmap? = withContext(Dispatchers.IO) {
-        fondosVistos[anilistId]?.let { k -> return@withContext if (k.isEmpty()) null else cargarFundido(k, forma) }
+    suspend fun fondo(anilistId: Int, forma: Float, suave: Float = 0f): ImageBitmap? = withContext(Dispatchers.IO) {
+        fondosVistos[anilistId]?.let { k -> return@withContext if (k.isEmpty()) null else cargarFundido(k, forma, suave) }
         val dir = File(context.cacheDir, "fondos").apply { mkdirs() }
         var fallo = false
         suspend fun guardada(nombre: String, buscar: suspend () -> String?): File? {
@@ -281,16 +281,17 @@ class Covers(private val context: Context) {
             ?: guardada("$anilistId") { com.mochi.guide.net.AniList.banner(anilistId) }
         // Si algo falló (sin internet), no se da por buscada: se prueba de nuevo la próxima vez.
         if (!fallo) fondosVistos[anilistId] = file?.absolutePath.orEmpty()
-        file?.let { cargarFundido(it.absolutePath, forma) }
+        file?.let { cargarFundido(it.absolutePath, forma, suave) }
     }
 
     /**
      * La horizontal recortada a la forma de su lugar, con la sombra de la izquierda (donde va el texto) y el fundido de
      * abajo ya pintados. Se hace una sola vez al cargarla: la pantalla la dibuja tal cual, sin capas extra en la GPU.
+     * Con [suave] mayor que 0 no lleva sombra: en esa parte de su ancho se funde con lo que hay detrás.
      * Es opaca: antes la sombra se hacía dejándola transparente y se veía otra imagen detrás.
      */
-    private fun cargarFundido(path: String, forma: Float): ImageBitmap? {
-        val clave = claveFondo(path, forma)
+    private fun cargarFundido(path: String, forma: Float, suave: Float): ImageBitmap? {
+        val clave = claveFondo(path, forma, suave)
         cache.get(clave)?.let { return it }
         val src = BitmapFactory.decodeFile(path) ?: return null
         val w = minOf(src.width, Math.round(src.height * forma)).coerceAtLeast(1)
@@ -303,7 +304,10 @@ class Covers(private val context: Context) {
         c.drawBitmap(src, -x.toFloat(), -y.toFloat(), null)
         src.recycle()
         fun negro(a: Float) = android.graphics.Color.argb((a * 255).toInt(), 0, 0, 0)
-        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), android.graphics.Paint().apply {
+        if (suave > 0f) c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), android.graphics.Paint().apply {
+            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
+            shader = android.graphics.LinearGradient(0f, 0f, w * suave, 0f, negro(0f), negro(1f), android.graphics.Shader.TileMode.CLAMP)
+        }) else c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), android.graphics.Paint().apply {
             shader = android.graphics.LinearGradient(
                 0f, 0f, w.toFloat(), 0f, intArrayOf(negro(0.5f), negro(0.25f), negro(0f), negro(0f)),
                 floatArrayOf(0f, 0.4f, 0.65f, 1f), android.graphics.Shader.TileMode.CLAMP,

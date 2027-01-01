@@ -286,7 +286,7 @@ private fun SearchPill(value: String, onChange: (String) -> Unit) = CampoTele(Fo
 @Composable
 private fun GroupCard(g: Grupo, modifier: Modifier, onClick: () -> Unit) {
     val tono = Color(tonoLimpio(TONOS_FIJOS[g.tono].first, elegido = true)).copy(alpha = 0.6f)
-    Box(modifier.heightIn(min = if (anchoTele()) 124.dp else 92.dp).glass().clickFoco(CardShape, onClick = onClick)) {
+    Box(modifier.heightIn(min = if (anchoTele()) 124.dp else 92.dp).clickFoco(CardShape, cuanto = Crece.BOTON, onClick = onClick).background(Pal.Card)) {
         Box(Modifier.matchParentSize()) {
             Box(Modifier.align(Alignment.TopEnd).offset(x = 26.dp, y = (-22).dp).size(if (anchoTele()) 104.dp else 88.dp).clip(g.forma).background(tono))
         }
