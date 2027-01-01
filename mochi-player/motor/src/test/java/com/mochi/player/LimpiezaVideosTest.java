@@ -32,9 +32,9 @@ public class LimpiezaVideosTest {
     }
     @Test public void lasCaratulasTienenTope() throws Exception {
         File vieja = img("a.jpg", 40, T), media = img("b.jpg", 40, T + M), nueva = img("c.jpg", 40, T + 2 * M);
-        Images.recortar(carpeta.getRoot(), 200);
+        LimpiezaVideos.recortar(carpeta.getRoot(), 200);
         assertEquals(3, carpeta.getRoot().list().length);
-        Images.recortar(carpeta.getRoot(), 100);   // queda en tres cuartos del tope: no se recorta con cada imagen
+        LimpiezaVideos.recortar(carpeta.getRoot(), 100);   // queda en tres cuartos del tope: no se recorta con cada imagen
         assertFalse(vieja.exists()); assertFalse(media.exists()); assertTrue(nueva.exists());
     }
 }

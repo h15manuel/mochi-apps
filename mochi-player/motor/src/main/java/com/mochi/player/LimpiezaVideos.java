@@ -34,16 +34,16 @@ final class LimpiezaVideos {
     static synchronized void abrio(Context c) {
         abierto = true;
         if (!p(c).contains(PENDIENTE)) return;
-        p(c).edit().remove(PENDIENTE).apply();
+        pendiente(c, 0);
         WorkManager.getInstance(c).cancelUniqueWork(TRABAJO);
     }
 
     /** Se cerró el video. [borrado]: ya se borró lo guardado. */
     static synchronized void cerro(Context c, boolean borrado) {
         abierto = false;
-        if (borrado) { p(c).edit().remove(PENDIENTE).apply(); return; }
+        if (borrado) { pendiente(c, 0); return; }
         if (Media.used() == 0) return;
-        p(c).edit().putLong(PENDIENTE, System.currentTimeMillis()).apply();
+        pendiente(c, System.currentTimeMillis());
         WorkManager.getInstance(c).enqueueUniqueWork(TRABAJO, ExistingWorkPolicy.REPLACE,
                 new OneTimeWorkRequest.Builder(Trabajo.class).setInitialDelay(ESPERA + 60_000L, TimeUnit.MILLISECONDS).build());
     }
@@ -53,7 +53,26 @@ final class LimpiezaVideos {
         if (!toca(p(c).getLong(PENDIENTE, 0), System.currentTimeMillis(), p(c).getBoolean("keep", false), abierto)) return;
         Media.init(c);
         Media.clear();
-        p(c).edit().remove(PENDIENTE).apply();
+        pendiente(c, 0);
+    }
+
+    /** Anota cuándo se salió del video; 0 = nada pendiente. */
+    private static void pendiente(Context c, long desde) {
+        SharedPreferences.Editor e = p(c).edit();
+        (desde > 0 ? e.putLong(PENDIENTE, desde) : e.remove(PENDIENTE)).apply();
+    }
+
+    /** Carátulas del reproductor: si pasan del tope, se van las que no se usan hace más tiempo, hasta quedar en tres cuartos. */
+    static synchronized void recortar(File dir, long tope) {
+        File[] l = dir.listFiles();
+        if (l == null) return;
+        long total = 0;
+        for (File f : l) total += f.length();
+        if (total <= tope) return;
+        java.util.Map<File, Long> usada = new java.util.HashMap<>();   // leída una vez: otro hilo puede cambiarla mientras se ordena
+        for (File f : l) usada.put(f, f.lastModified());
+        java.util.Arrays.sort(l, (a, b) -> Long.compare(usada.get(a), usada.get(b)));
+        for (File f : l) { if (total <= tope * 3 / 4) return; total -= f.length(); f.delete(); }
     }
 
     public static final class Trabajo extends Worker {
