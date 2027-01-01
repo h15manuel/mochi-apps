@@ -61,9 +61,8 @@ object Pal {
     val Alta = Color(0xFF2C2C31)
     /** Lo elegido (filtros, días, pestañas). El blanco lleno es solo del botón principal y del foco. */
     val Elegido = Color(0xFF4A4A52)
-    /** Tele: el resplandor de lo que tiene el control encima, y la luz suave que le queda por encima. */
+    /** Tele: el resplandor de lo que tiene el control encima. */
     val Brillo = Color(0xFF666666)
-    val LuzFoco = Color(0x24FFFFFF)
     /** Hojas que suben desde abajo. */
     val HojaFondo = Color(0xFF111113)
     /** Línea fina: solo donde un borde hace falta (una imagen oscura sobre negro). */

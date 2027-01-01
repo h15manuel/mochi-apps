@@ -71,11 +71,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
@@ -96,25 +96,42 @@ private fun entrada(enfocado: Boolean): androidx.compose.runtime.State<Float> =
 private fun Modifier.crecer(a: androidx.compose.runtime.State<Float>, cuanto: Crece, enfocado: Boolean): Modifier =
     zIndex(if (enfocado) 1f else 0f).graphicsLayer { val e = 1f + (MedidasTele.AGRANDA - 1f) * cuanto.parte * a.value; scaleX = e; scaleY = e }
 
-/** Un halo alrededor de la forma, nunca encima de ella. */
+/**
+ * Un halo alrededor de la forma, nunca encima de ella. Se difumina una sola vez, chico, la primera vez que se necesita; después
+ * la pantalla solo estira esa imagen. Difuminarlo en cada cuadro mientras crecía trababa la tele.
+ */
 private fun Modifier.resplandor(shape: androidx.compose.ui.graphics.Shape, a: androidx.compose.runtime.State<Float>): Modifier = drawWithCache {
-    val forma = androidx.compose.ui.graphics.Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
-    val pintura = androidx.compose.ui.graphics.Paint()
-    val p = pintura.asFrameworkPaint().apply {
-        isAntiAlias = true; style = android.graphics.Paint.Style.FILL_AND_STROKE; strokeWidth = 10.dp.toPx()
-        color = Pal.Brillo.toArgb(); maskFilter = android.graphics.BlurMaskFilter(22.dp.toPx(), android.graphics.BlurMaskFilter.Blur.NORMAL)
+    val sale = 34.dp.toPx()
+    var halo: androidx.compose.ui.graphics.ImageBitmap? = null
+    fun pintar(): androidx.compose.ui.graphics.ImageBitmap {
+        val chico = 0.25f
+        val b = android.graphics.Bitmap.createBitmap(
+            ((size.width + 2 * sale) * chico).toInt().coerceAtLeast(1), ((size.height + 2 * sale) * chico).toInt().coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888,
+        )
+        val c = android.graphics.Canvas(b).apply { scale(chico, chico); translate(sale, sale) }
+        val forma = androidx.compose.ui.graphics.Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }.asAndroidPath()
+        val p = android.graphics.Paint().apply {
+            isAntiAlias = true; color = Pal.Brillo.toArgb(); style = android.graphics.Paint.Style.FILL_AND_STROKE; strokeWidth = 10.dp.toPx()
+            maskFilter = android.graphics.BlurMaskFilter(22.dp.toPx(), android.graphics.BlurMaskFilter.Blur.NORMAL)
+        }
+        c.drawPath(forma, p)
+        // El hueco de la forma: sin él, un fondo transparente se vería gris.
+        c.drawPath(forma, android.graphics.Paint().apply { isAntiAlias = true; xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR) })
+        return b.asImageBitmap()
     }
     onDrawBehind {
-        // Antes de Android 9 la GPU no sabe difuminar así.
-        if (a.value <= 0.01f || android.os.Build.VERSION.SDK_INT < 28) return@onDrawBehind
-        p.alpha = (a.value * 0.55f * 255).toInt()
-        clipPath(forma, androidx.compose.ui.graphics.ClipOp.Difference) { drawIntoCanvas { it.drawPath(forma, pintura) } }
+        if (a.value <= 0.01f || size.width < 1f || size.height < 1f) return@onDrawBehind
+        val h = halo ?: pintar().also { halo = it }
+        drawImage(
+            h, dstOffset = androidx.compose.ui.unit.IntOffset(-sale.toInt(), -sale.toInt()),
+            dstSize = androidx.compose.ui.unit.IntSize((size.width + 2 * sale).toInt(), (size.height + 2 * sale).toInt()), alpha = a.value * 0.55f,
+        )
     }
 }
 
 /**
- * Lo que tiene el control encima: crece, brilla alrededor y, si no cambia de color por su cuenta, le queda una luz suave
- * ([luz]). Es como lo eligió Nacho en la muestra (1/1/2027). Va antes de recortar y de pintar el fondo, para que crezca todo
+ * Lo que tiene el control encima: crece y brilla alrededor; las filas además se aclaran con la luz de siempre al tocarlas. Es
+ * como lo eligió Nacho en la muestra (1/1/2027). Va antes de recortar y de pintar el fondo, para que crezca todo
  * junto y el halo no se corte. En el teléfono, un borde fino (solo se ve con teclado).
  */
 @Composable
@@ -122,16 +139,11 @@ fun Modifier.focusRing(
     source: androidx.compose.foundation.interaction.InteractionSource,
     shape: androidx.compose.ui.graphics.Shape,
     cuanto: Crece = Crece.FILA,
-    luz: Boolean = cuanto == Crece.FILA,
 ): Modifier {
     val focused by source.collectIsFocusedAsState()
     if (!anchoTele()) return if (focused) this.border(MedidasTele.Aro, Pal.Text, shape) else this
     val a = entrada(focused)
-    val m = this.crecer(a, cuanto, focused).resplandor(shape, a)
-    return if (!luz) m else m.drawWithCache {
-        val forma = androidx.compose.ui.graphics.Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
-        onDrawWithContent { drawContent(); if (a.value > 0.01f) drawPath(forma, Pal.LuzFoco, alpha = a.value) }
-    }
+    return this.crecer(a, cuanto, focused).resplandor(shape, a)
 }
 
 /** Tele: el elemento de una lista que tiene el control se dibuja encima de sus vecinos, porque crece. */
@@ -175,11 +187,10 @@ fun Modifier.clickFoco(
     /** Mantener apretado (u OK en la tele): las opciones. */
     onLargo: (() -> Unit)? = null,
     cuanto: Crece = Crece.FILA,
-    luz: Boolean = true,
     onClick: () -> Unit,
 ): Modifier {
     val source = remember { MutableInteractionSource() }
-    return this.focusRing(source, shape, cuanto, luz).clip(shape)
+    return this.focusRing(source, shape, cuanto).clip(shape)
         .combinedClickable(interactionSource = source, indication = LocalIndication.current, enabled = enabled, onLongClickLabel = OPCIONES.takeIf { onLargo != null }, onLongClick = onLargo, onClick = onClick)
 }
 

@@ -680,7 +680,7 @@ private fun Hero(
                     .fillMaxHeight()
                     .aspectRatio(2f / 3f)
                     .graphicsLayer { alpha = cabeceraVisible(progress()) }
-                    .then(if (verPortada != null) Modifier.clickFoco(Forma.Portada, luz = false, onClick = verPortada) else Modifier.clip(Forma.Portada))
+                    .then(if (verPortada != null) Modifier.clickFoco(Forma.Portada, onClick = verPortada) else Modifier.clip(Forma.Portada))
                     .border(1.dp, Pal.Linea, Forma.Portada),
                 initialsSize = 48,
             )
