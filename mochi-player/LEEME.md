@@ -25,6 +25,8 @@
 > | `player_marcar` | marca hasta el capítulo N de una serie; solo sube, nunca baja. Si el nombre es dudoso, no marca y pregunta |
 > | `player_ver_anime` + `temporada` / `en_que_voy` | «el 10 de la temporada 2 de X» o «el que me toca de X», ubicado con tu biblioteca y su número de MyAnimeList |
 >
+> `player_avisarme` no cambió de argumentos. Activar pone la serie en «Viendo», que es de lo que avisa la app; quitar la silencia.
+>
 > **Pendiente:** una herramienta `player_dispositivos` que solo diga cuándo se sincronizó cada aparato. Vincular, desvincular y
 > actualizar quedan siempre fuera del alcance de la IA.
 >
@@ -135,7 +137,7 @@
 > | `player_canales`, `player_ver_canal` | canales IPTV por nombre |
 > | `player_seguir` | lo último que veías, o algo del historial |
 > | `player_control` | pausa, seguir, siguiente, anterior, adelantar, retroceder, ir_a, doblado, subtitulado, dormir, dormir_al_terminar, saltar, velocidad |
-> | `player_avisarme` | activar o quitar el aviso de capítulos de una serie |
+> | `player_avisarme` | activar: pone la serie en «Viendo» y avisa de sus capítulos; quitar: la silencia, sin tocar tu avance |
 > | `player_cartelera` | Muvix |
 >
 > **Falta probar (22/12):** la 5.0 en la TCL real (AV1 por hardware, arranque en frío). Probado en el celular y en emuladores.

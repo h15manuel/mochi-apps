@@ -33,6 +33,9 @@ object Sincronia {
 
     data class Mal(val serie: String, val mal: Long, val at: Long)
 
+    /** Una serie de la que no quieres avisos. [si] false = los volviste a poner. */
+    data class Silencio(val clave: String, val si: Boolean, val at: Long)
+
     /** Algo de «Seguir viendo». [datos]: sus campos tal como se guardan (JSON). Vacío = lo quitaste. */
     data class Reciente(val url: String, val datos: String, val at: Long) { val quitado: Boolean get() = datos.isEmpty() }
 
@@ -44,6 +47,8 @@ object Sincronia {
         val vistos: Map<String, VistoSitio> = emptyMap(),
         val mal: Map<String, Mal> = emptyMap(),
         val recientes: Map<String, Reciente> = emptyMap(),
+        /** Desde enero de 2027. Un aparato con una versión anterior no los manda ni los mira. */
+        val silencios: Map<String, Silencio> = emptyMap(),
     )
 
     private val ordenProgreso = compareBy<Progreso>({ it.at }, { it.estado != null }, { it.episodio }, { it.actualizado }, { it.estado.orEmpty() },
@@ -51,6 +56,7 @@ object Sincronia {
     private val ordenOpinion = compareBy<Opinion>({ it.at }, { it.nota ?: 0 }, { it.favorito }, { it.notas })
     private val ordenVisto = compareBy<VistoSitio>({ it.at }, { it.si })
     private val ordenMal = compareBy<Mal>({ it.at }, { it.mal })
+    private val ordenSilencio = compareBy<Silencio>({ it.at }, { it.si })
     private val ordenReciente = compareBy<Reciente>({ it.at }, { it.datos })
 
     fun gana(a: Progreso, b: Progreso): Progreso = maxOf(a, b, ordenProgreso)
@@ -70,6 +76,7 @@ object Sincronia {
             vistos = juntar(a.vistos, b.vistos) { x, y -> maxOf(x, y, ordenVisto) },
             mal = juntar(a.mal, b.mal) { x, y -> maxOf(x, y, ordenMal) },
             recientes = juntar(a.recientes, b.recientes) { x, y -> maxOf(x, y, ordenReciente) },
+            silencios = juntar(a.silencios, b.silencios) { x, y -> maxOf(x, y, ordenSilencio) },
         )
     }
 
@@ -89,6 +96,7 @@ object Sincronia {
         f.vistos.values.forEach { linea("v", it.id, it.si, it.at) }
         f.mal.values.forEach { linea("m", it.serie, it.mal, it.at) }
         f.recientes.values.forEach { linea("r", it.url, it.at, it.datos) }
+        f.silencios.values.forEach { linea("s", it.clave, it.si, it.at) }
         val md = MessageDigest.getInstance("SHA-256")
         lineas.sorted().forEach { md.update(it.toByteArray()); md.update(0) }
         return md.digest().joinToString("") { "%02x".format(it) }
@@ -118,6 +126,7 @@ object Sincronia {
             vistos = f.vistos.filter { (k, v) -> k == v.id && v.serie.length in 1..300 && v.numero.matches(Regex("""\d{1,5}(\.\d{1,2})?""")) && fecha(v.at) },
             mal = f.mal.filter { (k, m) -> k == m.serie && k.length in 1..300 && m.mal in 1..10_000_000 && fecha(m.at) },
             recientes = f.recientes.filter { (k, r) -> k == r.url && k.length <= 2_000 && r.datos.length <= 8_000 && fecha(r.at) },
+            silencios = f.silencios.filter { (k, s) -> k == s.clave && clave(k) && fecha(s.at) },
         )
     }
 }

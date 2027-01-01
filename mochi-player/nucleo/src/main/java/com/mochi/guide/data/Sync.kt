@@ -35,7 +35,7 @@ class Sync(
     private val biblioteca: Biblioteca,
 ) {
     private val lock = Mutex()
-    private companion object { const val MUNDO = "mundo:"; const val DERIVADAS = "derivadas61" }
+    private companion object { const val MUNDO = "mundo:"; const val DERIVADAS = "derivadas_aparte" }
 
     /** Texto del avance de una importación en curso (null = nada en curso). */
     var progress by mutableStateOf<String?>(null)
@@ -110,10 +110,13 @@ class Sync(
     suspend fun abrir(group: List<SourceMedia>): Long {
         val ids = group.mapTo(HashSet()) { it.id }
         val local = store.productions.firstOrNull { it.anilistId in ids || it.parts.any { x -> x.anilistId in ids } } ?: return importGroup(group)
-        val porSeparar = local.kind == Kind.OTHER && group.any { m -> m.id == local.anilistId && m.edges.any { it.type == "PARENT" || it.type == "SPIN_OFF" } }
-        if (!porSeparar) return local.franchiseId
+        if (group.none(::porSeparar)) return local.franchiseId
         return intentar { importGroup(group) }.getOrDefault(local.franchiseId)   // sin red, la ficha de siempre
     }
+
+    /** ¿Puede ser una serie derivada que todavía está guardada como extra de otra? El buscador la muestra igual, para poder abrirla sola. */
+    fun porSeparar(m: SourceMedia): Boolean = Franchising.parecePorSeparar(m) &&
+        store.productions.any { it.anilistId == m.id && it.kind == Kind.OTHER && store.franchise(it.franchiseId)?.anilistId.let { r -> r != null && r != m.id } }
 
     /** Las derivadas que tienes en tu biblioteca dentro de otra serie, cada una a su ficha. Una vez; si falla la red, otro día. */
     suspend fun separarDerivadas() {

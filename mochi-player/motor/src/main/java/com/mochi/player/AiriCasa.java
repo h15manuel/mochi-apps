@@ -145,7 +145,7 @@ public final class AiriCasa {
         Calendar k = Calendar.getInstance();
         AiriSabe.Contexto t = new AiriSabe.Contexto();
         t.movil = !tele; t.veAnime = !x.series.isEmpty(); t.saltaPreguntando = "boton".equals(c.getSharedPreferences("p", 0).getString("saltar", "boton"));
-        t.iaApagada = !ProveedorIA.permitida(c); t.avisos = tele ? 0 : Avisos.cuantas(c); t.hora = k.get(Calendar.HOUR_OF_DAY); t.mes = k.get(Calendar.MONTH) + 1;
+        t.iaApagada = !ProveedorIA.permitida(c); t.avisos = tele ? 0 : Avisos.cuantas(c) + com.mochi.guide.data.AppGraph.Companion.get(c).getAvisador().lista().size(); t.hora = k.get(Calendar.HOUR_OF_DAY); t.mes = k.get(Calendar.MONTH) + 1;
         l.addAll(AiriSabe.funciones(t));
         long antes0 = p(c).getLong("visto", 0);
         int fuera = antes0 > 0 && ya > antes0 ? (int) ((ya - antes0) / AiriSabe.DIA) : 0;

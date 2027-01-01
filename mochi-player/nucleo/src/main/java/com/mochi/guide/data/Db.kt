@@ -580,6 +580,27 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 11) {
         readableDatabase.rawQuery("SELECT clave, valor FROM meta WHERE substr(clave, 1, ?) = ?", arrayOf(prefijo.length.toString(), prefijo))
             .use { c -> buildMap { while (c.moveToNext()) put(c.getString(0), c.getString(1)) } }
 
+    /** Series de las que no quieres avisos, por su clave. */
+    private fun silencios(): Map<String, Sincronia.Silencio> = notas(SILENCIO).mapNotNull { (n, v) ->
+        val k = n.removePrefix(SILENCIO); v.substringAfter('|').toLongOrNull()?.let { k to Sincronia.Silencio(k, v.startsWith("1|"), it) }
+    }.toMap()
+
+    /** Las producciones silenciadas de tu catálogo. */
+    internal fun silenciadas(): Set<Long> {
+        val claves = silencios().filterValues { it.si }.keys
+        if (claves.isEmpty()) return emptySet()
+        return readableDatabase.rawQuery("SELECT p.id, p.anilist_id, f.title, p.title FROM production p JOIN franchise f ON f.id = p.franchise_id", null)
+            .use { c -> buildSet { while (c.moveToNext()) if (Respaldo.clave(c.int(1), c.getString(2), c.getString(3)) in claves) add(c.getLong(0)) } }
+    }
+
+    internal fun ponerSilencio(productionId: Long, si: Boolean): Unit = enTransaccion<Unit> {
+        val k = claveDe(writableDatabase, productionId) ?: return@enTransaccion
+        val antes = silencios()[k]
+        if ((antes?.si ?: false) == si) return@enTransaccion
+        ponerNota(SILENCIO + k, "${if (si) 1 else 0}|${Sincronia.sello(System.currentTimeMillis(), antes?.at ?: 0)}")
+        alCambiar?.invoke()
+    }
+
     /** null la borra. */
     internal fun ponerNota(clave: String, valor: String?) {
         if (valor == null) writableDatabase.delete("meta", "clave = ?", arrayOf(clave))
@@ -759,7 +780,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 11) {
         w.rawQuery("SELECT serie, mal, at FROM sitio_mal", null).use { c ->
             while (c.moveToNext()) mal[c.getString(0)] = Sincronia.Mal(c.getString(0), c.getLong(1), c.getLong(2))
         }
-        Sincronia.Foto(obras, historial, deshechas, vistos, mal, recientes)
+        Sincronia.Foto(obras, historial, deshechas, vistos, mal, recientes, silencios())
     }
 
     /**
@@ -823,6 +844,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 11) {
             cambio = true
         }
         for ((k, m) in unida.mal) if (m != local.mal[k]) recordarMal(m.serie, m.mal, m.at)
+        for ((k, s) in unida.silencios) if (s != local.silencios[k]) { ponerNota(SILENCIO + k, "${if (s.si) 1 else 0}|${s.at}"); cambio = true }
         for ((k, x) in unida.recientes) if (x.quitado && x != local.recientes[k]) anotarBorrado(w, "r", k, x.at)
         cambio to faltan
     }
@@ -1199,3 +1221,5 @@ class Db(context: Context) : SQLiteOpenHelper(context, "anime.db", null, 11) {
     private fun Cursor.int(i: Int): Int? = if (isNull(i)) null else getInt(i)
     private fun Cursor.long(i: Int): Long? = if (isNull(i)) null else getLong(i)
 }
+
+private const val SILENCIO = "silencio:"

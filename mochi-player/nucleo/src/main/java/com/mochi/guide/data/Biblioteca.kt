@@ -36,6 +36,7 @@ class Biblioteca internal constructor(private val context: Context, private val 
     suspend fun verViendo(productionId: Long) = aplicar(productionId) { p, ahora -> Marcar.verViendo(p, ahora) }
     suspend fun agregar(productionId: Long) = aplicar(productionId) { p, ahora -> Marcar.agregar(p, ahora) }
     suspend fun quitar(productionId: Long) = aplicar(productionId) { p, _ -> Marcar.quitar(p) }
+    suspend fun silenciar(productionId: Long, si: Boolean) = store.write { it.ponerSilencio(productionId, si) }
     suspend fun opinar(productionId: Long, nota: Int?, favorito: Boolean, notas: String) =
         aplicar(productionId) { p, _ -> Marcar.opinar(p, nota, favorito, notas) }
 

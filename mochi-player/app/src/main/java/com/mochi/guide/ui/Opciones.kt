@@ -112,6 +112,12 @@ fun OpcionesMantener(onFicha: (Long) -> Unit) {
     }
 }
 
+/** Dejar de recibir avisos de una serie, o volver a recibirlos. La misma opción en todos los menús. */
+internal fun silenciar(a: com.mochi.guide.data.Avisador, scope: CoroutineScope, id: Long, cerrar: () -> Unit): Accion {
+    val callada = a.silenciada(id)
+    return Accion(if (callada) "Volver a avisarme" else "Silenciar avisos", if (callada) AppIcons.Campana else AppIcons.CampanaNo) { cerrar(); scope.launch { a.silenciar(id, !callada) } }
+}
+
 @Composable
 private fun DeObra(g: AppGraph, scope: CoroutineScope, id: Long, onFicha: (Long) -> Unit, cerrar: () -> Unit) {
     val p = g.store.productions.firstOrNull { it.id == id }
@@ -138,6 +144,7 @@ private fun DeObra(g: AppGraph, scope: CoroutineScope, id: Long, onFicha: (Long)
                 add(Accion(if (t.favorite) "Quitar de favoritos" else "Añadir a favoritos", if (t.favorite) AppIcons.EstrellaLlena else AppIcons.Estrella) {
                     cerrar(); scope.conDeshacer(b, if (t.favorite) "Ya no es favorita" else "¡Es favorita!") { opinar(p.id, t.score, !t.favorite, t.notes) }
                 })
+                if (t.status == Status.WATCHING || t.status == Status.REWATCHING) add(silenciar(g.avisador, scope, p.id, cerrar))
                 add(Accion("Tu opinión", AppIcons.Nota, detalle = t.score?.let { "★ $it" }) { paso = 2 })
                 add(Accion("Quitar de la biblioteca", AppIcons.Borrar, peligro = true) { paso = 3 })
             }

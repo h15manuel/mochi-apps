@@ -63,7 +63,7 @@ class DuenosTest {
         "Reproducir.java" to 4,
         // 6.0: favoritos, grupos y vistos; historial y nombres de los videos (los escribía PlayerActivity, que baja de 16 a 10)
         "Canales.java" to 2, "Historial.java" to 2,
-        // 6.1: cuándo se salió del último video, para borrar lo guardado
+        // 1/1/2027: cuándo se salió del último video, para borrar lo guardado
         "LimpiezaVideos.java" to 1,
     )
 

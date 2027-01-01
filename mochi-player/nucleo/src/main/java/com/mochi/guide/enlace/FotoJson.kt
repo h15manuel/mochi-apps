@@ -24,6 +24,7 @@ internal object FotoJson {
             .put("en_sitio", JSONArray(f.vistos.values.map { fila(it.serie, it.numero, it.si, it.at) }))
             .put("mal", JSONArray(f.mal.values.map { fila(it.serie, it.mal, it.at) }))
             .put("recientes", JSONArray(f.recientes.values.map { fila(it.url, it.datos, it.at) }))
+            .put("silencios", JSONArray(f.silencios.values.map { fila(it.clave, it.si, it.at) }))
         val b = ByteArrayOutputStream()
         GZIPOutputStream(b).use { it.write(j.toString().toByteArray()) }
         return b.toByteArray()
@@ -57,6 +58,8 @@ internal object FotoJson {
             vistos = filas("en_sitio") { a -> Sincronia.VistoSitio(a.getString(0), a.getString(1), a.getBoolean(2), a.getLong(3)) }.associateBy { it.id },
             mal = filas("mal") { a -> Sincronia.Mal(a.getString(0), a.getLong(1), a.getLong(2)) }.associateBy { it.serie },
             recientes = filas("recientes") { a -> Sincronia.Reciente(a.getString(0), a.getString(1), a.getLong(2)) }.associateBy { it.url },
+            // No viene de una versión anterior a enero de 2027.
+            silencios = if (!j.has("silencios")) emptyMap() else filas("silencios") { a -> Sincronia.Silencio(a.getString(0), a.getBoolean(1), a.getLong(2)) }.associateBy { it.clave },
         )
     }
 }

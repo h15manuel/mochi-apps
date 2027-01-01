@@ -250,14 +250,22 @@ public class ProveedorIA extends ContentProvider {
     private static JSONObject avisarme(Context c, JSONObject a) throws Exception {
         boolean on = a.optBoolean("activar", true);
         if (!on) {   // quitar no usa la red: funciona aunque el sitio ya no tenga la serie
+            StringBuilder t = new StringBuilder();
+            // Lo que está en «Viendo» se silencia: sigue en tu biblioteca, con su avance.
+            com.mochi.guide.data.Avisador av = com.mochi.guide.data.AppGraph.Companion.get(c).getAvisador();
+            if (a.optString("serie").isEmpty()) for (com.mochi.guide.data.Avisador.Seguida x : av.listaYa()) {
+                boolean es = false;
+                for (String n : nombres(a)) es |= calza(x.getSerie(), n) || calza(x.getTemporada(), n);
+                if (!es || x.getSilenciada()) continue;
+                av.silenciarYa(x.getId(), true); t.append(t.length() > 0 ? ", " : "").append(x.getTitulo());
+            }
             List<Motor.AvisoAv1> con = new ArrayList<>();
             for (Motor.AvisoAv1 x : Avisos.lista(c)) {
                 boolean es = x.clave.equals(a.optString("serie"));
                 if (a.optString("serie").isEmpty()) for (String n : nombres(a)) es |= calza(x.titulo, n);
                 if (es) con.add(x);
             }
-            if (con.isEmpty()) throw new IllegalArgumentException("No tenías un aviso con ese nombre");
-            StringBuilder t = new StringBuilder();
+            if (con.isEmpty() && t.length() == 0) throw new IllegalArgumentException("No tenías un aviso con ese nombre");
             for (Motor.AvisoAv1 x : con) { Avisos.seguir(c, x.clave, x.titulo, 0, false); t.append(t.length() > 0 ? ", " : "").append(x.titulo); }
             return new JSONObject().put("titulo", t.toString()).put("activo", false);
         }
@@ -273,7 +281,12 @@ public class ProveedorIA extends ContentProvider {
         if (!s.emision && !s.capitulos.isEmpty()) throw new IllegalArgumentException("«" + s.titulo + "» ya terminó y no veo una temporada nueva anunciada");
         if (android.os.Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
             throw new IllegalStateException("Falta el permiso de notificaciones: en Mochi Play abre la ficha de un anime en emisión y toca «Avisarme» una vez");
-        Avisos.seguir(c, s.id, s.titulo, s.ultimo(), true);
+        // Queda en «Viendo», que es de lo que se avisa. Sin su número no se puede ubicar: queda el aviso de antes.
+        if (s.mal > 0) {
+            try { com.mochi.guide.data.AppGraph.Companion.get(c).getAvisador().avisarmeYa((int) s.mal); }
+            catch (Exception e) { throw new IllegalStateException("No pude ponerla en «Viendo». Revisa la conexión y prueba otra vez"); }   // mensaje fijo: no se cuenta nada de la red
+        }
+        else Avisos.seguir(c, s.id, s.titulo, s.ultimo(), true);
         return new JSONObject().put("titulo", s.titulo).put("activo", true);
     }
 

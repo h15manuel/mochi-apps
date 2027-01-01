@@ -312,7 +312,7 @@ fun ExploreScreen(onOpen: (Long) -> Unit, onTitulo: (String) -> Unit) {
         }
 
         if (query.trim().length >= 2 && enlace == null) {
-            val fresh = online.filter { group -> group.none { known.containsKey(it.id) } }
+            val fresh = online.filter { group -> group.none { known.containsKey(it.id) } || group.any(sync::porSeparar) }
             val pelis = sinAnimeRepetido(titulos.lista, Titulos.esId(query), online.isNotEmpty(), loading) { it.anime }
             val buscando = loading || buscandoTitulos
             if (fresh.isNotEmpty()) {

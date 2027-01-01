@@ -28,9 +28,13 @@ class Store(context: Context) {
         private set
     var loaded by mutableStateOf(false)
         private set
+    /** Producciones de las que no quieres avisos ([Avisador]). */
+    var silenciadas by mutableStateOf(emptySet<Long>())
+        private set
 
     suspend fun refresh() {
         val (f, p) = withContext(Dispatchers.IO) { db.loadAll() }
+        silenciadas = withContext(Dispatchers.IO) { db.silenciadas() }
         franchises = f
         productions = p
         loaded = true
@@ -494,6 +498,8 @@ class AppGraph private constructor(context: Context) {
     /** Único dueño de tu seguimiento: todo cambio de progreso, estado u opinión pasa por aquí. */
     val biblioteca = Biblioteca(context, store)
     val sync = Sync(store, covers, secrets, prefs, biblioteca).also { covers.horizontal = it::horizontal }
+    /** De qué series te avisa. */
+    val avisador = Avisador(store, sync, biblioteca)
     /** Lo que ves en el reproductor llega a tu biblioteca. */
     val alDia = AlDia(store, biblioteca, sync)
     /** Temporadas y capítulos, iguales para la ficha y para el reproductor. */

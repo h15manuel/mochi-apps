@@ -1,3 +1,5 @@
-- Más series se encuentran en AnimeAV1: por ejemplo, Ranma ½ de 1989 decía que no estaba y sí se puede ver
-- Los nombres con ½ ya no se repiten: donde decía «Ranma ½ ½ ½» ahora dice «Ranma ½», y lo ya guardado se corrige solo
-- Cuando AnimeAV1 junta dos temporadas en una, la segunda también se puede ver desde su ficha: Ranma ½ de 1989 (18 + 143 = 161)
+- Las series derivadas tienen su propia ficha: Railgun ya no queda escondida dentro de Index. De una se pasa a la otra en «Del mismo mundo»
+- Toca la portada de una franquicia, temporada, película u OVA para verla en grande. En la tele, OK en la portada o mantener OK en una temporada
+- Los capítulos ya no salen repetidos cuando una fuente trae mal la fecha, como el 14 y el 15 de Ranma ½
+- Ocupa menos espacio: los videos guardados se borran media hora después de salir con Inicio o apagar la tele
+- Avisos en un solo lugar: te aviso de todo lo que tienes en «Viendo», y puedes silenciar una serie sin sacarla de tu biblioteca

@@ -46,6 +46,7 @@ import com.mochi.guide.data.Capitulos
 import com.mochi.guide.data.Episode
 import com.mochi.guide.domain.SePuedeVer
 import com.mochi.guide.domain.intentar
+import kotlinx.coroutines.launch
 import com.mochi.player.Motor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -127,7 +128,7 @@ fun FichaAv1(clave: String, onBack: () -> Unit, onFicha: (franquicia: Long, prod
                             ).joinToString(" · "),
                             color = Pal.Muted, fontSize = Letra.Detalle,
                         )
-                        Botones(s, vistos, avances, foco, onBuscar)
+                        Botones(s, vistos, avances, foco, onBuscar, onFicha)
                         if (s.resumen.isNotBlank()) ExpandableText(s.resumen, collapsedLines = 4)
                     }
                 }
@@ -169,14 +170,23 @@ fun FichaAv1(clave: String, onBack: () -> Unit, onFicha: (franquicia: Long, prod
 
 /** Seguir (o el que toca), aviso de capítulos nuevos, orden de la lista y cómo pasarla a tu biblioteca. */
 @Composable
-private fun Botones(s: Motor.SerieAv1, vistos: Set<String>, avances: Map<String, Motor.Avance>, foco: FocusRequester, onBuscar: (String) -> Unit) {
+private fun Botones(s: Motor.SerieAv1, vistos: Set<String>, avances: Map<String, Motor.Avance>, foco: FocusRequester, onBuscar: (String) -> Unit, onFicha: (Long, Long?) -> Unit) {
     val g = LocalGraph.current
     val context = LocalContext.current
     val tele = anchoTele()
-    var aviso by remember(s) { mutableStateOf(Motor.avisa(context, s.clave)) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var poniendo by remember(s) { mutableStateOf(false) }
+    // Una sola regla: te aviso de lo que está en «Viendo». Sin su número no se puede ubicar en tu biblioteca: queda el aviso de antes.
     fun avisar() {
-        aviso = Motor.avisar(context, s, !aviso)
-        toast(context, if (aviso) "Te aviso cuando salga un capítulo nuevo" else "Ya no te aviso de esta serie")
+        if (poniendo) return
+        if (s.mal <= 0) { Motor.avisar(context, s, true); toast(context, "Te aviso cuando salga un capítulo nuevo"); return }
+        poniendo = true
+        scope.launch {
+            val r = intentar { g.avisador.avisarme(s.mal.toInt()) }
+            poniendo = false
+            r.onSuccess { (f, p) -> toast(context, "Está en «Viendo»: te aviso de cada capítulo nuevo"); onFicha(f, p) }
+                .onFailure { toast(context, it.message ?: "No pude activar el aviso") }
+        }
     }
     val permiso = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) avisar() else toast(context, "Sin el permiso de notificaciones no puedo avisarte")
@@ -190,9 +200,8 @@ private fun Botones(s: Motor.SerieAv1, vistos: Set<String>, avances: Map<String,
             PrimaryButton(texto, AppIcons.Play, onClick = { Motor.reproducirDe(context, s.clave, n) }, modifier = Modifier.focusRequester(foco))
         }
         GhostButton("Agregar a mi biblioteca", AppIcons.Plus, onClick = { onBuscar(s.titulo) })
-        // Los avisos de AnimeAV1 los da el celular (en la tele las notificaciones casi no se ven).
-        if (!tele && (s.emision || s.capitulos.isEmpty() || aviso)) GhostButton(if (aviso) "Te aviso" else "Avisarme", if (aviso) AppIcons.Check else AppIcons.Campana, onClick = {
-            val falta = android.os.Build.VERSION.SDK_INT >= 33 && !aviso &&
+        if (s.emision || s.capitulos.isEmpty()) GhostButton(if (poniendo) "Un momento…" else "Avisarme", AppIcons.Campana, onClick = {
+            val falta = android.os.Build.VERSION.SDK_INT >= 33 &&
                 context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
             if (falta) permiso.launch(android.Manifest.permission.POST_NOTIFICATIONS) else avisar()
         })

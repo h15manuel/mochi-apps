@@ -106,4 +106,14 @@ class SincroniaTest {
         val r = Sincronia.limpiar(f, ahora)
         assertEquals(setOf("al:1"), r.obras.keys); assertEquals(setOf("s|1"), r.vistos.keys)
     }
+
+    // ── Silenciar una serie (1/1/2027) ──
+    @Test fun silenciarLlegaAlOtroAparatoYGanaLoUltimo() {
+        val si = Sincronia.Silencio("al:210", true, 10); val no = si.copy(si = false, at = 20)
+        val a = Foto(silencios = mapOf(si.clave to si)); val b = Foto(silencios = mapOf(no.clave to no))
+        assertEquals(si, Sincronia.unir(Foto(), a).silencios["al:210"])
+        assertEquals(no, Sincronia.unir(a, b).silencios["al:210"]); assertEquals(Sincronia.unir(a, b), Sincronia.unir(b, a))
+        assertFalse(Sincronia.huella(a) == Sincronia.huella(Foto()))
+        assertTrue(Sincronia.limpiar(Foto(silencios = mapOf("al:1" to Sincronia.Silencio("al:2", true, 5))), 1_000).silencios.isEmpty())
+    }
 }

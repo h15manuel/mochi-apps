@@ -94,8 +94,16 @@ class CanalTest {
         val f = Sincronia.Foto(
             mapOf(o.clave to o), setOf(Sincronia.Linea("al:9", "WATCHING", 3, 1_800_000_000_000)), setOf("al:9|WATCHING|2|5"), mapOf(v.id to v),
             mapOf("lain" to Sincronia.Mal("lain", 339, 7)), mapOf("https://a/1" to Sincronia.Reciente("https://a/1", """{"p":1}""", 3)),
+            mapOf("al:9" to Sincronia.Silencio("al:9", true, 6)),
         )
         assertEquals(f, FotoJson.leer(FotoJson.escribir(f)))
+    }
+
+    /** El otro aparato puede tener una versión que todavía no conoce los silencios: se lee igual. */
+    @Test fun unaVersionAnteriorSeLeeIgual() {
+        val b = java.io.ByteArrayOutputStream()
+        java.util.zip.GZIPOutputStream(b).use { it.write("""{"obras":[],"historial":[],"deshechas":[],"en_sitio":[],"mal":[],"recientes":[]}""".toByteArray()) }
+        assertEquals(Sincronia.Foto(), FotoJson.leer(b.toByteArray()))
     }
 
     @Test fun basuraNoEsUnaBiblioteca() {

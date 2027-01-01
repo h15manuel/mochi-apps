@@ -30,6 +30,7 @@ Las dependencias van en un solo sentido: `app` → `motor` → `nucleo`. Las pan
 | `Historial` | motor/Historial.java | videos y canales recientes, nombre y foto de cada video; lee la cola del reproductor | **hecho** |
 | `Avisos` | nucleo (pendiente) | qué se avisa y qué ya se avisó | en parte: `notified` ya guarda el orden; falta unir los dos revisores (etapa 7) |
 | `Ajustes` | nucleo (pendiente) | las demás preferencias, incluido el permiso de la IA | pendiente |
+| `Avisador` | nucleo/data/Avisador.kt | de qué series se avisa y cuáles silenciaste. Avisa de «Viendo» y «Repitiendo» menos lo silenciado; `notif/Avisos.kt` solo manda |
 | `Dispositivos` | nucleo (`enlace/`) | aparatos vinculados, estado y conversación por el Wi-Fi. Las reglas, en `domain/Sincronia.kt`; los sellos y lo quitado, en `Db` (`sync_seg`, `borrado`); escribe `Biblioteca`. «Seguir viendo» entra por `RecientesSync` (motor) | 6.0 |
 | `Actualizador` | nucleo (`net/`) | versión nueva: buscar, bajar, comprobar y pasársela a Android (elección en `domain/Versiones.kt`) | 6.0 |
 | Google Drive | pendiente | podría usar las mismas reglas de `Sincronia` | espera el proyecto de Google Cloud |

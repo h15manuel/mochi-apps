@@ -383,17 +383,28 @@ internal fun AvisosPage() {
             ToggleRow("Estrenos de la semana", "Una vez por semana, los animes nuevos que empiezan esos días", prefs.notifyPremieres, onChange = prefs::updateNotifyPremieres)
         }
         Hairline()
-        // Las que marcaste con «Avisarme» en su ficha de AnimeAV1. Apagada se puede volver a prender mientras sigas aquí.
-        val tele = com.mochi.guide.notif.Avisos.esTele(context)
+        // Lo que sigues: cada una se puede silenciar sin sacarla de tu biblioteca.
+        val g = LocalGraph.current
+        val scope = rememberCoroutineScope()
+        val seguidas = g.avisador.lista()
+        Rotulo("Lo que estás viendo")
+        SettingBlock {
+            if (seguidas.isEmpty()) Text("Aquí aparecen las series que tengas en «Viendo»", color = Pal.Muted, fontSize = Letra.Detalle)
+            seguidas.forEachIndexed { i, s ->
+                if (i > 0) Divider()
+                ToggleRow(s.titulo, if (s.silenciada) "Silenciada" else null, !s.silenciada) { si -> scope.launch { g.avisador.silenciar(s.id, !si) } }
+            }
+        }
+        Hairline()
+        // Marcadas con el «Avisarme» de antes que no se pudieron pasar a «Viendo» con certeza.
         val series = remember { com.mochi.player.Motor.avisosAv1(context) }
-        if (!tele || series.isNotEmpty()) {
+        if (series.isNotEmpty()) {
             Rotulo("Series de AnimeAV1")
             SettingBlock {
-                if (series.isEmpty()) Text("Aquí aparecen las que marques con «Avisarme» en su ficha de AnimeAV1", color = Pal.Muted, fontSize = Letra.Detalle)
                 series.forEachIndexed { i, s ->
                     var si by remember(s.clave) { mutableStateOf(true) }
                     if (i > 0) Divider()
-                    ToggleRow(s.titulo, if (si) null else "Ya no te aviso de esta serie", si) { com.mochi.player.Motor.ponerAviso(context, s, it); si = it }
+                    ToggleRow(s.titulo, if (si) "No pude ponerla en «Viendo»: te aviso igual" else "Ya no te aviso de esta serie", si) { com.mochi.player.Motor.ponerAviso(context, s, it); si = it }
                 }
             }
             Hairline()

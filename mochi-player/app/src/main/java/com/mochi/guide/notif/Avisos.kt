@@ -22,7 +22,6 @@ import androidx.work.WorkerParameters
 import androidx.work.Constraints
 import com.mochi.guide.MainActivity
 import com.mochi.guide.data.AppGraph
-import com.mochi.guide.data.Status
 import com.mochi.guide.domain.Calendario
 import com.mochi.guide.domain.intentar
 import com.mochi.nucleo.R
@@ -135,8 +134,7 @@ object Avisos {
         val g = AppGraph.get(context)
         return com.mochi.guide.domain.AvisoEnApp.vigentes(com.mochi.guide.domain.AvisoEnApp.leer(g.prefs.avisosEnApp), System.currentTimeMillis()) { prod, ep ->
             val p = g.store.productions.firstOrNull { it.id == prod }
-            val st = p?.tracking?.status
-            p != null && (st == Status.WATCHING || st == Status.REWATCHING) && (p.tracking?.episode ?: 0) < ep
+            p != null && g.avisador.avisa(p) && (p.tracking?.episode ?: 0) < ep
         }.reversed()   // lo más nuevo arriba
     }
 
@@ -169,8 +167,7 @@ object Avisos {
     private suspend fun revisarEspera(context: Context, g: AppGraph, now: Long): Long? {
         var pend = com.mochi.guide.domain.Espera.leer(g.prefs.esperaAv1)
         g.store.productions.filter { p ->
-            val st = p.tracking?.status
-            (st == Status.WATCHING || st == Status.REWATCHING) && p.nextAiringAt != null && p.nextEpisode != null && p.nextAiringAt!! * 1000 <= now
+            g.avisador.avisa(p) && p.nextAiringAt != null && p.nextEpisode != null && p.nextAiringAt!! * 1000 <= now
         }.forEach { p ->
             if (!g.prefs.notified("${p.id}-${p.nextEpisode}"))
                 pend = com.mochi.guide.domain.Espera.sumar(pend, p.id, p.nextEpisode!!, p.nextAiringAt!! * 1000, now)
@@ -180,8 +177,7 @@ object Avisos {
         for (x in pend) {
             if (g.prefs.notified(x.clave)) continue
             val p = g.store.productions.firstOrNull { it.id == x.produccion } ?: continue
-            val st = p.tracking?.status
-            if (st != Status.WATCHING && st != Status.REWATCHING) continue      // ya no la sigues: no se avisa
+            if (!g.avisador.avisa(p)) { if (g.avisador.silenciada(p.id)) g.prefs.markNotified(x.clave); continue }   // silenciada, o ya no la sigues
             if ((p.tracking?.episode ?: 0) >= x.episodio) { g.prefs.markNotified(x.clave); continue }   // ya lo viste
             if (x.proxima > now) { siguen += x; continue }
             val titulo = g.store.franchise(p.franchiseId)?.title ?: p.title
@@ -240,6 +236,19 @@ object Avisos {
         NotificationManagerCompat.from(context).notify(7007, n)
     }
 
+    /**
+     * Las series marcadas con el «Avisarme» de antes pasan a «Viendo», para que haya una sola regla. La que no se puede pasar
+     * con certeza sigue avisando por su camino y queda a la vista en Ajustes.
+     */
+    private suspend fun pasarViejos(context: Context, g: AppGraph) {
+        com.mochi.player.Motor.avisosAv1(context).forEach { a ->
+            val mal = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                g.biblioteca.malDeSitio(a.clave).takeIf { it > 0 } ?: intentar { com.mochi.player.Motor.serieAv1(a.clave)?.mal }.getOrNull() ?: 0L
+            }
+            if (g.avisador.pasarViejo(mal.toInt())) com.mochi.player.Motor.ponerAviso(context, a, false)
+        }
+    }
+
     /** Una revisión a la vez: la de cada hora y la programada pueden coincidir (no se pisan la lista ni se avisa dos veces). */
     private val candado = kotlinx.coroutines.sync.Mutex()
 
@@ -250,10 +259,8 @@ object Avisos {
         val g = AppGraph.get(context)
         g.store.refresh()
         val now = System.currentTimeMillis()
-        val watching = { g.store.productions.filter { p ->
-            val st = p.tracking?.status
-            (st == Status.WATCHING || st == Status.REWATCHING) && p.nextAiringAt != null && p.nextEpisode != null
-        } }
+        intentar { pasarViejos(context, g) }
+        val watching = { g.store.productions.filter { p -> g.avisador.avisa(p) && p.nextAiringAt != null && p.nextEpisode != null } }
         val volver = if (g.prefs.notifyEpisodes) revisarEspera(context, g, now) else null
         intentar { g.sync.refreshAiring(force = true) }
         g.store.refresh()

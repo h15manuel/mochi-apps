@@ -124,6 +124,9 @@ object Franchising {
     fun derivada(a: SourceMedia, b: SourceMedia): Boolean =
         a.id != b.id && seriePlena(a) && seriePlena(b) && une(a, b, "SPIN_OFF") && !une(a, b, "SEQUEL", "PREQUEL")
 
+    /** Con solo sus datos: una serie completa que AniList cuelga de otra. Que sea derivada de verdad se ve al recorrerla. */
+    fun parecePorSeparar(m: SourceMedia): Boolean = seriePlena(m) && m.edges.any { it.targetIsAnime && (it.type == "PARENT" || it.type == "SPIN_OFF") }
+
     /** De las que quedaron fuera, las unidas directamente a esta franquicia, por estreno: la fila «Del mismo mundo». */
     fun mismoMundo(found: Map<Int, Found>, ajenas: Collection<SourceMedia>): List<SourceMedia> =
         ajenas.filter { a -> found.values.any { derivada(it.media, a) } }.distinctBy { it.id }.sortedBy { it.startKey }

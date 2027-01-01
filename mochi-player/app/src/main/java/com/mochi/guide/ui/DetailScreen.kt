@@ -814,6 +814,7 @@ private fun ProductionCard(
     val sinEstrenarMas = p.airingStatus == "NOT_YET_RELEASED" && p.parts.size <= 1
     val masOk = t != null && !sinEstrenarMas && (p.kind != Kind.MOVIE || (total ?: 1) > 1) && (total == null || t.episode < total) && (salido == null || t.episode < salido)
     val biblioteca = LocalGraph.current.biblioteca
+    val avisador = LocalGraph.current.avisador
     val verImagen = Visor.de(p, f)
     var opinion by remember { mutableStateOf(false) }
     if (opinion && t != null) {
@@ -884,6 +885,7 @@ private fun ProductionCard(
                 if (menu) HojaMenu(p.title, buildList {
                     Status.entries.forEach { s -> add(Accion(s.label, elegida = s == t?.status) { menu = false; scope.conDeshacer(biblioteca, "${p.title}: ${s.label}") { cambiarEstado(p.id, s) } }) }
                     verImagen?.let { ver -> add(Accion("Ver imagen", AppIcons.Image) { menu = false; ver() }) }
+                    if (t != null && (t.status == Status.WATCHING || t.status == Status.REWATCHING)) add(silenciar(avisador, scope, p.id) { menu = false })
                     if (t != null) {
                         add(Accion("Tu opinión (nota, favorito, notas)", AppIcons.Nota) { menu = false; opinion = true })
                         add(Accion("Quitar de la biblioteca", AppIcons.Borrar, peligro = true) { menu = false; quitar = true })
