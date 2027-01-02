@@ -1037,7 +1037,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (borrar) Media.clear();
             LimpiezaVideos.cerro(this, borrar);   // salir con Inicio o apagar la tele: se borra después, si no vuelves
         }
-        url = null; Descargas.sonando = null;
+        if (url != null && enlaceVideo().equals(Descargas.sonando)) Descargas.sonando = null;   // solo lo suyo: puede haber otra pantalla del reproductor
+        url = null;
         if (tactil != null) tactil.fin();
         if (proximoTele != null) proximoTele.setVisibility(View.GONE);
         if (sesion != null) sesion.actualizar();

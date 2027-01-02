@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -177,12 +179,18 @@ fun DescargasScreen(onBack: () -> Unit) {
     }
     borrar?.let { b ->
         val series = b.groupBy { it.serie }
-        // Con nombre y número: «visto» es hasta el capítulo que llevas, y alguno pudo marcarse sin verlo aquí.
-        val cuales = if (b.size == 1) "" else series.entries.joinToString("\n") { (s, x) -> "$s: ${x.map { it.numero }.sorted().joinToString(", ")}" }.let { if (it.length > 600) it.take(600) + "…" else it } + "\n\n"
-        HojaConfirmar(if (b.size == 1) "¿Borrar ${b[0].titulo()}?" else if (series.size == 1) "¿Borrar los ${b.size} de ${b[0].serie}?" else "¿Borrar ${b.size} capítulos?", cuales + "Son ${tamano(c, b.sumOf { it.bytes })}. Tu avance y tu biblioteca quedan igual.", "Borrar", { borrar = null }) {
+        // Todos con nombre y número: «visto» es hasta el capítulo que llevas, y alguno pudo marcarse sin verlo aquí.
+        Hoja(onDismissRequest = { borrar = null }, title = { Text(if (b.size == 1) "¿Borrar ${b[0].titulo()}?" else if (series.size == 1) "¿Borrar los ${b.size} de ${b[0].serie}?" else "¿Borrar ${b.size} capítulos?") }, text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (b.size > 1) Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    series.forEach { (s, x) -> Text("$s: ${x.map { it.numero }.sorted().joinToString(", ")}", fontSize = Letra.Detalle) }
+                }
+                Text("Son ${tamano(c, b.sumOf { it.bytes })}. Tu avance y tu biblioteca quedan igual.", color = Pal.Muted)
+            }
+        }, dismissButton = { BotonTexto(onClick = { borrar = null }) { Text("No, dejarlo") } }, confirmButton = { BotonTexto(onClick = {
             borrar = null
             alcance.launch { withContext(Dispatchers.IO) { b.mapNotNull { Descargas.borrar(c, it.mal, it.numero) } }.firstOrNull()?.let { toast(c, it) } }
-        }
+        }, peligro = true) { Text("Borrar") } })
     }
     if (ajustes) HojaAjustes { ajustes = false }
 }
