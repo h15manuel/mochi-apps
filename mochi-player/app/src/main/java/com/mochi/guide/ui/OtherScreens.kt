@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.mochi.guide.data.Production
 import com.mochi.guide.data.Status
 import com.mochi.guide.domain.Progress
+import com.mochi.guide.domain.Turno
 import java.time.LocalDate
 
 // ───────────────────────────── Biblioteca ─────────────────────────────
@@ -60,10 +61,14 @@ fun LibraryScreen(onOpen: (Long) -> Unit, onRecap: () -> Unit = {}, onEnVivo: ()
     var sinEstado by rememberSaveable { mutableStateOf(false) }
     val sueltas = store.productions.filter { it.tracking == null }
     val base = if (favOnly) tracked.filter { it.tracking!!.favorite } else tracked.filter { it.tracking!!.status == status }
-    val shown = if (sinEstado) sueltas.sortedBy { (store.franchise(it.franchiseId)?.title ?: it.title).lowercase() } else when (sort) {
+    // «Te toca» solo tiene sentido en lo que estás viendo; en lo demás vuelve a «Recientes».
+    val conTurno = !sinEstado && !favOnly && (status == Status.WATCHING || status == Status.REWATCHING)
+    val orden = if (sort == TE_TOCA && !conTurno) 0 else sort.coerceIn(ORDENES.indices)
+    val shown = if (sinEstado) sueltas.sortedBy { (store.franchise(it.franchiseId)?.title ?: it.title).lowercase() } else when (orden) {
         1 -> base.sortedWith(compareByDescending<Production> { it.tracking!!.score ?: -1 }.thenByDescending { it.tracking!!.updatedAt })
         2 -> base.sortedBy { (store.franchise(it.franchiseId)?.title ?: it.title).lowercase() }
         3 -> base.sortedByDescending { Progress.fraction(it.tracking, it.totalEpisodes) ?: 0f }
+        TE_TOCA -> Turno.ordenar(base, System.currentTimeMillis() / 1000)
         else -> base.sortedByDescending { it.tracking!!.updatedAt }
     }
     val franchiseCount = tracked.map { it.franchiseId }.distinct().size
@@ -128,9 +133,9 @@ fun LibraryScreen(onOpen: (Long) -> Unit, onRecap: () -> Unit = {}, onEnVivo: ()
             var elegir by remember { mutableStateOf(false) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (favOnly) "Favoritos" else status.label, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                Pill(ORDENES[sort.coerceIn(0, 3)].first, false, onClick = { elegir = true }, icono = AppIcons.Orden, abre = true)
+                Pill(ORDENES[orden].first, false, onClick = { elegir = true }, icono = AppIcons.Orden, abre = true)
             }
-            if (elegir) HojaMenu("Ordenar por", ORDENES.mapIndexed { i, (nombre, icono) -> Accion(nombre, icono, elegida = sort == i) { sort = i; elegir = false } }) { elegir = false }
+            if (elegir) HojaMenu("Ordenar por", ORDENES.take(if (conTurno) ORDENES.size else TE_TOCA).mapIndexed { i, (nombre, icono) -> Accion(nombre, icono, elegida = orden == i) { sort = i; elegir = false } }) { elegir = false }
         }
         if (shown.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -147,7 +152,8 @@ fun LibraryScreen(onOpen: (Long) -> Unit, onRecap: () -> Unit = {}, onEnVivo: ()
     }
 }
 
-private val ORDENES = listOf("Recientes" to AppIcons.Reloj, "Mi nota" to AppIcons.Estrella, "A–Z" to AppIcons.Letras, "Progreso" to AppIcons.Avance)
+private val ORDENES = listOf("Recientes" to AppIcons.Reloj, "Mi nota" to AppIcons.Estrella, "A–Z" to AppIcons.Letras, "Progreso" to AppIcons.Avance, "Te toca" to AppIcons.Play)
+private const val TE_TOCA = 4
 
 /** Entrada a otra pantalla de lo tuyo: su nombre, un número grande y dos muestras inclinadas que asoman por la esquina. */
 @Composable
@@ -214,7 +220,10 @@ private fun LibraryCard(p: Production, onOpen: (Long) -> Unit) {
             val sinEstrenar = p.airingStatus == "NOT_YET_RELEASED" && (p.tracking?.episode ?: 0) == 0
             val fr = Progress.fraction(p.tracking, p.totalEpisodes)
             if (fr != null && !sinEstrenar) ProgressLine(fr, Modifier.weight(1f), height = 5.dp, color = f.titleColorOrDefault())
-            Text(if (sinEstrenar) "Todavía no sale" else Progress.episodeLabel(p.tracking, p.totalEpisodes), color = Pal.Muted, fontSize = Letra.Minimo, fontWeight = FontWeight.SemiBold)
+            val viendo = p.tracking?.status == Status.WATCHING || p.tracking?.status == Status.REWATCHING
+            val ahora = System.currentTimeMillis() / 1000
+            val turno = if (viendo) Turno.de(p, ahora).texto(ahora, CHILE) else null
+            Text(turno ?: if (sinEstrenar) "Todavía no sale" else Progress.episodeLabel(p.tracking, p.totalEpisodes), maxLines = 1, color = Pal.Muted, fontSize = Letra.Minimo, fontWeight = FontWeight.SemiBold)
         }
     }
 }

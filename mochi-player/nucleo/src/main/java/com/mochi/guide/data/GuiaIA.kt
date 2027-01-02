@@ -32,7 +32,8 @@ object GuiaIA {
             a.put(JSONObject().put("titulo", nombre(g, p)).put("vas_en", t.episode)
                 .put("total", p.totalEpisodes ?: JSONObject.NULL)
                 .put("siguiente_sale", p.nextAiringAt?.takeIf { it > 0 }?.let { it * 1000 } ?: JSONObject.NULL)
-                .put("siguiente_numero", p.nextEpisode ?: JSONObject.NULL))
+                .put("siguiente_numero", p.nextEpisode ?: JSONObject.NULL)
+                .put("te_toca", com.mochi.guide.domain.Turno.de(p, System.currentTimeMillis() / 1000).takeIf { it.tipo == com.mochi.guide.domain.Turno.Tipo.TOCA }?.episodio ?: JSONObject.NULL))
         }
         return JSONObject().put("viendo", a)
     }

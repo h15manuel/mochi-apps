@@ -1,6 +1,2 @@
-- Descargas en el celular: un capítulo o la temporada completa para ver sin internet, en la memoria o en tu SD, con el espacio máximo que elijas. Cuando se llene, borra de una vez los que ya viste
-- Volumen estable: empareja lo fuerte y lo bajo, en el celular y en la tele
-- Subtítulos a tu gusto: tamaño, fondo y altura, cuando no vienen pegados a la imagen
-- Escribe en el celular y búscalo en la tele, y busca hablando donde haya dictado
-- Si quieres, las descargas que ya viste se borran solas al día siguiente. Viene apagado
-- En la tele: lo elegido crece y brilla, la portada de Inicio se funde a un lado y el menú de arriba usa solo íconos
+- Biblioteca te dice qué te toca: «Te toca el 8» o «Sale el jueves» en lo que estás viendo, y puedes ordenar por «Te toca»
+- Si vuelves a ver una descarga que ya habías terminado, no se borra sola a mitad de camino
