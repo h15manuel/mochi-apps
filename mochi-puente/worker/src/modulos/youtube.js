@@ -2,6 +2,7 @@
 // El celular lo abre con Mochi Tube (la app elegida para los enlaces de YouTube).
 import { buscarVideos } from "./ytmusic.js";
 import { lim } from "../texto.js";
+import { PROPS_GUSTOS, argsGustos } from "./player.js";
 
 const pedir = (ctx, metodo, args) => ctx.pedir("app", args ? { app: "tube", metodo, args } : { app: "tube", metodo });
 const ID = /^[A-Za-z0-9_-]{11}$/;
@@ -9,6 +10,8 @@ const idDe = (x) => { const v = String(x || "").trim(); const m = v.match(/(?:v=
 const corto = (x, n) => String(x || "").replace(/[\p{Cc}\p{Cf}]/gu, " ").trim().slice(0, n);
 const reloj = (s) => { s = Math.max(0, Math.round(Number(s) || 0)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, "0"); return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`; };
 const donde = (r) => (r.donde === "tele" ? "la tele" : "el celular");
+
+const CANAL = /^UC[A-Za-z0-9_-]{22}$/;
 
 export const herramientas = [
   { name: "tube_estado", title: "Qué suena en Mochi Tube",
@@ -27,6 +30,15 @@ export const herramientas = [
     inputSchema: { type: "object", required: ["accion"], properties: {
       accion: { type: "string", enum: ["enviar", "traer", "soltar"] }, video: { type: "string", description: "Id o enlace. Vacío = el que suena en el celular." },
       segundos: { type: "integer", minimum: 0, maximum: 86400 }, tele: { type: "string", description: "Nombre de la tele, si hay varias." } } } },
+  { name: "tube_gustos", title: "Sonido y subtítulos de Mochi Tube",
+    description: "Volumen estable y aspecto de los subtítulos en Mochi Tube del CELULAR. Sin argumentos, dice cómo están.",
+    inputSchema: { type: "object", properties: PROPS_GUSTOS } },
+  { name: "tube_no_recomendar", title: "No recomendar en Mochi Tube",
+    description: "Esconde un video o un canal de las recomendaciones de Mochi Tube, o lo perdona. Solo en Mochi Tube: a YouTube no se le avisa.",
+    inputSchema: { type: "object", required: ["id", "accion"], properties: { accion: { type: "string", enum: ["ocultar", "perdonar"] }, id: { type: "string", description: "Id del video (11 caracteres) o del canal (UC…)." }, nombre: { type: "string", maxLength: 80 } } } },
+  { name: "tube_grupos", title: "Grupos de canales de Mochi Tube",
+    description: "Sin accion, muestra los grupos de canales. Con accion, agrega o saca un canal de un grupo que ya existe. Crear o borrar grupos se hace en la app.",
+    inputSchema: { type: "object", properties: { accion: { type: "string", enum: ["agregar", "sacar"] }, grupo: { type: "string", maxLength: 30 }, canal: { type: "string", description: "Id del canal (UC…)." }, nombre: { type: "string", maxLength: 80 } } } },
   { name: "buscar_videos", title: "Buscar videos de YouTube",
     description: "Busca videos en YouTube (no música de Mochy): videos de creadores, tutoriales, trailers, etc. Devuelve ids para abrir con abrir_video (celular) o youtube_tele (tele).",
     inputSchema: { type: "object", required: ["texto"], properties: { texto: { type: "string" }, limite: { type: "integer", minimum: 1, maximum: 15, default: 6 } } },
@@ -36,7 +48,7 @@ export const herramientas = [
     inputSchema: { type: "object", required: ["video"], properties: { video: { type: "string", description: "Id de 11 caracteres o enlace de YouTube." } } } },
 ];
 
-export const instrucciones = "Mochi Tube (celular): para videos de YouTube (no música) en el celular usa buscar_videos y abrir_video (dónde va un video: regla 4). Ya abierto: tube_estado para saber qué suena, tube_control para pausar o adelantar, tube_cola para la cola y tube_a_la_tele para pasarlo a la tele. No toca su cuenta de YouTube (historial, listas, me gusta).";
+export const instrucciones = "Mochi Tube (celular): para videos de YouTube (no música) en el celular usa buscar_videos y abrir_video (dónde va un video: regla 4). Ya abierto: tube_estado para saber qué suena, tube_control para pausar o adelantar, tube_cola para la cola y tube_a_la_tele para pasarlo a la tele. Subtítulos y volumen parejo: tube_gustos; «no me recomiendes este video o canal»: tube_no_recomendar; sus grupos de canales: tube_grupos. No toca su cuenta de YouTube (historial, listas, me gusta).";
 
 export async function usar(nombre, a, ctx) {
   switch (nombre) {
@@ -75,6 +87,28 @@ export async function usar(nombre, a, ctx) {
       }
       const r = await pedir(ctx, "tele", args);
       return accion === "enviar" ? `Mandándolo a ${r.tele}. Mira tube_estado en unos segundos para confirmar que suena.` : accion === "traer" ? "Trayéndolo al celular." : "Tele suelta.";
+    }
+    case "tube_gustos": {
+      const r = await pedir(ctx, "gustos", argsGustos(a));
+      return `Mochi Tube en el celular: volumen estable ${r.volumen_estable ? "encendido" : "apagado"}; subtítulos ${r.tamano}, ${r.fondo} fondo, ${r.altura === "arriba" ? "más arriba" : "abajo"}.`;
+    }
+    case "tube_no_recomendar": {
+      const id = String(a.id || "");
+      if (!["ocultar", "perdonar"].includes(a.accion)) throw new Error("Dime ocultar o perdonar.");
+      if (!/^[A-Za-z0-9_-]{11}$/.test(id) && !CANAL.test(id)) throw new Error("Falta el id del video o del canal.");
+      await pedir(ctx, "ocultos", { accion: a.accion, id, nombre: corto(a.nombre, 80) });
+      return a.accion === "ocultar" ? "Listo: Mochi Tube no lo recomienda más." : "Listo: puede volver a aparecer.";
+    }
+    case "tube_grupos": {
+      const args = {};
+      if (a.accion !== undefined) {
+        if (!["agregar", "sacar"].includes(a.accion)) throw new Error("Dime agregar o sacar.");
+        if (a.canal && !CANAL.test(String(a.canal))) throw new Error("Id de canal inválido.");
+        if (!a.grupo || (a.accion === "agregar" ? !a.canal : !a.canal && !a.nombre)) throw new Error("Falta el grupo o el canal.");
+        Object.assign(args, { accion: a.accion, grupo: corto(a.grupo, 30), canal: a.canal ? String(a.canal) : "", nombre: corto(a.nombre, 80) });
+      }
+      const l = (await pedir(ctx, "grupos", args)).grupos || [];
+      return l.length ? l.map((g) => `${g.nombre}: ${g.canales.map((c) => c.nombre).join(", ") || "sin canales"}`).join("\n") : "No hay grupos de canales.";
     }
     case "buscar_videos": {
       const r = await buscarVideos(ctx, a.texto, lim(a.limite, 6));
