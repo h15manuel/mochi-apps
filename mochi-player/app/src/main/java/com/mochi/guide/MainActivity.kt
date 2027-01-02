@@ -78,6 +78,7 @@ import com.mochi.guide.ui.Destinos
 import com.mochi.guide.ui.DetailScreen
 import com.mochi.guide.ui.CanalesScreen
 import com.mochi.guide.ui.CapitulosNuevosScreen
+import com.mochi.guide.ui.DescargasScreen
 import com.mochi.guide.ui.EnVivoScreen
 import com.mochi.guide.ui.FichaAv1
 import com.mochi.guide.ui.FichaTitulo
