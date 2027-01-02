@@ -988,6 +988,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     void setSource() {
         Descargas.sonando = enlaceVideo();
+        if (Descargas.esLocal(enlaceVideo())) { final String d = enlaceVideo(); new Thread(() -> Descargas.abierto(getApplicationContext(), d), "descarga-abierta").start(); }
         MediaItem.Builder mb = new MediaItem.Builder().setUri(enlaceVideo());
         if (kind == HLS) mb.setMimeType(MimeTypes.APPLICATION_M3U8);
         else if (kind == DASH) mb.setMimeType(MimeTypes.APPLICATION_MPD);

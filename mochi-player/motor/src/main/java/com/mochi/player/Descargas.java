@@ -192,11 +192,20 @@ public final class Descargas {
 
     /** El reproductor terminó de ver ese enlace. Solo cuenta si era el archivo descargado. */
     static void terminado(Context c, String enlace) {
-        if (!esLocal(enlace)) return;
-        for (Item i : lista(c)) {
+        Item i = delArchivo(c, enlace);
+        if (i != null) { cambiar(c, i.clave(), true, x -> marcar(c, x)); Limpieza.programar(c); }
+    }
+    /** Se abrió de nuevo uno que ya se había terminado: el día empieza otra vez, para que no se borre a medio volver a verlo. */
+    static void abierto(Context c, String enlace) {
+        Item i = delArchivo(c, enlace);
+        if (i != null && i.vistoEn > 0) cambiar(c, i.clave(), true, x -> { if (x.vistoEn > 0) marcar(c, x); });
+    }
+    private static Item delArchivo(Context c, String enlace) {
+        if (esLocal(enlace)) for (Item i : lista(c)) {
             File d = carpeta(c, i);
-            if (i.estado == Estado.LISTA && d != null && enlace.startsWith(android.net.Uri.fromFile(d).toString() + "/")) { cambiar(c, i.clave(), true, x -> marcar(c, x)); Limpieza.programar(c); return; }
+            if (i.estado == Estado.LISTA && d != null && enlace.startsWith(android.net.Uri.fromFile(d).toString() + "/")) return i;
         }
+        return null;
     }
 
     /** ¿Ya pasó un día entero? Con el mismo encendido manda ese reloj, así adelantar la hora no borra nada antes de tiempo; con la hora hacia atrás se espera. */
