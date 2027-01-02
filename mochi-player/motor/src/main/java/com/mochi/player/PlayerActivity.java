@@ -986,6 +986,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     }
 
     void setSource() {
+        Descargas.sonando = enlaceVideo();
         MediaItem.Builder mb = new MediaItem.Builder().setUri(enlaceVideo());
         if (kind == HLS) mb.setMimeType(MimeTypes.APPLICATION_M3U8);
         else if (kind == DASH) mb.setMimeType(MimeTypes.APPLICATION_MPD);
@@ -1036,7 +1037,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (borrar) Media.clear();
             LimpiezaVideos.cerro(this, borrar);   // salir con Inicio o apagar la tele: se borra después, si no vuelves
         }
-        url = null;
+        url = null; Descargas.sonando = null;
         if (tactil != null) tactil.fin();
         if (proximoTele != null) proximoTele.setVisibility(View.GONE);
         if (sesion != null) sesion.actualizar();

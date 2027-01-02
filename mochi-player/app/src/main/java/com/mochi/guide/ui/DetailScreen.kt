@@ -1087,7 +1087,7 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
                     var borrarDescarga by remember { mutableStateOf<com.mochi.player.Descargas.Item?>(null) }
                     borrarDescarga?.let { d -> HojaConfirmar("¿Borrar ${d.titulo()}?", "Se borra del aparato. Tu avance y tu biblioteca quedan igual.", "Borrar", { borrarDescarga = null }) {
                         borrarDescarga = null
-                        scope.launch { if (!kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.mochi.player.Descargas.borrar(context, d.mal, d.numero) }) toast(context, "Pon la SD para poder borrarlo") }
+                        scope.launch { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.mochi.player.Descargas.borrar(context, d.mal, d.numero) }?.let { toast(context, it) } }
                     } }
                     if (conDescargas && ver.listo) DescargarTemporada(nombreSerie, p.coverPath, list.filter { ver.de(p, it) == SePuedeVer.Si }.mapNotNull { ver.sitios[it.number] })
                     val fila: @Composable (Episode, Modifier) -> Unit = { e, m ->

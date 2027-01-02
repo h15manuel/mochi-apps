@@ -106,6 +106,12 @@ fun DescargasScreen(onBack: () -> Unit) {
     var menu by remember { mutableStateOf<Descargas.Item?>(null) }
     var borrar by remember { mutableStateOf<List<Descargas.Item>?>(null) }
     var ajustes by remember { mutableStateOf(false) }
+    val g = LocalGraph.current
+    val vuelta = vueltas()
+    var vistos by remember { mutableStateOf<Set<Visto.EnSitio>>(emptySet()) }
+    LaunchedEffect(l.map { it.mal to it.numero }, vuelta, g.store.productions) { vistos = com.mochi.guide.domain.intentar { g.capitulos.vistos(l.map { Visto.EnSitio(it.mal.toInt(), it.numero) }) }.getOrDefault(emptySet()) }
+    fun visto(i: Descargas.Item) = Visto.EnSitio(i.mal.toInt(), i.numero) in vistos
+    val yaVistos = l.filter { it.estado == Estado.LISTA && visto(it) && Descargas.conectada(c, it) }
     val trabajando = l.any { it.estado == Estado.COLA || it.estado == Estado.BAJANDO }
     val quietas = l.any { it.estado == Estado.PAUSADA || it.estado == Estado.FALLO }
 
@@ -125,6 +131,9 @@ fun DescargasScreen(onBack: () -> Unit) {
                 Text((if (Descargas.enSd(c)) "Lo nuevo va a tu SD" else "Lo nuevo va a la memoria del celular") + (if (Descargas.conDatos(c)) ", con Wi-Fi o datos." else ", solo con Wi-Fi."), color = Pal.Muted, fontSize = Letra.Detalle)
                 if (trabajando || quietas) GhostButton(if (trabajando) "Pausar todo" else "Seguir con todo", if (trabajando) null else AppIcons.Play, onClick = { Descargas.pausarTodo(c, trabajando) })
             }
+        }
+        if (yaVistos.isNotEmpty()) item(key = "vistos") {
+            GhostButton("Borrar ${if (yaVistos.size == 1) "1 visto" else "${yaVistos.size} vistos"} · ${tamano(c, yaVistos.sumOf { it.bytes })}", AppIcons.Limpiar, onClick = { borrar = yaVistos })
         }
         if (l.isEmpty()) item { EmptyNote("Nada descargado todavía", "En la ficha de una serie, mantén apretado un capítulo y elige «Descargar», o toca «Descargar temporada».") }
         l.groupBy { it.serie }.toSortedMap(String.CASE_INSENSITIVE_ORDER).forEach { (serie, suyos) ->
@@ -147,7 +156,7 @@ fun DescargasScreen(onBack: () -> Unit) {
                     Row(Modifier.heightIn(min = 64.dp).padding(start = 18.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("Episodio ${i.numero}", fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto)
-                            Text(comoVa(i, puesta, tamano(c, i.bytes)), color = if (i.estado == Estado.LISTA && puesta) Pal.Ok else Pal.Muted, fontSize = Letra.Detalle)
+                            Text(comoVa(i, puesta, tamano(c, i.bytes)) + if (visto(i)) " · visto" else "", color = if (i.estado == Estado.LISTA && puesta) Pal.Ok else Pal.Muted, fontSize = Letra.Detalle)
                             if (i.estado != Estado.LISTA && i.hechos > 0) ProgressLine(i.porciento() / 100f, height = 4.dp)
                         }
                         RoundIconButton(AppIcons.More, "Opciones del episodio ${i.numero}", { menu = i })
@@ -167,9 +176,12 @@ fun DescargasScreen(onBack: () -> Unit) {
         }) { menu = null }
     }
     borrar?.let { b ->
-        HojaConfirmar(if (b.size == 1) "¿Borrar ${b[0].titulo()}?" else "¿Borrar los ${b.size} de ${b[0].serie}?", "Se borra del aparato. Tu avance y tu biblioteca quedan igual.", "Borrar", { borrar = null }) {
+        val series = b.groupBy { it.serie }
+        // Con nombre y número: «visto» es hasta el capítulo que llevas, y alguno pudo marcarse sin verlo aquí.
+        val cuales = if (b.size == 1) "" else series.entries.joinToString("\n") { (s, x) -> "$s: ${x.map { it.numero }.sorted().joinToString(", ")}" }.let { if (it.length > 600) it.take(600) + "…" else it } + "\n\n"
+        HojaConfirmar(if (b.size == 1) "¿Borrar ${b[0].titulo()}?" else if (series.size == 1) "¿Borrar los ${b.size} de ${b[0].serie}?" else "¿Borrar ${b.size} capítulos?", cuales + "Son ${tamano(c, b.sumOf { it.bytes })}. Tu avance y tu biblioteca quedan igual.", "Borrar", { borrar = null }) {
             borrar = null
-            alcance.launch { val quedan = withContext(Dispatchers.IO) { b.count { !Descargas.borrar(c, it.mal, it.numero) } }; if (quedan > 0) toast(c, "Pon la SD para poder borrarlos") }
+            alcance.launch { withContext(Dispatchers.IO) { b.mapNotNull { Descargas.borrar(c, it.mal, it.numero) } }.firstOrNull()?.let { toast(c, it) } }
         }
     }
     if (ajustes) HojaAjustes { ajustes = false }

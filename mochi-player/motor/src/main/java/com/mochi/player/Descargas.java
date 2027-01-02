@@ -155,14 +155,19 @@ public final class Descargas {
         }
         avisar(); if (!si) Bajada.partir(c);
     }
-    /** La saca y borra sus archivos. Con la tarjeta afuera no se puede: false, y queda en la lista. Fuera del hilo principal. */
-    public static boolean borrar(Context c, long mal, int numero) {
+    /** Lo que tiene puesto el reproductor ahora: ese capítulo no se borra. */
+    static volatile String sonando;
+    private static boolean suena(File d) { String s = sonando; return s != null && s.startsWith(android.net.Uri.fromFile(d).toString() + "/"); }
+
+    /** La saca y borra sus archivos. null = listo; si no, por qué no se pudo, y queda en la lista. Fuera del hilo principal. */
+    public static String borrar(Context c, long mal, int numero) {
         Item i = de(c, mal, numero);
-        if (i == null) return true;
+        if (i == null) return null;
         File d = carpeta(c, i);
-        if (d == null) return false;
+        if (d == null) return "Pon la SD para poder borrarlo";
+        if (suena(d)) return "Lo estás viendo: ciérralo primero";
         synchronized (Descargas.class) { todas(c).remove(i.clave()); guardar(c); }
-        vaciar(d); d.delete(); avisar(); return true;
+        vaciar(d); d.delete(); avisar(); return null;
     }
     static void vaciar(File d) { File[] l = d.listFiles(); if (l != null) for (File f : l) f.delete(); }
 

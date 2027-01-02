@@ -1,4 +1,4 @@
-- Descargas en el celular: un capítulo o la temporada completa para ver sin internet, en la memoria o en tu SD, con el espacio máximo que elijas
+- Descargas en el celular: un capítulo o la temporada completa para ver sin internet, en la memoria o en tu SD, con el espacio máximo que elijas. Cuando se llene, borra de una vez los que ya viste
 - Volumen estable: empareja lo fuerte y lo bajo, en el celular y en la tele
 - Subtítulos a tu gusto: tamaño, fondo y altura, cuando no vienen pegados a la imagen
 - Escribe en el celular y búscalo en la tele, y busca hablando donde haya dictado

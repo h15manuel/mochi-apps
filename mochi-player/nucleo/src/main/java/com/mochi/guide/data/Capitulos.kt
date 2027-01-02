@@ -92,6 +92,20 @@ class Capitulos internal constructor(private val store: Store, private val sync:
         return episodios.mapNotNull { n -> lugar(n)?.let { n to it } }.toMap()
     }
 
+    /**
+     * De estos capítulos del sitio, los que tu biblioteca da por vistos (hasta el que llevas). Los que no se ubican con certeza no
+     * vienen: no saberlo no es haberlo visto.
+     */
+    suspend fun vistos(de: List<Visto.EnSitio>): Set<Visto.EnSitio> {
+        if (!store.loaded) store.refresh()
+        return store.read { db ->
+            de.filter { s ->
+                val d = Visto.ubicar(store.productions, db.vinculosMal(s.mal), s.mal, s.numero.toDouble(), 0, db::vinculosDe)
+                d != null && (store.production(d.productionId)?.tracking?.episode ?: 0) >= d.episodio
+            }.toSet()
+        }
+    }
+
     private val conRepetidos = java.util.Collections.synchronizedSet(HashSet<Long>())
     private val sinDuracion = java.util.Collections.synchronizedSet(HashSet<Long>())
 
