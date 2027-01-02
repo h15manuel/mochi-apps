@@ -20,6 +20,9 @@ final class RecientesSync implements Recientes {
     private final Context c;
     RecientesSync(Context c) { this.c = c; }
 
+    /** Pedido por un aparato vinculado, con la app a la vista: si hay un video, se cierra y queda en «Seguir viendo». */
+    @Override public void buscar(String texto) { new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> Motor.buscarEnExplorar(c, texto)); }
+
     static boolean viaja(String u) { return u != null && u.length() <= 500 && FuenteWeb.de(u) != null && FuenteWeb.claveValida(FuenteWeb.serieDe(u)); }
 
     /** Siempre los mismos campos y en el mismo orden: así dos aparatos con lo mismo dan el mismo texto. */

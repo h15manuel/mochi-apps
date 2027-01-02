@@ -272,6 +272,14 @@ fun ExploreScreen(onOpen: (Long) -> Unit, onTitulo: (String) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
+            val dictar = rememberDictado { query = it }
+            val teles = g.dispositivos.vinculados.filter { it.tele }
+            val alcance = androidx.compose.runtime.rememberCoroutineScope()
+            var elegirTele by remember { mutableStateOf(false) }
+            fun enLaTele(v: com.mochi.guide.enlace.Vinculado) { val t = query.trim(); alcance.launch { toast(context, g.dispositivos.buscarEn(v.id, t) ?: "Buscando «$t» en ${v.nombre}") } }
+            if (elegirTele) HojaMenu("¿En qué tele?", teles.map { v -> Accion(v.nombre, AppIcons.Tv) { elegirTele = false; enLaTele(v) } }) { elegirTele = false }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f)) {
             CampoTele(Forma.Tarjeta) { campoMod ->
             TextField(
                 value = query,
@@ -294,6 +302,11 @@ fun ExploreScreen(onOpen: (Long) -> Unit, onTitulo: (String) -> Unit) {
                 colors = coloresCampo(),
                 modifier = Modifier.fillMaxWidth().then(campoMod),
             )
+            }
+            }
+            if (!anchoTele() && query.isNotBlank() && teles.isNotEmpty())
+                RoundIconButton(AppIcons.Tv, "Buscar en la tele", { teclado?.hide(); if (teles.size == 1) enLaTele(teles[0]) else elegirTele = true }, background = Pal.Alta)
+            else if (dictar != null) RoundIconButton(AppIcons.Micro, "Buscar por voz", dictar, background = Pal.Alta)
             }
         }
         if (enlace != null) {

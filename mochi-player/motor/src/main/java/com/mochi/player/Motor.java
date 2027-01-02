@@ -200,9 +200,12 @@ public final class Motor {
     /** «Buscar»: el único buscador es Explorar. */
     static void abrirExplorar(Context c) { enMochiPlay(c, "tab:EXPLORE"); }
 
+    /** Explorar con algo ya escrito (lo mandó el celular). */
+    static void buscarEnExplorar(Context c, String texto) { enMochiPlay(c, "buscar:" + texto); }
+
     private static void enMochiPlay(Context c, String que) {
         c.startActivity(new Intent().setClassName(c, "com.mochi.guide.MainActivity").putExtra(com.mochi.guide.data.ImportarKt.EXTRA_ABRIR, que)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP | (c instanceof android.app.Activity ? 0 : Intent.FLAG_ACTIVITY_NEW_TASK)));
     }
 
     // ───────────── ¿funcionan de verdad las fuentes para ver? (Ajustes › Fuentes) ─────────────

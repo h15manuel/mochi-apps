@@ -49,6 +49,8 @@ interface Recientes {
     /** De lo que llegó, lo que de verdad cambia algo aquí (lo que ya no cabe en el historial no cuenta). */
     fun sirven(cambios: List<Sincronia.Reciente>): List<Sincronia.Reciente>
     fun poner(cambios: List<Sincronia.Reciente>)
+    /** Un aparato tuyo pidió buscar esto aquí: se abre Explorar con lo escrito. */
+    fun buscar(texto: String)
 }
 
 /** Uno de tus aparatos ya vinculados. [ultima]: la última vez que quedaron iguales (0 = nunca). */
@@ -324,11 +326,25 @@ class Dispositivos internal constructor(private val context: Context, private va
                 portero.cancel()
                 val p = buscarPar(e.id) ?: return
                 if (primero.optBoolean("chao")) { olvidar(e.id); return }
+                if (primero.has(BUSCAR)) {
+                    val q = textoDeBusqueda(primero.optString(BUSCAR))
+                    val si = tele && aLaVista && q != null
+                    if (si) recientes?.buscar(q!!)
+                    e.canal.mandar(JSONObject().put("ok", si).toString().toByteArray()); return
+                }
                 if (!activa) return
                 if (p.host != host) guardar(p.copy(host = host))
                 conEstado(e.id) { intercambiar(e.canal, primero) }
             }
         }
+    }
+
+    /** Busca en esa tele lo que se escribió aquí. null = ya está allá; si no, qué decirle a la persona. */
+    suspend fun buscarEn(id: String, texto: String): String? = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val p = buscarPar(id) ?: return@withContext "Ese aparato ya no está vinculado"
+        val q = textoDeBusqueda(texto) ?: return@withContext "Escribe algo para buscar"
+        intentar { conversar(p) { c -> c.mandar(JSONObject().put(BUSCAR, q).toString().toByteArray()); JSONObject(String(c.recibir())).optBoolean("ok") } }
+            .fold({ if (it) null else "Abre Mochi Play en ${p.nombre} para buscar ahí" }, { "${p.nombre} no responde. Abre Mochi Play en la tele (la misma versión en los dos)" })
     }
 
     /** Llama a ese aparato y quedan iguales. Si no está, no pasa nada: cuando aparezca se hace. */
@@ -440,6 +456,10 @@ class Dispositivos internal constructor(private val context: Context, private va
     companion object {
         const val PUERTO = 47811
         private const val FORMATO = 1
+        private const val BUSCAR = "buscar"
+        /** Lo escrito en otro aparato: una línea, sin caracteres raros y corta. null = no queda nada que buscar. */
+        internal fun textoDeBusqueda(s: String): String? =
+            s.map { if (it.isWhitespace()) ' ' else it }.filter { !it.isISOControl() && it.category != CharCategory.FORMAT }.joinToString("").trim().take(100).ifEmpty { null }
         private const val MAXIMO = 10
         private const val PAR = "sync_par|"
         private const val CLAVE = "sync_clave_"

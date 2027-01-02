@@ -242,6 +242,7 @@ fun AnimeBackground(
 
 /** Íconos de trazo propios (sin depender de la librería de íconos). */
 object AppIcons {
+    val Micro by lazy { icon("micro", "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z", "M5 11a7 7 0 0 0 14 0M12 18v3") }
     private fun icon(name: String, vararg paths: String, filled: Boolean = false): ImageVector =
         ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
             paths.forEach { d ->
