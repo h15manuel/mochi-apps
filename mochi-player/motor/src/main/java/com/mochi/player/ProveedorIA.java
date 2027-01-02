@@ -30,7 +30,8 @@ import org.json.JSONObject;
 public class ProveedorIA extends ContentProvider {
     static final String PERMISO = "com.mochi.player.permission.PUENTE", IA = "ia";
     private static final Set<String> METODOS = new HashSet<>(Arrays.asList("estado", "buscar_anime", "ver_anime", "anime_nuevo", "canales", "recientes", "ver", "control", "cartelera", "avisarme",
-        "guia_viendo", "guia_proximos", "guia_marcar"));   // Mochi Play: tu biblioteca (solo leer y marcar hacia arriba)
+        "guia_viendo", "guia_proximos", "guia_marcar",
+        "gustos", "descargas", "descargar", "descargas_pausar"));   // Mochi Play: tu biblioteca (solo leer y marcar hacia arriba)
     /** Lo que se preparó para abrir (id → datos). Solo en memoria: vale por un rato. */
     private static final Map<String, JSONObject> PREPARADO = new LinkedHashMap<String, JSONObject>() {
         @Override protected boolean removeEldestEntry(Map.Entry<String, JSONObject> e) { return size() > 40; }
@@ -103,8 +104,58 @@ public class ProveedorIA extends ContentProvider {
                 if (temp < 0 || temp > 50) throw new IllegalArgumentException("Temporada no válida");
                 return com.mochi.guide.data.GuiaIA.marcar(c, n, temp == 0 ? null : (int) temp, (int) ep);
             }
+            case "gustos": return gustos(c, a);
+            case "descargas": return descargas(c);
+            case "descargar": return descargar(c, a);
+            case "descargas_pausar": Descargas.pausarTodo(c, a.optBoolean("pausar", true)); return descargas(c);
             default: throw new SecurityException("Acción no permitida");
         }
+    }
+
+    // ---------------------------------------------------------------- sonido, subtítulos y descargas
+
+    /** Volumen estable y aspecto de los subtítulos. Lo que no viene queda como está; sin nada, solo cuenta cómo están. */
+    private static JSONObject gustos(Context c, JSONObject a) throws Exception {
+        if (a.has("volumen_estable")) {
+            if (!GustosVideo.admiteVolumen()) throw new IllegalStateException("Este aparato no permite el volumen estable");
+            GustosVideo.ponerVolumen(c, a.getBoolean("volumen_estable"));
+        }
+        int t = opcion(a, "tamano", GustosVideo.tamano(c), "chicos", "normales", "grandes"), f = opcion(a, "fondo", GustosVideo.fondo(c), "con", "sin"), h = opcion(a, "altura", GustosVideo.altura(c), "abajo", "arriba");
+        if (a.length() > 0) {
+            GustosVideo.ponerSubtitulos(c, t, f, h);
+            enPantalla(p -> { if (p != null) { p.emparejar(); GustosVideo.vestir(p, p.subs); } return new JSONObject(); });
+        }
+        return new JSONObject().put("volumen_estable", GustosVideo.volumen(c)).put("tamano", GustosVideo.TAMANOS[t].toLowerCase(java.util.Locale.ROOT)).put("fondo", f == 0 ? "con" : "sin").put("altura", h == 0 ? "abajo" : "arriba");
+    }
+    /** La posición de lo pedido en una lista cerrada. */
+    static int opcion(JSONObject a, String k, int ahora, String... valen) {
+        if (!a.has(k)) return ahora;
+        int i = Arrays.asList(valen).indexOf(a.optString(k));
+        if (i < 0) throw new IllegalArgumentException(k + ": " + String.join(", ", valen));
+        return i;
+    }
+
+    private static JSONObject descargas(Context c) throws Exception {
+        JSONArray l = new JSONArray();
+        for (Descargas.Item i : Descargas.lista(c)) if (l.length() < 60)
+            l.put(new JSONObject().put("titulo", PuenteProvider.tituloSeguro(i.titulo())).put("estado", i.estado.name().toLowerCase(java.util.Locale.ROOT)).put("porciento", i.estado == Descargas.Estado.LISTA ? 100 : i.porciento()).put("motivo", i.motivo));
+        return new JSONObject().put("descargas", l).put("usados_mb", Descargas.usados(c) / Media.MB).put("tope_gb", Descargas.topeGb(c));
+    }
+
+    /** Un capítulo por pedido. Una temporada entera se pide en la app, donde se ve cuánto pesa. Borrar, también solo ahí. */
+    private static JSONObject descargar(Context c, JSONObject a) throws Exception {
+        if (c.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)) throw new IllegalStateException("Las descargas son solo en el celular");
+        double cap = a.optDouble("capitulo", -1);
+        if (cap < 1 || cap != Math.rint(cap)) throw new IllegalArgumentException("Falta el capítulo");
+        List<FuenteWeb.Serie> con = new ArrayList<>();
+        if (!a.optString("serie").isEmpty()) { FuenteWeb.Serie s = FuenteWeb.serie(a.optString("serie")); if (s != null && s.capitulos.contains(cap)) con.add(s); }
+        else for (FuenteWeb.Serie s : candidatas(nombres(a))) if (s.capitulos.contains(cap)) con.add(s);
+        if (con.isEmpty()) throw new IllegalArgumentException("No encontré ese capítulo");
+        if (con.size() > 1) return elegir(con);
+        FuenteWeb.Serie s = con.get(0);
+        if (s.mal <= 0) throw new IllegalStateException("No pude ubicar esa serie con certeza");
+        int n = Descargas.pedir(c, s.titulo, null, java.util.Collections.singletonList(new long[] { s.mal, (long) cap }));
+        return new JSONObject().put("titulo", s.titulo + " · " + FuenteWeb.numero(cap)).put("ya_estaba", n == 0);
     }
 
     // ---------------------------------------------------------------- anime

@@ -59,6 +59,7 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.SmartToy
+import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.SystemUpdate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -83,6 +84,8 @@ private val GRUPOS = listOf(
         "apodo nombre saludo color tono fondo dinamico fijo paleta sakura intensidad desenfoque blur vidrio animaciones velocidad movimiento explorar busqueda lista cuadricula columnas 2x2 3x3"),
     Grupo("botones", "Tu app", androidx.compose.material.icons.Icons.Rounded.SmartDisplay, Formas.Trebol, 7, "Botones de la ficha", "TMPlayer y servicios como Crunchyroll o Netflix",
         "tmplayer netflix crunchyroll disney prime video max hbo paramount apple pluto servicios botones streaming"),
+    Grupo("video", "Tu app", androidx.compose.material.icons.Icons.Rounded.Subtitles, Formas.Gema, 3, "Sonido y subtítulos", "Volumen estable y cómo se leen los subtítulos",
+        "sonido audio volumen estable parejo fuerte bajo noche subtitulos tamano letra grande chica fondo altura leer"),
     Grupo("avisos", "Tu app", androidx.compose.material.icons.Icons.Rounded.NotificationsActive, Formas.Sol, 6, "Avisos", "Episodios nuevos y estrenos de la semana",
         "avisos notificaciones episodios nuevos estrenos semana probar"),
     Grupo("airi", "Tu app", androidx.compose.material.icons.Icons.Rounded.Face, Formas.Galleta, 0, "Airi", "Cuánto habla y su look",
@@ -144,7 +147,7 @@ private fun Portada(version: String, onBack: () -> Unit, onOpen: (String) -> Uni
         if (q.isEmpty()) {
             shown.groupBy { it.seccion }.forEach { (seccion, suyos) ->
                 item(key = "s-$seccion") { Rotulo(seccion) }
-                filas(suyos, if (tele) 4 else 2).forEach { fila ->
+                filas(suyos, if (!tele) 2 else if (suyos.size == 5) 5 else 4).forEach { fila ->
                     item(key = fila.first().id) {
                         Row(Modifier.quedaEnLaFila().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             fila.forEach { g -> GroupCard(g, Modifier.weight(1f).fillMaxHeight()) { onOpen(g.id) } }
@@ -172,7 +175,7 @@ private fun Portada(version: String, onBack: () -> Unit, onOpen: (String) -> Uni
     }
 }
 
-/** De a dos por fila en el celular y de a cuatro en la tele; las anchas van solas. */
+/** De a dos por fila en el celular y de a cuatro en la tele (cinco, si son justo cinco: una sola no ocupa una fila entera); las anchas van solas. */
 private fun filas(grupos: List<Grupo>, porFila: Int): List<List<Grupo>> {
     val r = mutableListOf<MutableList<Grupo>>()
     grupos.forEach { g ->
@@ -197,6 +200,7 @@ private fun Pagina(g: Grupo, onBack: () -> Unit) {
         when (g.id) {
             "personalizacion" -> item { PersonalizacionPage() }
             "botones" -> item { BotonesPage() }
+            "video" -> item { VideoPage() }
             "avisos" -> item { AvisosPage() }
             "airi" -> item { AiriPage() }
             "dispositivos" -> item { DispositivosPage() }
@@ -230,8 +234,8 @@ private fun IaPage() {
     SettingBlock {
         ToggleRow(
             "Permitir que la IA controle esta app",
-            "Por Mochi Puente, tus IA pueden poner capítulos y canales, pausar, contarte en qué vas y marcar lo que viste. " +
-                "Nunca borran, cambian ajustes ni ven claves o enlaces.",
+            "Por Mochi Puente, tus IA pueden poner capítulos y canales, pausar, contarte en qué vas, marcar lo que viste, descargar un capítulo y cambiar el volumen estable y los subtítulos. " +
+                "Nunca borran, tocan otros ajustes ni ven claves o enlaces.",
             on == true,
         ) { quiero ->
             scope.launch {
@@ -286,7 +290,7 @@ private fun SearchPill(value: String, onChange: (String) -> Unit) = CampoTele(Fo
 @Composable
 private fun GroupCard(g: Grupo, modifier: Modifier, onClick: () -> Unit) {
     val tono = Color(tonoLimpio(TONOS_FIJOS[g.tono].first, elegido = true)).copy(alpha = 0.6f)
-    Box(modifier.heightIn(min = if (anchoTele()) 124.dp else 92.dp).glass().clickFoco(CardShape, onClick = onClick)) {
+    Box(modifier.heightIn(min = if (anchoTele()) 124.dp else 92.dp).clickFoco(CardShape, cuanto = Crece.BOTON, onClick = onClick).background(Pal.Card)) {
         Box(Modifier.matchParentSize()) {
             Box(Modifier.align(Alignment.TopEnd).offset(x = 26.dp, y = (-22).dp).size(if (anchoTele()) 104.dp else 88.dp).clip(g.forma).background(tono))
         }

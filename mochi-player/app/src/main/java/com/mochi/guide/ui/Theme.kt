@@ -61,6 +61,8 @@ object Pal {
     val Alta = Color(0xFF2C2C31)
     /** Lo elegido (filtros, días, pestañas). El blanco lleno es solo del botón principal y del foco. */
     val Elegido = Color(0xFF4A4A52)
+    /** Tele: el resplandor de lo que tiene el control encima. */
+    val Brillo = Color(0xFF666666)
     /** Hojas que suben desde abajo. */
     val HojaFondo = Color(0xFF111113)
     /** Línea fina: solo donde un borde hace falta (una imagen oscura sobre negro). */
@@ -240,6 +242,7 @@ fun AnimeBackground(
 
 /** Íconos de trazo propios (sin depender de la librería de íconos). */
 object AppIcons {
+    val Micro by lazy { icon("micro", "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z", "M5 11a7 7 0 0 0 14 0M12 18v3") }
     private fun icon(name: String, vararg paths: String, filled: Boolean = false): ImageVector =
         ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
             paths.forEach { d ->

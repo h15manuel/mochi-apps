@@ -15,6 +15,8 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
     <uses-feature android:name="android.software.leanback" android:required="false"/>
     <queries>
+        <!-- Saber si hay dictado: sin él, el micrófono no se muestra. -->
+        <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH"/></intent>
         <package android:name="com.tmplayer"/>
         <!-- Servicios de streaming con botón en la ficha (solo para saber si están instalados y abrirlos). -->
         <package android:name="com.crunchyroll.crunchyroid"/>

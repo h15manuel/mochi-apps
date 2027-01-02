@@ -50,7 +50,7 @@ import java.time.LocalDate
 // ───────────────────────────── Biblioteca ─────────────────────────────
 
 @Composable
-fun LibraryScreen(onOpen: (Long) -> Unit, onRecap: () -> Unit = {}, onEnVivo: () -> Unit = {}) {
+fun LibraryScreen(onOpen: (Long) -> Unit, onRecap: () -> Unit = {}, onEnVivo: () -> Unit, onDescargas: () -> Unit = {}) {
     val store = LocalGraph.current.store
     var status by rememberSaveable { mutableStateOf(Status.WATCHING) }
     var favOnly by rememberSaveable { mutableStateOf(false) }
@@ -96,6 +96,11 @@ fun LibraryScreen(onOpen: (Long) -> Unit, onRecap: () -> Unit = {}, onEnVivo: ()
                     }
                     val portadas = remember(tracked) { tracked.sortedByDescending { it.tracking!!.updatedAt }.mapNotNull { it.coverPath ?: store.franchise(it.franchiseId)?.coverPath }.distinct().take(2) }
                     if (tracked.isNotEmpty()) Acceso("Tu Recap", LocalDate.now().year.toString(), null, Modifier.weight(1f), onRecap) { i, m -> portadas.getOrNull(i)?.let { Cover(it, null, "", m) } }
+                }
+                // En la tele no se descarga: tiene poca memoria e internet fija.
+                if (!com.mochi.guide.notif.Avisos.esTele(androidx.compose.ui.platform.LocalContext.current)) {
+                    val d = rememberDescargas(); val listas = d.count { it.estado == com.mochi.player.Descargas.Estado.LISTA }
+                    SettingBlock { FilaValor("Descargas", if (d.any { it.estado == com.mochi.player.Descargas.Estado.BAJANDO }) "Descargando…" else "Para ver sin internet", if (listas > 0) "$listas" else null, icono = AppIcons.Bajar, onClick = onDescargas) }
                 }
             }
         }

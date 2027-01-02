@@ -424,7 +424,7 @@ private fun CanalTarjeta(k: Canales.Canal, detalle: String, modifier: Modifier =
     var logo by remember(k) { mutableStateOf(Canales.logoListo(k)?.asImageBitmap()) }
     LaunchedEffect(k) { if (logo == null) logo = withContext(bajando) { Canales.logo(context, k) }?.asImageBitmap() }
     Column(
-        modifier.focusRing(source, forma).clip(forma)
+        modifier.focusRing(source, forma, Crece.BOTON).clip(forma)
             .combinedClickable(interactionSource = source, indication = LocalIndication.current, onLongClickLabel = "Opciones", onLongClick = onLargo, onClick = onClick)
             .alpha(if (k.sinSenal) 0.45f else 1f).padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

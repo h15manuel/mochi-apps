@@ -18,7 +18,7 @@ class DisenoTest {
 
     @Test fun losColoresSalenDelTema() {
         // Lo permitido son dibujos: marcas de los servicios, la vista previa de Ajustes, sombras de texto y Tu Recap.
-        val p = mapOf("SettingsCards.kt" to 5, "RecapScreen.kt" to 4, "Components.kt" to 3)
+        val p = mapOf("SettingsCards.kt" to 5, "VideoPage.kt" to 2, "RecapScreen.kt" to 4, "Components.kt" to 3)
         val f = faltas(ui.filter { it.name !in sistema }, p, Regex("""Color\(0x"""))
         assertTrue("Colores sueltos (usa Pal):\n" + f.joinToString("\n"), f.isEmpty())
     }

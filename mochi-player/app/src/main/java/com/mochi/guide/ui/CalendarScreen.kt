@@ -275,6 +275,7 @@ private fun WeekTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia) -
                         shape = Forma.Portada,
                         color = if (isSel) elegidoFondo() else if (d == today) Pal.Alta else Pal.CardStrong,
                         contentColor = if (isSel) elegidoTexto() else Pal.Text,
+                        boton = true,
                         modifier = Modifier.weight(1f).height(78.dp).focusRequester(focosDias[i.toInt()])
                             .elegirAlEnfocar(isSel) { selected = d.toEpochDay() },
                     ) {
@@ -282,7 +283,7 @@ private fun WeekTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia) -
                             Text(d.dayOfWeek.getDisplayName(TextStyle.SHORT, ES).take(3).replaceFirstChar { it.uppercase() }, fontSize = Letra.Minimo, fontWeight = FontWeight.SemiBold)
                             Text(d.dayOfMonth.toString(), fontSize = Letra.Titulo, fontWeight = FontWeight.Bold)
                             Text((counts[d.toEpochDay()] ?: 0).takeIf { it > 0 }?.toString() ?: "·", fontSize = Letra.Minimo,
-                                color = if (isSel) elegidoTexto() else Pal.Muted)
+                                color = androidx.compose.material3.LocalContentColor.current.copy(alpha = if (isSel) 1f else 0.65f))
                         }
                     }
                 }
@@ -305,7 +306,7 @@ private fun WeekTab(openMedia: (SourceMedia) -> Unit, inCatalog: (SourceMedia) -
                 EmptyNote("Ningún estreno de cine este día", "Son los próximos estrenos de Muvix. La cartelera de hoy está en Inicio.")
             }
             cine -> item {
-                androidx.compose.foundation.lazy.LazyRow(Modifier.hastaElBorde(20.dp).quedaEnLaFila(), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                androidx.compose.foundation.lazy.LazyRow(Modifier.hastaElBorde(20.dp).quedaEnLaFila(), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(entreTarjetas())) {
                     items(pelisDelDia, key = { it.clave }) { m -> PeliculaCard(m, Modifier.recordarFoco("cine-${m.clave}")) { onPelicula(m.clave) } }
                 }
             }
@@ -371,7 +372,7 @@ private fun AiringCard(a: AniList.Airing, mine: Boolean, onAdd: () -> Unit, onCl
 /** «＋ Viendo»: suma la obra a tu lista con un toque. */
 @Composable
 internal fun AddButton(onAdd: () -> Unit) {
-    FocoSurface(onClick = onAdd, shape = Forma.Completa, color = Pal.Alta, contentColor = Pal.Text) {
+    FocoSurface(onClick = onAdd, boton = true, shape = Forma.Completa, color = Pal.Alta, contentColor = Pal.Text) {
         Text("+ Viendo", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = Letra.Detalle, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
@@ -468,13 +469,14 @@ private fun SeasonButton(text: String, on: Boolean, onClick: () -> Unit) {
         shape = Forma.Portada,
         color = if (on) elegidoFondo() else Pal.CardStrong,
         contentColor = if (on) elegidoTexto() else Pal.Text,
+        boton = true,
         modifier = Modifier.fillMaxWidth(),
     ) {
         // Se achica sola con letra grande: «Primavera 🌸» perdía el emoji.
         androidx.compose.foundation.text.BasicText(
             text, Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 4.dp), maxLines = 1,
             style = letra(
-                color = if (on) elegidoTexto() else Pal.Text, fontWeight = FontWeight.SemiBold,
+                color = androidx.compose.material3.LocalContentColor.current, fontWeight = FontWeight.SemiBold,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             ),
             autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 12.sp),

@@ -109,7 +109,7 @@ private fun FilaDeslizador(
 
 /** Nombre de una opción que se elige con píldoras o colores justo debajo. */
 @Composable
-private fun Opcion(texto: String) { Text(texto, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto) }
+internal fun Opcion(texto: String) { Text(texto, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto) }
 
 /** El recuadro donde se ve cómo queda lo elegido. */
 @Composable
@@ -589,7 +589,7 @@ internal fun NubeCard() {
 @Composable
 private fun NubeBoton(text: String, icono: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, onClick: () -> Unit) {
     Box(
-        modifier.heightIn(min = 56.dp).glass(Forma.Tarjeta).clickFoco(Forma.Tarjeta, onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier.heightIn(min = 56.dp).clickFoco(Forma.Tarjeta, onClick = onClick).background(Pal.Card).padding(horizontal = 16.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
         // Con letra grande se achica sola en vez de partirse en dos renglones.

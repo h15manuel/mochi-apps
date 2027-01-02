@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.border
@@ -77,6 +78,7 @@ import com.mochi.guide.ui.Destinos
 import com.mochi.guide.ui.DetailScreen
 import com.mochi.guide.ui.CanalesScreen
 import com.mochi.guide.ui.CapitulosNuevosScreen
+import com.mochi.guide.ui.DescargasScreen
 import com.mochi.guide.ui.EnVivoScreen
 import com.mochi.guide.ui.FichaAv1
 import com.mochi.guide.ui.FichaTitulo
@@ -300,6 +302,7 @@ fun AnimeApp(graph: AppGraph) {
             }
             pending == Destinos.NUEVOS -> { destinos.cerrarTodo(); tab = Tab.HOME; destinos.abrir(Destinos.NUEVOS) }
             pending == Destinos.EN_VIVO -> { destinos.cerrarTodo(); tab = Tab.LIBRARY; destinos.abrir(Destinos.EN_VIVO) }
+            pending == Destinos.DESCARGAS -> { destinos.cerrarTodo(); tab = Tab.LIBRARY; destinos.abrir(Destinos.DESCARGAS) }
             pending == "proximamente" -> { destinos.cerrarTodo(); graph.ui.calendarTab = 2; tab = Tab.CALENDAR }
             // Para las capturas automáticas (y accesos directos): abrir una pestaña, un grupo de Ajustes o el Calendario.
             pending.startsWith("tab:") -> Tab.entries.firstOrNull { it.name == pending.removePrefix("tab:") }?.let {
@@ -383,8 +386,8 @@ fun AnimeApp(graph: AppGraph) {
             // y margen de seguridad a los costados (muchas teles recortan el borde de la imagen).
             modifier = Modifier.fillMaxSize().padding(
                 top = if (ancho && conMenu && tab != Tab.HOME) 84.dp else 0.dp,
-                start = if (ancho && conMenu && tab != Tab.HOME) 32.dp else 0.dp,
-                end = if (ancho && conMenu && tab != Tab.HOME) 32.dp else 0.dp,
+                start = if (ancho && conMenu && tab != Tab.HOME) ladoTele else 0.dp,
+                end = if (ancho && conMenu && tab != Tab.HOME) ladoTele else 0.dp,
             ).then(
                 // Tele: lo que sube por debajo de la barra se desvanece (sin corte duro ni franja). En Inicio, solo
                 // cuando bajaste: así las filas no se leen detrás de «Mochi Guide» y de las pestañas.
@@ -424,6 +427,7 @@ fun AnimeApp(graph: AppGraph) {
                         onBack = { if (destinos.cima == s) atras() }, onSerie = { if (destinos.cima == s) abrirDestino(Destinos.AV1 + it) },
                         onCalendario = { if (destinos.cima == s) { destinos.cerrarTodo(); graph.ui.calendarTab = 0; tab = Tab.CALENDAR; volverANuevos = true } },
                     )
+                    s == Destinos.DESCARGAS -> DescargasScreen(onBack = { if (destinos.cima == s) atras() })
                     s == Destinos.EN_VIVO -> EnVivoScreen(onBack = { if (destinos.cima == s) atras() }, onPagina = { if (destinos.cima == s) abrirDestino(Destinos.CANALES + it) })
                     s.startsWith(Destinos.CANALES) -> CanalesScreen(
                         s.removePrefix(Destinos.CANALES), onBack = { if (destinos.cima == s) atras() }, onOtroId = { if (destinos.cima == s) destinos.reemplazar(Destinos.CANALES + it) },
@@ -435,7 +439,7 @@ fun AnimeApp(graph: AppGraph) {
                         onOpen = { if (destinos.cima == null) open(it) }, onTitulo = { if (destinos.cima == null) abrirDestino(Destinos.TITULO + it) },
                     )
                     s == Tab.CALENDAR.name -> CalendarScreen(onOpen = open, onPelicula = { if (destinos.cima == null) abrirDestino(Destinos.CINE + it) })
-                    else -> LibraryScreen(onOpen = open, onRecap = { abrirDestino(Destinos.RECAP) }, onEnVivo = { abrirDestino(Destinos.EN_VIVO) })
+                    else -> LibraryScreen(onOpen = open, onRecap = { abrirDestino(Destinos.RECAP) }, onEnVivo = { abrirDestino(Destinos.EN_VIVO) }, onDescargas = { abrirDestino(Destinos.DESCARGAS) })
                 }
             }
         }
@@ -470,6 +474,9 @@ fun AnimeApp(graph: AppGraph) {
     }
     }
 }
+
+/** Las pantallas ya traen 20 de margen propio: lo que falta para llegar al de la tele. */
+private val ladoTele = com.mochi.guide.ui.MedidasTele.Margen - 20.dp
 
 /**
  * Barra de la tele, arriba como en las apps de tele: el nombre a la izquierda, las pestañas al centro y Ajustes a la
@@ -513,7 +520,7 @@ private fun TvTopBar(current: Tab, conAiri: Boolean, solid: Boolean, onSelect: (
                     salida = barraScope.launch { kotlinx.coroutines.delay(150); barraConFoco = false; salida = null }
                 }
             }
-            .padding(start = 40.dp, end = 40.dp, top = 16.dp, bottom = 22.dp),
+            .padding(start = com.mochi.guide.ui.MedidasTele.Margen, end = com.mochi.guide.ui.MedidasTele.Margen, top = 16.dp, bottom = 22.dp),
     ) {
         Text(
             "Mochi Play", fontWeight = FontWeight.Bold, fontSize = Letra.Seccion, color = Pal.Text,
@@ -522,8 +529,7 @@ private fun TvTopBar(current: Tab, conAiri: Boolean, solid: Boolean, onSelect: (
         // Las pestañas van en una cápsula de vidrio, como la barra de abajo del teléfono.
         Row(
             Modifier.align(Alignment.Center)
-                .clip(Forma.Tarjeta)
-                .background(capsula)
+                .background(capsula, Forma.Tarjeta)
                 .border(1.dp, Pal.Linea, Forma.Tarjeta)
                 .padding(5.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -532,13 +538,14 @@ private fun TvTopBar(current: Tab, conAiri: Boolean, solid: Boolean, onSelect: (
                 val selected = t == current
                 val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 val i = Tab.entries.indexOf(t)
+                val conElControl by source.collectIsFocusedAsState()
                 Surface(
                     // OK sobre la pestaña que ya está abierta baja al contenido (antes no hacía nada y parecía trabada).
                     onClick = { if (!selected) onSelect(t) else if (t == Tab.HOME) onBajarInicio() else focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) },
                     shape = Forma.Portada,
                     // La pestaña abierta: vidrio claro (no el lila relleno).
-                    color = if (selected) abierta else Color.Transparent,
-                    contentColor = if (selected) Color.White else Pal.Text.copy(alpha = 1f - 0.2f * fondo),
+                    color = if (conElControl) Pal.Text else if (selected) abierta else Color.Transparent,
+                    contentColor = if (conElControl) Pal.Bg else if (selected) Color.White else Pal.Text.copy(alpha = 1f - 0.2f * fondo),
                     interactionSource = source,
                     modifier = Modifier.height(44.dp).focusRequester(focos.getValue(t))
                         // En la TV-Box real ← → no pasaban de una pestaña a otra (el foco quedaba pegado en la abierta):
@@ -557,11 +564,12 @@ private fun TvTopBar(current: Tab, conAiri: Boolean, solid: Boolean, onSelect: (
                                 else -> false
                             }
                         }
-                        .focusRing(source, Forma.Portada).semantics { contentDescription = t.label },
+                        .focusRing(source, Forma.Portada, com.mochi.guide.ui.Crece.BOTON).semantics { contentDescription = t.label },
                 ) {
                     Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(t.icon, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Text(t.label, fontSize = Letra.Texto, fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+                        // Solo íconos; el nombre lo lleva la pestaña abierta.
+                        if (selected) Text(t.label, fontSize = Letra.Texto, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
                     }
                 }
             }
@@ -569,8 +577,9 @@ private fun TvTopBar(current: Tab, conAiri: Boolean, solid: Boolean, onSelect: (
         // Airi: OK y te cuenta algo, o te hace una adivinanza (otra vez OK = la respuesta).
         if (conAiri) {
             val suya = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            val enAiri by suya.collectIsFocusedAsState()
             Surface(
-                onClick = { com.mochi.guide.ui.AiriEventos.llamar() }, shape = Forma.Completa, color = capsula, contentColor = Pal.Text, interactionSource = suya,
+                onClick = { com.mochi.guide.ui.AiriEventos.llamar() }, shape = Forma.Completa, color = if (enAiri) Pal.Text else capsula, contentColor = if (enAiri) Pal.Bg else Pal.Text, interactionSource = suya,
                 modifier = Modifier.align(Alignment.CenterEnd).padding(end = 60.dp).height(48.dp).focusRequester(airiFoco)
                     .onPreviewKeyEvent { e ->
                         if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -581,17 +590,18 @@ private fun TvTopBar(current: Tab, conAiri: Boolean, solid: Boolean, onSelect: (
                             else -> false
                         }
                     }
-                    .focusRing(suya, Forma.Completa).semantics { contentDescription = "Airi, cuéntame algo" },
+                    .focusRing(suya, Forma.Completa, com.mochi.guide.ui.Crece.BOTON).semantics { contentDescription = "Airi, cuéntame algo" },
             ) {
                 Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(AppIcons.Corazon, contentDescription = null, modifier = Modifier.size(18.dp), tint = Pal.Sakura)
+                    Icon(AppIcons.Corazon, contentDescription = null, modifier = Modifier.size(18.dp), tint = if (enAiri) Pal.Bg else Pal.Sakura)
                     Text("Airi", fontSize = Letra.Texto, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
                 }
             }
         }
         val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        val enAjustes by source.collectIsFocusedAsState()
         Surface(
-            onClick = onSettings, shape = CircleShape, color = capsula, contentColor = Pal.Text,
+            onClick = onSettings, shape = CircleShape, color = if (enAjustes) Pal.Text else capsula, contentColor = if (enAjustes) Pal.Bg else Pal.Text,
             interactionSource = source,
             modifier = Modifier.align(Alignment.CenterEnd).size(48.dp).focusRequester(ajustesFoco)
                 .onPreviewKeyEvent { e ->
@@ -599,7 +609,7 @@ private fun TvTopBar(current: Tab, conAiri: Boolean, solid: Boolean, onSelect: (
                         runCatching { (if (conAiri) airiFoco else focos.getValue(Tab.entries.last())).requestFocus() }; true
                     } else false
                 }
-                .focusRing(source, CircleShape).semantics { contentDescription = "Ajustes" },
+                .focusRing(source, CircleShape, com.mochi.guide.ui.Crece.BOTON).semantics { contentDescription = "Ajustes" },
         ) {
             Box(contentAlignment = Alignment.Center) { Icon(AppIcons.Settings, contentDescription = null, modifier = Modifier.size(20.dp)) }
         }

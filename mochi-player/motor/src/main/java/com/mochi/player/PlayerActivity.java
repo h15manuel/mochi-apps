@@ -154,6 +154,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
     FrameLayout root;
     SurfaceView surface;
     SubtitleView subs;
+    private final GustosVideo.Parejo parejo = new GustosVideo.Parejo();
+    /** El sonido va sin abrir al equipo de audio: ahí la app no puede tocar el volumen. */
+    private boolean sonidoDirecto;
     View overlay, panel;
     LinearLayout panelList, panelCabeza, buttons;
     TextView detalleView;                      // «Temporada · Capítulo 5 · Nombre», bajo el título
@@ -524,7 +527,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (movil) { Movil.modoVideo(this, true); tactil.taparse(false); }
         // 5.0: páginas que sabemos leer: el video se ve aquí, no en el navegador
         final FuenteWeb fw = "no".equals(Preferencias.paginas(this)) ? null : FuenteWeb.de(u);
-        if (fw != null) { abrirFuente(fw, u, t == null || t.isEmpty(), s, leido != null ? leido : FuenteWeb.tomar(u)); return; }
+        if (fw != null) { final FuenteWeb.Video mio = Descargas.video(this, u); abrirFuente(fw, u, t == null || t.isEmpty(), s, mio != null ? mio : leido != null ? leido : FuenteWeb.tomar(u)); return; }   // descargado: sin internet
         // 4.5: sitios que solo abren en un navegador: directo ahí, sin el intento que siempre falla
         if (u.startsWith("https://") && WebVideoActivity.soloNavegador(Uri.parse(u).getHost())) { abrirEnNavegador(!WebVideoActivity.esStream(Uri.parse(u))); return; }
         // 5.6: videos de redes sociales: en su reproductor oficial, a toda la pantalla
@@ -614,7 +617,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     private void abrirFuente(final FuenteWeb fw, final String u, final boolean sinTitulo, final int s, final FuenteWeb.Video leido) {
         fuente = fw;
         status("Abriendo en " + fw.nombre() + "…", true);
-        if (fw.sitioDelVideo() != null) PuenteWeb.calentar(fw.sitioDelVideo());
+        if (fw.sitioDelVideo() != null && (leido == null || leido.audios.isEmpty() || !Descargas.esLocal(leido.audios.values().iterator().next()))) PuenteWeb.calentar(fw.sitioDelVideo());
         new Thread(() -> {
             FuenteWeb.Video v = leido; Exception err = null;
             leidoAntes = leido != null;
@@ -810,7 +813,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (!com.mochi.guide.domain.Visto.INSTANCE.terminado(pos, dur, ending, visto.getVistoMs())) return;
         vistoListo = true;
         visto = new com.mochi.guide.domain.Reproducido(null);   // así al reabrirlo (o tras «Deshacer») no se vuelve a marcar solo
-        final String u = url;
+        final String u = url, archivo = enlaceVideo();
+        new Thread(() -> Descargas.terminado(getApplicationContext(), archivo), "descarga-vista").start();
         alDia().terminadoLuego(v.id == null ? FuenteWeb.serieDe(u) : v.id, v.mal, v.numero, r -> h.post(() -> { if (!isDestroyed()) alTerminar(r, u); }));
     }
 
@@ -954,6 +958,12 @@ public class PlayerActivity extends Activity implements Player.Listener {
                     .setSeekBackIncrementMs(10000).setSeekForwardIncrementMs(10000).build();
             player.setVideoSurfaceView(surface);
             player.addListener(this);
+            player.addAnalyticsListener(new androidx.media3.exoplayer.analytics.AnalyticsListener() {
+                @Override public void onAudioTrackInitialized(EventTime t, androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig a) {
+                    sonidoDirecto = !androidx.media3.common.util.Util.isEncodingLinearPcm(a.encoding);
+                    emparejar();
+                }
+            });
             if (movil) {   // una llamada u otra app con sonido lo pausa, y sacar los audífonos también
                 player.setAudioAttributes(new androidx.media3.common.AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true);
                 player.setHandleAudioBecomingNoisy(true);
@@ -977,6 +987,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     }
 
     void setSource() {
+        Descargas.sonando = enlaceVideo();
         MediaItem.Builder mb = new MediaItem.Builder().setUri(enlaceVideo());
         if (kind == HLS) mb.setMimeType(MimeTypes.APPLICATION_M3U8);
         else if (kind == DASH) mb.setMimeType(MimeTypes.APPLICATION_MPD);
@@ -1018,6 +1029,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             guia.alTerminar();   // salió en los créditos del último capítulo: Airi lo celebra al volver
             savePosition();
             player.removeListener(this);
+            parejo.soltar(); sonidoDirecto = false;
             player.release();
             player = null;
         }
@@ -1026,6 +1038,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             if (borrar) Media.clear();
             LimpiezaVideos.cerro(this, borrar);   // salir con Inicio o apagar la tele: se borra después, si no vuelves
         }
+        if (url != null && enlaceVideo().equals(Descargas.sonando)) Descargas.sonando = null;   // solo lo suyo: puede haber otra pantalla del reproductor
         url = null;
         if (tactil != null) tactil.fin();
         if (proximoTele != null) proximoTele.setVisibility(View.GONE);
@@ -1186,6 +1199,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
         applyFit();
         if (movil) Movil.pipAuto(this);
     }
+
+    /** Volumen estable, según el ajuste y el audio que suena ahora. */
+    void emparejar() { parejo.aplicar(this, player == null || sonidoDirecto ? 0 : player.getAudioSessionId()); }
 
     @Override public void onCues(CueGroup g) { subs.setCues(g.cues); }
 
@@ -1486,7 +1502,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     };
 
     void feedPrefetch(int st, long pos) {
-        boolean vod = !live && (kind == PROG || kind == HLS) && player.getDuration() != C.TIME_UNSET && player.getDuration() > 0;
+        boolean vod = !live && !Descargas.esLocal(enlaceVideo()) && (kind == PROG || kind == HLS) && player.getDuration() != C.TIME_UNSET && player.getDuration() > 0;
         if (!vod) { if (pf != null) { pf.shutdown(); pf = null; } return; }
         if (pf == null) {
             if (stableSecs < 6) return;
@@ -1689,10 +1705,24 @@ public class PlayerActivity extends Activity implements Player.Listener {
             it.add(new Item("DUB".equals(k) ? "Doblado" : "SUB".equals(k) ? "Subtitulado" : fuente.nombreAudio(k), k.equals(webAudio), () -> { closePanel(); cambiarAudioWeb(k, true); }).de(2));
         else if (audio) addTracks(it, C.TRACK_TYPE_AUDIO);
         if (audio && texto) it.add(new Item("Subtítulos", false, null));
-        if (texto) addTracks(it, C.TRACK_TYPE_TEXT);
+        if (texto) { addTracks(it, C.TRACK_TYPE_TEXT); it.add(new Item(GustosVideo.ESTILO, false, this::menuEstilo).con(Ui.Icon.SUBS, GustosVideo.TAMANOS[GustosVideo.tamano(this)].toLowerCase(Locale.ROOT))); }
         if (it.isEmpty()) { closePanel(); return; }   // cambió el video con el panel abierto
         showPanel(audio && texto ? "Audio y subtítulos" : audio ? "Audio" : "Subtítulos", it);
     }
+
+    /** Tamaño, fondo y altura de los subtítulos: se ve al momento en el video que suena. */
+    void menuEstilo() {
+        List<Item> it = new ArrayList<>();
+        final int t = GustosVideo.tamano(this), f = GustosVideo.fondo(this), a = GustosVideo.altura(this);
+        it.add(new Item("Tamaño", false, null));
+        for (int i = 0; i < GustosVideo.TAMANOS.length; i++) { final int n = i; it.add(new Item(GustosVideo.TAMANOS[i], i == t, () -> ponerEstilo(n, f, a)).de(3)); }
+        it.add(new Item("Fondo", false, null));
+        for (int i = 0; i < GustosVideo.FONDOS.length; i++) { final int n = i; it.add(new Item(GustosVideo.FONDOS[i], i == f, () -> ponerEstilo(t, n, a)).de(2)); }
+        it.add(new Item("Altura", false, null));
+        for (int i = 0; i < GustosVideo.ALTURAS.length; i++) { final int n = i; it.add(new Item(GustosVideo.ALTURAS[i], i == a, () -> ponerEstilo(t, f, n)).de(2)); }
+        showPanel(GustosVideo.ESTILO, it);
+    }
+    private void ponerEstilo(int t, int f, int a) { GustosVideo.ponerSubtitulos(this, t, f, a); GustosVideo.vestir(this, subs); menuEstilo(); }
 
     void addTracks(List<Item> it, final int type) {
         final boolean text = type == C.TRACK_TYPE_TEXT;
@@ -1755,7 +1785,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         final boolean full = prefs.getBoolean("full", true), keep = prefs.getBoolean("keep", false);
         if (vod) {
             String st = pf == null ? "" : pf.complete ? "lista" : pf.percent >= 0 ? pf.percent + " %" : "";
-            it.add(new Item("Descargar completo", full, () -> {
+            it.add(new Item("Cargar el video entero", full, () -> {
                 prefs.edit().putBoolean("full", !full).apply();
                 if (pf != null) pf.wantFull = !full;
                 if (full && qualityLocked && !userQuality) {
@@ -1765,7 +1795,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 menuCache();
             }).con(null, st));
         }
-        it.add(new Item("Conservar lo descargado al salir", keep, () -> { prefs.edit().putBoolean("keep", !keep).apply(); menuCache(); }));
+        it.add(new Item("Conservar lo cargado al salir", keep, () -> { prefs.edit().putBoolean("keep", !keep).apply(); menuCache(); }));
         long cap = Media.evictor.cap;
         int ci = 0;
         for (int i = 0; i < CAPS.length; i++) if (CAPS[i] == cap) ci = i;
@@ -1775,7 +1805,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         }).con(null, size(cap)));
         // 6.0: «Borrar caché ahora» se va de aquí: se borra en un solo lugar, Ajustes › Respaldo › Liberar espacio
         it.add(new Item("Usado: " + size(Media.used()) + " de " + size(Media.evictor.max()) + " · Libre: " + size(Media.free()), false, null));
-        showPanel("Descarga", it);
+        showPanel("Carga de este video", it);
     }
 
     // ---- Más › Información: todo en un panel, al día cada segundo
@@ -2457,9 +2487,11 @@ public class PlayerActivity extends Activity implements Player.Listener {
             Format v = player.getVideoFormat();
             it.add(new Item("Calidad", false, this::menuQuality).con(Ui.Icon.CALIDAD, !calidadFija() ? "automática" : v == null ? "" : v.height + "p"));
         }
+        if (GustosVideo.admiteVolumen() && !sonidoDirecto) { final boolean v = GustosVideo.volumen(this);
+            it.add(new Item(GustosVideo.VOLUMEN, v, () -> { GustosVideo.ponerVolumen(this, !v); emparejar(); menuMas(); }).con(Ui.Icon.VOLUME, v ? "sí" : "no")); }
         it.add(new Item("Dormir", false, this::menuDormir).con(Ui.Icon.LUNA, textoDormir()));
         if (webVideo != null) it.add(new Item("Opening y ending", false, this::menuSaltar).con(Ui.Icon.NEXT, "auto".equals(modoSaltar()) ? "saltar solo" : "no".equals(modoSaltar()) ? "no ofrecer" : "con botón"));
-        if (!live) it.add(new Item("Descarga", false, this::menuCache).con(Ui.Icon.BAJAR, pf == null ? "" : pf.complete ? "lista" : pf.percent >= 0 ? pf.percent + " %" : ""));
+        if (!live && !Descargas.esLocal(enlaceVideo())) it.add(new Item("Carga de este video", false, this::menuCache).con(Ui.Icon.BAJAR, pf == null ? "" : pf.complete ? "lista" : pf.percent >= 0 ? pf.percent + " %" : ""));
         it.add(new Item("Lista de enlaces", false, this::menuQueue).con(Ui.Icon.ENLACE, queue.isEmpty() ? "" : String.valueOf(queue.size())));
         if (!movil) it.add(new Item("Buscar en Explorar", false, () -> { closePanel(); Motor.abrirExplorar(this); }).con(Ui.Icon.BUSCAR, null));
         if (webVideo != null) it.add(new Item("Abrir en el navegador", false, this::alNavegador).con(Ui.Icon.WEB, null));
@@ -2534,6 +2566,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         surface = new SurfaceView(this);
         root.addView(surface, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
         subs = new SubtitleView(this);
+        GustosVideo.vestir(this, subs);
         root.addView(subs, new FrameLayout.LayoutParams(-1, -1));
         root.addOnLayoutChangeListener((v, a, b, c, d, e, f, g, i) -> applyFit());
 

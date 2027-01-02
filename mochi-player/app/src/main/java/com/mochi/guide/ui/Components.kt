@@ -70,6 +70,12 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
@@ -79,19 +85,96 @@ import kotlinx.coroutines.launch
 import com.mochi.guide.data.Franchise
 import com.mochi.guide.data.Status
 
+/** Cuánto crece lo que tiene el control encima: las tarjetas con imagen, entero; los botones, menos; las filas largas, apenas. */
+enum class Crece(val parte: Float) { TARJETA(1f), BOTON(0.7f), FILA(0.2f) }
+
+/** De 0 a 1, lo que va entrando el foco del control. Solo se lee al dibujar: no rehace la pantalla en cada cuadro. */
+@Composable
+private fun entrada(enfocado: Boolean): androidx.compose.runtime.State<Float> =
+    androidx.compose.animation.core.animateFloatAsState(if (enfocado) 1f else 0f, androidx.compose.animation.core.tween(LocalMotion.current.ms(MedidasTele.RAPIDEZ)), label = "foco")
+
+private fun Modifier.crecer(a: androidx.compose.runtime.State<Float>, cuanto: Crece, enfocado: Boolean): Modifier =
+    zIndex(if (enfocado) 1f else 0f).graphicsLayer { val e = 1f + (MedidasTele.AGRANDA - 1f) * cuanto.parte * a.value; scaleX = e; scaleY = e }
+
 /**
- * Borde claro cuando el control remoto (o un teclado) está encima: en la tele es la única forma de saber dónde estás.
- * Con el dedo no hay foco, así que en el teléfono no se ve.
+ * Un halo alrededor de la forma, nunca encima de ella. Se difumina una sola vez, chico, la primera vez que se necesita; después
+ * la pantalla solo estira esa imagen. Difuminarlo en cada cuadro mientras crecía trababa la tele.
+ */
+private fun Modifier.resplandor(shape: androidx.compose.ui.graphics.Shape, a: androidx.compose.runtime.State<Float>): Modifier = drawWithCache {
+    val sale = 34.dp.toPx()
+    var halo: androidx.compose.ui.graphics.ImageBitmap? = null
+    fun pintar(): androidx.compose.ui.graphics.ImageBitmap {
+        val chico = 0.25f
+        val b = android.graphics.Bitmap.createBitmap(
+            ((size.width + 2 * sale) * chico).toInt().coerceAtLeast(1), ((size.height + 2 * sale) * chico).toInt().coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888,
+        )
+        val c = android.graphics.Canvas(b).apply { scale(chico, chico); translate(sale, sale) }
+        val forma = androidx.compose.ui.graphics.Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }.asAndroidPath()
+        val p = android.graphics.Paint().apply {
+            isAntiAlias = true; color = Pal.Brillo.toArgb(); style = android.graphics.Paint.Style.FILL_AND_STROKE; strokeWidth = 10.dp.toPx()
+            maskFilter = android.graphics.BlurMaskFilter(22.dp.toPx(), android.graphics.BlurMaskFilter.Blur.NORMAL)
+        }
+        c.drawPath(forma, p)
+        // El hueco de la forma: sin él, un fondo transparente se vería gris.
+        c.drawPath(forma, android.graphics.Paint().apply { isAntiAlias = true; xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR) })
+        return b.asImageBitmap()
+    }
+    onDrawBehind {
+        if (a.value <= 0.01f || size.width < 1f || size.height < 1f) return@onDrawBehind
+        val h = halo ?: pintar().also { halo = it }
+        drawImage(
+            h, dstOffset = androidx.compose.ui.unit.IntOffset(-sale.toInt(), -sale.toInt()),
+            dstSize = androidx.compose.ui.unit.IntSize((size.width + 2 * sale).toInt(), (size.height + 2 * sale).toInt()), alpha = a.value * 0.55f,
+        )
+    }
+}
+
+/**
+ * Lo que tiene el control encima: crece y brilla alrededor; las filas además se aclaran con la luz de siempre al tocarlas. Es
+ * como lo eligió Nacho en la muestra (1/1/2027). Va antes de recortar y de pintar el fondo, para que crezca todo
+ * junto y el halo no se corte. En el teléfono, un borde fino (solo se ve con teclado).
  */
 @Composable
 fun Modifier.focusRing(
     source: androidx.compose.foundation.interaction.InteractionSource,
     shape: androidx.compose.ui.graphics.Shape,
-    color: Color = Pal.Text,
+    cuanto: Crece = Crece.FILA,
 ): Modifier {
     val focused by source.collectIsFocusedAsState()
-    return if (focused) this.border(3.dp, color, shape) else this
+    if (!anchoTele()) return if (focused) this.border(MedidasTele.Aro, Pal.Text, shape) else this
+    val a = entrada(focused)
+    return this.crecer(a, cuanto, focused).resplandor(shape, a)
 }
+
+/** Tele: el elemento de una lista que tiene el control se dibuja encima de sus vecinos, porque crece. */
+@Composable
+fun Modifier.alFrente(): Modifier {
+    if (!anchoTele()) return this
+    var dentro by remember { mutableStateOf(false) }
+    return this.onFocusChanged { dentro = it.hasFocus }.zIndex(if (dentro) 1f else 0f)
+}
+
+/** Medidas de la tele que eligió Nacho en la muestra de diseño (1/1/2027). Se cambian aquí y valen en toda la app. */
+object MedidasTele {
+    /** Cuánto se agranda una tarjeta con el control encima, y cuánto demora. */
+    const val AGRANDA = 1.16f
+    const val RAPIDEZ = 400
+    /** Grosor del borde de lo elegido, donde se usa borde. */
+    val Aro = 1.dp
+    /** De los costados de la pantalla al contenido, el mismo en todas las pantallas. */
+    val Margen = 21.dp
+    /** Entre las tarjetas de una fila que se desliza. */
+    val Entre = 18.dp
+    /** Ancho de un video («Seguir viendo»). */
+    val Video = 232.dp
+    /** Portada de Inicio: desde qué parte del ancho aparece la imagen y en cuánto termina de verse. */
+    const val IMAGEN_DESDE = 0.22f
+    const val IMAGEN_SUAVE = 0.38f
+}
+
+/** Separación entre las tarjetas de una fila que se desliza. */
+@Composable
+fun entreTarjetas(): Dp = if (anchoTele()) MedidasTele.Entre else 12.dp
 
 /**
  * `clickable` con foco visible para el control remoto: recorta con [shape], muestra el borde al tener el foco y
@@ -103,10 +186,11 @@ fun Modifier.clickFoco(
     enabled: Boolean = true,
     /** Mantener apretado (u OK en la tele): las opciones. */
     onLargo: (() -> Unit)? = null,
+    cuanto: Crece = Crece.FILA,
     onClick: () -> Unit,
 ): Modifier {
     val source = remember { MutableInteractionSource() }
-    return this.focusRing(source, shape).clip(shape)
+    return this.focusRing(source, shape, cuanto).clip(shape)
         .combinedClickable(interactionSource = source, indication = LocalIndication.current, enabled = enabled, onLongClickLabel = OPCIONES.takeIf { onLargo != null }, onLongClick = onLargo, onClick = onClick)
 }
 
@@ -131,12 +215,16 @@ fun FocoSurface(
     color: Color = Color.Transparent,
     contentColor: Color = Pal.Text,
     border: androidx.compose.foundation.BorderStroke? = null,
+    /** Es un botón: con el control encima se pone blanco con letra negra (su contenido usa el color que recibe). */
+    boton: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val lleno = boton && focused && anchoTele()
     Surface(
-        onClick = onClick, enabled = enabled, shape = shape, color = color, contentColor = contentColor, border = border,
-        interactionSource = source, modifier = modifier.focusRing(source, shape), content = content,
+        onClick = onClick, enabled = enabled, shape = shape, color = if (lleno) Pal.Text else color, contentColor = if (lleno) Pal.Bg else contentColor, border = border,
+        interactionSource = source, modifier = modifier.focusRing(source, shape, if (boton) Crece.BOTON else Crece.FILA), content = content,
     )
 }
 
@@ -157,10 +245,9 @@ fun GlassCard(
     val motion = LocalMotion.current
     Column(
         modifier = modifier.esPanel()
-            .let { if (onClick != null) it.pressScale(source) else it }
+            .let { if (onClick != null) it.pressScale(source).focusRing(source, shape) else it }
             .clip(shape)
             .background(Pal.Card)
-            .let { if (onClick != null) it.focusRing(source, shape) else it }
             .let { if (onClick != null) it.combinedClickable(interactionSource = source, indication = LocalIndication.current, onLongClickLabel = OPCIONES.takeIf { onLargo != null }, onLongClick = onLargo, onClick = onClick) else it }
             .animateContentSize(motion.bouncy()),
         content = content,
@@ -197,19 +284,24 @@ fun initials(title: String): String =
 /** El botón principal: blanco, uno por pantalla. */
 @Composable
 fun PrimaryButton(text: String, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier = Modifier) =
-    Boton(text, icon, onClick, modifier, Pal.Text, Pal.Bg, Pal.Sakura, text)
+    Boton(text, icon, onClick, modifier, Pal.Text, Pal.Bg, text, principal = true)
 
 /** El botón secundario: gris liso. */
 @Composable
 fun GhostButton(text: String?, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier = Modifier, label: String? = text) =
-    Boton(text, icon, onClick, modifier, Pal.CardStrong, Pal.Text, Pal.Text, label)
+    Boton(text, icon, onClick, modifier, Pal.CardStrong, Pal.Text, label)
 
 @Composable
-private fun Boton(text: String?, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier, fondo: Color, letra: Color, aro: Color, label: String?) {
+private fun Boton(text: String?, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier, normal: Color, suya: Color, label: String?, principal: Boolean = false) {
     val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    // Tele: el gris se pone blanco y el blanco, rosado: con los dos juntos se distingue cuál tiene el control.
+    val lleno = focused && anchoTele()
+    val fondo = if (!lleno) normal else if (principal) Pal.Sakura else Pal.Text
+    val letra = if (lleno) Pal.Bg else suya
     Surface(
         onClick = onClick, shape = Forma.Completa, color = fondo, contentColor = letra, interactionSource = source,
-        modifier = modifier.heightIn(min = 48.dp).pressScale(source).focusRing(source, Forma.Completa, aro).semantics { if (label != null) contentDescription = label },
+        modifier = modifier.heightIn(min = 48.dp).pressScale(source).focusRing(source, Forma.Completa, Crece.BOTON).semantics { if (label != null) contentDescription = label },
     ) {
         Row(
             modifier = Modifier.padding(horizontal = if (text == null) 14.dp else 20.dp).height(48.dp),
@@ -225,7 +317,7 @@ private fun Boton(text: String?, icon: ImageVector?, onClick: () -> Unit, modifi
 
 @Composable
 fun RoundIconButton(icon: ImageVector, label: String, onClick: () -> Unit, background: Color = Pal.SobreImagen, modifier: Modifier = Modifier) {
-    FocoSurface(onClick = onClick, shape = CircleShape, color = background, contentColor = Pal.Text, modifier = modifier.size(48.dp).semantics { contentDescription = label }) {
+    FocoSurface(onClick = onClick, boton = true, shape = CircleShape, color = background, contentColor = Pal.Text, modifier = modifier.size(48.dp).semantics { contentDescription = label }) {
         Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp)) }
     }
 }
@@ -291,12 +383,13 @@ fun Pill(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifie
         shape = Forma.Completa,
         color = fondo,
         contentColor = letra,
+        boton = true,
         modifier = (if (alEnfocar) modifier.elegirAlEnfocar(selected, onClick) else modifier).height(40.dp).semantics { this.selected = selected },
     ) {
         Row(Modifier.padding(horizontal = 16.dp).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
             if (icono != null) Icon(icono, contentDescription = null, modifier = Modifier.padding(end = 7.dp).size(16.dp))
             Text(text, fontSize = Letra.Detalle, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            if (count != null) Text("$count", fontSize = Letra.Detalle, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 6.dp), color = letra.copy(alpha = 0.65f))
+            if (count != null) Text("$count", fontSize = Letra.Detalle, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 6.dp), color = androidx.compose.material3.LocalContentColor.current.copy(alpha = 0.65f))
             // Abre un menú en vez de elegirse.
             if (abre) Icon(AppIcons.Chevron, contentDescription = null, modifier = Modifier.padding(start = 4.dp).size(16.dp))
         }
@@ -372,7 +465,7 @@ fun Modifier.enFila(fila: MemoriaFila, clave: String): Modifier {
         onDispose { if (fila.focos[clave] === foco) fila.focos.remove(clave) }
     }
     // Donde cae al entrar no cuenta: la fila lo manda a su lugar.
-    return this.focusRequester(foco).onFocusChanged { if (it.hasFocus && (fila.dentro || !TeclaTele.vertical())) fila.ultimo = clave }
+    return this.alFrente().focusRequester(foco).onFocusChanged { if (it.hasFocus && (fila.dentro || !TeclaTele.vertical())) fila.ultimo = clave }
 }
 
 /** Una fila que se desliza llega hasta el borde de la pantalla, aunque la lista donde está tenga margen. */
@@ -620,8 +713,8 @@ fun anchoTele(): Boolean = androidx.compose.ui.platform.LocalConfiguration.curre
 @Composable
 fun <T> FilaDe(cols: Int, row: List<T>, gap: Dp = 14.dp, content: @Composable (T) -> Unit) {
     if (cols <= 1) { row.forEach { content(it) }; return }
-    androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-        row.forEach { Box(Modifier.weight(1f)) { content(it) } }
+    androidx.compose.foundation.layout.Row(Modifier.alFrente(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+        row.forEach { Box(Modifier.weight(1f).alFrente()) { content(it) } }
         repeat(cols - row.size) { Box(Modifier.weight(1f)) }
     }
 }
@@ -675,17 +768,23 @@ fun Modifier.tarjetaClic(
     onLargo: (() -> Unit)? = null,
     onClick: () -> Unit,
 ): Modifier =
-    (if (anchoTele()) this else this.pressScale(source)).combinedClickable(interactionSource = source, indication = null, onLongClickLabel = OPCIONES.takeIf { onLargo != null }, onLongClick = onLargo, onClick = onClick)
+    (if (anchoTele()) this.tarjetaCrece(source) else this.pressScale(source)).combinedClickable(interactionSource = source, indication = null, onLongClickLabel = OPCIONES.takeIf { onLargo != null }, onLongClick = onLargo, onClick = onClick)
 
-/** Aro y leve agrandado de una portada cuando su tarjeta tiene el foco (tele). El texto de abajo no queda tapado. */
+@Composable
+private fun Modifier.tarjetaCrece(source: androidx.compose.foundation.interaction.InteractionSource): Modifier {
+    val focused by source.collectIsFocusedAsState()
+    return this.crecer(entrada(focused), Crece.TARJETA, focused)
+}
+
+/** El brillo de una portada cuando su tarjeta tiene el control (tele). La tarjeta entera, con su texto, crece en [tarjetaClic]. */
 @Composable
 fun Modifier.anilloPortada(
     source: androidx.compose.foundation.interaction.InteractionSource,
     shape: androidx.compose.ui.graphics.Shape,
 ): Modifier {
+    if (!anchoTele()) return this
     val focused by source.collectIsFocusedAsState()
-    val escala by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.04f else 1f, label = "portada")
-    return this.graphicsLayer { scaleX = escala; scaleY = escala }.let { if (focused) it.border(3.dp, Pal.Text, shape) else it }
+    return this.resplandor(shape, entrada(focused))
 }
 
 /**
@@ -826,15 +925,17 @@ fun BotonTexto(
 ) {
     val source = remember { MutableInteractionSource() }
     val principal = LocalPrincipal.current && !peligro
-    val fondo = if (peligro) Pal.PeligroFondo else if (principal) Pal.Text else Pal.Alta
-    val letra = if (peligro) Pal.Peligro else if (principal) Pal.Bg else Pal.Text
+    val focused by source.collectIsFocusedAsState()
+    val lleno = focused && anchoTele()
+    val fondo = if (lleno) (if (peligro) Pal.Peligro else if (principal) Pal.Sakura else Pal.Text) else if (peligro) Pal.PeligroFondo else if (principal) Pal.Text else Pal.Alta
+    val letra = if (lleno) Pal.Bg else if (peligro) Pal.Peligro else if (principal) Pal.Bg else Pal.Text
     androidx.compose.material3.TextButton(
         onClick = onClick, enabled = enabled, interactionSource = source, shape = Forma.Completa,
         colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
             containerColor = fondo, contentColor = letra, disabledContainerColor = Pal.CardStrong, disabledContentColor = Pal.Muted.copy(alpha = 0.6f),
         ),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-        modifier = modifier.heightIn(min = 48.dp).focusRing(source, Forma.Completa, if (principal) Pal.Sakura else Pal.Text), content = content,
+        modifier = modifier.heightIn(min = 48.dp).focusRing(source, Forma.Completa, Crece.BOTON), content = content,
     )
 }
 
@@ -860,14 +961,14 @@ class FondoTele internal constructor(inicial: ImageBitmap?) {
     val visible: Float get() = aparece.value
 }
 
-/** [forma]: ancho dividido por alto del lugar donde va. En el teléfono no se busca nada. */
+/** [suave]: qué parte de su ancho, desde la izquierda, se va fundiendo con el fondo (0 = solo una sombra). [forma]: ancho dividido por alto del lugar donde va. En el teléfono no se busca nada. */
 @Composable
-fun rememberFondoTele(anilistId: Int?, forma: Float): FondoTele {
+fun rememberFondoTele(anilistId: Int?, forma: Float, suave: Float = 0f): FondoTele {
     val covers = LocalGraph.current.covers
     val id = anilistId?.takeIf { anchoTele() }
-    val fondo = remember(id, forma) { FondoTele(id?.let { covers.fondoEnCache(it, forma) }) }
+    val fondo = remember(id, forma, suave) { FondoTele(id?.let { covers.fondoEnCache(it, forma, suave) }) }
     LaunchedEffect(fondo) {
-        if (id != null && fondo.imagen == null) fondo.imagen = covers.fondo(id, forma)
+        if (id != null && fondo.imagen == null) fondo.imagen = covers.fondo(id, forma, suave)
         if (fondo.imagen != null) fondo.aparece.animateTo(1f, androidx.compose.animation.core.tween(700))
     }
     return fondo

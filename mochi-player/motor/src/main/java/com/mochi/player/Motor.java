@@ -84,7 +84,8 @@ public final class Motor {
         final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
         new Thread(() -> {
             try {
-                String u = AnimeAv1.enlacePorMal(mal, numero, () -> { });
+                String mia = Descargas.pagina(app, mal, numero);   // descargado: no hace falta internet
+                String u = mia != null ? mia : AnimeAv1.enlacePorMal(mal, numero, () -> { });
                 h.post(() -> {
                     app.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u)).setClass(app, PlayerActivity.class).putExtra(PlayerActivity.DESDE_INICIO, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                     r.listo(true, null);
@@ -200,9 +201,12 @@ public final class Motor {
     /** «Buscar»: el único buscador es Explorar. */
     static void abrirExplorar(Context c) { enMochiPlay(c, "tab:EXPLORE"); }
 
+    /** Explorar con algo ya escrito (lo mandó el celular). */
+    static void buscarEnExplorar(Context c, String texto) { enMochiPlay(c, "buscar:" + texto); }
+
     private static void enMochiPlay(Context c, String que) {
         c.startActivity(new Intent().setClassName(c, "com.mochi.guide.MainActivity").putExtra(com.mochi.guide.data.ImportarKt.EXTRA_ABRIR, que)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP | (c instanceof android.app.Activity ? 0 : Intent.FLAG_ACTIVITY_NEW_TASK)));
     }
 
     // ───────────── ¿funcionan de verdad las fuentes para ver? (Ajustes › Fuentes) ─────────────

@@ -67,6 +67,8 @@ class Destinos internal constructor(inicial: List<String>, val guardado: Saveabl
         const val TITULO = "titulo:"
         /** Tus canales y los videos que has visto. */
         const val EN_VIVO = "envivo"
+        /** Los capítulos guardados para ver sin internet (solo en el celular). */
+        const val DESCARGAS = "descargas"
         /** Una lista, tus favoritos o un grupo: «canales:l…», «canales:fav», «canales:g…». */
         const val CANALES = "canales:"
         /** Una película de la cartelera de Muvix: «cine:avengers doomsday». */

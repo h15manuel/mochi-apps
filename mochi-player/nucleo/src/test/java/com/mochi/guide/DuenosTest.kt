@@ -65,6 +65,10 @@ class DuenosTest {
         "Canales.java" to 2, "Historial.java" to 2,
         // 1/1/2027: cuándo se salió del último video, para borrar lo guardado
         "LimpiezaVideos.java" to 1,
+        // 2/1/2027: volumen estable y aspecto de los subtítulos, con un solo dueño para Ajustes y el reproductor
+        "GustosVideo.java" to 2,
+        // 2/1/2027: ajustes de las descargas, en su propio archivo
+        "Descargas.java" to 2,
     )
 
     /** Audio preferido y monitor: los cambian dos procesos, así que solo los escribe Preferencias (por su puerta interna). */
