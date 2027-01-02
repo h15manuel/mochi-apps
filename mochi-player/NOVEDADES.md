@@ -2,3 +2,5 @@
 - Volumen estable: empareja lo fuerte y lo bajo, en el celular y en la tele
 - Subtítulos a tu gusto: tamaño, fondo y altura, cuando no vienen pegados a la imagen
 - Escribe en el celular y búscalo en la tele, y busca hablando donde haya dictado
+- Si quieres, las descargas que ya viste se borran solas al día siguiente. Viene apagado
+- En la tele: lo elegido crece y brilla, la portada de Inicio se funde a un lado y el menú de arriba usa solo íconos
