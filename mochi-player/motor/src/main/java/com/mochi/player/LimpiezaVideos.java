@@ -14,7 +14,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * Cuándo se borran los videos guardados que dejó el reproductor. Al salir con Atrás se borran ahí mismo; al salir con Inicio
  * o apagar la tele se espera media hora, por si vuelves al mismo capítulo (antes se quedaban: hasta 1 GB). Si Android cerró
- * la app entremedio, se hace al abrirla de nuevo. «Conservar lo descargado al salir» manda sobre todo esto.
+ * la app entremedio, se hace al abrirla de nuevo. «Conservar lo cargado al salir» manda sobre todo esto.
  */
 final class LimpiezaVideos {
     private LimpiezaVideos() { }

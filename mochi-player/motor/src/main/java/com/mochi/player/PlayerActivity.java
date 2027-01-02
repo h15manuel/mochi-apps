@@ -527,7 +527,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (movil) { Movil.modoVideo(this, true); tactil.taparse(false); }
         // 5.0: páginas que sabemos leer: el video se ve aquí, no en el navegador
         final FuenteWeb fw = "no".equals(Preferencias.paginas(this)) ? null : FuenteWeb.de(u);
-        if (fw != null) { abrirFuente(fw, u, t == null || t.isEmpty(), s, leido != null ? leido : FuenteWeb.tomar(u)); return; }
+        if (fw != null) { final FuenteWeb.Video mio = Descargas.video(this, u); abrirFuente(fw, u, t == null || t.isEmpty(), s, mio != null ? mio : leido != null ? leido : FuenteWeb.tomar(u)); return; }   // descargado: sin internet
         // 4.5: sitios que solo abren en un navegador: directo ahí, sin el intento que siempre falla
         if (u.startsWith("https://") && WebVideoActivity.soloNavegador(Uri.parse(u).getHost())) { abrirEnNavegador(!WebVideoActivity.esStream(Uri.parse(u))); return; }
         // 5.6: videos de redes sociales: en su reproductor oficial, a toda la pantalla
@@ -617,7 +617,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     private void abrirFuente(final FuenteWeb fw, final String u, final boolean sinTitulo, final int s, final FuenteWeb.Video leido) {
         fuente = fw;
         status("Abriendo en " + fw.nombre() + "…", true);
-        if (fw.sitioDelVideo() != null) PuenteWeb.calentar(fw.sitioDelVideo());
+        if (fw.sitioDelVideo() != null && (leido == null || leido.audios.isEmpty() || !Descargas.esLocal(leido.audios.values().iterator().next()))) PuenteWeb.calentar(fw.sitioDelVideo());
         new Thread(() -> {
             FuenteWeb.Video v = leido; Exception err = null;
             leidoAntes = leido != null;
@@ -1499,7 +1499,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     };
 
     void feedPrefetch(int st, long pos) {
-        boolean vod = !live && (kind == PROG || kind == HLS) && player.getDuration() != C.TIME_UNSET && player.getDuration() > 0;
+        boolean vod = !live && !Descargas.esLocal(enlaceVideo()) && (kind == PROG || kind == HLS) && player.getDuration() != C.TIME_UNSET && player.getDuration() > 0;
         if (!vod) { if (pf != null) { pf.shutdown(); pf = null; } return; }
         if (pf == null) {
             if (stableSecs < 6) return;
@@ -1782,7 +1782,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         final boolean full = prefs.getBoolean("full", true), keep = prefs.getBoolean("keep", false);
         if (vod) {
             String st = pf == null ? "" : pf.complete ? "lista" : pf.percent >= 0 ? pf.percent + " %" : "";
-            it.add(new Item("Descargar completo", full, () -> {
+            it.add(new Item("Cargar el video entero", full, () -> {
                 prefs.edit().putBoolean("full", !full).apply();
                 if (pf != null) pf.wantFull = !full;
                 if (full && qualityLocked && !userQuality) {
@@ -1792,7 +1792,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 menuCache();
             }).con(null, st));
         }
-        it.add(new Item("Conservar lo descargado al salir", keep, () -> { prefs.edit().putBoolean("keep", !keep).apply(); menuCache(); }));
+        it.add(new Item("Conservar lo cargado al salir", keep, () -> { prefs.edit().putBoolean("keep", !keep).apply(); menuCache(); }));
         long cap = Media.evictor.cap;
         int ci = 0;
         for (int i = 0; i < CAPS.length; i++) if (CAPS[i] == cap) ci = i;
@@ -1802,7 +1802,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         }).con(null, size(cap)));
         // 6.0: «Borrar caché ahora» se va de aquí: se borra en un solo lugar, Ajustes › Respaldo › Liberar espacio
         it.add(new Item("Usado: " + size(Media.used()) + " de " + size(Media.evictor.max()) + " · Libre: " + size(Media.free()), false, null));
-        showPanel("Descarga", it);
+        showPanel("Carga de este video", it);
     }
 
     // ---- Más › Información: todo en un panel, al día cada segundo
@@ -2488,7 +2488,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             it.add(new Item(GustosVideo.VOLUMEN, v, () -> { GustosVideo.ponerVolumen(this, !v); emparejar(); menuMas(); }).con(Ui.Icon.VOLUME, v ? "sí" : "no")); }
         it.add(new Item("Dormir", false, this::menuDormir).con(Ui.Icon.LUNA, textoDormir()));
         if (webVideo != null) it.add(new Item("Opening y ending", false, this::menuSaltar).con(Ui.Icon.NEXT, "auto".equals(modoSaltar()) ? "saltar solo" : "no".equals(modoSaltar()) ? "no ofrecer" : "con botón"));
-        if (!live) it.add(new Item("Descarga", false, this::menuCache).con(Ui.Icon.BAJAR, pf == null ? "" : pf.complete ? "lista" : pf.percent >= 0 ? pf.percent + " %" : ""));
+        if (!live && !Descargas.esLocal(enlaceVideo())) it.add(new Item("Carga de este video", false, this::menuCache).con(Ui.Icon.BAJAR, pf == null ? "" : pf.complete ? "lista" : pf.percent >= 0 ? pf.percent + " %" : ""));
         it.add(new Item("Lista de enlaces", false, this::menuQueue).con(Ui.Icon.ENLACE, queue.isEmpty() ? "" : String.valueOf(queue.size())));
         if (!movil) it.add(new Item("Buscar en Explorar", false, () -> { closePanel(); Motor.abrirExplorar(this); }).con(Ui.Icon.BUSCAR, null));
         if (webVideo != null) it.add(new Item("Abrir en el navegador", false, this::alNavegador).con(Ui.Icon.WEB, null));

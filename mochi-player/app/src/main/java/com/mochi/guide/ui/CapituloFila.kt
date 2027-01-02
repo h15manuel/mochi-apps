@@ -155,6 +155,8 @@ fun CapituloFila(
     modifier: Modifier = Modifier, callarMotivo: Boolean = false, numero: String = e.number.toString(),
     /** Cómo se llama marcarlo en el menú: en un anime se marcan también los anteriores. */
     marcar: String = "Marcar como visto", onVer: () -> Unit, onToggleWatched: () -> Unit,
+    /** La descarga de este capítulo: qué se puede hacer con ella y cómo va (null = aquí no se descarga). */
+    descarga: Accion? = null, vaDescarga: String? = null,
 ) {
     val covers = LocalGraph.current.covers
     val context = LocalContext.current
@@ -171,6 +173,7 @@ fun CapituloFila(
         Opciones.abrir(Sobre.Otro("Capítulo $numero" + if (e.title.isNotBlank()) " · ${e.title}" else "", buildList {
             if (sePuede) add(Accion(if (aMedias) "Seguir viendo" else "Reproducir", AppIcons.Play, hacer = onVer))
             if (watched || ver !is SePuedeVer.NoSale) add(Accion(if (watched) "Quitar la marca de visto" else marcar, if (watched) AppIcons.Minus else AppIcons.Check, hacer = onToggleWatched))
+            if (descarga != null) add(descarga)
             if (!tele && e.synopsis.isNotBlank()) add(Accion(if (open) "Cerrar la sinopsis" else "Leer la sinopsis", AppIcons.Nota) { open = !open })
         }))
     }
@@ -197,6 +200,7 @@ fun CapituloFila(
         Column(m, verticalArrangement = Arrangement.spacedBy(3.dp)) {
             val linea = listOfNotNull(
                     if (e.title.isBlank()) null else "Episodio $numero", e.minutes?.let { "$it min" },
+                    vaDescarga,
                     if (aMedias) "vas en ${minutos(avance!!.posMs)}" else null,   // lo visto ya lo dice el
                 ).joinToString(" · ")
             if (linea.isNotEmpty()) Text(

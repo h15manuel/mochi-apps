@@ -301,6 +301,7 @@ fun AnimeApp(graph: AppGraph) {
             }
             pending == Destinos.NUEVOS -> { destinos.cerrarTodo(); tab = Tab.HOME; destinos.abrir(Destinos.NUEVOS) }
             pending == Destinos.EN_VIVO -> { destinos.cerrarTodo(); tab = Tab.LIBRARY; destinos.abrir(Destinos.EN_VIVO) }
+            pending == Destinos.DESCARGAS -> { destinos.cerrarTodo(); tab = Tab.LIBRARY; destinos.abrir(Destinos.DESCARGAS) }
             pending == "proximamente" -> { destinos.cerrarTodo(); graph.ui.calendarTab = 2; tab = Tab.CALENDAR }
             // Para las capturas automáticas (y accesos directos): abrir una pestaña, un grupo de Ajustes o el Calendario.
             pending.startsWith("tab:") -> Tab.entries.firstOrNull { it.name == pending.removePrefix("tab:") }?.let {
@@ -425,6 +426,7 @@ fun AnimeApp(graph: AppGraph) {
                         onBack = { if (destinos.cima == s) atras() }, onSerie = { if (destinos.cima == s) abrirDestino(Destinos.AV1 + it) },
                         onCalendario = { if (destinos.cima == s) { destinos.cerrarTodo(); graph.ui.calendarTab = 0; tab = Tab.CALENDAR; volverANuevos = true } },
                     )
+                    s == Destinos.DESCARGAS -> DescargasScreen(onBack = { if (destinos.cima == s) atras() })
                     s == Destinos.EN_VIVO -> EnVivoScreen(onBack = { if (destinos.cima == s) atras() }, onPagina = { if (destinos.cima == s) abrirDestino(Destinos.CANALES + it) })
                     s.startsWith(Destinos.CANALES) -> CanalesScreen(
                         s.removePrefix(Destinos.CANALES), onBack = { if (destinos.cima == s) atras() }, onOtroId = { if (destinos.cima == s) destinos.reemplazar(Destinos.CANALES + it) },
@@ -436,7 +438,7 @@ fun AnimeApp(graph: AppGraph) {
                         onOpen = { if (destinos.cima == null) open(it) }, onTitulo = { if (destinos.cima == null) abrirDestino(Destinos.TITULO + it) },
                     )
                     s == Tab.CALENDAR.name -> CalendarScreen(onOpen = open, onPelicula = { if (destinos.cima == null) abrirDestino(Destinos.CINE + it) })
-                    else -> LibraryScreen(onOpen = open, onRecap = { abrirDestino(Destinos.RECAP) }, onEnVivo = { abrirDestino(Destinos.EN_VIVO) })
+                    else -> LibraryScreen(onOpen = open, onRecap = { abrirDestino(Destinos.RECAP) }, onEnVivo = { abrirDestino(Destinos.EN_VIVO) }, onDescargas = { abrirDestino(Destinos.DESCARGAS) })
                 }
             }
         }

@@ -1081,6 +1081,15 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
                             else scope.conDeshacer(g.biblioteca, "Marcaste el ep. ${e.number}") { marcar(p.id, e.number, agregar = true) }
                         }
                     }
+                    val conDescargas = !com.mochi.guide.notif.Avisos.esTele(context)
+                    val descargas = if (conDescargas) rememberDescargas() else emptyList()
+                    val nombreSerie = p.title
+                    var borrarDescarga by remember { mutableStateOf<com.mochi.player.Descargas.Item?>(null) }
+                    borrarDescarga?.let { d -> HojaConfirmar("¿Borrar ${d.titulo()}?", "Se borra del aparato. Tu avance y tu biblioteca quedan igual.", "Borrar", { borrarDescarga = null }) {
+                        borrarDescarga = null
+                        scope.launch { if (!kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.mochi.player.Descargas.borrar(context, d.mal, d.numero) }) toast(context, "Pon la SD para poder borrarlo") }
+                    } }
+                    if (conDescargas && ver.listo) DescargarTemporada(nombreSerie, p.coverPath, list.filter { ver.de(p, it) == SePuedeVer.Si }.mapNotNull { ver.sitios[it.number] })
                     val fila: @Composable (Episode, Modifier) -> Unit = { e, m ->
                         val sitio = ver.sitios[e.number]
                         CapituloFila(
@@ -1088,6 +1097,10 @@ private fun EpisodesPanel(p: Production, accent: Color, onEdit: () -> Unit) {
                             ver = ver.de(p, e), callarMotivo = ver.motivoGeneral != null, avance = ver.avance(e.number),
                             abriendo = sitio != null && abrir.abriendo == sitio, modifier = m, marcar = "Marcar vistos hasta aquí",
                             onVer = { sitio?.let(abrir::ver) }, onToggleWatched = { alternar(e) },
+                            descarga = if (!conDescargas || sitio == null || ver.de(p, e) != SePuedeVer.Si) null else descargas.firstOrNull { it.mal == sitio.mal.toLong() && it.numero == sitio.numero }.let { d ->
+                                accionDescarga(context, d, { com.mochi.player.Descargas.pedir(context, nombreSerie, p.coverPath, listOf(longArrayOf(sitio.mal.toLong(), sitio.numero.toLong()))); toast(context, if (com.mochi.player.Descargas.conDatos(context)) "A la cola de descargas" else "A la cola: baja con Wi-Fi") }, { borrarDescarga = d })
+                            },
+                            vaDescarga = if (sitio == null) null else descargas.firstOrNull { it.mal == sitio.mal.toLong() && it.numero == sitio.numero }?.let { if (it.estado == com.mochi.player.Descargas.Estado.LISTA) "descargado" else if (it.estado == com.mochi.player.Descargas.Estado.BAJANDO) "bajando ${it.porciento()} %" else "en la cola" },
                         )
                     }
                     val parteTitulo: @Composable (Episode) -> Unit = { e ->
