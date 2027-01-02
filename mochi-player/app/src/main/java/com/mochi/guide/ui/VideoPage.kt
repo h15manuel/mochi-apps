@@ -65,7 +65,7 @@ internal fun VideoPage() {
 @Composable
 private fun MuestraSubtitulo(tamano: Int, fondo: Int, altura: Int) {
     BoxWithConstraints(
-        Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(Forma.Portada)
+        Modifier.fillMaxWidth(if (anchoTele()) 0.6f else 1f).aspectRatio(16f / 9f).clip(Forma.Portada)
             .background(Brush.linearGradient(listOf(Color(0xFF8FA7C4), Color(0xFFE8C9B0), Color(0xFF4A3B52)))),
     ) {
         val alto = maxHeight
