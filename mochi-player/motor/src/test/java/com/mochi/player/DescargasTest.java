@@ -33,9 +33,9 @@ public class DescargasTest {
     }
 
     @Test public void alReabrirSigueDondeIba() throws Exception {
-        Descargas.Item i = new Descargas.Item(); i.mal = 5; i.numero = 3; i.serie = "Ranma ½"; i.estado = Descargas.Estado.BAJANDO; i.hechos = 7; i.total = 20; i.volumen = "3B9F-F0A8"; i.plan = "x";
+        Descargas.Item i = new Descargas.Item(); i.mal = 5; i.numero = 3; i.serie = "Ranma ½"; i.estado = Descargas.Estado.BAJANDO; i.hechos = 7; i.total = 20; i.volumen = "3B9F-F0A8"; i.plan = "x"; i.alto = 720;
         Descargas.Item r = Descargas.Item.de(new JSONObject(i.json().toString()));
-        assertEquals(Descargas.Estado.COLA, r.estado); assertEquals(7, r.hechos); assertEquals(35, r.porciento()); assertEquals("3B9F-F0A8", r.volumen); assertEquals("Ranma ½ · 3", r.titulo()); assertEquals("x", r.plan);
+        assertEquals(Descargas.Estado.COLA, r.estado); assertEquals(7, r.hechos); assertEquals(35, r.porciento()); assertEquals("3B9F-F0A8", r.volumen); assertEquals("Ranma ½ · 3", r.titulo()); assertEquals("x", r.plan); assertEquals("la calidad pedida no cambia con el ajuste", 720, r.alto);
         assertEquals("un estado desconocido no se pone a bajar solo", Descargas.Estado.PAUSADA, Descargas.Item.de(new JSONObject("{\"m\":1,\"n\":1,\"e\":\"OTRO\"}")).estado);
     }
 

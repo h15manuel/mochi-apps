@@ -51,7 +51,11 @@ public final class Bajada extends Worker {
             .setConstraints(new Constraints.Builder().setRequiredNetworkType(Descargas.conDatos(c) ? NetworkType.CONNECTED : NetworkType.UNMETERED).setRequiresBatteryNotLow(true).build()).build());
     }
 
-    @NonNull @Override public Result doWork() {
+    /** Una sola bajada a la vez: al reemplazar un trabajo, el nuevo espera a que el viejo suelte sus archivos. */
+    private static final Object TURNO = new Object();
+    @NonNull @Override public Result doWork() { synchronized (TURNO) { return isStopped() ? Result.success() : cola(); } }
+
+    private Result cola() {
         Context c = getApplicationContext();
         Media.init(c);
         Descargas.Item i;
@@ -68,14 +72,22 @@ public final class Bajada extends Worker {
             } catch (Exception e) {
                 Log.w(PlayerActivity.TAG, "descarga: " + e.getClass().getSimpleName());
                 if (isStopped()) break;
-                if (getRunAttemptCount() < 4) { enCola(c); return Result.retry(); }   // se cortó la red: se insiste, cada vez más espaciado
-                fallo(c, k, "Se cortó la descarga. Toca para seguir");
+                Descargas.Item x = Descargas.de(c, i.mal, i.numero);
+                if (x == null || x.estado != Descargas.Estado.BAJANDO) continue;   // la sacaste o la pausaste justo ahora
+                if (!hayRed(c)) { enCola(c); return Result.retry(); }   // no es culpa del capítulo: se espera a internet
+                if (x.intentos >= 3) fallo(c, k, "Se cortó varias veces. Toca para seguir");
+                else { Descargas.alFinal(c, k); android.os.SystemClock.sleep(4000); }
             }
         }
         enCola(c);
         return Result.success();
     }
 
+    private static boolean hayRed(Context c) {
+        android.net.ConnectivityManager m = c.getSystemService(android.net.ConnectivityManager.class);
+        android.net.NetworkCapabilities n = m.getNetworkCapabilities(m.getActiveNetwork());
+        return n != null && n.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+    }
     private static void fallo(Context c, String k, String m) { Descargas.cambiar(c, k, true, x -> { x.estado = Descargas.Estado.FALLO; x.motivo = m == null ? "No se pudo descargar" : m; }); }
     private static void enCola(Context c) { for (Descargas.Item i : Descargas.lista(c)) if (i.estado == Descargas.Estado.BAJANDO) Descargas.cambiar(c, i.clave(), true, x -> x.estado = Descargas.Estado.COLA); }
     private static Descargas.Item proximo(Context c) { for (Descargas.Item i : Descargas.lista(c)) if (i.estado == Descargas.Estado.COLA) return i; return null; }
@@ -83,11 +95,12 @@ public final class Bajada extends Worker {
     /** La persona la pausó o la sacó (sin motivo), o algo no deja seguir (con motivo). */
     private static final class Detenida extends Exception { final String motivo; Detenida(String m) { motivo = m; } }
 
-    private void mirar(Context c, String k, File d) throws Detenida {
+    private void mirar(Context c, String k, File d) throws Detenida, Descargas.SinTarjeta {
         if (isStopped()) throw new Detenida(null);
         long[] p = k.contains("_") ? new long[] { Long.parseLong(k.substring(0, k.indexOf('_'))), Long.parseLong(k.substring(k.indexOf('_') + 1)) } : new long[2];
         Descargas.Item i = Descargas.de(c, p[0], (int) p[1]);
         if (i == null || i.estado != Descargas.Estado.BAJANDO) throw new Detenida(null);
+        if (!Descargas.conectada(c, i)) throw new Descargas.SinTarjeta();
         String m = Descargas.tope(Descargas.usados(c), Descargas.topeGb(c), d.getUsableSpace());
         if (m != null) throw new Detenida(m);
     }
@@ -111,7 +124,7 @@ public final class Bajada extends Worker {
             HlsMultivariantPlaylist m = (HlsMultivariantPlaylist) r;
             int n = m.variants.size(); int[] altos = new int[n], br = new int[n];
             for (int x = 0; x < n; x++) { altos[x] = Math.max(0, m.variants.get(x).format.height); br[x] = m.variants.get(x).format.bitrate; }
-            int e = Descargas.elegir(altos, br, Descargas.calidad(c));
+            int e = Descargas.elegir(altos, br, i.alto);
             if (e < 0) throw new FuenteWeb.SinVideo("El sitio no entregó el video");
             HlsMultivariantPlaylist.Variant w = m.variants.get(e);
             bitrate = br[e]; codecs = w.format.codecs; calidad = altos[e] > 0 ? altos[e] + "p" : "";
@@ -125,6 +138,7 @@ public final class Bajada extends Worker {
         final String fCalidad = calidad;
         final org.json.JSONObject datos = Descargas.datos(v);
         if (!Descargas.cambiar(c, k, true, x -> { x.pagina = pagina; x.audio = audio; x.plan = plan; x.calidad = fCalidad; x.datos = datos; x.total = total; x.hechos = 0; x.bytes = tamano(d); })) { d.delete(); throw new Detenida(null); }
+        escribir(new File(d, Descargas.FICHA), Descargas.de(c, i.mal, i.numero).json().toString());
 
         int hechos = trozos(c, i, d, red, pv, "v", 0, total);
         if (pa != null) {

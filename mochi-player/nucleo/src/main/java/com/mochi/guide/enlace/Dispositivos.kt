@@ -344,7 +344,7 @@ class Dispositivos internal constructor(private val context: Context, private va
         val p = buscarPar(id) ?: return@withContext "Ese aparato ya no está vinculado"
         val q = textoDeBusqueda(texto) ?: return@withContext "Escribe algo para buscar"
         intentar { conversar(p) { c -> c.mandar(JSONObject().put(BUSCAR, q).toString().toByteArray()); JSONObject(String(c.recibir())).optBoolean("ok") } }
-            .fold({ if (it) null else "Abre Mochi Play en ${p.nombre} para buscar ahí" }, { "${p.nombre} no responde. Abre Mochi Play en la tele (la misma versión en los dos)" })
+            .fold({ if (it) null else "Abre Mochi Play en ${p.nombre} para buscar ahí. Si ya está abierta, actualízala" }, { "${p.nombre} no responde. Abre Mochi Play en la tele (la misma versión en los dos)" })
     }
 
     /** Llama a ese aparato y quedan iguales. Si no está, no pasa nada: cuando aparezca se hace. */

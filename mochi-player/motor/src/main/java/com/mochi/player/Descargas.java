@@ -37,6 +37,10 @@ public final class Descargas {
         public String volumen = "";
         public Estado estado = Estado.COLA;
         public long bytes; public int hechos, total;
+        /** La calidad máxima que se pidió: cambiar el ajuste después no bota lo que ya bajó. */
+        int alto = 1080;
+        /** Cortes seguidos de este capítulo, no de la cola. */
+        int intentos;
         String pagina = "", audio = "", plan = "";
         JSONObject datos;   // lo que dijo la página del capítulo: nombre, siguiente…
         public String titulo() { return serie + " · " + numero; }
@@ -45,19 +49,19 @@ public final class Descargas {
 
         JSONObject json() throws JSONException {
             return new JSONObject().put("m", mal).put("n", numero).put("s", serie).put("i", imagen).put("q", calidad).put("x", motivo).put("v", volumen).put("e", estado.name())
-                .put("b", bytes).put("h", hechos).put("t", total).put("u", pagina).put("a", audio).put("p", plan).putOpt("d", datos);
+                .put("b", bytes).put("h", hechos).put("t", total).put("u", pagina).put("a", audio).put("p", plan).put("z", alto).putOpt("d", datos);
         }
         static Item de(JSONObject j) {
             Item i = new Item();
             i.mal = j.optLong("m"); i.numero = j.optInt("n"); i.serie = j.optString("s"); i.imagen = j.optString("i"); i.calidad = j.optString("q"); i.motivo = j.optString("x");
             i.volumen = j.optString("v"); i.bytes = Math.max(0, j.optLong("b")); i.hechos = Math.max(0, j.optInt("h")); i.total = Math.max(0, j.optInt("t"));
-            i.pagina = j.optString("u"); i.audio = j.optString("a"); i.plan = j.optString("p"); i.datos = j.optJSONObject("d");
+            i.pagina = j.optString("u"); i.audio = j.optString("a"); i.plan = j.optString("p"); i.datos = j.optJSONObject("d"); i.alto = Math.max(1, j.optInt("z", 1080));
             try { i.estado = Estado.valueOf(j.optString("e")); } catch (IllegalArgumentException e) { i.estado = Estado.PAUSADA; }
             if (i.estado == Estado.BAJANDO) i.estado = Estado.COLA;   // la app se cerró a medias: sigue donde iba
             return i;
         }
         Item copia() { try { return de2(json()); } catch (JSONException e) { throw new IllegalStateException(e); } }
-        private Item de2(JSONObject j) { Item i = de(j); i.estado = estado; return i; }
+        private Item de2(JSONObject j) { Item i = de(j); i.estado = estado; i.intentos = intentos; return i; }
     }
 
     // ---------------------------------------------------------------- la lista
@@ -78,9 +82,29 @@ public final class Descargas {
         if (f.getBaseFile().exists()) try {
             JSONArray a = new JSONArray(new String(f.readFully(), StandardCharsets.UTF_8));
             for (int i = 0; i < a.length(); i++) { JSONObject j = a.optJSONObject(i); if (j != null && j.optLong("m") > 0) { Item x = Item.de(j); lista.put(x.clave(), x); } }
-        } catch (IOException | JSONException e) { Log.w(PlayerActivity.TAG, "descargas: no pude leer la lista: " + e.getClass().getSimpleName()); }
+        } catch (IOException | JSONException e) {
+            Log.w(PlayerActivity.TAG, "descargas: no pude leer la lista: " + e.getClass().getSimpleName());
+            f.getBaseFile().renameTo(new File(c.getFilesDir(), "descargas-ilegible.json"));   // no se pisa
+            rearmar(c);
+        }
         return lista;
     }
+    /** La lista se dañó: cada carpeta guarda su propia ficha, así los capítulos no quedan ocupando espacio sin que se vean. */
+    private static void rearmar(Context c) {
+        String sd = sd(c);
+        for (File r : new File[] { raiz(c, ""), sd == null ? null : raiz(c, sd) }) {
+            File[] l = r == null ? null : r.listFiles();
+            if (l != null) for (File d : l) try {
+                Item x = Item.de(new JSONObject(new String(java.nio.file.Files.readAllBytes(new File(d, FICHA).toPath()), StandardCharsets.UTF_8)));
+                if (x.mal <= 0 || !x.clave().equals(d.getName())) continue;
+                x.estado = new File(d, INDICE).isFile() ? Estado.LISTA : Estado.PAUSADA; if (x.estado == Estado.LISTA) x.hechos = x.total;
+                lista.put(x.clave(), x);
+            } catch (IOException | JSONException e) { Log.w(PlayerActivity.TAG, "descargas: una carpeta sin ficha"); }
+        }
+    }
+    static final String FICHA = "ficha.json";
+    /** Un capítulo que no pudo ahora: los demás pasan antes. */
+    static void alFinal(Context c, String clave) { synchronized (Descargas.class) { Item i = todas(c).remove(clave); if (i != null) { i.estado = Estado.COLA; i.intentos++; todas(c).put(clave, i); guardar(c); } } avisar(); }
 
     private static synchronized void guardar(Context c) {
         AtomicFile f = archivo(c); FileOutputStream o = null;
@@ -110,7 +134,7 @@ public final class Descargas {
             String v = enSd(c) ? sd(c) : "";
             for (long[] k : capitulos) {
                 if (k[0] <= 0 || k[1] < 1) continue;
-                Item i = new Item(); i.mal = k[0]; i.numero = (int) k[1]; i.serie = serie == null ? "" : serie; i.imagen = imagen == null ? "" : imagen; i.volumen = v == null ? "" : v;
+                Item i = new Item(); i.mal = k[0]; i.numero = (int) k[1]; i.serie = serie == null ? "" : serie; i.imagen = imagen == null ? "" : imagen; i.volumen = v == null ? "" : v; i.alto = calidad(c);
                 if (todas(c).putIfAbsent(i.clave(), i) == null) n++;
             }
             if (n > 0) guardar(c);
@@ -120,12 +144,12 @@ public final class Descargas {
     }
 
     public static void pausar(Context c, long mal, int numero) { cambiar(c, mal + "_" + numero, true, i -> { if (i.estado != Estado.LISTA) { i.estado = Estado.PAUSADA; i.motivo = ""; } }); }
-    public static void seguir(Context c, long mal, int numero) { cambiar(c, mal + "_" + numero, true, i -> { if (i.estado != Estado.LISTA) { i.estado = Estado.COLA; i.motivo = ""; } }); Bajada.partir(c); }
+    public static void seguir(Context c, long mal, int numero) { cambiar(c, mal + "_" + numero, true, i -> { if (i.estado != Estado.LISTA) { i.estado = Estado.COLA; i.motivo = ""; i.intentos = 0; } }); Bajada.partir(c); }
     public static void pausarTodo(Context c, boolean si) {
         synchronized (Descargas.class) {
             for (Item i : todas(c).values()) {
                 if (si && (i.estado == Estado.COLA || i.estado == Estado.BAJANDO)) { i.estado = Estado.PAUSADA; i.motivo = ""; }
-                else if (!si && (i.estado == Estado.PAUSADA || i.estado == Estado.FALLO)) { i.estado = Estado.COLA; i.motivo = ""; }
+                else if (!si && (i.estado == Estado.PAUSADA || i.estado == Estado.FALLO)) { i.estado = Estado.COLA; i.motivo = ""; i.intentos = 0; }
             }
             guardar(c);
         }
@@ -179,8 +203,9 @@ public final class Descargas {
     public static boolean enSd(Context c) { return p(c).getBoolean("sd", false) && sd(c) != null; }
     /** Un solo lugar escribe. Lo que ya está descargado no se mueve ni se baja de nuevo. */
     public static void ajustar(Context c, int calidad, int topeGb, boolean conDatos, boolean enSd) {
+        boolean otraRed = conDatos != conDatos(c);
         p(c).edit().putInt("calidad", calidad).putInt("tope", topeGb).putBoolean("datos", conDatos).putBoolean("sd", enSd).apply();
-        avisar(); Bajada.reprogramar(c);
+        avisar(); if (otraRed) Bajada.reprogramar(c);
     }
 
     public static synchronized long usados(Context c) { long n = 0; for (Item i : todas(c).values()) n += i.bytes; return n; }
