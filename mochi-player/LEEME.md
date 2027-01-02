@@ -17,6 +17,9 @@
 >
 > Borrar descargas y pedir una temporada entera se hace solo en la app.
 >
+> **En prueba (rama `claude/mochi-play-62`): «Te toca».** En Viendo y Repitiendo, la tarjeta dice «Te toca el 8» o «Sale el jueves», y se puede
+> ordenar por eso. Regla única: `Turno`, en el núcleo. `player_viendo` también lo entrega (`te_toca`), cuando se publique el conector.
+>
 > Estas tres herramientas ya las entiende la app, pero el conector de Mochi Puente que las ofrece **no está publicado** (rama `claude/mochi-play-62`).
 >
 > - **Borrado automático** de las descargas ya vistas: apagado de fábrica; espera un día y respeta «Conservar».

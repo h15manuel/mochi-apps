@@ -210,6 +210,7 @@ export async function usar(nombre, a, ctx) {
       const l = (await pedir(ctx, "guia_viendo")).viendo || [];
       if (!l.length) return "No tienes nada en «Viendo» en Mochi Play.";
       return "En Mochi Play estás viendo:\n" + l.map((x) => `- ${x.titulo}: vas en el ${x.vas_en}${x.total ? " de " + x.total : ""}`
+        + (Number.isInteger(x.te_toca) ? ` · te toca el ${x.te_toca}` : "")
         + (x.siguiente_sale ? ` (el ${x.siguiente_numero ?? "siguiente"} sale ${new Date(x.siguiente_sale).toLocaleString("es-CL", { timeZone: "America/Santiago", weekday: "long", day: "numeric", hour: "2-digit", minute: "2-digit" })})` : "")).join("\n");
     }
     case "player_proximos": {
