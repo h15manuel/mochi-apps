@@ -147,7 +147,7 @@ private fun Portada(version: String, onBack: () -> Unit, onOpen: (String) -> Uni
         if (q.isEmpty()) {
             shown.groupBy { it.seccion }.forEach { (seccion, suyos) ->
                 item(key = "s-$seccion") { Rotulo(seccion) }
-                filas(suyos, if (tele) 4 else 2).forEach { fila ->
+                filas(suyos, if (!tele) 2 else if (suyos.size == 5) 5 else 4).forEach { fila ->
                     item(key = fila.first().id) {
                         Row(Modifier.quedaEnLaFila().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             fila.forEach { g -> GroupCard(g, Modifier.weight(1f).fillMaxHeight()) { onOpen(g.id) } }
@@ -175,7 +175,7 @@ private fun Portada(version: String, onBack: () -> Unit, onOpen: (String) -> Uni
     }
 }
 
-/** De a dos por fila en el celular y de a cuatro en la tele; las anchas van solas. */
+/** De a dos por fila en el celular y de a cuatro en la tele (cinco, si son justo cinco: una sola no ocupa una fila entera); las anchas van solas. */
 private fun filas(grupos: List<Grupo>, porFila: Int): List<List<Grupo>> {
     val r = mutableListOf<MutableList<Grupo>>()
     grupos.forEach { g ->
