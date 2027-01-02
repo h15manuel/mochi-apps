@@ -27,6 +27,8 @@ Las dependencias van en un solo sentido: `app` → `motor` → `nucleo`. Las pan
 | `Canales` | motor/Canales.java | listas IPTV, favoritos, grupos, vistos y señal; las pantallas solo reciben ids opacos | **hecho** (el guardado de listas está en `Iptv`) |
 | `Novedades` | motor/Novedades.java | capítulos nuevos de AnimeAV1 con su hora, hasta dos semanas; lo leen Inicio, su pantalla, los avisos y la portada anterior | **hecho** |
 | `AiriCasa` | motor/AiriCasa.java | cuánto habla Airi, su look y lo que ya dijo; lo usan `AiriViva` (la capa que vive en todas las pantallas), Ajustes y el reproductor | **hecho** (prueba `DuenosTest`) |
+| `GustosVideo` | motor/GustosVideo.java | volumen estable y aspecto de los subtítulos; los cambian Ajustes, el reproductor y la IA | **hecho** |
+| `Descargas` | motor/Descargas.java | capítulos para ver sin internet, dónde quedan y sus ajustes; solo `Bajada` los baja. Nunca usa la caché de `Media` | **hecho** |
 | `Historial` | motor/Historial.java | videos y canales recientes, nombre y foto de cada video; lee la cola del reproductor | **hecho** |
 | `Avisos` | nucleo (pendiente) | qué se avisa y qué ya se avisó | en parte: `notified` ya guarda el orden; falta unir los dos revisores (etapa 7) |
 | `Ajustes` | nucleo (pendiente) | las demás preferencias, incluido el permiso de la IA | pendiente |

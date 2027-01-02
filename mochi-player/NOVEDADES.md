@@ -1,4 +1,4 @@
-- Tele: lo que eliges con el control ahora crece y brilla, sin aro, y los botones se ponen claros
-- Tele: la imagen de Inicio se funde hacia la izquierda, donde va el texto
-- Tele: menos borde a los costados, videos más grandes en «Seguir viendo» y el menú de arriba solo con íconos
-- Al actualizar, si la tele muestra el permiso encendido pero no lo anotó, la app explica cómo arreglarlo
+- Descargas en el celular: un capítulo o la temporada completa para ver sin internet, en la memoria o en tu SD, con el espacio máximo que elijas
+- Volumen estable: empareja lo fuerte y lo bajo, en el celular y en la tele
+- Subtítulos a tu gusto: tamaño, fondo y altura, cuando no vienen pegados a la imagen
+- Escribe en el celular y búscalo en la tele, y busca hablando donde haya dictado

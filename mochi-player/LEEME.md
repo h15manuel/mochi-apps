@@ -1,5 +1,22 @@
 # Mochi Play (antes Mochi Player) — anime, canales y videos de streams para la tele y el celular (com.mochi.player)
 
+> **Mejoras del 2/1/2027 (rama `claude/mochi-play-62`):**
+> - **Volumen estable** y **subtítulos a tu gusto** (tamaño, fondo, altura) en Ajustes › Sonido y subtítulos y en el reproductor. Dueño:
+>   `GustosVideo`. Cada aparato guarda lo suyo. No cambia los subtítulos pegados a la imagen.
+> - **Buscar en la tele desde el celular:** en Explorar, el ícono de la tele manda lo escrito a una tele vinculada que tenga Mochi Play a la
+>   vista. **Buscar por voz** usa el dictado del aparato; si no hay, el micrófono no se muestra.
+> - **Descargas (solo celular):** capítulo o temporada, en la memoria o en la SD, con tope de espacio. Dueño `Descargas`, baja `Bajada`.
+>   Van en `files/descargas` o en `Android/data/…/files/.descargas` de la SD, aparte de la caché. Android las borra al desinstalar.
+>   «Cargar el video entero» del reproductor es otra cosa: la carga del video abierto, que se limpia sola.
+>
+> | Herramienta de IA nueva (celular) | Qué hace |
+> |---|---|
+> | `player_gustos` | volumen estable y aspecto de los subtítulos |
+> | `player_descargar` | pone UN capítulo en la cola |
+> | `player_descargas` | dice qué hay y pausa o sigue la cola |
+>
+> Borrar descargas y pedir una temporada entera se hace solo en la app.
+
 > **6.0 (en preparación, rama `claude/mochi-play`) — Mochi Player y Mochi Guide en una sola app:**
 > - Se instala encima de la 5.7 (mismo paquete `com.mochi.player` y misma llave). El ícono abre la app con el diseño de Guide:
 >   Inicio, Explorar, Calendario y Biblioteca. El reproductor es el mismo de la 5.7.
