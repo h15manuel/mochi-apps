@@ -42,4 +42,16 @@ public class DescargasTest {
     @Test public void soloReconoceSusArchivos() {
         assertTrue(Descargas.esLocal("file:///data/x/5_3/index.m3u8")); assertFalse(Descargas.esLocal("https://a.cl/index.m3u8")); assertFalse(Descargas.esLocal(null));
     }
+
+    @Test public void seBorraSolaRecienAlDia() {
+        long dia = Descargas.UN_DIA, t = 1_000_000_000_000L;
+        Descargas.Item i = new Descargas.Item(); i.estado = Descargas.Estado.LISTA;
+        assertFalse("sin terminarla aquí, nunca", Descargas.toca(i, t + 99 * dia, 99 * dia, 4));
+        i.vistoEn = t; i.vistoQuieto = 5000; i.vistoVez = 4;
+        assertFalse(Descargas.toca(i, t + dia - 1, 5000 + dia - 1, 4)); assertTrue(Descargas.toca(i, t + dia, 5000 + dia, 4));
+        assertFalse("adelantar la hora no la borra", Descargas.toca(i, t + 30 * dia, 6000, 4));
+        assertFalse("con la hora hacia atrás, tras reiniciar, se espera", Descargas.toca(i, t - dia, 10, 5)); assertTrue(Descargas.toca(i, t + dia, 10, 5));
+        i.conservar = true; assertFalse(Descargas.toca(i, t + 9 * dia, 9 * dia, 4));
+        i.conservar = false; i.estado = Descargas.Estado.PAUSADA; assertFalse(Descargas.toca(i, t + 9 * dia, 9 * dia, 4));
+    }
 }

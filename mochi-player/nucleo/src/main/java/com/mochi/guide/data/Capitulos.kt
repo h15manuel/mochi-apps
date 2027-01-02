@@ -156,6 +156,10 @@ class Capitulos internal constructor(private val store: Store, private val sync:
     }
 
     companion object {
+        /** Para el motor (Java), fuera del hilo principal. Si no se puede saber, ninguno. */
+        @JvmStatic fun vistosAhora(c: android.content.Context, de: List<Visto.EnSitio>): Set<Visto.EnSitio> =
+            kotlinx.coroutines.runBlocking { intentar { AppGraph.get(c).capitulos.vistos(de) }.getOrDefault(emptySet()) }
+
         /** Cómo se llama una temporada junto al nombre de la serie: sin repetirlo («2nd Season»). Vacío si es la misma. */
         fun corta(serie: String, temporada: String): String {
             val t = temporada.trim()

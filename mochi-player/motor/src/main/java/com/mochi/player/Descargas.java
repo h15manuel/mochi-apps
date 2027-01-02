@@ -39,6 +39,10 @@ public final class Descargas {
         public long bytes; public int hechos, total;
         /** La calidad máxima que se pidió: cambiar el ajuste después no bota lo que ya bajó. */
         int alto = 1080;
+        /** Cuándo se terminó de ver ESTE archivo aquí (0 = no): hora, reloj de encendido y número de encendido. Marcarlo a mano o verlo en la tele no cuenta. */
+        public long vistoEn; long vistoQuieto; int vistoVez;
+        /** La persona pidió que no se borre sola. */
+        public boolean conservar;
         /** Cortes seguidos de este capítulo, no de la cola. */
         int intentos;
         String pagina = "", audio = "", plan = "";
@@ -49,13 +53,14 @@ public final class Descargas {
 
         JSONObject json() throws JSONException {
             return new JSONObject().put("m", mal).put("n", numero).put("s", serie).put("i", imagen).put("q", calidad).put("x", motivo).put("v", volumen).put("e", estado.name())
-                .put("b", bytes).put("h", hechos).put("t", total).put("u", pagina).put("a", audio).put("p", plan).put("z", alto).putOpt("d", datos);
+                .put("b", bytes).put("h", hechos).put("t", total).put("u", pagina).put("a", audio).put("p", plan).put("z", alto).put("w", vistoEn).put("wq", vistoQuieto).put("wv", vistoVez).put("k", conservar).putOpt("d", datos);
         }
         static Item de(JSONObject j) {
             Item i = new Item();
             i.mal = j.optLong("m"); i.numero = j.optInt("n"); i.serie = j.optString("s"); i.imagen = j.optString("i"); i.calidad = j.optString("q"); i.motivo = j.optString("x");
             i.volumen = j.optString("v"); i.bytes = Math.max(0, j.optLong("b")); i.hechos = Math.max(0, j.optInt("h")); i.total = Math.max(0, j.optInt("t"));
             i.pagina = j.optString("u"); i.audio = j.optString("a"); i.plan = j.optString("p"); i.datos = j.optJSONObject("d"); i.alto = Math.max(1, j.optInt("z", 1080));
+            i.vistoEn = Math.max(0, j.optLong("w")); i.vistoQuieto = j.optLong("wq"); i.vistoVez = j.optInt("wv", -1); i.conservar = j.optBoolean("k");
             try { i.estado = Estado.valueOf(j.optString("e")); } catch (IllegalArgumentException e) { i.estado = Estado.PAUSADA; }
             if (i.estado == Estado.BAJANDO) i.estado = Estado.COLA;   // la app se cerró a medias: sigue donde iba
             return i;
@@ -170,6 +175,56 @@ public final class Descargas {
         vaciar(d); d.delete(); avisar(); return null;
     }
     static void vaciar(File d) { File[] l = d.listFiles(); if (l != null) for (File f : l) f.delete(); }
+
+    // ---------------------------------------------------------------- borrar solos los ya vistos (apagado de fábrica)
+
+    static final long UN_DIA = 24 * 3600_000L;
+    public static boolean borraSolas(Context c) { return p(c).getBoolean("solas", false); }
+    /** Al encenderlo, el día empieza a contar de nuevo: nada se borra en ese momento. */
+    public static void ponerBorraSolas(Context c, boolean si) {
+        p(c).edit().putBoolean("solas", si).apply();
+        if (si) synchronized (Descargas.class) { for (Item i : todas(c).values()) if (i.vistoEn > 0) marcar(c, i); guardar(c); }
+        avisar(); Limpieza.programar(c);
+    }
+    public static void conservar(Context c, long mal, int numero, boolean si) { cambiar(c, mal + "_" + numero, true, i -> i.conservar = si); }
+    private static void marcar(Context c, Item i) { i.vistoEn = System.currentTimeMillis(); i.vistoQuieto = android.os.SystemClock.elapsedRealtime(); i.vistoVez = encendido(c); }
+    private static int encendido(Context c) { return android.provider.Settings.Global.getInt(c.getContentResolver(), android.provider.Settings.Global.BOOT_COUNT, 0); }
+
+    /** El reproductor terminó de ver ese enlace. Solo cuenta si era el archivo descargado. */
+    static void terminado(Context c, String enlace) {
+        if (!esLocal(enlace)) return;
+        for (Item i : lista(c)) {
+            File d = carpeta(c, i);
+            if (i.estado == Estado.LISTA && d != null && enlace.startsWith(android.net.Uri.fromFile(d).toString() + "/")) { cambiar(c, i.clave(), true, x -> marcar(c, x)); Limpieza.programar(c); return; }
+        }
+    }
+
+    /** ¿Ya pasó un día entero? Con el mismo encendido manda ese reloj, así adelantar la hora no borra nada antes de tiempo; con la hora hacia atrás se espera. */
+    static boolean toca(Item i, long ahora, long quieto, int vez) {
+        if (i.estado != Estado.LISTA || i.conservar || i.vistoEn <= 0) return false;
+        return i.vistoVez == vez && quieto >= i.vistoQuieto ? quieto - i.vistoQuieto >= UN_DIA : ahora - i.vistoEn >= UN_DIA;
+    }
+
+    /** Borra los que ya tocan. Tienen que seguir vistos en tu biblioteca: si los desmarcaste, se quedan. Fuera del hilo principal. */
+    static void limpiarVistas(Context c) {
+        if (!borraSolas(c)) return;
+        List<Item> l = new ArrayList<>(); List<com.mochi.guide.domain.Visto.EnSitio> s = new ArrayList<>();
+        for (Item i : lista(c)) if (toca(i, System.currentTimeMillis(), android.os.SystemClock.elapsedRealtime(), encendido(c))) { l.add(i); s.add(new com.mochi.guide.domain.Visto.EnSitio((int) i.mal, i.numero)); }
+        if (l.isEmpty()) return;
+        java.util.Set<com.mochi.guide.domain.Visto.EnSitio> v = com.mochi.guide.data.Capitulos.vistosAhora(c, s);
+        for (int k = 0; k < l.size(); k++) if (v.contains(s.get(k)) && borraSolas(c)) borrar(c, l.get(k).mal, l.get(k).numero);   // el que suena o está en una SD afuera, se queda
+    }
+
+    /** Revisa cada seis horas mientras esté encendido. */
+    public static final class Limpieza extends androidx.work.Worker {
+        public Limpieza(@androidx.annotation.NonNull Context c, @androidx.annotation.NonNull androidx.work.WorkerParameters p) { super(c, p); }
+        @androidx.annotation.NonNull @Override public Result doWork() { limpiarVistas(getApplicationContext()); return Result.success(); }
+        static void programar(Context c) {
+            androidx.work.WorkManager w = androidx.work.WorkManager.getInstance(c);
+            if (borraSolas(c)) w.enqueueUniquePeriodicWork("descargas-vistas", androidx.work.ExistingPeriodicWorkPolicy.KEEP, new androidx.work.PeriodicWorkRequest.Builder(Limpieza.class, 6, java.util.concurrent.TimeUnit.HOURS).setInitialDelay(6, java.util.concurrent.TimeUnit.HOURS).build());
+            else w.cancelUniqueWork("descargas-vistas");
+        }
+    }
 
     // ---------------------------------------------------------------- dónde quedan
 

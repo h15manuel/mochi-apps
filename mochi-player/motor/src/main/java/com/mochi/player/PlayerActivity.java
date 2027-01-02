@@ -813,7 +813,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
         if (!com.mochi.guide.domain.Visto.INSTANCE.terminado(pos, dur, ending, visto.getVistoMs())) return;
         vistoListo = true;
         visto = new com.mochi.guide.domain.Reproducido(null);   // así al reabrirlo (o tras «Deshacer») no se vuelve a marcar solo
-        final String u = url;
+        final String u = url, archivo = enlaceVideo();
+        new Thread(() -> Descargas.terminado(getApplicationContext(), archivo), "descarga-vista").start();
         alDia().terminadoLuego(v.id == null ? FuenteWeb.serieDe(u) : v.id, v.mal, v.numero, r -> h.post(() -> { if (!isDestroyed()) alTerminar(r, u); }));
     }
 

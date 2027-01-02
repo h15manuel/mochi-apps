@@ -114,6 +114,7 @@ fun DescargasScreen(onBack: () -> Unit) {
     LaunchedEffect(l.map { it.mal to it.numero }, vuelta, g.store.productions) { vistos = com.mochi.guide.domain.intentar { g.capitulos.vistos(l.map { Visto.EnSitio(it.mal.toInt(), it.numero) }) }.getOrDefault(emptySet()) }
     fun visto(i: Descargas.Item) = Visto.EnSitio(i.mal.toInt(), i.numero) in vistos
     val yaVistos = l.filter { it.estado == Estado.LISTA && visto(it) && Descargas.conectada(c, it) }
+    val solas = Descargas.borraSolas(c)
     val trabajando = l.any { it.estado == Estado.COLA || it.estado == Estado.BAJANDO }
     val quietas = l.any { it.estado == Estado.PAUSADA || it.estado == Estado.FALLO }
 
@@ -158,7 +159,7 @@ fun DescargasScreen(onBack: () -> Unit) {
                     Row(Modifier.heightIn(min = 64.dp).padding(start = 18.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("Episodio ${i.numero}", fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto)
-                            Text(comoVa(i, puesta, tamano(c, i.bytes)) + if (visto(i)) " · visto" else "", color = if (i.estado == Estado.LISTA && puesta) Pal.Ok else Pal.Muted, fontSize = Letra.Detalle)
+                            Text(comoVa(i, puesta, tamano(c, i.bytes)) + (if (visto(i)) " · visto" else "") + if (solas && i.vistoEn > 0 && visto(i)) (if (i.conservar) ", se queda" else ", se borra sola") else "", color = if (i.estado == Estado.LISTA && puesta) Pal.Ok else Pal.Muted, fontSize = Letra.Detalle)
                             if (i.estado != Estado.LISTA && i.hechos > 0) ProgressLine(i.porciento() / 100f, height = 4.dp)
                         }
                         RoundIconButton(AppIcons.More, "Opciones del episodio ${i.numero}", { menu = i })
@@ -174,6 +175,7 @@ fun DescargasScreen(onBack: () -> Unit) {
         else HojaMenu(i.titulo(), buildList {
             if (i.estado == Estado.LISTA) add(Accion("Reproducir", AppIcons.Play) { menu = null; abrir.ver(Visto.EnSitio(i.mal.toInt(), i.numero)) })
             else { val a = accionDescarga(c, i, {}, {}); add(Accion(a.texto, a.icono, detalle = a.detalle) { menu = null; a.hacer() }) }
+            if (i.estado == Estado.LISTA && (solas || i.conservar)) add(Accion(if (i.conservar) "Dejar que se borre sola" else "Conservar", if (i.conservar) AppIcons.Limpiar else AppIcons.Check) { menu = null; Descargas.conservar(c, i.mal, i.numero, !i.conservar) })
             add(Accion("Borrar la descarga", AppIcons.Borrar, peligro = true) { menu = null; borrar = listOf(i) })
         }) { menu = null }
     }
@@ -203,6 +205,7 @@ private fun HojaAjustes(onCerrar: () -> Unit) {
     var datos by remember { mutableStateOf(Descargas.conDatos(c)) }
     var sd by remember { mutableStateOf(Descargas.enSd(c)) }
     val hay = remember { Descargas.sd(c) != null }
+    var solas by remember { mutableStateOf(Descargas.borraSolas(c)) }
     fun guardar() = Descargas.ajustar(c, calidad, tope, datos, sd)
     Hoja(onDismissRequest = onCerrar, title = { Text("Opciones de descarga") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -213,6 +216,7 @@ private fun HojaAjustes(onCerrar: () -> Unit) {
             Opcion("Espacio máximo, en GB")
             PillChoice(Descargas.TOPES_GB.map { "$it" }, Descargas.TOPES_GB.indexOf(tope).coerceAtLeast(0)) { tope = Descargas.TOPES_GB[it]; guardar() }
             ToggleRow("También con datos móviles", "Apagado, espera al Wi-Fi", datos) { datos = it; guardar() }
+            ToggleRow("Borrar solas las ya vistas", "Un día después de terminarlas aquí. En su menú puedes elegir «Conservar»", solas) { solas = it; Descargas.ponerBorraSolas(c, it) }
             Text("Vale para lo nuevo; lo ya descargado no se mueve. No aparecen en la galería. Si desinstalas Mochi Play, Android las borra.", color = Pal.Muted, fontSize = Letra.Detalle)
         }
     }, confirmButton = { BotonTexto(onClick = onCerrar) { Text("Listo") } })
