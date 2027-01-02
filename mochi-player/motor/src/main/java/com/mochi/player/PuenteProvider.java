@@ -30,7 +30,7 @@ import org.json.JSONObject;
  */
 public class PuenteProvider extends ContentProvider {
     /** Lo que se comparte con el celular. Avisos y cartelera quedan solo allá. */
-    private static final Set<String> COMO_EN_EL_CELULAR = new HashSet<>(java.util.Arrays.asList("buscar_anime", "ver_anime", "anime_nuevo", "estado", "control"));
+    private static final Set<String> COMO_EN_EL_CELULAR = new HashSet<>(java.util.Arrays.asList("buscar_anime", "ver_anime", "anime_nuevo", "estado", "control", "gustos"));
     static final String DUMP = "android.permission.DUMP";
 
     @Override public boolean onCreate() { return true; }

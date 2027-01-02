@@ -234,8 +234,8 @@ private fun IaPage() {
     SettingBlock {
         ToggleRow(
             "Permitir que la IA controle esta app",
-            "Por Mochi Puente, tus IA pueden poner capítulos y canales, pausar, contarte en qué vas y marcar lo que viste. " +
-                "Nunca borran, cambian ajustes ni ven claves o enlaces.",
+            "Por Mochi Puente, tus IA pueden poner capítulos y canales, pausar, contarte en qué vas, marcar lo que viste, descargar un capítulo y cambiar el volumen estable y los subtítulos. " +
+                "Nunca borran, tocan otros ajustes ni ven claves o enlaces.",
             on == true,
         ) { quiero ->
             scope.launch {

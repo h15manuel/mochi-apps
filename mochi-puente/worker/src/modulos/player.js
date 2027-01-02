@@ -37,6 +37,18 @@ export const PROPS_CONTROL = {
   velocidad: { type: "number", enum: [0.5, 0.75, 1, 1.25, 1.5, 2], description: "Solo para velocidad. Se recuerda en esa serie." },
   minutos: { type: "integer", minimum: 0, maximum: 180, description: "Solo para dormir: en cuántos minutos se pausa (0 = apagar)." },
   segundos: { type: "integer", minimum: 0, maximum: 10800, description: "Para adelantar y retroceder (10 si no dice) o el punto exacto en ir_a." } };
+export const PROPS_GUSTOS = { volumen_estable: { type: "boolean" }, tamano: { type: "string", enum: ["chicos", "normales", "grandes"] }, fondo: { type: "string", enum: ["con", "sin"] }, altura: { type: "string", enum: ["abajo", "arriba"] } };
+export function argsGustos(a) {
+  const args = {};
+  if (a.volumen_estable !== undefined) { if (typeof a.volumen_estable !== "boolean") throw new Error("volumen_estable: true o false."); args.volumen_estable = a.volumen_estable; }
+  for (const k of ["tamano", "fondo", "altura"]) if (a[k] !== undefined) { if (!PROPS_GUSTOS[k].enum.includes(a[k])) throw new Error(`${k}: ${PROPS_GUSTOS[k].enum.join(", ")}.`); args[k] = a[k]; }
+  return args;
+}
+export function argsDescargar(a) {
+  const args = argsAnime({ nombres: a.nombres, serie: a.serie, capitulo: a.capitulo });
+  if (!Number.isInteger(args.capitulo) || args.capitulo < 1) throw new Error("Dime qué capítulo.");
+  return args;
+}
 export function argsAnime(a) {
   const args = {}, n = nombresDe(a);
   if (a.serie) { if (!SERIE.test(String(a.serie))) throw new Error("Serie inválida: sale de player_buscar_anime."); args.serie = String(a.serie); }
@@ -125,12 +137,21 @@ export const herramientas = [
   { name: "player_marcar", title: "Marcar un capítulo como visto (Mochi Play)",
     description: "Marca hasta un capítulo como visto en la biblioteca de Mochi Play: «marca el 8 de X». Solo sube: nunca baja ni borra. La serie tiene que estar en su biblioteca. Pasa en nombres los títulos reales (español, inglés y japonés en letras latinas); temporada solo si la dijo (1 = la primera).",
     inputSchema: { type: "object", required: ["capitulo"], properties: { nombres: NOMBRES, temporada: { type: "integer", minimum: 1, maximum: 50 }, capitulo: { type: "integer", minimum: 1, maximum: 3000 } } } },
+  { name: "player_gustos", title: "Sonido y subtítulos de Mochi Play",
+    description: "Volumen estable (empareja lo fuerte y lo bajo) y aspecto de los subtítulos en Mochi Play del CELULAR. Sin argumentos, dice cómo están. Los subtítulos pegados a la imagen no cambian.",
+    inputSchema: { type: "object", properties: PROPS_GUSTOS } },
+  { name: "player_descargar", title: "Descargar un capítulo en el celular",
+    description: "Pone UN capítulo de anime en la cola de descargas de Mochi Play en el CELULAR, para verlo sin internet. Baja con Wi-Fi. Una temporada entera se pide en la app.",
+    inputSchema: { type: "object", required: ["capitulo"], properties: { nombres: NOMBRES, serie: PROPS_ANIME.serie, capitulo: { type: "integer", minimum: 1, maximum: 5000 } } } },
+  { name: "player_descargas", title: "Descargas de Mochi Play",
+    description: "Qué hay descargado o bajando en Mochi Play del CELULAR. Con pausar true o false, pausa o sigue todas. No borra: eso se hace en la app.",
+    inputSchema: { type: "object", properties: { pausar: { type: "boolean" } } } },
   { name: "player_cartelera", title: "Cartelera del cine (Muvix)",
     description: "Qué películas hay en cartelera en Muvix, con sus funciones, las preventas y los próximos estrenos.",
     inputSchema: { type: "object", properties: {} } },
 ];
 
-export const instrucciones = "Mochi Play en el CELULAR: 'ponme el último capítulo de X' → player_ver_anime sin capitulo; 'el capítulo 5 de X' → con capitulo; '¿qué anime salió?' → player_anime_nuevo; 'pon el canal X en el celular' → player_ver_canal; 'sigue con lo que veía en Mochi Play del celular' → player_seguir; pausa, siguiente, adelantar 'ponlo doblado', 'salta el opening' o 'más rápido' → player_control; 'avísame cuando salga X' → player_avisarme; '¿qué hay en cartelera?' → player_cartelera (no importa el lugar). " +
+export const instrucciones = "Mochi Play en el CELULAR: 'ponme el último capítulo de X' → player_ver_anime sin capitulo; 'el capítulo 5 de X' → con capitulo; '¿qué anime salió?' → player_anime_nuevo; 'pon el canal X en el celular' → player_ver_canal; 'sigue con lo que veía en Mochi Play del celular' → player_seguir; 'descarga el 5 de X' → player_descargar; 'los subtítulos más grandes' o 'empareja el volumen' → player_gustos; pausa, siguiente, adelantar 'ponlo doblado', 'salta el opening' o 'más rápido' → player_control; 'avísame cuando salga X' → player_avisarme; '¿qué hay en cartelera?' → player_cartelera (no importa el lugar). " +
   "Los apodos los traduces tú a títulos reales en nombres, con el japonés en letras latinas primero ('la Mao' → Kusuriya no Hitorigoto); si no estás segura de qué serie es, pregunta. Usa player_* cuando diga 'en el celular', 'en el teléfono' o 'aquí', o si pide anime sin decir dónde y no hay ninguna tele encendida; en la tele, player_ver_anime_tele y player_control_tele.";
 
 export async function usar(nombre, a, ctx) {
@@ -205,6 +226,21 @@ export async function usar(nombre, a, ctx) {
       if (a.temporada !== undefined) { if (!Number.isInteger(a.temporada) || a.temporada < 1 || a.temporada > 50) throw new Error("Temporada no válida."); args.temporada = a.temporada; }
       const r = await pedir(ctx, "guia_marcar", args);
       return r.ya_estaba ? `${r.titulo} ya estaba en el ${r.vas_en} o más: no cambié nada.` : `Listo: ${r.titulo} quedó en el capítulo ${r.vas_en}.`;
+    }
+    case "player_gustos": {
+      const r = await pedir(ctx, "gustos", argsGustos(a));
+      return `Mochi Play en el celular: volumen estable ${r.volumen_estable ? "encendido" : "apagado"}; subtítulos ${r.tamano}, ${r.fondo} fondo, ${r.altura === "arriba" ? "más arriba" : "abajo"}.`;
+    }
+    case "player_descargar": {
+      const r = await pedir(ctx, "descargar", argsDescargar(a));
+      if (r.elegir) return "Hay más de una posible; no descargué nada. Vuelve a llamar con su serie:\n" + listaSeries(r.elegir);
+      return r.ya_estaba ? `${r.titulo} ya estaba en las descargas.` : `A la cola de descargas: ${r.titulo}. Baja con Wi-Fi.`;
+    }
+    case "player_descargas": {
+      const r = a.pausar === undefined ? await pedir(ctx, "descargas") : await pedir(ctx, "descargas_pausar", { pausar: a.pausar === true });
+      const l = r.descargas || [], como = { lista: "lista", bajando: "bajando", cola: "en la cola", pausada: "en pausa", fallo: "falló" };
+      if (!l.length) return "No hay descargas en Mochi Play.";
+      return `${(r.usados_mb / 1024).toFixed(1)} GB de ${r.tope_gb} GB.\n` + l.map((x) => `- ${texto(x.titulo, 100)}: ${como[x.estado] || "?"}${x.estado !== "lista" && x.porciento ? ` ${x.porciento} %` : ""}${x.motivo ? " · " + texto(x.motivo, 80) : ""}`).join("\n");
     }
     case "player_cartelera": {
       const r = await pedir(ctx, "cartelera"), l = r.cartelera || [], p = r.proximamente || [];

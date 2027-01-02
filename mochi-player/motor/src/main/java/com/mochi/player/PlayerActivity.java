@@ -1198,7 +1198,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     }
 
     /** Volumen estable, según el ajuste y el audio que suena ahora. */
-    private void emparejar() { parejo.aplicar(this, player == null || sonidoDirecto ? 0 : player.getAudioSessionId()); }
+    void emparejar() { parejo.aplicar(this, player == null || sonidoDirecto ? 0 : player.getAudioSessionId()); }
 
     @Override public void onCues(CueGroup g) { subs.setCues(g.cues); }
 

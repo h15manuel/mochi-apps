@@ -110,3 +110,18 @@ test("la tele no recibe temporada ni en_que_voy", async () => {
   const tele = (await import("../src/modulos/tele.js")).herramientas.find((h) => h.name === "player_ver_anime_tele");
   assert.ok(!("temporada" in tele.inputSchema.properties) && !("en_que_voy" in tele.inputSchema.properties));
 });
+
+test("gustos y descargas: lista cerrada, y lo raro no llega al celular", async () => {
+  const g = ctxCon({ volumen_estable: true, tamano: "grandes", fondo: "sin", altura: "arriba" });
+  assert.match(await usar("player_gustos", { volumen_estable: true, tamano: "grandes", otra: 1 }, g), /encendido; subtítulos grandes, sin fondo, más arriba/);
+  assert.deepEqual(g.pedidos[0][1], { app: "player", metodo: "gustos", args: { volumen_estable: true, tamano: "grandes" } });
+  const d = ctxCon({ titulo: "Ranma ½ · 5", ya_estaba: false });
+  assert.match(await usar("player_descargar", { nombres: ["Ranma ½"], capitulo: 5 }, d), /A la cola de descargas: Ranma ½ · 5/);
+  const p = ctxCon({ descargas: [{ titulo: "X · 1", estado: "pausada", porciento: 40, motivo: "Llegaste al tope de 10 GB" }], usados_mb: 2048, tope_gb: 10 });
+  assert.match(await usar("player_descargas", { pausar: false }, p), /2\.0 GB de 10 GB[\s\S]*en pausa 40 % · Llegaste/);
+  assert.equal(p.pedidos[0][1].metodo, "descargas_pausar");
+  for (const [h, a] of [["player_gustos", { tamano: "enormes" }], ["player_gustos", { volumen_estable: "sí" }], ["player_descargar", { nombres: ["X y"] }], ["player_descargar", { nombres: ["X y"], capitulo: 1.5 }], ["player_descargar", { serie: "../x", capitulo: 1 }]]) {
+    const c = ctxCon(); await assert.rejects(() => usar(h, a, c)); assert.equal(c.pedidos.length, 0);
+  }
+  assert.ok(!herramientas.some((h) => /borrar|temporada_entera/.test(h.name)));
+});
