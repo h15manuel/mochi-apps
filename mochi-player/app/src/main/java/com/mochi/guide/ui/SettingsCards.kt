@@ -109,7 +109,7 @@ private fun FilaDeslizador(
 
 /** Nombre de una opción que se elige con píldoras o colores justo debajo. */
 @Composable
-private fun Opcion(texto: String) { Text(texto, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto) }
+internal fun Opcion(texto: String) { Text(texto, fontWeight = FontWeight.SemiBold, fontSize = Letra.Texto) }
 
 /** El recuadro donde se ve cómo queda lo elegido. */
 @Composable

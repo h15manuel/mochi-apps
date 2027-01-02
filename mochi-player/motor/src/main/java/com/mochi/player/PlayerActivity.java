@@ -154,6 +154,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
     FrameLayout root;
     SurfaceView surface;
     SubtitleView subs;
+    private final GustosVideo.Parejo parejo = new GustosVideo.Parejo();
+    /** El sonido va sin abrir al equipo de audio: ahí la app no puede tocar el volumen. */
+    private boolean sonidoDirecto;
     View overlay, panel;
     LinearLayout panelList, panelCabeza, buttons;
     TextView detalleView;                      // «Temporada · Capítulo 5 · Nombre», bajo el título
@@ -954,6 +957,12 @@ public class PlayerActivity extends Activity implements Player.Listener {
                     .setSeekBackIncrementMs(10000).setSeekForwardIncrementMs(10000).build();
             player.setVideoSurfaceView(surface);
             player.addListener(this);
+            player.addAnalyticsListener(new androidx.media3.exoplayer.analytics.AnalyticsListener() {
+                @Override public void onAudioTrackInitialized(EventTime t, androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig a) {
+                    sonidoDirecto = !androidx.media3.common.util.Util.isEncodingLinearPcm(a.encoding);
+                    emparejar();
+                }
+            });
             if (movil) {   // una llamada u otra app con sonido lo pausa, y sacar los audífonos también
                 player.setAudioAttributes(new androidx.media3.common.AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true);
                 player.setHandleAudioBecomingNoisy(true);
@@ -1018,6 +1027,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
             guia.alTerminar();   // salió en los créditos del último capítulo: Airi lo celebra al volver
             savePosition();
             player.removeListener(this);
+            parejo.soltar(); sonidoDirecto = false;
             player.release();
             player = null;
         }
@@ -1186,6 +1196,9 @@ public class PlayerActivity extends Activity implements Player.Listener {
         applyFit();
         if (movil) Movil.pipAuto(this);
     }
+
+    /** Volumen estable, según el ajuste y el audio que suena ahora. */
+    private void emparejar() { parejo.aplicar(this, player == null || sonidoDirecto ? 0 : player.getAudioSessionId()); }
 
     @Override public void onCues(CueGroup g) { subs.setCues(g.cues); }
 
@@ -1689,10 +1702,24 @@ public class PlayerActivity extends Activity implements Player.Listener {
             it.add(new Item("DUB".equals(k) ? "Doblado" : "SUB".equals(k) ? "Subtitulado" : fuente.nombreAudio(k), k.equals(webAudio), () -> { closePanel(); cambiarAudioWeb(k, true); }).de(2));
         else if (audio) addTracks(it, C.TRACK_TYPE_AUDIO);
         if (audio && texto) it.add(new Item("Subtítulos", false, null));
-        if (texto) addTracks(it, C.TRACK_TYPE_TEXT);
+        if (texto) { addTracks(it, C.TRACK_TYPE_TEXT); it.add(new Item(GustosVideo.ESTILO, false, this::menuEstilo).con(Ui.Icon.SUBS, GustosVideo.TAMANOS[GustosVideo.tamano(this)].toLowerCase(Locale.ROOT))); }
         if (it.isEmpty()) { closePanel(); return; }   // cambió el video con el panel abierto
         showPanel(audio && texto ? "Audio y subtítulos" : audio ? "Audio" : "Subtítulos", it);
     }
+
+    /** Tamaño, fondo y altura de los subtítulos: se ve al momento en el video que suena. */
+    void menuEstilo() {
+        List<Item> it = new ArrayList<>();
+        final int t = GustosVideo.tamano(this), f = GustosVideo.fondo(this), a = GustosVideo.altura(this);
+        it.add(new Item("Tamaño", false, null));
+        for (int i = 0; i < GustosVideo.TAMANOS.length; i++) { final int n = i; it.add(new Item(GustosVideo.TAMANOS[i], i == t, () -> ponerEstilo(n, f, a)).de(3)); }
+        it.add(new Item("Fondo", false, null));
+        for (int i = 0; i < GustosVideo.FONDOS.length; i++) { final int n = i; it.add(new Item(GustosVideo.FONDOS[i], i == f, () -> ponerEstilo(t, n, a)).de(2)); }
+        it.add(new Item("Altura", false, null));
+        for (int i = 0; i < GustosVideo.ALTURAS.length; i++) { final int n = i; it.add(new Item(GustosVideo.ALTURAS[i], i == a, () -> ponerEstilo(t, f, n)).de(2)); }
+        showPanel(GustosVideo.ESTILO, it);
+    }
+    private void ponerEstilo(int t, int f, int a) { GustosVideo.ponerSubtitulos(this, t, f, a); GustosVideo.vestir(this, subs); menuEstilo(); }
 
     void addTracks(List<Item> it, final int type) {
         final boolean text = type == C.TRACK_TYPE_TEXT;
@@ -2457,6 +2484,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
             Format v = player.getVideoFormat();
             it.add(new Item("Calidad", false, this::menuQuality).con(Ui.Icon.CALIDAD, !calidadFija() ? "automática" : v == null ? "" : v.height + "p"));
         }
+        if (GustosVideo.admiteVolumen() && !sonidoDirecto) { final boolean v = GustosVideo.volumen(this);
+            it.add(new Item(GustosVideo.VOLUMEN, v, () -> { GustosVideo.ponerVolumen(this, !v); emparejar(); menuMas(); }).con(Ui.Icon.VOLUME, v ? "sí" : "no")); }
         it.add(new Item("Dormir", false, this::menuDormir).con(Ui.Icon.LUNA, textoDormir()));
         if (webVideo != null) it.add(new Item("Opening y ending", false, this::menuSaltar).con(Ui.Icon.NEXT, "auto".equals(modoSaltar()) ? "saltar solo" : "no".equals(modoSaltar()) ? "no ofrecer" : "con botón"));
         if (!live) it.add(new Item("Descarga", false, this::menuCache).con(Ui.Icon.BAJAR, pf == null ? "" : pf.complete ? "lista" : pf.percent >= 0 ? pf.percent + " %" : ""));
@@ -2534,6 +2563,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         surface = new SurfaceView(this);
         root.addView(surface, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
         subs = new SubtitleView(this);
+        GustosVideo.vestir(this, subs);
         root.addView(subs, new FrameLayout.LayoutParams(-1, -1));
         root.addOnLayoutChangeListener((v, a, b, c, d, e, f, g, i) -> applyFit());
 

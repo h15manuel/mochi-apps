@@ -83,6 +83,8 @@ private val GRUPOS = listOf(
         "apodo nombre saludo color tono fondo dinamico fijo paleta sakura intensidad desenfoque blur vidrio animaciones velocidad movimiento explorar busqueda lista cuadricula columnas 2x2 3x3"),
     Grupo("botones", "Tu app", androidx.compose.material.icons.Icons.Rounded.SmartDisplay, Formas.Trebol, 7, "Botones de la ficha", "TMPlayer y servicios como Crunchyroll o Netflix",
         "tmplayer netflix crunchyroll disney prime video max hbo paramount apple pluto servicios botones streaming"),
+    Grupo("video", "Tu app", androidx.compose.material.icons.Icons.Rounded.Subtitles, Formas.Gema, 3, "Sonido y subtítulos", "Volumen estable y cómo se leen los subtítulos",
+        "sonido audio volumen estable parejo fuerte bajo noche subtitulos tamano letra grande chica fondo altura leer"),
     Grupo("avisos", "Tu app", androidx.compose.material.icons.Icons.Rounded.NotificationsActive, Formas.Sol, 6, "Avisos", "Episodios nuevos y estrenos de la semana",
         "avisos notificaciones episodios nuevos estrenos semana probar"),
     Grupo("airi", "Tu app", androidx.compose.material.icons.Icons.Rounded.Face, Formas.Galleta, 0, "Airi", "Cuánto habla y su look",
@@ -197,6 +199,7 @@ private fun Pagina(g: Grupo, onBack: () -> Unit) {
         when (g.id) {
             "personalizacion" -> item { PersonalizacionPage() }
             "botones" -> item { BotonesPage() }
+            "video" -> item { VideoPage() }
             "avisos" -> item { AvisosPage() }
             "airi" -> item { AiriPage() }
             "dispositivos" -> item { DispositivosPage() }
